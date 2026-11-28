@@ -11,28 +11,16 @@ permissions:
   contents: read
 
 jobs:
+  # X-App's build, coverage floor and lint, under the name the ruleset requires.
   test:
     runs-on: ubuntu-latest
-    env:
-      # The builds and the tests need no Electron binary.
-      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npm run build
-      - run: npm run build:desktop
-      - run: npm run coverage
-      - run: git diff --exit-code vitest.config.ts
-      - run: npm run lint
+      - uses: x-tech-laboratories/X-App/.github/actions/app-ci@main
 
   # Builds the server package TechNet deploys and the desktop app, so a dependency bump that breaks either fails here.
   nix:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: cachix/install-nix-action@v31
-      - run: nix build ./nix#default ./nix#desktop
+      - uses: x-tech-laboratories/X-App/.github/actions/app-nix@main
+        with:
+          targets: ./nix#default ./nix#desktop

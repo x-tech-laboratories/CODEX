@@ -665,7 +665,7 @@ tests/         one *.test.ts per behaviour, mirroring src/ (shared/, server/, we
 legacy/        the pre-merge assistant, kept for porting; not built or tested
 docs/          the goal, the architecture, open questions, the roadmap and the merge plan
 nix/           flake.nix and flake.lock, package.nix, desktop-package.nix, module.nix and shell.nix
-tsconfig/      tsconfig.base.json and one tsconfig.<target>.json each for node, web and tests
+config/       the Vite, electron-vite and Vitest configs and each target's tsconfig, all from X-App's presets
 ```
 
 ## License
