@@ -18,7 +18,7 @@ import { route_of_link } from "../../../src/shared/links.ts";
 import { bind_methods, open_store, type ContextMethods } from "../../fixtures/store.ts";
 import { set_page_api } from "../../../src/web/api.ts";
 import { App } from "../../../src/web/App.tsx";
-import { group_by_kind } from "../../../src/web/contexts/ContextView.tsx";
+import { group_by_kind } from "../../../src/web/contexts/ContextCards.tsx";
 import { groups_of, kinds_of, plural_of } from "../../../src/web/contexts/FeedDialogs.tsx";
 import { forget_page_plugins } from "../../../src/web/plugins/plugins.tsx";
 import { use_host } from "../../../src/shared/host.ts";
