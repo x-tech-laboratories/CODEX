@@ -24,3 +24,21 @@ jobs:
       - uses: x-tech-laboratories/X-App/.github/actions/app-nix@main
         with:
           targets: ./nix#default ./nix#desktop
+
+  # Every push to main builds the desktop app's AppImage and Flatpak bundle once the tests pass.
+  linux:
+    needs: test
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: x-tech-laboratories/X-App/.github/actions/app-linux@main
+
+  # Each push to main is published as the latest release, v<version>.<run>, with the AppImage and the Flatpak, which
+  # Obtainium follows.
+  release:
+    needs: [linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: x-tech-laboratories/X-App/.github/actions/app-release@main
