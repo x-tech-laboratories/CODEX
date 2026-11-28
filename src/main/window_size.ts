@@ -1,4 +1,4 @@
-// The desktop app's window: the size a first window opens at. Its settings and calls are X-App's base app's.
+// The size the desktop window first opens at; once moved or resized, the window keeps where it was left.
 
 // ── Window ───────────────────────────────────────────────────────────────────
 

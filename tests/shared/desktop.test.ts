@@ -13,7 +13,7 @@ import { read_desktop_settings } from "@x-tech-laboratories/x-app/app/protocol";
 
 import { app } from "../../src/app.ts";
 import { open_store, page_only } from "../../src/shared/store.ts";
-import { first_window_size } from "../../src/shared/desktop.ts";
+import { first_window_size } from "../../src/main/window_size.ts";
 import { tray_rows, tray_view, type TrayState } from "../../src/main/tray_menu.ts";
 import type { ContextSummary } from "../../src/shared/contexts/model.ts";
 

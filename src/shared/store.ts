@@ -21,11 +21,11 @@ import { interests_feature } from "./interests/store.ts";
 import { items_feature } from "./items/store.ts";
 import { jobs_feature } from "./jobs/store.ts";
 import { maintenance_feature } from "./maintenance/store.ts";
-import { mcp_instructions } from "./mcp.ts";
 import { mood_feature } from "./mood/store.ts";
 import { page_only_refusal } from "./page_api.ts";
 import { policy_feature } from "./policy/store.ts";
 import { privacy_feature } from "./privacy/store.ts";
+import { prompts } from "./prompts/prompts.ts";
 import { search_feature } from "./search/store.ts";
 import { common_settings, settings_descriptions } from "./settings.ts";
 import { sources_feature } from "./sources/store.ts";
@@ -41,7 +41,8 @@ export const app = define_app({
   env_prefix: "CODEX",
   version: manifest.version,
   summary: "Serves CODEX as a web app and syncs its devices.",
-  instructions: mcp_instructions,
+  // What an AI client reads first about CODEX, wherever the MCP endpoint runs.
+  instructions: prompts.mcp.instructions.join(" "),
   data_name: "contexts",
   database_file: "codex.db",
   backup_prefix: "codex",

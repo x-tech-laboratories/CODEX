@@ -143,7 +143,7 @@ Any step may also carry:
 
 **Skipped and failed steps.** A skipped step counts as finished with no output: a step that depends on it still runs, a reference to its output reads as empty (an empty list, empty text, no number), and a `when` on it sees `empty`. A failed step with `on_fail: skip` is treated the same; with `stop` the plan ends and the answer says what was done, what failed and why; `ask_user` asks how to go on; `replan` hands the plan so far, with the failure, back to the planner once.
 
-**Retries.** Set by the harness by step kind, never by the plan: a tool or specialist call is not repeated unchanged (`give_up_line`); a `think` step whose answer fails its shape gets one repair turn, and may later be sampled several times with a vote (MAKER, [task-decomposition research](done/done-research-task-decomposition-harnesses.md)).
+**Retries.** Set by the harness by step kind, never by the plan: a tool or specialist call is not repeated unchanged (`give_up_line`); a `think` step whose answer fails its shape gets one repair turn, and may later be sampled several times with a vote (MAKER, [task-decomposition research](done/research-task-decomposition-harnesses.md)).
 
 **Compute ops.** `{ "compute": "<op>", "args": [...] }`, each argument a reference or a literal: `add`, `subtract`, `multiply`, `divide`, `round`, `sum` (a number field over a list), `count`, `min`, `max`, `days_between`, `filter` (a list's items where `{ field, op, value }` holds of each), and `difference` (items of a list whose `key` field matches no item of another). Arithmetic and comparisons cost no model call and cannot be wrong. Matching by exact field value is brittle for text such as titles; a fuzzy match stays a `think` step.
 
