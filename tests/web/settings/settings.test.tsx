@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Client } from "@x-tech-laboratories/x-app/electron/bridge";
 import { Dialogs } from "@x-tech-laboratories/x-app/web/react/dialog";
 
-import type { SyncDeviceClient } from "@x-tech-laboratories/x-app/sync_protocol";
+import type { SyncDeviceClient, SyncStatus } from "@x-tech-laboratories/x-app/sync_protocol";
 import { method_names, setting_defaults, type ContextMethods } from "../../../src/shared/store.ts";
 import { set_page_api } from "../../../src/web/api.ts";
 import { forget_page_plugins } from "../../../src/web/plugins/plugins.tsx";
@@ -56,7 +56,8 @@ describe("settings", () => {
   });
 
   it("offers sync with the paired devices on a device, through the base app's Sync", async () => {
-    const device = { get_sync_status: vi.fn(async () => ({ state: "off", peers: [], last_synced_at: "", pending_changes: 0, error: "" })) } as unknown as SyncDeviceClient;
+    const status: SyncStatus = { state: "off", device: "laptop-device-id", name: "CODEX on a test", addresses: [], peers: [], last_synced_at: "", pending_changes: 0, error: "" };
+    const device = { get_sync_status: vi.fn(async () => status) } as unknown as SyncDeviceClient;
     set_page_api({ host: "desktop", calls: fake_calls({}), device, backups: null, on_change: () => () => undefined, on_event: () => () => undefined });
     render(<><SettingsView /><Dialogs /></>);
 
