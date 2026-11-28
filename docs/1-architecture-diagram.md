@@ -1,6 +1,6 @@
 # CODEX: modules and how they interact
 
-Drawn from `docs/1-architecture.md` and `src/` as of 2026-11-28.
+Drawn from `docs/1-architecture.md` and `src/` as of 2026-11-28, after CODEX moved onto X-App's base app.
 
 ## 1. Hosts and the store
 
@@ -9,41 +9,42 @@ flowchart LR
   subgraph Page["src/web — React page (same tree in browser and window)"]
     Views["Views<br/>contexts · cards · graph · search<br/>inbox · history · settings"]
     Pane["Assistant pane<br/>(RoboBuddy face, mood)"]
-    PageApi["PageApi<br/>calls() / use_data / data_watch"]
+    PageApi["PageApi<br/>calls() / use_data / data_watch<br/>(render_app picks the host)"]
     Views --> PageApi
     Pane --> PageApi
   end
 
   subgraph Desktop["Desktop app"]
-    Main["src/main<br/>window · tray · login entry"]
+    Main["src/main — run_desktop<br/>window · tray · login entry"]
     Preload["src/preload"]
-    Daemon["src/daemon<br/>desktop settings, notices,<br/>local MCP, sync client"]
+    Daemon["src/daemon — run_daemon<br/>calls on the local database,<br/>sync, backups, local MCP"]
   end
 
-  subgraph Server["src/server"]
-    App["app.ts<br/>REST api/call/method<br/>OpenAPI · MCP · accounts/tokens"]
-    Runtime["runtime.ts<br/>store · backups · collectors · index<br/>maintenance · jobs · assistant<br/>sync slot (sync.ts)"]
-    Refresh["refreshing.ts<br/>refresh every N min"]
-    Declared["declared.ts<br/>keep_declared / watch_config"]
+  subgraph Server["Web server"]
+    ServerMain["src/server/main.ts — run_server<br/>REST api/call/method · OpenAPI · MCP<br/>accounts and tokens · backups"]
   end
 
+  AppDef["src/app.ts → shared/store.ts<br/>define_app: features, settings,<br/>calls, MCP instructions"]
+  Services["src/server/services.ts — codex_services<br/>collectors · declared config · refresh<br/>search index · maintenance · jobs<br/>assistant · desktop notices"]
   Store[("Store — src/shared<br/>SQLite via Drizzle<br/>(codex.db / server DB)")]
   Index[("Search index<br/>separate SQLite<br/>FTS5 + vectors<br/>never synced")]
-  Sync["X-Libs sync server"]
+  Sync["X-App sync_peer<br/>(paired devices and server)"]
   DeclFile[/"declared.json<br/>/etc/codex or CODEX_DECLARED_FILE"/]
 
-  PageApi -- "web host: POST api/call" --> App
+  PageApi -- "web host: POST api/call" --> ServerMain
   PageApi -- "desktop host: IPC" --> Preload --> Main
   Main -- "HTTP over daemon.sock" --> Daemon
 
-  App --> Runtime
-  Daemon --> Runtime
-  Runtime --> Store
-  Runtime --> Refresh --> Store
-  Runtime --> Declared
-  Daemon -. "sync_client" .-> Sync
+  ServerMain --> AppDef
+  Daemon --> AppDef
+  ServerMain --> Services
+  Daemon --> Services
+  AppDef --> Store
+  Services --> Store
   Store --> Index
-  DeclFile --> Declared --> Store
+  Daemon -. "sync_peer" .-> Sync
+  ServerMain -. "sync_peer" .-> Sync
+  DeclFile --> Services
 ```
 
 ## 2. Inside the store (src/shared)
@@ -74,7 +75,7 @@ flowchart TB
     Inbox["inbox/<br/>reads everything waiting"]
   end
 
-  subgraph Plugins["Plugin host (X-Libs plugins)"]
+  subgraph Plugins["Plugin host (X-App plugins)"]
     Collectors["collectors/<br/>search · resolve · read · content · feeds"]
     Sources["sources/<br/>codex.items: one collector<br/>per app answering item calls"]
     Engines["engines/<br/>engine.run → event stream<br/>direct loop · context fitting"]
@@ -140,7 +141,7 @@ flowchart LR
   subgraph Callers["Programs calling CODEX"]
     MCPClients["MCP clients<br/>(server MCP, desktop local MCP)"]
     Tokens["REST with tokens · OpenAPI"]
-    Thunderbird["Thunderbird add-on<br/>add_item, collector email"]
+    Thunderbird["X-Mail Thunderbird add-on<br/>add_item, collector email"]
     OtherApps["Other X-apps<br/>reading context/conversation/entity items"]
   end
 
@@ -156,10 +157,11 @@ flowchart LR
 
 **What the three pictures show**
 
-1. One React page runs on two hosts. In a browser it calls the server over `POST api/call/<method>`. In the desktop
-   app it goes through IPC to Electron's main process, then over HTTP to the daemon's socket. The server and the daemon
-   run the same runtime around the SQLite store, differing in how they are reached and how they sync. The search index is a separate SQLite file that can be rebuilt at any time, and only the
-   daemon syncs.
+1. One React page runs on two hosts, both started by X-App's base app from the one app definition. In a browser it
+   calls the server over `POST api/call/<method>`. In the desktop app it goes through IPC to Electron's main process,
+   then over HTTP to the daemon's socket. The server and the daemon run the same CODEX services around the SQLite
+   store and keep their devices alike through `sync_peer`. The search index is a separate SQLite file that can be
+   rebuilt at any time, and is never synced.
 2. Conversations, blueprints and findings are all items in contexts, so History, search and the graph handle them the
    way they handle a task or a note. An engine never touches the store directly. Every tool call goes back through the
    conversation run, which screens results by source mark and sends any change through the action policy. Anything
