@@ -7,5 +7,6 @@ export default electron_builder_config({
   name: 'CODEX',
   app_id: 'com.xtechlaboratories.codex',
   comment: 'Contexts that gather items from other apps',
+  categories: ['Office'],
   link_scheme: 'codex'
 })

@@ -7,6 +7,7 @@
   description = "Contexts that gather tasks, notes, files, emails and links from the apps that keep them";
   module_description = "a web app of contexts gathering items from other apps, that its devices sync with";
   desktop_comment = "Contexts that gather items from other apps";
+  desktop_categories = [ "Office" ];
   port = 7770;
   database_file = "codex.db";
   sync_example = "https://codex.example.org/api/";
