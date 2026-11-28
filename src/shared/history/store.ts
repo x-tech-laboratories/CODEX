@@ -259,7 +259,11 @@ export const history_feature = define_feature({
   tables: [],
   // The base app installs, records, forgets on sync and prunes them under history_days.
   histories: [...histories.values()],
-  on_open: move_keep_days,
+  on_open: (database) => {
+    move_keep_days(database);
+    // What the features made on opening, such as Global on every device, is first seen under an id each device gives it alike.
+    for (const history of histories.values()) history.install(database);
+  },
   after_write: (database) => prune_daily(database),
   methods: {
     list_item_history: (database: SqlDatabase, kind: string, item_id: string): ItemChange[] => {

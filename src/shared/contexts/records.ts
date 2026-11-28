@@ -346,8 +346,24 @@ export function move_item(database: SqlDatabase, context_id: string, item_id: st
 
 // ── Global ───────────────────────────────────────────────────────────────────
 
-// Keeps Global the root, as the migration made it: there, at the top and never archived, every other top-level
-// context under it, and CODEX's own conversations and blueprints in no context held by it. A device not yet updated can
+// Where History keeps a context's versions, each a snapshot of its row and its memberships.
+const context_versions = "context_history_versions";
+
+// After Global's step, which ran with the triggers off: takes back what History has not seen, for ensure_global to redo.
+export function hand_global_moves_to_ensure_global(database: SqlDatabase): void {
+  const has_history = database.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(context_versions) !== undefined;
+  const latest = (item: string) => `(SELECT snapshot FROM ${context_versions} AS version WHERE version.item_id = ${item} ORDER BY changed_at DESC, id DESC LIMIT 1)`;
+  const global_seen = has_history && database.prepare(`SELECT 1 FROM ${context_versions} WHERE item_id = ?`).get(global_context_id) !== undefined;
+  if (!global_seen) {
+    for (const table of ["context_items", "context_feeds", "context_views", "context_seeds"]) database.prepare(`DELETE FROM ${table} WHERE context_id = ?`).run(global_context_id);
+    database.prepare("DELETE FROM contexts WHERE id = ?").run(global_context_id);
+  }
+  const last_seen_on_top = has_history ? ` AND json_extract(${latest("contexts.id")}, '$.contexts[0].parent_id') IS NULL` : "";
+  database.prepare(`UPDATE contexts SET parent_id = NULL WHERE parent_id = ?${last_seen_on_top}`).run(global_context_id);
+}
+
+// Makes and keeps Global the root, after the migrations so sync sends it and History keeps it: there, at the top and
+// never archived, every other top-level context under it, and CODEX's own conversations and blueprints in no context held by it. A device not yet updated can
 // sync in a context at the top level or a conversation in none, so this runs on every open and write; the fixed id and
 // the memberships' keys make every device write the same rows, so sync merges them. It writes only what is out of place.
 export function ensure_global(database: SqlDatabase): void {

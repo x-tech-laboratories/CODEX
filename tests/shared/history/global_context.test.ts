@@ -114,6 +114,24 @@ describe("moving to Global", () => {
   });
 });
 
+describe("a store that moved to Global under the triggers", () => {
+  it("keeps it as it was, its moves already kept and sent", () => {
+    const database = old_database();
+    fill(database);
+    // The release with Global ran its step with History's and sync's triggers on, and kept what it changed.
+    const contexts_steps = features.find((feature) => feature.id === "contexts")!.migrations;
+    migrate(database, contexts_steps.slice(0, steps_before_global + 1), { owner: "contexts" });
+    install_history(database);
+    record_history(database);
+    const tables = ["SELECT * FROM contexts ORDER BY id", "SELECT * FROM context_items ORDER BY context_id, item_id", "SELECT * FROM context_history_versions ORDER BY id", "SELECT * FROM sync_cells WHERE table_name LIKE 'context%' ORDER BY table_name, row_key, column_name"];
+    const before = tables.map((sql) => rows(database, sql));
+
+    open_store(database);
+    expect(tables.map((sql) => rows(database, sql))).toEqual(before);
+    expect(paths_to_root(database)).toEqual(["garden › global", "global", "kitchen › global", "tiles › kitchen › global"]);
+  });
+});
+
 describe("Global under sync", () => {
   it("comes out as one Global with the same tree on two devices that moved to it on their own", () => {
     const laptop = old_database();
@@ -150,5 +168,6 @@ describe("Global under sync", () => {
     // The old device takes the change back without trouble: Global is an ordinary context to it.
     push(laptop, old_phone);
     expect(old_phone.prepare("SELECT parent_id FROM contexts WHERE id = 'shed'").get()).toEqual({ parent_id: "global" });
+    expect(old_phone.prepare("SELECT name, parent_id FROM contexts WHERE id = 'global'").get()).toEqual({ name: "Global", parent_id: null });
   });
 });
