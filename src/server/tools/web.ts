@@ -7,13 +7,13 @@
 import { request as http_request, type IncomingMessage } from "node:http";
 import { request as https_request } from "node:https";
 
+import { html_to_text } from "@x-tech-laboratories/x-app/html_text";
 import { define_plugin, type SettingValues } from "@x-tech-laboratories/x-app/plugins";
+import { checked_web_address, guarded_lookup, ports_of, public_addresses, type GuardOptions } from "@x-tech-laboratories/x-app/server/address_guard";
 
 import type { ContextPlugin, ContextPluginApi } from "../../shared/collectors/host.ts";
-import { html_to_text } from "../../shared/tools/html_text.ts";
 import { web_manifest, web_tools_id } from "../../shared/tools/manifests.ts";
 import type { PluginTool, ToolPlugin } from "../../shared/tools/tool.ts";
-import { checked_web_address, guarded_lookup, ports_of, public_addresses, type GuardOptions } from "./address_guard.ts";
 
 // ── Limits ───────────────────────────────────────────────────────────────────
 
@@ -80,7 +80,7 @@ function decoded(bytes: Uint8Array, charset: string): string {
 // A public web page's title and readable text, following at most five redirects, each checked again.
 export async function fetch_page(url: string, settings: SettingValues, signal: AbortSignal, options: WebOptions = {}): Promise<string> {
   const timeout_ms = options.timeout_ms ?? web_defaults.timeout_ms;
-  const guard: GuardOptions = { allowed_ports: ports_of(settings.allowed_ports), ...(options.resolve ? { resolve: options.resolve } : {}), ...(options.allow_address ? { allow_address: options.allow_address } : {}) };
+  const guard: GuardOptions = { allowed_ports: ports_of(settings.allowed_ports), ports_hint: "unless the user lists others in the Web plugin's settings", ...(options.resolve ? { resolve: options.resolve } : {}), ...(options.allow_address ? { allow_address: options.allow_address } : {}) };
   const within = after(timeout_ms, signal);
   try {
     let address = checked_web_address(url, guard);

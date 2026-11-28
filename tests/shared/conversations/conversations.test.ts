@@ -1,3 +1,4 @@
+import { ContextOverflow } from "@x-tech-laboratories/x-app/endpoints";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { use_assistant_host } from "../../../src/shared/conversations/host.ts";
@@ -6,7 +7,7 @@ import { add_message } from "../../../src/shared/conversations/messages.ts";
 import { title_from } from "../../../src/shared/conversations/records.ts";
 import { reply_parts, type ToolCallRecord } from "../../../src/shared/conversations/model.ts";
 import { placed_in, turns_of, wait_for_runs } from "../../../src/shared/conversations/run.ts";
-import { ContextOverflow, run_direct, type ChatCompletion, type ChatModel, type ChatRequest } from "../../../src/shared/engines/direct.ts";
+import { run_direct, type ChatCompletion, type ChatModel, type ChatRequest } from "../../../src/shared/engines/direct.ts";
 import { forget_calibrations, message_chars } from "../../../src/shared/engines/fitting.ts";
 import { listing_caps, sources_part } from "../../../src/shared/conversations/instructions.ts";
 import { offered_api } from "../../../src/shared/policy/policy.ts";

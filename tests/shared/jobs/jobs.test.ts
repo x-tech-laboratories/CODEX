@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it } from "vitest";
 
+import { checked_schedule, describe_schedule, is_due, next_due } from "@x-tech-laboratories/x-app/cron";
+
 import { use_assistant_host } from "../../../src/shared/conversations/host.ts";
 import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
-import type { JobFields } from "../../../src/shared/jobs/model.ts";
+import { job_schedule_limits, type JobFields } from "../../../src/shared/jobs/model.ts";
 import { check_jobs, context_mark, job_running, keep_running_jobs, use_job_host, wait_for_job } from "../../../src/shared/jobs/runner.ts";
 import { register_device } from "../../../src/shared/jobs/records.ts";
-import { checked_schedule, describe_schedule, is_due, next_due } from "../../../src/shared/jobs/schedule.ts";
 import { page_only_methods } from "../../../src/shared/store.ts";
 import { bind_methods, settings_store } from "../../../src/shared/store.ts";
 import { start_fixture, type Fixture } from "../../fixtures/assistant_fixture.ts";
@@ -50,22 +51,22 @@ async function check(): Promise<string | null> {
 // ── Schedules ────────────────────────────────────────────────────────────────
 
 describe("schedules", () => {
-  it("are checked and said in plain words", () => {
-    expect(describe_schedule(checked_schedule({ kind: "every", every: 2, unit: "hours" }))).toBe("every 2 hours");
-    expect(describe_schedule(checked_schedule({ kind: "every", every: 1, unit: "days" }))).toBe("every day");
-    expect(describe_schedule(checked_schedule({ kind: "at", time: "7:30", weekdays: [5, 1, 1] }))).toBe("at 07:30 on Monday and Friday");
-    expect(describe_schedule(checked_schedule({ kind: "at", time: "18:00", weekdays: [1, 2, 3, 4, 5] }))).toBe("at 18:00 on weekdays");
-    expect(describe_schedule(checked_schedule({ kind: "at", time: "18:00", weekdays: [0, 1, 2, 3, 4, 5, 6] }))).toBe("at 18:00 every day");
-    expect(() => checked_schedule({ kind: "every", every: 2, unit: "weeks" })).toThrow("unit is");
-    expect(() => checked_schedule({ kind: "every", every: 1, unit: "minutes" })).toThrow("at most every 5 minutes");
-    expect(() => checked_schedule({ kind: "every", every: 1.5, unit: "hours" })).toThrow("whole number");
-    expect(() => checked_schedule({ kind: "at", time: "25:00", weekdays: [1] })).toThrow("24-hour time");
-    expect(() => checked_schedule({ kind: "at", time: "07:00", weekdays: [] })).toThrow("one weekday or more");
-    expect(() => checked_schedule(null)).toThrow("A schedule is");
+  it("are checked with CODEX's 5-minute floor and said in plain words", () => {
+    expect(describe_schedule(checked_schedule({ kind: "every", every: 2, unit: "hours" }, job_schedule_limits))).toBe("every 2 hours");
+    expect(describe_schedule(checked_schedule({ kind: "every", every: 1, unit: "days" }, job_schedule_limits))).toBe("every day");
+    expect(describe_schedule(checked_schedule({ kind: "at", time: "7:30", weekdays: [5, 1, 1] }, job_schedule_limits))).toBe("at 07:30 on Monday and Friday");
+    expect(describe_schedule(checked_schedule({ kind: "at", time: "18:00", weekdays: [1, 2, 3, 4, 5] }, job_schedule_limits))).toBe("at 18:00 on weekdays");
+    expect(describe_schedule(checked_schedule({ kind: "at", time: "18:00", weekdays: [0, 1, 2, 3, 4, 5, 6] }, job_schedule_limits))).toBe("at 18:00 every day");
+    expect(() => checked_schedule({ kind: "every", every: 2, unit: "weeks" }, job_schedule_limits)).toThrow("unit is");
+    expect(() => checked_schedule({ kind: "every", every: 1, unit: "minutes" }, job_schedule_limits)).toThrow("at most every 5 minutes");
+    expect(() => checked_schedule({ kind: "every", every: 1.5, unit: "hours" }, job_schedule_limits)).toThrow("whole number");
+    expect(() => checked_schedule({ kind: "at", time: "25:00", weekdays: [1] }, job_schedule_limits)).toThrow("24-hour time");
+    expect(() => checked_schedule({ kind: "at", time: "07:00", weekdays: [] }, job_schedule_limits)).toThrow("one weekday or more");
+    expect(() => checked_schedule(null, job_schedule_limits)).toThrow("A schedule is");
   });
 
   it("fall due once however many times they were missed", () => {
-    const every = checked_schedule({ kind: "every", every: 2, unit: "hours" });
+    const every = checked_schedule({ kind: "every", every: 2, unit: "hours" }, job_schedule_limits);
     const since = Date.parse("2026-11-26T09:00:00");
     expect(is_due(every, since, since + hour)).toBe(false);
     expect(is_due(every, since, since + 2 * hour)).toBe(true);
@@ -73,7 +74,7 @@ describe("schedules", () => {
     expect(next_due(every, since)).toBe(since + 2 * hour);
 
     // 2026-11-26 is a Thursday.
-    const thursdays = checked_schedule({ kind: "at", time: "08:00", weekdays: [4] });
+    const thursdays = checked_schedule({ kind: "at", time: "08:00", weekdays: [4] }, job_schedule_limits);
     expect(is_due(thursdays, Date.parse("2026-11-26T07:00:00"), Date.parse("2026-11-26T07:59:00"))).toBe(false);
     expect(is_due(thursdays, Date.parse("2026-11-26T07:00:00"), Date.parse("2026-11-26T08:00:00"))).toBe(true);
     expect(is_due(thursdays, Date.parse("2026-11-26T08:00:00"), Date.parse("2026-11-27T12:00:00"))).toBe(false);

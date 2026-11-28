@@ -6,8 +6,10 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
+import { is_due } from "@x-tech-laboratories/x-app/cron";
 import { asc, eq, inArray } from "@x-tech-laboratories/x-app/drizzle";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
+import { text_hash } from "@x-tech-laboratories/x-app/text_index";
 
 import { context_items, contexts, items } from "../contexts/schema.ts";
 import { assistant_host } from "../conversations/host.ts";
@@ -18,10 +20,8 @@ import { drizzle_of, new_id } from "../feature.ts";
 import { note_event_mood } from "../mood/mood.ts";
 import { proposal_of } from "../policy/proposals.ts";
 import { subtree } from "../search/documents.ts";
-import { text_hash } from "../search/text.ts";
 import type { JobRun } from "./model.ts";
 import { as_run, background_setting, counted_today, fields_of, is_paused, last_mark, last_turn_at, note_check, rows_with_ids, runs_here, type JobRow } from "./records.ts";
-import { is_due } from "./schedule.ts";
 import { job_runs, jobs } from "./schema.ts";
 
 // ── Host ─────────────────────────────────────────────────────────────────────

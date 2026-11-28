@@ -6,12 +6,12 @@
 import { useRef, type ChangeEvent } from "react";
 
 import type { PageSettingsProps } from "@x-tech-laboratories/x-app/app/web/settings_page";
+import { read_picked, save_text } from "@x-tech-laboratories/x-app/web/files";
 import { NumberField } from "@x-tech-laboratories/x-app/web/react/controls";
 import { SettingRow, type SettingsCategory, type SettingsSection } from "@x-tech-laboratories/x-app/web/react/layout";
 import { toast } from "@x-tech-laboratories/x-app/web/react/toasts";
 
 import { attempt, calls } from "../api.ts";
-import { read_picked, save_text } from "./files.ts";
 import { engine_section, policy_section } from "../assistant/AssistantSettings.tsx";
 import { interests_section } from "../interests/InterestSettings.tsx";
 import { mood_section } from "../mood/MoodSettings.tsx";

@@ -269,7 +269,7 @@ describe("the SmartHarness engine", () => {
     expect((await collect(no_key.run(asked("Hi", tools), signal))).at(-1)).toMatchObject({ type: "error", message: expect.stringContaining("The API key command failed") });
     const refused: ChatModel = { complete: async () => Promise.reject(Object.assign(new Error("401 bad key sk-abcdefghijkl"), { status: 401 })) };
     const failed = (await collect(engine_with(refused).run(asked("Hi", tools), signal))).at(-1) as { message: string; detail: string };
-    expect(failed.message).toBe("The engine at 127.0.0.1:9 refused the API key. Check the API key command under Settings → Assistant → Engine.");
+    expect(failed.message).toBe("The engine at 127.0.0.1:9 refused the API key. Check its API key command under Settings → Assistant → Engine.");
     expect(failed.detail).not.toContain("sk-abcdefghijkl");
     const huge = await collect(engine_with(scripted_model().model, { ...settings, context_size: 2048 }).run(asked("Hi", tools, "z".repeat(5000)), signal));
     expect(huge.at(-1)).toMatchObject({ type: "error", message: expect.stringContaining("CODEX's instructions take about") });

@@ -5,6 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { define_plugin } from "@x-tech-laboratories/x-app/plugins";
+import { text_hash } from "@x-tech-laboratories/x-app/text_index";
 
 import { openai_embedder_plugin } from "../../../src/server/embedders/openai.ts";
 import type { FoundItem } from "../../../src/shared/collectors/collector.ts";
@@ -17,7 +18,6 @@ import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
 import { engine_tools, type ToolContext } from "../../../src/shared/conversations/tools.ts";
 import { embed_pending, open_index, settle_index, sync_documents, use_search_index, index_now, keep_indexing, poke_index } from "../../../src/shared/search/indexer.ts";
 import { open_screen } from "../../../src/shared/privacy/screen.ts";
-import { chunk_text, fts_query, fuse_ranks, text_hash, unit, to_blob, from_blob } from "../../../src/shared/search/text.ts";
 import { start_fixture, type Fixture } from "../../fixtures/assistant_fixture.ts";
 
 // ── Fakes ────────────────────────────────────────────────────────────────────
@@ -141,36 +141,6 @@ afterEach(async () => {
 });
 
 // ── Text ─────────────────────────────────────────────────────────────────────
-
-describe("the index's text helpers", () => {
-  it("cut long text into overlapping pieces at spaces, and keep short text whole", () => {
-    expect(chunk_text("  short  ")).toEqual(["short"]);
-    expect(chunk_text("   ")).toEqual([]);
-    const words = Array.from({ length: 400 }, (_, at) => `word${at}`).join(" ");
-    const pieces = chunk_text(words, 500, 100);
-    expect(pieces.length).toBeGreaterThan(5);
-    expect(pieces.every((piece) => piece.length <= 500)).toBe(true);
-    // Each piece starts with words the one before ended with.
-    expect(pieces[1]!.includes(pieces[0]!.split(" ").at(-1)!)).toBe(true);
-    expect(pieces.join(" ")).toContain("word399");
-    expect(chunk_text("x".repeat(1000), 400, 50).every((piece) => piece.length <= 400)).toBe(true);
-  });
-
-  it("quote each word of a query, hash text, fuse rankings and keep vectors as blobs", () => {
-    expect(fts_query('tiles "OR" grout-colour')).toBe('"tiles"* AND "or"* AND "grout"* AND "colour"*');
-    expect(fts_query("a b", "OR")).toBe('"a"* OR "b"*');
-    expect(fts_query("!!")).toBe("");
-    expect(text_hash("a")).not.toBe(text_hash("b"));
-    expect(text_hash("same")).toBe(text_hash("same"));
-    const fused = fuse_ranks([
-      ["a", "b"],
-      ["b", "c"],
-    ]);
-    expect([...fused].sort((first, second) => second[1] - first[1]).map(([key]) => key)).toEqual(["b", "a", "c"]);
-    const vector = unit([3, 4]);
-    expect([...from_blob(to_blob(vector))]).toEqual([Math.fround(0.6), Math.fround(0.8)]);
-  });
-});
 
 // ── Indexing ─────────────────────────────────────────────────────────────────
 

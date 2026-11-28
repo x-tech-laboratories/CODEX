@@ -5,6 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 
 import { afterEach, describe, expect, it } from "vitest";
 
+import { is_local_endpoint } from "@x-tech-laboratories/x-app/endpoints";
 import { define_plugin } from "@x-tech-laboratories/x-app/plugins";
 
 import { web_plugin } from "../../../src/server/tools/web.ts";
@@ -13,7 +14,6 @@ import { use_assistant_host } from "../../../src/shared/conversations/host.ts";
 import { add_message } from "../../../src/shared/conversations/messages.ts";
 import { turns_of, wait_for_runs } from "../../../src/shared/conversations/run.ts";
 import { engine_tools, type ToolContext } from "../../../src/shared/conversations/tools.ts";
-import { is_local_endpoint } from "../../../src/shared/engines/hosting.ts";
 import { server_tools } from "../../../src/shared/mcp/plugin.ts";
 import { mcp_key_of, type McpServerRecord } from "../../../src/shared/mcp/model.ts";
 import { has_read_private, open_screen } from "../../../src/shared/privacy/screen.ts";

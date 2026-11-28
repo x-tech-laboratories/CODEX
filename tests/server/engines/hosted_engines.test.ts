@@ -9,8 +9,7 @@ import type { Engine, EngineEvent, EngineRequest } from "../../../src/shared/eng
 import { AnthropicModel, anthropic_messages, anthropic_request, ModelRefused } from "../../../src/server/engines/anthropic.ts";
 import { anthropic_plugin, direct_engine, engine_plugins, make_anthropic, make_openai, openai_plugin } from "../../../src/server/engines/index.ts";
 import { OpenAiModel, openai_messages, openai_request } from "../../../src/server/engines/openai.ts";
-import { is_repeating, repeat_window_chars } from "../../../src/server/engines/repetition.ts";
-import { command_words, key_from, max_secret_chars, read_secret } from "../../../src/server/engines/secret_command.ts";
+import { plugin_key, read_secret } from "../../../src/server/engines/secret_command.ts";
 import { start_fake_openai, type FakeOpenAiServer } from "../../fixtures/fake_openai_server.ts";
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -223,32 +222,18 @@ describe("the OpenAI-compatible model", () => {
     await expect(model.complete({ ...ask, signal: cancel.signal })).rejects.toThrow("Cancelled by the user");
   });
 
-  it("tells repetition from prose", () => {
-    expect(is_repeating(loop.repeat(40))).toBe(true);
-    expect(is_repeating("short")).toBe(false);
-    const prose = Array.from({ length: repeat_window_chars / 10 }, (_, index) => `w${index * 7919}x `).join("");
-    expect(is_repeating(prose)).toBe(false);
-  });
 });
 
 // ── Key commands ─────────────────────────────────────────────────────────────
 
 describe("the API key command", () => {
-  it("splits a command line as a shell would, without expanding anything", () => {
-    expect(command_words(`print-key  --name 'my key' "a \\"b\\"" c\\ d $HOME`)).toEqual(["print-key", "--name", "my key", 'a "b"', "c d", "$HOME"]);
-    expect(command_words("   ")).toEqual([]);
-    expect(command_words(`x ''`)).toEqual(["x", ""]);
-    expect(() => command_words(`x 'open`)).toThrow("never closed");
-  });
-
-  it("takes the first line the program prints, and refuses in its own words", async () => {
+  it("refuses in CODEX's words, calling it the API key command and what it prints a key", async () => {
     expect(await read_secret(["printf", "first\r\nsecond\n"])).toBe("first");
     await expect(read_secret(["printf", ""])).rejects.toThrow("The API key command printf printed no usable key.");
-    await expect(read_secret(["printf", "x".repeat(max_secret_chars + 1)])).rejects.toThrow("no usable key");
     await expect(read_secret(["false"])).rejects.toThrow("The API key command false failed with exit code 1.");
-    await expect(read_secret([])).rejects.toThrow("empty");
-    expect(await key_from("")).toBe("");
-    expect(await key_from("printf made-up-key")).toBe("made-up-key");
+    expect(await plugin_key("codex-no-such-plugin", "")).toBe("");
+    expect(await plugin_key("codex-no-such-plugin", "printf made-up-key")).toBe("made-up-key");
+    await expect(plugin_key("codex-no-such-plugin", "x 'open")).rejects.toThrow("The API key command has a quote that is never closed.");
   });
 });
 

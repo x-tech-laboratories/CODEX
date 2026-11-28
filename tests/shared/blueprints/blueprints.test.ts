@@ -3,6 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { define_plugin } from "@x-tech-laboratories/x-app/plugins";
+import { text_hash } from "@x-tech-laboratories/x-app/text_index";
 
 import { content_words, matches_by_words, recall_blueprints, recall_caps, recalled_part, shared_words } from "../../../src/shared/blueprints/recall.ts";
 import { blueprint_item_id } from "../../../src/shared/blueprints/model.ts";
@@ -16,7 +17,6 @@ import { page_only_methods } from "../../../src/shared/store.ts";
 import { open_screen } from "../../../src/shared/privacy/screen.ts";
 import { embed_pending, open_index, sync_documents, use_search_index } from "../../../src/shared/search/indexer.ts";
 import { search } from "../../../src/shared/search/search.ts";
-import { text_hash } from "../../../src/shared/search/text.ts";
 import { bind_methods, context_api } from "../../../src/shared/store.ts";
 import { start_fixture, type Fixture } from "../../fixtures/assistant_fixture.ts";
 

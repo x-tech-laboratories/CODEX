@@ -6,16 +6,16 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { define_plugin, type SettingValues } from "@x-tech-laboratories/x-app/plugins";
-import type { ChatCompletion as HarnessCompletion, ChatCompletionRequest, ChatModel as HarnessModel } from "@x-tech-laboratories/smartharness/model";
 import type { Section } from "@x-tech-laboratories/smartharness/contextBudget";
+import type { ChatCompletion as HarnessCompletion, ChatCompletionRequest, ChatModel as HarnessModel } from "@x-tech-laboratories/smartharness/model";
 import type { McpServerSettings } from "@x-tech-laboratories/smartharness/settings";
 import type { Toolbox } from "@x-tech-laboratories/smartharness/tools";
+import { is_local_endpoint } from "@x-tech-laboratories/x-app/endpoints";
+import { define_plugin, type SettingValues } from "@x-tech-laboratories/x-app/plugins";
 
 import type { ContextPlugin, ContextPluginApi } from "../../shared/collectors/host.ts";
 import { chosen_request, offered_tools, stopped_message, type ChatMessage, type ChatModel } from "../../shared/engines/direct.ts";
 import type { Engine, EngineEvent, EngineRequest, EngineTurn, ToolDefinition, ToolSet } from "../../shared/engines/engine.ts";
-import { is_local_endpoint } from "../../shared/engines/hosting.ts";
 import { smartharness_engine_id, smartharness_manifest } from "../../shared/engines/manifests.ts";
 import { fill, prompts } from "../../shared/prompts/prompts.ts";
 import { explain_failure, key_command_failure } from "./errors.ts";

@@ -3,6 +3,7 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
+import { checked_schedule, describe_schedule } from "@x-tech-laboratories/x-app/cron";
 import { eq, inArray } from "@x-tech-laboratories/x-app/drizzle";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
@@ -10,7 +11,7 @@ import { contexts, items } from "../contexts/schema.ts";
 import { conversation_collector } from "../conversations/model.ts";
 import { context_or_global } from "../contexts/model.ts";
 import { drizzle_of } from "../feature.ts";
-import { checked_schedule, describe_schedule } from "../jobs/schedule.ts";
+import { job_schedule_limits } from "../jobs/model.ts";
 import { jobs } from "../jobs/schema.ts";
 import { offered_api } from "./policy.ts";
 
@@ -96,7 +97,7 @@ function job_words(database: SqlDatabase, lead: string, fields: Args): string {
   if (fields.title !== undefined) parts.push(quote(fields.title));
   if (fields.schedule !== undefined) {
     try {
-      parts.push(describe_schedule(checked_schedule(fields.schedule)));
+      parts.push(describe_schedule(checked_schedule(fields.schedule, job_schedule_limits)));
     } catch {
       parts.push(`on the schedule ${JSON.stringify(fields.schedule)}`);
     }

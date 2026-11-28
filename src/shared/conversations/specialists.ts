@@ -7,8 +7,9 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
+import { untrusted_block } from "@x-tech-laboratories/x-app/untrusted_text";
+
 import type { Engine, EngineRequest, EngineTools, ToolDefinition } from "../engines/engine.ts";
-import { untrusted_block } from "../engines/untrusted.ts";
 import { offered_api } from "../policy/policy.ts";
 import { fill, fill_each, prompts } from "../prompts/prompts.ts";
 import { longest_tool_name, namespace_of, type OpenedTool } from "../tools/offered.ts";

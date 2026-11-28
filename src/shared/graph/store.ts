@@ -8,6 +8,7 @@
 
 import { eq, synced_tables } from "@x-tech-laboratories/x-app/drizzle";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
+import { untrusted_block } from "@x-tech-laboratories/x-app/untrusted_text";
 
 import { id_of, text } from "../api_schemas.ts";
 import { current_caller } from "../caller.ts";
@@ -16,7 +17,6 @@ import { define_feature, drizzle_of, new_id } from "../feature.ts";
 import { capped, listing_caps, shortened } from "../conversations/instructions.ts";
 import type { ToolCallRecord } from "../conversations/model.ts";
 import { start_run } from "../conversations/run.ts";
-import { untrusted_block } from "../engines/untrusted.ts";
 import { may_send, merge_withheld, open_screen, screen_sourced, withheld_line, type Screen, type Screened } from "../privacy/screen.ts";
 import { add_proposal, list_proposals_of } from "../policy/proposals.ts";
 import { parse_sources } from "../privacy/sources.ts";

@@ -4,8 +4,9 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
+import { untrusted_block } from "@x-tech-laboratories/x-app/untrusted_text";
+
 import type { ToolDefinition } from "../engines/engine.ts";
-import { untrusted_block } from "../engines/untrusted.ts";
 import { fill, prompts } from "../prompts/prompts.ts";
 
 // ── Kept results ─────────────────────────────────────────────────────────────

@@ -4,11 +4,10 @@ import { create_plugin_host, type SettingValues } from "@x-tech-laboratories/x-a
 
 import { app_info } from "../../../src/shared/collectors/collector.ts";
 import type { ContextPluginApi } from "../../../src/shared/collectors/host.ts";
-import { ContextOverflow } from "../../../src/shared/engines/direct.ts";
 import type { Engine, EngineEvent, EngineRequest } from "../../../src/shared/engines/engine.ts";
 import { chars_per_token, forget_calibrations } from "../../../src/shared/engines/fitting.ts";
 import { ModelRefused } from "../../../src/server/engines/anthropic.ts";
-import { explain_failure, hide_keys, host_of, overflow_of } from "../../../src/server/engines/errors.ts";
+import { explain_failure } from "../../../src/server/engines/errors.ts";
 import { make_openai, openai_plugin } from "../../../src/server/engines/index.ts";
 import { start_fake_openai, type FakeOpenAiServer, type ScriptedReply } from "../../fixtures/fake_openai_server.ts";
 
@@ -98,14 +97,14 @@ describe("an engine's failures in plain words", () => {
     const events = await collect((await engine_at(endpoint)).run(request, new AbortController().signal));
 
     const port = new URL(endpoint).port;
-    expect(events.at(-1)).toEqual({ type: "error", message: `The engine at 127.0.0.1:${port} cannot be reached. Check that its server is running and that the endpoint under Settings → Assistant → Engine is right.`, detail: expect.any(String) });
+    expect(events.at(-1)).toEqual({ type: "error", message: `The engine at 127.0.0.1:${port} cannot be reached. Check that its server is running and that its endpoint under Settings → Assistant → Engine is right.`, detail: expect.any(String) });
     expect(JSON.stringify(events)).not.toContain(word);
   }, 20_000);
 
   it("says the key was refused, hiding any key the server quotes back", async () => {
     expect(await last_event({ status: 401, error: `Incorrect API key provided: ${key} or sk-abcdef123456.` })).toEqual({
       type: "error",
-      message: expect.stringMatching(/^The engine at 127\.0\.0\.1:\d+ refused the API key\. Check the API key command under Settings → Assistant → Engine\.$/),
+      message: expect.stringMatching(/^The engine at 127\.0\.0\.1:\d+ refused the API key\. Check its API key command under Settings → Assistant → Engine\.$/),
       detail: "401 Incorrect API key provided: [hidden] or [hidden].",
     });
   });
@@ -139,26 +138,13 @@ describe("an engine's failures in plain words", () => {
     expect(await last_event({ status: 500, error: "CUDA out of memory" })).toEqual({ type: "error", message: expect.stringMatching(/^The engine at 127\.0\.0\.1:\d+ could not answer\.$/), detail: "500 CUDA out of memory" });
   });
 
-  it("names a provider's own host when the endpoint is empty, and never a user or what follows it", () => {
-    expect(host_of("", "https://api.openai.com/v1")).toBe("api.openai.com:443");
-    expect(host_of(with_user("http://192.168.1.5:8080/v1", "word"), "")).toBe("192.168.1.5:8080");
-    expect(host_of("not a url", "")).toBe("the address in its settings");
+  it("names a provider's own host when the endpoint is empty, says what to do in CODEX's settings, and keeps a refusal as said", () => {
     expect(explain_failure(Object.assign(new Error("Request timed out."), { name: "APIConnectionTimeoutError" }), { endpoint: "", default_endpoint: "https://api.anthropic.com", model: "m" }).message).toBe(
       "The engine at api.anthropic.com:443 did not answer in time. Check that its server is running and not overloaded, then send again.",
     );
     expect(explain_failure(Object.assign(new Error("404 Not Found"), { status: 404 }), { endpoint: "http://localhost:1234", default_endpoint: "", model: "m" }).message).toBe(
-      "The engine at localhost:1234 has no chat completions at that address. Check the endpoint under Settings → Assistant → Engine; it usually ends in /v1.",
+      "The engine at localhost:1234 has no chat completions at that address. Check its endpoint under Settings → Assistant → Engine; it usually ends in /v1.",
     );
-    expect(hide_keys("key sk-ant-api03-abcdefgh and more")).toBe("key [hidden] and more");
     expect(explain_failure(new ModelRefused("cyber"), { endpoint: "", default_endpoint: "https://api.anthropic.com", model: "m" })).toEqual({ message: "The model declined the request (cyber)." });
-  });
-
-  it("knows a size failure by its words or its status, with the tokens counted when said", () => {
-    expect(overflow_of(Object.assign(new Error("400 prompt is too long: 210000 tokens > 200000 maximum"), { status: 400 }))).toMatchObject({ prompt_tokens: 210_000 });
-    expect(overflow_of(Object.assign(new Error("400 This model's maximum context length is 8192 tokens. However, your messages resulted in 9000 tokens."), { status: 400 }))).toMatchObject({ prompt_tokens: 9000 });
-    expect(overflow_of(Object.assign(new Error("Payload too large"), { status: 413 }))).toMatchObject({ prompt_tokens: null });
-    expect(overflow_of(Object.assign(new Error("400 bad tool schema"), { status: 400 }))).toBeNull();
-    const known = new ContextOverflow("x", 5);
-    expect(overflow_of(known)).toBe(known);
   });
 });

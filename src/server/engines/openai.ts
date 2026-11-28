@@ -3,12 +3,12 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
+import { overflow_of } from "@x-tech-laboratories/x-app/endpoints";
+import { repetition_watch } from "@x-tech-laboratories/x-app/repetition";
 import OpenAI from "openai";
 import type { ChatCompletionChunk, ChatCompletionCreateParamsStreaming, ChatCompletionMessageParam } from "openai/resources/chat/completions";
 
 import type { ChatCompletion, ChatMessage, ChatModel, ChatRequest, FinishReason, ToolCall } from "../../shared/engines/direct.ts";
-import { overflow_of } from "./errors.ts";
-import { repetition_watch } from "./repetition.ts";
 
 // ── Conversions ──────────────────────────────────────────────────────────────
 

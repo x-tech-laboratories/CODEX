@@ -4,16 +4,16 @@
 // ── Imports ──────────────────────────────────────────────────────────────────
 
 import { useEffect, useState } from "react";
+import { may_load, model_label } from "@x-tech-laboratories/x-app/endpoint_models";
 import type { PluginHost, PluginManifest, SettingField } from "@x-tech-laboratories/x-app/plugins";
 import { StateBadge } from "@x-tech-laboratories/x-app/web/react/badges";
 import { CommitInput, Select, Switch } from "@x-tech-laboratories/x-app/web/react/controls";
 import { SettingRow } from "@x-tech-laboratories/x-app/web/react/layout";
 import { use_plugins, type PluginStatus } from "@x-tech-laboratories/x-app/web/react/plugins";
 import { use_resource } from "@x-tech-laboratories/x-app/web/react/states";
-import { ComboField } from "@x-tech-laboratories/x-app/web/react/suggestions";
+import { ListedField, type FieldListing } from "@x-tech-laboratories/x-app/web/react/suggestions";
 
 import type { EngineSummary } from "../../shared/conversations/model.ts";
-import type { EndpointModel, ModelState } from "../../shared/engines/engine.ts";
 import type { EngineModels } from "../../shared/engines/store.ts";
 import { attempt, calls } from "../api.ts";
 import { use_declared } from "../declared/declared.tsx";
@@ -25,21 +25,6 @@ import { start_page_plugins } from "../plugins/plugins.tsx";
 // since each asks the endpoint.
 export function use_engine_models(plugin_id: string, again: unknown[] = []) {
   return use_resource<EngineModels>(() => calls().list_engine_models(plugin_id), [plugin_id, ...again]);
-}
-
-const state_words: Record<Exclude<ModelState, "">, string> = { loaded: "loaded", loading: "loading", unloaded: "not loaded", failed: "failed to load" };
-
-// A model's name with what its server says of it, such as "qwen3 (loaded)".
-export function model_label(model: EndpointModel): string {
-  return model.state ? `${model.id} (${state_words[model.state]})` : model.id;
-}
-
-// Whether the next reply with this model may wait while its server loads it: it is listed as not loaded, or, where
-// the server does not say, it was only just chosen.
-export function may_load(listing: EngineModels | null, model: string, just_chosen: boolean): boolean {
-  const found = listing?.models.find((each) => each.id === model);
-  if (found?.state) return found.state !== "loaded";
-  return just_chosen;
 }
 
 export const loading_note = "The first reply after a switch may take a minute or more while the server loads the model.";
@@ -55,24 +40,11 @@ export async function choose_model(plugin_id: string, model: string, is_declared
 
 // The model as a choice from the endpoint's list, any name still typed and kept on Enter, a pick or leaving the field.
 export function ModelField({ plugin_id, value, placeholder, on_choose }: { plugin_id: string; value: string; placeholder?: string; on_choose: (model: string) => void }) {
-  const listing = use_engine_models(plugin_id, [value]);
-  const [draft, set_draft] = useState(value);
-  useEffect(() => set_draft(value), [value]);
-  const keep = (model: string) => {
-    set_draft(model);
-    if (model.trim() !== value) on_choose(model.trim());
+  const load = async (): Promise<FieldListing> => {
+    const listing = await calls().list_engine_models(plugin_id);
+    return { options: listing.models.map((model) => ({ value: model.id, label: model_label(model) })), problem: listing.problem };
   };
-  const models = listing.data?.models ?? [];
-  return (
-    <span className="model-field">
-      <ComboField label="Model" value={draft} options={models.map((model) => model.id)} placeholder={placeholder} on_change={set_draft} on_take={keep} on_enter={() => keep(draft)} on_blur={() => keep(draft)} />
-      {models.length > 0 ? (
-        <span className="muted small">{models.map(model_label).join(", ")}</span>
-      ) : (
-        listing.data?.problem && <span className="muted small">{listing.data.problem}</span>
-      )}
-    </span>
-  );
+  return <ListedField label="Model" value={value} load={load} again={[plugin_id]} placeholder={placeholder} on_choose={on_choose} />;
 }
 
 const model_hint = "The model's name on that endpoint: pick one it lists, or type any name it takes.";

@@ -1,5 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 
+import { to_blob, unit } from "@x-tech-laboratories/x-app/text_index";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { use_assistant_host } from "../../../src/shared/conversations/host.ts";
@@ -19,7 +20,6 @@ import { open_screen } from "../../../src/shared/privacy/screen.ts";
 import { count_changed, open_index, sync_documents, use_search_index, type IndexPass } from "../../../src/shared/search/indexer.ts";
 import { run_maintenance_job } from "../../../src/shared/maintenance/loop.ts";
 import { search } from "../../../src/shared/search/search.ts";
-import { to_blob, unit } from "../../../src/shared/search/text.ts";
 import { after_index_change, bind_methods, page_only, sync_engine } from "../../../src/shared/store.ts";
 import { start_fixture, type Fixture } from "../../fixtures/assistant_fixture.ts";
 

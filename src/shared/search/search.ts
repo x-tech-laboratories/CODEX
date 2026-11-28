@@ -5,6 +5,7 @@
 
 import { eq, inArray } from "@x-tech-laboratories/x-app/drizzle";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
+import { dot, from_blob, fts_query, fuse_ranks, unit } from "@x-tech-laboratories/x-app/text_index";
 
 import { scope_of } from "../contexts/model.ts";
 import { items } from "../contexts/schema.ts";
@@ -16,7 +17,6 @@ import { parse_sources } from "../privacy/sources.ts";
 import { context_tree, subtree } from "./documents.ts";
 import { find_embedder } from "./indexer.ts";
 import type { HitKind, HitPlace, SearchHit } from "./model.ts";
-import { dot, from_blob, fts_query, fuse_ranks, unit } from "./text.ts";
 
 // ── Search ───────────────────────────────────────────────────────────────────
 

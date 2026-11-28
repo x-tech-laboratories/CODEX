@@ -10,6 +10,7 @@
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { inArray, ne } from "@x-tech-laboratories/x-app/drizzle";
+import { text_hash } from "@x-tech-laboratories/x-app/text_index";
 import { blueprint_collector, blueprint_item_id } from "../blueprints/model.ts";
 import { blueprints } from "../blueprints/schema.ts";
 import { global_context_id } from "../contexts/model.ts";
@@ -23,7 +24,6 @@ import { item_sources } from "../privacy/screen.ts";
 import { parse_sources } from "../privacy/sources.ts";
 import { item_source_stamps } from "../sources/schema.ts";
 import type { HitKind } from "./model.ts";
-import { text_hash } from "./text.ts";
 
 // ── Documents ────────────────────────────────────────────────────────────────
 

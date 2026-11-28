@@ -4,10 +4,11 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { synced_tables } from "@x-tech-laboratories/x-app/drizzle";
 import { positional_args } from "@x-tech-laboratories/x-app/api_spec";
+import { synced_tables } from "@x-tech-laboratories/x-app/drizzle";
 import { settings_of } from "@x-tech-laboratories/x-app/settings";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
+import { untrusted_block } from "@x-tech-laboratories/x-app/untrusted_text";
 
 import { id_of, text } from "../api_schemas.ts";
 import { contexts_feature } from "../contexts/store.ts";
@@ -16,7 +17,6 @@ import { add_message, call_at, list_messages, message_of, update_tool_call, type
 import { has_conversation } from "../conversations/records.ts";
 import { define_feature } from "../feature.ts";
 import { record_tool_send } from "../privacy/store.ts";
-import { untrusted_block } from "../engines/untrusted.ts";
 import { is_plugin_tool_name, tool_source_of } from "../tools/model.ts";
 import { find_plugin_tool, run_tool } from "../tools/offered.ts";
 import { write_setting } from "../settings.ts";

@@ -5,6 +5,7 @@
 // ── Imports ──────────────────────────────────────────────────────────────────
 
 import type { JsonSchema } from "@x-tech-laboratories/x-app/api_spec";
+import type { ModelListing } from "@x-tech-laboratories/x-app/endpoint_models";
 
 // ── Request ──────────────────────────────────────────────────────────────────
 
@@ -68,19 +69,8 @@ export type EngineEvent =
 
 // ── Models ───────────────────────────────────────────────────────────────────
 
-// Whether a model is in memory on its server, as a llama.cpp router says of each it holds; empty when the server does not say.
-export type ModelState = "loaded" | "loading" | "unloaded" | "failed" | "";
-
-export interface EndpointModel {
-  id: string;
-  state: ModelState;
-}
-
-// The models an engine's endpoint offers; an empty list with the reason when it lists none or could not be asked.
-export interface ModelListing {
-  models: EndpointModel[];
-  problem: string;
-}
+// A model's load state and an endpoint's list of models, as X-App reads them.
+export type { EndpointModel, ModelListing, ModelState } from "@x-tech-laboratories/x-app/endpoint_models";
 
 // ── Engine ───────────────────────────────────────────────────────────────────
 

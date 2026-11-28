@@ -3,10 +3,10 @@
 // ── Imports ──────────────────────────────────────────────────────────────────
 
 import Anthropic from "@anthropic-ai/sdk";
+import { overflow_of } from "@x-tech-laboratories/x-app/endpoints";
+import { repetition_watch } from "@x-tech-laboratories/x-app/repetition";
 
 import type { ChatCompletion, ChatMessage, ChatModel, ChatRequest, ToolCall } from "../../shared/engines/direct.ts";
-import { overflow_of } from "./errors.ts";
-import { repetition_watch } from "./repetition.ts";
 
 // ── Conversions ──────────────────────────────────────────────────────────────
 

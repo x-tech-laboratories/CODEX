@@ -6,7 +6,6 @@ import { use_assistant_host } from "../../../src/shared/conversations/host.ts";
 import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
 import { engine_tools, type ToolContext } from "../../../src/shared/conversations/tools.ts";
 import { is_hosted } from "../../../src/shared/engines/engine.ts";
-import { is_local_endpoint } from "../../../src/shared/engines/hosting.ts";
 import { brings_outside_content, offered_api } from "../../../src/shared/policy/policy.ts";
 import { result_screeners, screen_result } from "../../../src/shared/privacy/results.ts";
 import { local_screen, open_screen, type Screen } from "../../../src/shared/privacy/screen.ts";
@@ -41,14 +40,6 @@ async function tools_of(fixture: Fixture, is_hosted_engine: boolean): Promise<{ 
 }
 
 describe("hosted and local engines", () => {
-  it("count an endpoint local only on a loopback or private-network address", () => {
-    for (const local of ["http://localhost:11434/v1", "http://127.0.0.1:8080/v1", "http://10.1.2.3/v1", "http://172.20.0.5/v1", "http://192.168.1.9:11434/v1", "http://169.254.1.1/", "http://[::1]:8080/v1", "http://[fd12:3456::1]/v1", "http://[fe80::1]/", "http://[::ffff:192.168.1.2]/", "http://ollama.localhost/"]) {
-      expect(is_local_endpoint(local), local).toBe(true);
-    }
-    for (const hosted of ["", "not a url", "https://api.openai.com/v1", "http://172.32.0.1/", "http://192.169.1.1/", "http://8.8.8.8/", "http://[2001:db8::1]/", "http://[::ffff:8.8.8.8]/", "http://ollama.lan/", "http://300.1.1.1/"]) {
-      expect(is_local_endpoint(hosted), hosted).toBe(false);
-    }
-  });
 
   it("say Anthropic is hosted, an OpenAI-compatible endpoint by its address, and any engine that does not say is hosted", async () => {
     const fixture = start_fixture();

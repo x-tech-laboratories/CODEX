@@ -7,7 +7,7 @@
 
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
-import { untrusted_block } from "../engines/untrusted.ts";
+import { untrusted_block } from "@x-tech-laboratories/x-app/untrusted_text";
 import { may_send, note_source, type Screen, type Screened } from "../privacy/screen.ts";
 import { fill, prompts } from "../prompts/prompts.ts";
 import { read_setting, write_setting } from "../settings.ts";

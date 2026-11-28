@@ -4,9 +4,9 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
-import type { MenuItem } from "@x-tech-laboratories/x-app/web/menus";
 import { age } from "@x-tech-laboratories/x-app/web/format";
+import type { MenuItem } from "@x-tech-laboratories/x-app/web/menus";
+import { use_follow_tail } from "@x-tech-laboratories/x-app/web/react/following";
 import { AddIcon, ChevronDownIcon, EditIcon, Icon } from "@x-tech-laboratories/x-app/web/react/icons";
 import { FormGroup } from "@x-tech-laboratories/x-app/web/react/layout";
 import { Markdown } from "@x-tech-laboratories/x-app/web/react/markdown";
@@ -17,6 +17,7 @@ import { use_now } from "@x-tech-laboratories/x-app/web/react/time";
 import { toast } from "@x-tech-laboratories/x-app/web/react/toasts";
 import { use_watch } from "@x-tech-laboratories/x-app/web/react/watch";
 import { ArrowDown, Send, Square } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 
 import { global_context_id } from "../../shared/contexts/model.ts";
 import { conversation_item_id, reply_parts, type AssistantStatus, type ConversationMessage, type ConversationSummary } from "../../shared/conversations/model.ts";
@@ -29,7 +30,6 @@ import { open_conversation, take_wanted, wanted_watch } from "./selection.ts";
 import { Mascot } from "./Mascot.tsx";
 import { lasting_mood, moment_after, mood_summary, type MascotMood } from "./mascot.ts";
 import { use_conversation, type LiveRun } from "./use_conversation.ts";
-import { use_pinned_scroll } from "./pinned_scroll.ts";
 import { TaskList } from "./TaskList.tsx";
 import { CallTree, grouped_parts } from "./CallTree.tsx";
 import { Thinking } from "./Thinking.tsx";
@@ -409,7 +409,7 @@ export function AssistantPane({ context_id }: { context_id: string | null }) {
   const asked_text = (id: string) => data?.messages.find((message) => message.id === id)?.text ?? null;
   // The messages follow what is new only while the reader is at their bottom; another conversation starts at its end.
   const content = useMemo(() => ({}), [data, run, blueprint_proposals.data]);
-  const tail = use_pinned_scroll<HTMLDivElement>(content);
+  const tail = use_follow_tail<HTMLDivElement>(content);
   useEffect(() => {
     tail.jump();
   }, [shown_id]);
@@ -447,7 +447,7 @@ export function AssistantPane({ context_id }: { context_id: string | null }) {
           </>
         )}
       </div>
-      {!tail.pinned && (
+      {!tail.following && (
         <button type="button" className="assistant-jump" onClick={tail.jump}>
           <ArrowDown size={14} /> Jump to latest
         </button>

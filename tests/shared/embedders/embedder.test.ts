@@ -6,7 +6,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import { create_plugin_host } from "@x-tech-laboratories/x-app/plugins";
 
 import { embedder_plugins, openai_embedder } from "../../../src/server/embedders/openai.ts";
-import { explain_embedder_failure } from "../../../src/server/engines/errors.ts";
 import { app_info } from "../../../src/shared/collectors/collector.ts";
 import type { ContextPluginApi } from "../../../src/shared/collectors/host.ts";
 import { openai_embedder_id } from "../../../src/shared/embedders/manifests.ts";
@@ -112,28 +111,17 @@ describe("the OpenAI-compatible embedder", () => {
 });
 
 describe("an embedder's failures in plain words", () => {
-  const explain = (error: unknown) => explain_embedder_failure(error, "http://10.0.0.5:8081/v1", "http://localhost:11434/v1", "small");
-  const answered = (status: number, text = `answered ${status}`) => Object.assign(new Error(text), { status });
-
-  it("names the endpoint by host and port, says what to do, and keeps the raw text as detail", () => {
-    const refused = Object.assign(new TypeError("fetch failed"), { cause: Object.assign(new Error("connect"), { code: "ECONNREFUSED" }) });
-    expect(explain(refused)).toEqual({ message: "The embedder at 10.0.0.5:8081 cannot be reached. Check that its server is running and that its endpoint under Settings → Index is right.", detail: "fetch failed (ECONNREFUSED)" });
-    expect(explain(Object.assign(new Error("slow"), { code: "ETIMEDOUT" })).message).toBe("The embedder at 10.0.0.5:8081 did not answer in time. Check that its server is running and not overloaded.");
-    expect(explain(answered(401)).message).toBe("The embedder at 10.0.0.5:8081 refused the API key. Check its API key command under Settings → Index.");
-    expect(explain(answered(404, "answered 404: model not found")).message).toBe("The embedder at 10.0.0.5:8081 does not know the model “small”. Check the model's name under Settings → Index.");
-    expect(explain(answered(404)).message).toBe("The embedder at 10.0.0.5:8081 has no embeddings at that address. Check its endpoint under Settings → Index; it usually ends in /v1.");
-    expect(explain(answered(429)).message).toBe("The embedder at 10.0.0.5:8081 is limiting how often it is asked. Indexing tries again later.");
-    expect(explain(answered(500))).toEqual({ message: "The embedder at 10.0.0.5:8081 could not answer.", detail: "answered 500" });
-  });
-
-  it("names an endpoint's port from its scheme when the address gives none", () => {
-    expect(explain_embedder_failure(new TypeError("fetch failed"), "https://embed.example.org/v1", "", "m").message).toMatch(/^The embedder at embed\.example\.org:443 /);
-    expect(explain_embedder_failure(new TypeError("fetch failed"), "http://embed.example.org/v1", "", "m").message).toMatch(/^The embedder at embed\.example\.org:80 /);
-    expect(explain_embedder_failure(new TypeError("fetch failed"), "not an address", "", "m").message).toMatch(/^The embedder at the address in its settings /);
-  });
-
-  it("keeps a failure already in plain words as it is, and names the default endpoint when none is set", () => {
-    expect(explain(new Error("Set the embedding model under Settings → Index."))).toEqual({ message: "Set the embedding model under Settings → Index." });
-    expect(explain_embedder_failure(new TypeError("fetch failed"), "", "http://localhost:11434/v1", "m").message).toMatch(/^The embedder at localhost:11434 cannot be reached/);
+  it("names the endpoint by host and port and says what to do in CODEX's settings", async () => {
+    let status = 401;
+    const fake = await start_endpoint(() => ({ status, body: { error: "no" } }));
+    const embedder = openai_embedder(() => ({ endpoint: fake.endpoint, model: "small", dimensions: 3 }));
+    const at = `The embedder at ${new URL(fake.endpoint).host}`;
+    await expect(embedder.embed(["a"])).rejects.toThrow(`${at} refused the API key. Check its API key command under Settings → Index.`);
+    status = 404;
+    await expect(embedder.embed(["a"])).rejects.toThrow(`${at} has no embeddings at that address. Check its endpoint under Settings → Index; it usually ends in /v1.`);
+    status = 429;
+    await expect(embedder.embed(["a"])).rejects.toThrow(`${at} is limiting how often it is asked. Indexing tries again later.`);
+    status = 500;
+    await expect(embedder.embed(["a"])).rejects.toThrow(`${at} could not answer.`);
   });
 });

@@ -5,11 +5,11 @@
 
 import { input_schema, positional_args, type JsonSchema } from "@x-tech-laboratories/x-app/api_spec";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
+import { untrusted_block } from "@x-tech-laboratories/x-app/untrusted_text";
 
 import { open_plugin_host } from "../collectors/host.ts";
 import { stored_guidance } from "../guidance/store.ts";
 import { type EngineTools, type ToolOutcome } from "../engines/engine.ts";
-import { untrusted_block } from "../engines/untrusted.ts";
 import { is_read_only } from "../page_api.ts";
 import { approval_only_calls, brings_outside_content, core_tools, decide, engine_page_sizes, is_offered, level_of, offered_api, proposing_calls, type Decision, type Presence } from "../policy/policy.ts";
 import { clip_excerpt } from "../graph/writing.ts";
@@ -35,7 +35,6 @@ import { read_kept, read_result_name, read_result_tool, result_id, shown_result,
 import { calls_before_nudge, engine_set_answer, no_list_reminder, read_task_list, set_task_list_brief, set_task_list_tool, task_list_part, task_list_reminder, type TaskStep } from "./task_list.ts";
 
 // ── Tools ────────────────────────────────────────────────────────────────────
-
 
 function as_text(value: unknown): string {
   return value === undefined ? "Done." : typeof value === "string" ? value : JSON.stringify(value);
