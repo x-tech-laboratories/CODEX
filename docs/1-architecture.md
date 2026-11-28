@@ -73,7 +73,7 @@ remakes an empty Global).
 
 ## Collectors
 
-A collector is an X-Libs plugin providing a `collector` (`src/shared/collectors/collector.ts`): `search` finds items in
+A collector is an X-App plugin providing a `collector` (`src/shared/collectors/collector.ts`): `search` finds items in
 its app, `resolve` says what became of the ones kept, `read` gives one item's whole current content and attributes
 (`ReadItem`: `content` and `attributes`, each a label, relation or tag with its value), `manual` takes an item typed in
 by hand, and `pushed_from` says how items reach it from elsewhere. `content` gives items' text for the local search
@@ -127,7 +127,7 @@ device's alone, never synced, keyed by the kept item's id, holding no text); `do
 item's `source_hash`, so the index asks `content` again only for an item whose `changed_at` moved, even when its
 snippet did not. Removing the app forgets its cursor and stamps.
 
-X-Libs `item_client` (moved there from `client.ts`) makes the calls with the arguments as a JSON list, which every X-app's API takes (an X-Libs call table
+X-App `item_client` (moved there from `client.ts`) makes the calls with the arguments as a JSON list, which every X-app's API takes (an X-App call table
 takes nothing else), at `POST /api/call/<method>`, the Application Standard's path for every app, falling back to
 `POST /api/<method>` only for an older X-Tasks server that answers nowhere else, remembering per address the one that
 answered. Its failures are plain: an address nothing answers at, or
@@ -148,7 +148,7 @@ A feed may name a `group` in its app, such as the X-Tasks filter group a tag is 
 makes a context for the group with one inside following each of its outer feeds, and records the group in
 `context_seeds`; `list_feed_group_news` then offers the group's feeds that no context inside it follows yet.
 
-Plugin keys are kept in the synced `plugins` setting. `get_settings` hides them with X-Libs `hide_secrets`, and
+Plugin keys are kept in the synced `plugins` setting. `get_settings` hides them with X-App `hide_secrets`, and
 `set_setting` puts the stored key back when the hidden one returns, so the page, the API and MCP never read a key.
 
 `src/server/refreshing.ts` refreshes every item once `refresh_minutes` have passed, checking each minute, on the server
@@ -315,7 +315,7 @@ notice saying how many entities and links it proposed, and how many drops. No ba
 
 ### The views
 
-`src/web/graph/` draws the graph with X-Libs' `GraphView` (on force-graph), every colour from Halon's tokens:
+`src/web/graph/` draws the graph with X-App's `GraphView` (on force-graph), every colour from Halon's tokens:
 contexts as squares in the accent, items as circles by kind, entities as hexagons, proposed links dashed, and lines
 labelled "holds" for where contexts and items sit. The same `GraphPanel` is a context's **Graph** view (`set_context_view`
 takes `graph`), with a switch to show everything, and the **Graph** page in the sidebar (`#/graph`, or
@@ -333,7 +333,7 @@ contexts they are linked to, directly or through an item, so `search_index` find
 
 ## Items for other apps
 
-`src/shared/items/` answers the Application Standard's item calls through X-Libs `item_calls`, scheme `codex`, for
+`src/shared/items/` answers the Application Standard's item calls through X-App `item_calls`, scheme `codex`, for
 CODEX's own things alone: `context`, `conversation` and `entity`, each id the kind and CODEX's id (`context:<id>`),
 since a conversation kept from before conversations were items has its context's id. Search matches every word of the
 query in a context's name and notes, a conversation's title (its first message clipped, until named) and the notes on
@@ -368,7 +368,7 @@ which the NixOS module's `programs.codex.declared` writes. `read_declarations` (
 plugins' manifests: an entry's settings must be its manifest's and fit their fields; a secret field is taken only as
 `<key>_file` and an engine's or the embedder's key only as `key_file`, never `api_key_command`; an MCP server gets the
 id `cfg-<id>` so it never meets one the user added. What is wrong goes into `problems`, on the entry or the whole,
-and only that part is left out. `keep_declared` reads the file at start and with X-Libs `watch_config` when it changes,
+and only that part is left out. `keep_declared` reads the file at start and with X-App `watch_config` when it changes,
 then lists each declared MCP server's tools in the background.
 
 Where the store runs, `use_declared` (`current.ts`) sets the declarations and the reader of secret files
@@ -428,7 +428,7 @@ the login entry.
 ## History
 
 `src/shared/history/store.ts` keeps a version of a context, its row, its memberships, its feeds and the graph's links to
-it, and of each entity and link of the graph, after every write through X-Libs `create_history`. Restoring a removed
+it, and of each entity and link of the graph, after every write through X-App `create_history`. Restoring a removed
 context brings back each of its links that is gone while both its ends exist, leaving a link still there as it is. Versions sync; writes that arrive by sync are recorded by the device that made them.
 
 ## The assistant
@@ -438,7 +438,7 @@ an engine plugin that reaches CODEX's data only through CODEX's own calls, under
 
 ### Engines
 
-An engine is an X-Libs plugin providing an `engine` (`src/shared/engines/engine.ts`), beside the collectors in the
+An engine is an X-App plugin providing an `engine` (`src/shared/engines/engine.ts`), beside the collectors in the
 same plugin host. It has a label and a `model()`, and `run(request, signal)` gives back an async iterable of events:
 text, reasoning (a reasoning model's thinking, shown while it streams and kept with the reply, never sent back), a notice for the user (such as their message
 shortened to fit), a tool call started, its result, usage, done with the final text, or an error with a plain message
@@ -502,7 +502,7 @@ use and the declared one; it is open to tokens like `get_assistant_status`, and 
 settings for the user's own engine, or on this device for a declared one (under Declared configuration). The page
 writes the user's own engine's model through its plugin host (`choose_model`), as every other plugin setting, so the
 records it writes whole keep it. Settings shows the engines' rows with `EngineSettings` (`src/web/engines/`), laid out
-as X-Libs `PluginSettings` but with Model as an X-Libs `ComboField` over the list, kept on Enter, a pick or leaving
+as X-App `PluginSettings` but with Model as an X-App `ComboField` over the list, kept on Enter, a pick or leaving
 the field; a declared engine's row shows its model the same way, with a button back to the declared one. The pane's
 head (`PaneModel`) shows a compact `Select` of the list beside the engine when there is one, the model as text when
 not, and, while the chosen model is listed as not loaded (or was just chosen where the server does not say), that the
@@ -652,15 +652,14 @@ is never sent them.
 
 The settings that keep the user in charge (`user_only_settings` in `page_api.ts`: `action_policy`, `source_marks`,
 `engine`, `embedder`, `hosted_log.keep_days`, `plugins` and `item_sources`) are written only from the page: `is_user_only_setting_write`
-is the rule CODEX gives X-Libs `page_only_calls`, so the server's sign-in refuses `set_setting` on any of them to every
+is the rule CODEX gives X-App `page_only_calls`, so the server's sign-in refuses `set_setting` on any of them to every
 token and both MCP endpoints refuse it, as they refuse the page-only calls. Sync honours the same list: the server's
 `register_sync_routes` takes a change to one of these rows (`device_only`) only from the user's own devices, a token
 the device sign-in made, and refuses the whole exchange, and any replace, to a program's token. Full tokens made
-before X-Libs 0.84.0 kept their kind cannot be told apart and count as devices; Your account marks each device's token,
-so an older program token can be revoked. Backups honour the same rule: the server serves them at `/api/backup/<method>`
-through X-Libs' call table, for an admin, and a hook on that route (`user_only_backup_calls` in `page_api.ts`:
-`restore_backup`, `remove_backup` and `set_backup_schedule`) refuses them, by the route's decoded name, to every
-request not made by a session or the trusted proxy, so no token, an admin's or a device's included, can restore a
+before X-App 0.84.0 kept their kind cannot be told apart and count as devices; Your account marks each device's token,
+so an older program token can be revoked. Backups honour the same rule: X-App's base app serves them at
+`/api/backups/<method>`, for an admin, and refuses its `user_only_backup_calls` (`restore_backup`, `remove_backup` and
+`set_backup_schedule`), by the route's decoded name, to every request not made by a session or the trusted proxy, so no token, an admin's or a device's included, can restore a
 crafted backup over the settings above, delete backups or schedule fewer kept. Listing, taking a backup and reading the
 schedule stay open to an admin's token. No backup call is in the api spec, so neither MCP endpoint offers one, and
 the desktop daemon serves its backups only over its socket to the window.
@@ -696,7 +695,7 @@ Once a run has read outside content, every change it asks for becomes a proposal
 graph link (`propose_link_drop`, under Engines and the graph) is one at every level, with reason `drop`. Approving
 (`resolve_proposal`) runs the call through the store as the page would, so History records it, and adds an event to the
 conversation saying the user approved it and what came back; rejecting adds one saying so. `resolve_proposal` and
-`set_action_level` (and the privacy feature's `set_source_mark`) answer only the page: `page_only_methods` in `page_api.ts` marks their specs `page_only` (X-Libs `api_spec`), so the server's sign-in refuses them to every bearer token, the
+`set_action_level` (and the privacy feature's `set_source_mark`) answer only the page: `page_only_methods` in `page_api.ts` marks their specs `page_only` (X-App `api_spec`), so the server's sign-in refuses them to every bearer token, the
 daemon takes them over its socket from the window, neither MCP endpoint lists them, and the OpenAPI document marks them `x-page-only`. The engine reads those
 events at the start of the user's next message. The policy's own calls and the conversations' are never offered.
 
@@ -910,7 +909,7 @@ specialists (its doc 1, "Agents").
   `instructions` from its initialize answer are that text, kept on its record (`instructions`, capped at 2,000
   characters) when its tools are listed and fenced like its descriptions; the bundled X-Tasks, Trilium and Web plugins
   give guidance of their own written from what their code does. The user's is Markdown in each tool plugin's and source
-  app's dialog under Plugins (`GuidanceField`, an X-Libs `RichText`), kept by source in the synced, user-only setting
+  app's dialog under Plugins (`GuidanceField`, an X-App `RichText`), kept by source in the synced, user-only setting
   `plugin_guidance` (`set_plugin_guidance`, page-only, at most 4,000 characters), and holds where the two differ. The
   specialist's instructions get both whole (`guidance_text`); the run's own instructions get each offered plugin's and
   app's shortened to 300 characters a part (`guidance_part`), whether or not the engine then chooses specialists, since
@@ -985,7 +984,7 @@ job's unless one was picked or asked for (`selection.ts`: an item's title, a sea
 which a `codex://conversation/<id>` link opens, go to a context holding it and open the pane on it); New
 conversation leaves the box sending to a new one. `use_conversation` loads the one shown and lays the streamed events
 over it until the kept answer arrives; a reply keeps being written while the user looks at another. Tool calls are
-rows of an X-Libs `Tree` (`CallTree.tsx`), each run of calls made one after another one tree where it was made in the
+rows of an X-App `Tree` (`CallTree.tsx`), each run of calls made one after another one tree where it was made in the
 reply (`grouped_parts`; a call keeps `text_at`, how far into the reply's text it came; one kept before that was
 recorded shows ahead of the text): CODEX's own calls at the top, an ask's row naming the specialist it asked and
 folding open onto that specialist's calls, each row named by its id path (`call_nodes`) with its outcome, a proposed
@@ -996,7 +995,7 @@ unless the user has scrolled up, and never handing its scroll on to the messages
 (`reply_parts` places it among the text and calls), folded under Thinking once the reply ends and after a reload, and a
 specialist's stretches show among its calls in the ask's detail. While a specialist works its ask's row is picked
 until the reader picks another or closes it, the row says "Asking the <label> specialist…" with the time so far, the
-detail shows an indeterminate X-Libs `ProgressBar`, and its thinking and text so far stream in among its calls (`nested_parts`, the text after the
+detail shows an indeterminate X-App `ProgressBar`, and its thinking and text so far stream in among its calls (`nested_parts`, the text after the
 thinking before each call); the page keeps the text in the live run's `specialists`, by the ask's id, and drops it once
 the kept answer arrives. The messages, and each Thinking box, follow new content only while the reader is at their
 bottom (X-App's `use_follow_tail` in `web/react/following`): only scrolling up lets go, so content growing or the box's own
@@ -1055,7 +1054,7 @@ ask the engine to offer to save or amend a blueprint when the user has just taug
 
 The page (`src/web/blueprints/`): the **Blueprints** page (`#/blueprints`) with what waits, those that apply
 everywhere and those in contexts, and **New blueprint**; a blueprint in the workspace (`#/blueprint/<id>`) with its
-fields (the title, "applies when" and the body in X-Libs' `RichText`), Save (Save and make active for a proposed one),
+fields (the title, "applies when" and the body in X-App's `RichText`), Save (Save and make active for a proposed one),
 where it applies, Retire or Bring back, Delete and History; and `BlueprintProposalCard`, the whole text of a new one or
 a line diff (`diff.ts`) of a change, with Accept and Reject, shown on both pages and under its conversation in the
 pane, whose ⋮ menu has **Save as blueprint**. A context's menu has **New blueprint…**, and its items list blueprints

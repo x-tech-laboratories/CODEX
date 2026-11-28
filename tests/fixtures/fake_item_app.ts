@@ -1,5 +1,5 @@
-// A small app answering the standard item calls through X-Libs `items` on a random local port, behind a bearer token,
-// with its calls at POST <prefix><method> taking a JSON list as an X-Libs call table does, for tests and for driving
+// A small app answering the standard item calls through X-App `items` on a random local port, behind a bearer token,
+// with its calls at POST <prefix><method> taking a JSON list as an X-App call table does, for tests and for driving
 // CODEX's Settings against an app. With with_text, notes have text beyond their snippet and get_item_texts answers.
 
 import fastify, { type FastifyInstance } from "fastify";
@@ -25,7 +25,7 @@ export interface FakeItemApp {
 
 export interface FakeItemAppOptions {
   token?: string;
-  // Where calls are taken: "/api/" as an X-Libs call table serves them, or "/api/call/" as CODEX does.
+  // Where calls are taken: "/api/" as an X-App call table serves them, or "/api/call/" as CODEX does.
   prefix?: "/api/" | "/api/call/";
   // Calls the app does not answer, to see a missing one named.
   without?: (keyof ItemMethods | keyof ItemTextMethods)[];

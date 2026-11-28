@@ -610,7 +610,7 @@ context points to are not CODEX's items; their own apps answer for them.
 
 - **More of the assistant:** SmartHarness as an engine, in the order
   [docs/4-merge-with-x-context.md](docs/4-merge-with-x-context.md) gives.
-- **Notifications from the server** through X-Libs' channels; only the desktop app notifies so far.
+- **Notifications from the server** through X-App's channels; only the desktop app notifies so far.
 - **Android.** Collectors need Node, so a phone app would show what is kept but search nothing; it waits for collectors
   that run on the server alone.
 - **CSV export.** Contexts export and import as JSON only so far.
