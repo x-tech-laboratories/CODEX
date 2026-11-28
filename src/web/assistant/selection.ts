@@ -3,7 +3,7 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { create_watch } from "@x-tech-laboratories/x-libs/web/watch";
+import { create_watch } from "@x-tech-laboratories/x-app/web/watch";
 
 import { global_context_id } from "../../shared/contexts/model.ts";
 import { conversation_route } from "../../shared/conversations/model.ts";

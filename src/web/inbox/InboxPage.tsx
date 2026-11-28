@@ -7,13 +7,13 @@
 
 import { useState } from "react";
 import { CalendarClock, Inbox as InboxGlyph, Lightbulb, Newspaper, ScrollText, Shapes, Waypoints } from "lucide-react";
-import { Chip, Chips } from "@x-tech-laboratories/x-libs/web/react/badges";
-import { confirm_dialog } from "@x-tech-laboratories/x-libs/web/react/dialog";
-import { Icon, type IconGlyph } from "@x-tech-laboratories/x-libs/web/react/icons";
-import { FormGroup, PageHeading, SelectionBar } from "@x-tech-laboratories/x-libs/web/react/layout";
-import { Empty, Loaded } from "@x-tech-laboratories/x-libs/web/react/states";
-import { Age } from "@x-tech-laboratories/x-libs/web/react/time";
-import { toast } from "@x-tech-laboratories/x-libs/web/react/toasts";
+import { Chip, Chips } from "@x-tech-laboratories/x-app/web/react/badges";
+import { confirm_dialog } from "@x-tech-laboratories/x-app/web/react/dialog";
+import { Icon, type IconGlyph } from "@x-tech-laboratories/x-app/web/react/icons";
+import { FormGroup, PageHeading, SelectionBar } from "@x-tech-laboratories/x-app/web/react/layout";
+import { Empty, Loaded } from "@x-tech-laboratories/x-app/web/react/states";
+import { Age } from "@x-tech-laboratories/x-app/web/react/time";
+import { toast } from "@x-tech-laboratories/x-app/web/react/toasts";
 import { MessageSquare } from "lucide-react";
 
 import type { InboxEntry, InboxKind } from "../../shared/inbox/model.ts";

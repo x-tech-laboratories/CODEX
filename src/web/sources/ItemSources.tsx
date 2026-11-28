@@ -5,9 +5,9 @@
 
 import { useState, type FormEvent } from "react";
 
-import { Dialog, SettingsDialogRow, confirm_dialog, open_dialog } from "@x-tech-laboratories/x-libs/web/react/dialog";
-import { FormRow, SettingRow } from "@x-tech-laboratories/x-libs/web/react/layout";
-import { Loaded } from "@x-tech-laboratories/x-libs/web/react/states";
+import { Dialog, SettingsDialogRow, confirm_dialog, open_dialog } from "@x-tech-laboratories/x-app/web/react/dialog";
+import { FormRow, SettingRow } from "@x-tech-laboratories/x-app/web/react/layout";
+import { Loaded } from "@x-tech-laboratories/x-app/web/react/states";
 
 import type { ItemSourceSummary } from "../../shared/sources/model.ts";
 import { attempt, calls, data_watch, succeeds, use_data } from "../api.ts";

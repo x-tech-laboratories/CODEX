@@ -3,8 +3,8 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { and, eq, inArray } from "@x-tech-laboratories/x-libs/drizzle";
-import { in_transaction, type SqlDatabase } from "@x-tech-laboratories/x-libs/sql";
+import { and, eq, inArray } from "@x-tech-laboratories/x-app/drizzle";
+import { in_transaction, type SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { feed_key, item_id_of, type CollectorSummary, type Feed, type FoundItem, type ReadItem } from "../collectors/collector.ts";
 import { open_plugin_host } from "../collectors/host.ts";

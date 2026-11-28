@@ -4,10 +4,10 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { synced_tables } from "@x-tech-laboratories/x-libs/drizzle";
-import { positional_args } from "@x-tech-laboratories/x-libs/api_spec";
-import { settings_of } from "@x-tech-laboratories/x-libs/settings";
-import type { SqlDatabase } from "@x-tech-laboratories/x-libs/sql";
+import { synced_tables } from "@x-tech-laboratories/x-app/drizzle";
+import { positional_args } from "@x-tech-laboratories/x-app/api_spec";
+import { settings_of } from "@x-tech-laboratories/x-app/settings";
+import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { id_of, text } from "../api_schemas.ts";
 import { contexts_feature } from "../contexts/store.ts";

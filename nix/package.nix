@@ -51,7 +51,7 @@ buildNpmPackage {
     mkdir -p $out/lib/codex/src $out/lib/codex/out
     cp -r package.json node_modules $out/lib/codex/
     cp -r out/web $out/lib/codex/out/
-    cp -r src/server src/shared $out/lib/codex/src/
+    cp -r src/app.ts src/server src/shared $out/lib/codex/src/
 
     makeWrapper ${lib.getExe nodejs_24} $out/bin/codex \
       --add-flags "--disable-warning=ExperimentalWarning $out/lib/codex/src/server/main.ts" \

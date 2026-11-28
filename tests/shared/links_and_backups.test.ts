@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { default_backup_schedule } from "@x-tech-laboratories/x-libs/backups";
+import { default_backup_schedule } from "@x-tech-laboratories/x-app/backups";
 
 import { codex_backup_naming, read_schedule } from "../../src/shared/backups.ts";
 import { app_link, link_scheme, route_of_link } from "../../src/shared/links.ts";

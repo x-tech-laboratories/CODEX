@@ -2,7 +2,7 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import type { SqlDatabase } from "@x-tech-laboratories/x-libs/sql";
+import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { find_engine } from "../conversations/run.ts";
 import { is_hosted } from "../engines/engine.ts";

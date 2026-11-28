@@ -4,9 +4,9 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { synced_tables } from "@x-tech-laboratories/x-libs/drizzle";
-import { settings_of } from "@x-tech-laboratories/x-libs/settings";
-import type { SqlDatabase } from "@x-tech-laboratories/x-libs/sql";
+import { synced_tables } from "@x-tech-laboratories/x-app/drizzle";
+import { settings_of } from "@x-tech-laboratories/x-app/settings";
+import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { define_feature } from "../feature.ts";
 import { job_host } from "../jobs/runner.ts";

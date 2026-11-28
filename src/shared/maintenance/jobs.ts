@@ -6,8 +6,8 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { and, eq, inArray, ne } from "@x-tech-laboratories/x-libs/drizzle";
-import type { SqlDatabase } from "@x-tech-laboratories/x-libs/sql";
+import { and, eq, inArray, ne } from "@x-tech-laboratories/x-app/drizzle";
+import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { context_items, contexts, items } from "../contexts/schema.ts";
 import { assistant_host } from "../conversations/host.ts";

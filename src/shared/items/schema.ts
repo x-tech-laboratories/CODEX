@@ -2,7 +2,7 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { primaryKey, sqliteTable, text } from "@x-tech-laboratories/x-libs/drizzle";
+import { primaryKey, sqliteTable, text } from "@x-tech-laboratories/x-app/drizzle";
 
 // ── Tables ───────────────────────────────────────────────────────────────────
 

@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
-import "@x-tech-laboratories/x-libs/web/react/test_stubs";
+import "@x-tech-laboratories/x-app/web/react/test_stubs";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 
-import type { Client } from "@x-tech-laboratories/x-libs/electron/bridge";
-import { Dialogs } from "@x-tech-laboratories/x-libs/web/react/dialog";
+import type { Client } from "@x-tech-laboratories/x-app/electron/bridge";
+import { Dialogs } from "@x-tech-laboratories/x-app/web/react/dialog";
 
 import { use_assistant_host } from "../../../src/shared/conversations/host.ts";
 import { add_message } from "../../../src/shared/conversations/messages.ts";
@@ -45,7 +45,7 @@ function open_page(): { fixture: Fixture; calls_made: string[] } {
       },
     ]),
   );
-  set_page_api({ host: "web", calls: calls as unknown as Client<ContextMethods>, device: null, on_change: () => () => undefined, on_conversation: () => () => undefined });
+  set_page_api({ host: "web", calls: calls as unknown as Client<ContextMethods>, device: null, backups: null, on_change: () => () => undefined, on_event: () => () => undefined });
   return { fixture, calls_made };
 }
 

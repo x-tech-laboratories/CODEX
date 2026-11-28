@@ -4,9 +4,9 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { and, eq, or } from "@x-tech-laboratories/x-libs/drizzle";
-import type { HistoryWatch } from "@x-tech-laboratories/x-libs/history";
-import type { SqlDatabase } from "@x-tech-laboratories/x-libs/sql";
+import { and, eq, or } from "@x-tech-laboratories/x-app/drizzle";
+import type { HistoryWatch } from "@x-tech-laboratories/x-app/history";
+import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { drizzle_of } from "../feature.ts";
 import { node_key, type NodeKind } from "./model.ts";

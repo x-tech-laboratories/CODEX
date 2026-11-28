@@ -3,8 +3,8 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { eq, inArray } from "@x-tech-laboratories/x-libs/drizzle";
-import type { SqlDatabase } from "@x-tech-laboratories/x-libs/sql";
+import { eq, inArray } from "@x-tech-laboratories/x-app/drizzle";
+import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { scope_of } from "../contexts/model.ts";
 import { items } from "../contexts/schema.ts";

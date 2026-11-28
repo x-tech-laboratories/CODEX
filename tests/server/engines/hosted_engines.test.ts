@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { create_plugin_host, type SettingValues } from "@x-tech-laboratories/x-libs/plugins";
+import { create_plugin_host, type SettingValues } from "@x-tech-laboratories/x-app/plugins";
 
 import { app_info } from "../../../src/shared/collectors/collector.ts";
 import type { ContextPluginApi } from "../../../src/shared/collectors/host.ts";

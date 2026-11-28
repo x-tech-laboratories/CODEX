@@ -4,9 +4,9 @@
 // ── Imports ──────────────────────────────────────────────────────────────────
 
 import { useEffect, useRef } from "react";
-import { SettingRow } from "@x-tech-laboratories/x-libs/web/react/layout";
-import { RichText } from "@x-tech-laboratories/x-libs/web/react/rich_text";
-import { Loaded } from "@x-tech-laboratories/x-libs/web/react/states";
+import { SettingRow } from "@x-tech-laboratories/x-app/web/react/layout";
+import { RichText } from "@x-tech-laboratories/x-app/web/react/rich_text";
+import { Loaded } from "@x-tech-laboratories/x-app/web/react/states";
 
 import { guidance_in, guidance_setting, longest_guidance } from "../../shared/guidance/model.ts";
 import { calls, succeeds, use_data, use_settings } from "../api.ts";

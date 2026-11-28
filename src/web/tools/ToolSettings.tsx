@@ -3,10 +3,10 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { Select, Switch } from "@x-tech-laboratories/x-libs/web/react/controls";
-import { SettingsDialogRow } from "@x-tech-laboratories/x-libs/web/react/dialog";
-import { SettingRow } from "@x-tech-laboratories/x-libs/web/react/layout";
-import { Loaded } from "@x-tech-laboratories/x-libs/web/react/states";
+import { Select, Switch } from "@x-tech-laboratories/x-app/web/react/controls";
+import { SettingsDialogRow } from "@x-tech-laboratories/x-app/web/react/dialog";
+import { SettingRow } from "@x-tech-laboratories/x-app/web/react/layout";
+import { Loaded } from "@x-tech-laboratories/x-app/web/react/states";
 
 import type { PolicyLevel } from "../../shared/policy/model.ts";
 import { tool_source_of, type PluginToolEntry, type ToolMarkName, type ToolPluginEntry } from "../../shared/tools/model.ts";

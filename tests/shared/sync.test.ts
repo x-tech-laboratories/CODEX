@@ -10,10 +10,13 @@ function open_device(): DatabaseSync {
   return database;
 }
 
-// Sends one device's unpushed changes to another, as an exchange through the server does.
+// How far each device's changes were sent, as a paired device keeps for each of its peers.
+const pushed = new WeakMap<object, number>();
+
+// Sends one device's changes not yet sent to another, as a paired device does.
 function push(from: DatabaseSync, to: DatabaseSync): void {
-  const outgoing = sync_engine.collect_unpushed_changes(from);
-  sync_engine.write_state(from, { pushed_seq: outgoing.up_to_seq });
+  const outgoing = sync_engine.collect_changes_since(from, pushed.get(from) ?? 0, "");
+  pushed.set(from, outgoing.up_to_seq);
   sync_engine.apply_changes(to, outgoing.changes);
 }
 

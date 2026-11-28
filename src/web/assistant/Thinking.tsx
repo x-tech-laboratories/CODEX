@@ -1,6 +1,6 @@
 // What a reasoning model is thinking, or thought, folded under a Thinking row.
 
-import { FormGroup } from "@x-tech-laboratories/x-libs/web/react/layout";
+import { FormGroup } from "@x-tech-laboratories/x-app/web/react/layout";
 
 import { use_pinned_scroll } from "./pinned_scroll.ts";
 

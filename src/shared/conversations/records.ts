@@ -4,9 +4,9 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { and, asc, eq, inArray, sql } from "@x-tech-laboratories/x-libs/drizzle";
-import { clip_snippet } from "@x-tech-laboratories/x-libs/items";
-import { in_transaction, type SqlDatabase } from "@x-tech-laboratories/x-libs/sql";
+import { and, asc, eq, inArray, sql } from "@x-tech-laboratories/x-app/drizzle";
+import { clip_snippet } from "@x-tech-laboratories/x-app/items";
+import { in_transaction, type SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import type { FoundItem } from "../collectors/collector.ts";
 import { context_or_global, global_context_id } from "../contexts/model.ts";

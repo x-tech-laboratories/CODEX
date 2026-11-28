@@ -7,7 +7,7 @@
 import { request as http_request, type IncomingMessage } from "node:http";
 import { request as https_request } from "node:https";
 
-import { define_plugin, type SettingValues } from "@x-tech-laboratories/x-libs/plugins";
+import { define_plugin, type SettingValues } from "@x-tech-laboratories/x-app/plugins";
 
 import type { ContextPlugin, ContextPluginApi } from "../../shared/collectors/host.ts";
 import { html_to_text } from "../../shared/tools/html_text.ts";

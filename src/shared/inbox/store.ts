@@ -5,8 +5,8 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { and, desc, eq, inArray, ne } from "@x-tech-laboratories/x-libs/drizzle";
-import type { SqlDatabase } from "@x-tech-laboratories/x-libs/sql";
+import { and, desc, eq, inArray, ne } from "@x-tech-laboratories/x-app/drizzle";
+import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { blueprint_route } from "../blueprints/model.ts";
 import { blueprints_feature } from "../blueprints/store.ts";

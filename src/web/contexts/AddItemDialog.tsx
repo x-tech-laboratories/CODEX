@@ -4,12 +4,12 @@
 // ── Imports ──────────────────────────────────────────────────────────────────
 
 import { useState } from "react";
-import { Icon } from "@x-tech-laboratories/x-libs/web/react/icons";
-import { Segmented, SearchBox } from "@x-tech-laboratories/x-libs/web/react/controls";
-import { Dialog, open_dialog } from "@x-tech-laboratories/x-libs/web/react/dialog";
-import { FormRow } from "@x-tech-laboratories/x-libs/web/react/layout";
-import { Empty, Loaded, Skeleton } from "@x-tech-laboratories/x-libs/web/react/states";
-import { describe_error } from "@x-tech-laboratories/x-libs/web/errors";
+import { Icon } from "@x-tech-laboratories/x-app/web/react/icons";
+import { Segmented, SearchBox } from "@x-tech-laboratories/x-app/web/react/controls";
+import { Dialog, open_dialog } from "@x-tech-laboratories/x-app/web/react/dialog";
+import { FormRow } from "@x-tech-laboratories/x-app/web/react/layout";
+import { Empty, Loaded, Skeleton } from "@x-tech-laboratories/x-app/web/react/states";
+import { describe_error } from "@x-tech-laboratories/x-app/web/errors";
 
 import type { CollectorSummary, FoundItem } from "../../shared/collectors/collector.ts";
 import { blueprint_collector } from "../../shared/blueprints/model.ts";

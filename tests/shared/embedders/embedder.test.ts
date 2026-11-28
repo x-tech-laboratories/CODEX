@@ -3,7 +3,7 @@ import type { AddressInfo } from "node:net";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { create_plugin_host } from "@x-tech-laboratories/x-libs/plugins";
+import { create_plugin_host } from "@x-tech-laboratories/x-app/plugins";
 
 import { embedder_plugins, openai_embedder } from "../../../src/server/embedders/openai.ts";
 import { explain_embedder_failure } from "../../../src/server/engines/errors.ts";

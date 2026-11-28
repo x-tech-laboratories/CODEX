@@ -4,9 +4,9 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { asc, desc, eq, inArray, like, not, synced_tables } from "@x-tech-laboratories/x-libs/drizzle";
-import { settings_of } from "@x-tech-laboratories/x-libs/settings";
-import type { SqlDatabase } from "@x-tech-laboratories/x-libs/sql";
+import { asc, desc, eq, inArray, like, not, synced_tables } from "@x-tech-laboratories/x-app/drizzle";
+import { settings_of } from "@x-tech-laboratories/x-app/settings";
+import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { id_of, text } from "../api_schemas.ts";
 import { current_caller } from "../caller.ts";

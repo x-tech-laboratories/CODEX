@@ -4,9 +4,9 @@
 // ── Imports ──────────────────────────────────────────────────────────────────
 
 import { useState } from "react";
-import { confirm_dialog, Dialog, open_dialog } from "@x-tech-laboratories/x-libs/web/react/dialog";
-import { FormRow } from "@x-tech-laboratories/x-libs/web/react/layout";
-import type { MenuItem } from "@x-tech-laboratories/x-libs/web/menus";
+import { confirm_dialog, Dialog, open_dialog } from "@x-tech-laboratories/x-app/web/react/dialog";
+import { FormRow } from "@x-tech-laboratories/x-app/web/react/layout";
+import type { MenuItem } from "@x-tech-laboratories/x-app/web/menus";
 
 import { global_context_id } from "../../shared/contexts/model.ts";
 import type { ContextSummary } from "../../shared/contexts/model.ts";

@@ -4,7 +4,7 @@
 // ── Imports ──────────────────────────────────────────────────────────────────
 
 import { useCallback, useLayoutEffect, useRef, useState, type RefObject, type UIEvent } from "react";
-import { at_bottom } from "@x-tech-laboratories/x-libs/web/react/following";
+import { at_bottom } from "@x-tech-laboratories/x-app/web/react/following";
 
 // ── Pinning ──────────────────────────────────────────────────────────────────
 

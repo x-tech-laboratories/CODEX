@@ -3,7 +3,7 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import type { PluginManifest, SettingField } from "@x-tech-laboratories/x-libs/plugins";
+import type { PluginManifest, SettingField } from "@x-tech-laboratories/x-app/plugins";
 
 import { app_info } from "../collectors/collector.ts";
 

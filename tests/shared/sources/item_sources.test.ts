@@ -3,11 +3,11 @@ import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 
-import { forget_item_prefixes, item_client } from "@x-tech-laboratories/x-libs/item_client";
-import { hidden_secret } from "@x-tech-laboratories/x-libs/plugins";
-import { hash_password } from "@x-tech-laboratories/x-libs/server/passwords";
+import { forget_item_prefixes, item_client } from "@x-tech-laboratories/x-app/item_client";
+import { hidden_secret } from "@x-tech-laboratories/x-app/plugins";
+import { hash_password } from "@x-tech-laboratories/x-app/server/passwords";
 
-import { build_app } from "../../../src/server/app.ts";
+import { build_codex_server as build_app } from "../../fixtures/codex_server.ts";
 import { use_plugins } from "../../../src/shared/collectors/host.ts";
 import { offered_api } from "../../../src/shared/policy/policy.ts";
 import { open_screen } from "../../../src/shared/privacy/screen.ts";

@@ -4,8 +4,8 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { and, asc, desc, eq, inArray, sql } from "@x-tech-laboratories/x-libs/drizzle";
-import { in_transaction, type SqlDatabase } from "@x-tech-laboratories/x-libs/sql";
+import { and, asc, desc, eq, inArray, sql } from "@x-tech-laboratories/x-app/drizzle";
+import { in_transaction, type SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { context_or_global, global_context_id } from "../contexts/model.ts";
 import { context_items, contexts, items } from "../contexts/schema.ts";

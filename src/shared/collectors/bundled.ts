@@ -3,8 +3,8 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { define_plugin, type SettingValues } from "@x-tech-laboratories/x-libs/plugins";
-import { shorten } from "@x-tech-laboratories/x-libs/snippets";
+import { define_plugin, type SettingValues } from "@x-tech-laboratories/x-app/plugins";
+import { shorten } from "@x-tech-laboratories/x-app/snippets";
 
 import type { Feed, FoundItem, ItemAttribute, ReadItem } from "./collector.ts";
 import type { ContextPlugin, ContextPluginApi } from "./host.ts";

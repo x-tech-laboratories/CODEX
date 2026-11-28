@@ -10,7 +10,7 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { migrate, type MigrationStep, type SqlDatabase } from "@x-tech-laboratories/x-libs/sql";
+import { migrate, type MigrationStep, type SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { plugins_setting } from "../collectors/collector.ts";
 import { open_plugin_host } from "../collectors/host.ts";

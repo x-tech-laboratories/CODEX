@@ -2,7 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { define_plugin } from "@x-tech-laboratories/x-libs/plugins";
+import { define_plugin } from "@x-tech-laboratories/x-app/plugins";
 
 import { content_words, matches_by_words, recall_blueprints, recall_caps, recalled_part, shared_words } from "../../../src/shared/blueprints/recall.ts";
 import { blueprint_item_id } from "../../../src/shared/blueprints/model.ts";

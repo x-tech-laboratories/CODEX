@@ -3,9 +3,9 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import type { JsonSchema } from "@x-tech-laboratories/x-libs/api_spec";
-import { hidden_secret } from "@x-tech-laboratories/x-libs/plugins";
-import type { SqlDatabase } from "@x-tech-laboratories/x-libs/sql";
+import type { JsonSchema } from "@x-tech-laboratories/x-app/api_spec";
+import { hidden_secret } from "@x-tech-laboratories/x-app/plugins";
+import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { read_setting, write_setting } from "../settings.ts";
 import { mcp_servers_setting, type McpServerRecord, type McpToolRecord } from "./model.ts";

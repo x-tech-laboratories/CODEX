@@ -5,12 +5,12 @@
 // ── Imports ──────────────────────────────────────────────────────────────────
 
 import { useState } from "react";
-import { duration } from "@x-tech-laboratories/x-libs/web/format";
-import { Icon, UndoIcon } from "@x-tech-laboratories/x-libs/web/react/icons";
-import { Markdown } from "@x-tech-laboratories/x-libs/web/react/markdown";
-import { ProgressBar } from "@x-tech-laboratories/x-libs/web/react/progress";
-import { use_now } from "@x-tech-laboratories/x-libs/web/react/time";
-import { Tree, type TreeItem } from "@x-tech-laboratories/x-libs/web/react/tree";
+import { duration } from "@x-tech-laboratories/x-app/web/format";
+import { Icon, UndoIcon } from "@x-tech-laboratories/x-app/web/react/icons";
+import { Markdown } from "@x-tech-laboratories/x-app/web/react/markdown";
+import { ProgressBar } from "@x-tech-laboratories/x-app/web/react/progress";
+import { use_now } from "@x-tech-laboratories/x-app/web/react/time";
+import { Tree, type TreeItem } from "@x-tech-laboratories/x-app/web/react/tree";
 
 import { call_path_mark, reply_parts, type ReplyPart, type ThinkingPiece, type ToolCallRecord } from "../../shared/conversations/model.ts";
 import type { Proposal } from "../../shared/policy/model.ts";

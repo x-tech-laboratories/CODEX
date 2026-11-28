@@ -3,9 +3,9 @@ import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 
-import { hash_password } from "@x-tech-laboratories/x-libs/server/passwords";
+import { hash_password } from "@x-tech-laboratories/x-app/server/passwords";
 
-import { build_app } from "../../src/server/app.ts";
+import { build_codex_server as build_app } from "../fixtures/codex_server.ts";
 import { add_conversation_record } from "../../src/shared/conversations/records.ts";
 import { route_of_link } from "../../src/shared/links.ts";
 import { offered_api } from "../../src/shared/policy/policy.ts";

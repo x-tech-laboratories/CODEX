@@ -291,7 +291,7 @@ Each opens its conversation or page, and each can be approved or accepted, rejec
 tick several to decide them at once after a confirmation. A proposed interest is never ticked: **Accept…** opens the
 same dialog as under Settings, showing the exact topic sent to a search engine, and **Drop** drops it. On the
 desktop the tray shows the count too, and while the window is not in front a notification says when a job left
-something waiting (**Settings → This device → Notifications**).
+something waiting (**Settings → Desktop app**).
 
 **Privacy and trust by source:** each collector's row under **Settings → Plugins**, and each app's row under **Apps**,
 has two switches, both off at first.
@@ -533,18 +533,24 @@ The desktop app runs as two processes: a daemon that holds the data and does the
 The daemon keeps `codex.db` in the app's profile folder and serves the window on `$XDG_RUNTIME_DIR/codex/daemon.sock`.
 The window first opens over most of the screen and then keeps the size and place you leave it at.
 Closing the window leaves sync, backups, refreshing, the assistant's jobs and the MCP server running. A tray icon opens
-the Inbox, showing how many things wait there, lists the top-level contexts to open and brings the window back; **Quit completely** there or under **Settings → Desktop** stops the
+the Inbox, showing how many things wait there, lists the top-level contexts to open and brings the window back; **Quit completely** there or under **Settings → Desktop app** stops the
 daemon too. The daemon tells you with a desktop notification when a refresh finds items gone from their apps, and
 when a job left something waiting in the Inbox while the window is not in front; each kind can be turned off under
-**Settings → This device → Notifications**. The server sends no notifications yet. The app
+**Settings → Desktop app**. The server sends no notifications yet. The app
 opens `codex://context/<id>` links on that context, and `codex://conversation/<id>` links on a context holding the
 conversation, with it in the pane.
 
 ## Signing in, sync, backups and history
 
-These work as in every X-app. A browser signs in with a name and password; **Your account** changes the password, turns
-on a second factor and makes tokens; an admin adds users on **Users**. The desktop app syncs with a server from
-**Settings → This device → Sync**, and every copy backs itself up daily, keeping the last 14. The server's backups are
+These work as in every X-app on X-App's base app. A browser signs in with a name and password; **Your account** changes
+the password, turns on a second factor and makes tokens, and an admin adds users there too. Each desktop and the server
+are peers that sync with the devices they are paired with, from **Settings → Sync**, and every copy backs itself up
+daily, keeping the last 14.
+
+**Updating to the base app** (2026-11-28): a desktop that synced with a server through the old exchange is paired with
+it again once, under **Settings → Sync**; nothing it holds is lost. The server moves its accounts from `codex.db` into
+`accounts.db` beside it the first time it starts, after a backup, and tokens made before keep working. A desktop's
+`backup-schedule.json` moves into its settings, and History's days into `history_days`. The server's backups are
 an admin's to manage, but restoring one, deleting one or changing the schedule is done only on the page, signed in
 with a password: every token is refused them, an admin's and a device's included, and MCP offers no backup call, since
 a restored backup could rewrite the settings only you may change. Listing backups and taking one stay open to an
@@ -646,11 +652,12 @@ command line and `codex-daemon`, is CODEX 0.2.1.
 
 ```
 src/
-  server/      Fastify app and main.ts, the calls it shares with the daemon, the Files collector and refreshing
-  daemon/      the desktop app's daemon: its database, the page's calls, sync, backups, refreshing and MCP
-  main/        Electron main process: the window, the tray icon and the login entry, passing calls to the daemon
-  preload/     the desktop page's bridge
-  web/         the React page: contexts/, assistant/, settings/, history/ and hosts/ for web and desktop
+  app.ts       CODEX as X-App's base app runs it, defined in shared/store.ts
+  server/      main.ts running the base app's server, services.ts with CODEX's work on every host, the collectors and refreshing
+  daemon/      main.ts running the base app's daemon with the same services
+  main/        main.ts running the base app's window, with tray_menu.ts for CODEX's rows
+  preload/     the base app's preload
+  web/         the React page: pages.tsx for the base app's sidebar and pane, contexts/, assistant/, settings/, history/
   shared/      the store every host runs: contexts/, collectors/, engines/, embedders/, conversations/, policy/, privacy/,
                search/, graph/, history/ and settings
 scripts/       seed.ts for sample data, icons.ts for the icons

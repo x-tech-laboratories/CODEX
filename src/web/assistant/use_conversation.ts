@@ -4,10 +4,10 @@
 // ── Imports ──────────────────────────────────────────────────────────────────
 
 import { useEffect, useRef, useState } from "react";
-import type { Resource } from "@x-tech-laboratories/x-libs/web/react/states";
+import type { Resource } from "@x-tech-laboratories/x-app/web/react/states";
 
 import { add_thinking, type Conversation, type ConversationEvent, type RunState, type ThinkingPiece } from "../../shared/conversations/model.ts";
-import { page, use_data } from "../api.ts";
+import { on_conversation, use_data } from "../api.ts";
 
 // ── Runs ─────────────────────────────────────────────────────────────────────
 
@@ -79,7 +79,7 @@ export function use_conversation(id: string | null): OpenConversation {
 
   useEffect(() => {
     set_live(null);
-    return page().on_conversation((event) => {
+    return on_conversation((event) => {
       if (event.conversation_id !== id) return;
       set_live((run) => next_run(run ?? (stored_run.current ? live_from(stored_run.current) : null), event));
       if (event.type === "finished") set_ended({ error: event.error, key: (ends.current += 1), run_id: event.run_id });

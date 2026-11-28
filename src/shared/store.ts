@@ -3,12 +3,10 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { page_only_calls, type ApiSpec } from "@x-tech-laboratories/x-libs/api_spec";
-import { migrate, type SqlDatabase } from "@x-tech-laboratories/x-libs/sql";
-import { create_sync_engine } from "@x-tech-laboratories/x-libs/sync_engine";
+import { define_app, type AppMethodsOf } from "@x-tech-laboratories/x-app/app/define";
+import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
-import { as_caller, type Caller } from "./caller.ts";
-
+import manifest from "../../package.json" with { type: "json" };
 import { blueprints_feature } from "./blueprints/store.ts";
 import { contexts_feature } from "./contexts/store.ts";
 import { declared_feature } from "./declared/store.ts";
@@ -17,108 +15,73 @@ import { assistant_host, use_assistant_host, type AssistantHost } from "./conver
 import { conversations_feature } from "./conversations/store.ts";
 import { graph_feature } from "./graph/store.ts";
 import { guidance_feature } from "./guidance/store.ts";
-import { forget_synced_changes, history_feature, install_history, record_history } from "./history/store.ts";
+import { default_keep_days, history_feature, record_history } from "./history/store.ts";
 import { inbox_feature } from "./inbox/store.ts";
 import { interests_feature } from "./interests/store.ts";
 import { items_feature } from "./items/store.ts";
 import { jobs_feature } from "./jobs/store.ts";
 import { maintenance_feature } from "./maintenance/store.ts";
+import { mcp_instructions } from "./mcp.ts";
 import { mood_feature } from "./mood/store.ts";
-import { is_read_only, page_only_refusal } from "./page_api.ts";
+import { page_only_refusal } from "./page_api.ts";
 import { policy_feature } from "./policy/store.ts";
 import { privacy_feature } from "./privacy/store.ts";
 import { search_feature } from "./search/store.ts";
-import { create_settings_feature } from "./settings.ts";
+import { common_settings, settings_descriptions } from "./settings.ts";
 import { sources_feature } from "./sources/store.ts";
 import { tools_feature } from "./tools/store.ts";
 import { mcp_feature } from "./mcp/store.ts";
 
-// ── Features ─────────────────────────────────────────────────────────────────
+// ── App ──────────────────────────────────────────────────────────────────────
 
-const owning_features = [contexts_feature, history_feature, conversations_feature, policy_feature, privacy_feature, search_feature, graph_feature, items_feature, sources_feature, blueprints_feature, jobs_feature, maintenance_feature, inbox_feature, tools_feature, mcp_feature, mood_feature, interests_feature, declared_feature, guidance_feature, engines_feature];
+// CODEX on X-App's base app, which runs it on the server, in the desktop daemon and in the page from this one object.
+export const app = define_app({
+  id: "codex",
+  name: "CODEX",
+  env_prefix: "CODEX",
+  version: manifest.version,
+  summary: "Serves CODEX as a web app and syncs its devices.",
+  instructions: mcp_instructions,
+  data_name: "contexts",
+  database_file: "codex.db",
+  backup_prefix: "codex",
+  ports: { server: 7770, peer: 7771 },
+  server_example: "https://codex.example.org",
+  token_prefix: "cx",
+  history_days: default_keep_days,
+  link_scheme: "codex",
+  page_only_refusal,
+  local_mcp: { default_port: 3922 },
+  desktop_settings: {
+    notify_inbox: { default: true, label: "Notify about what waits in the Inbox", hint: "When a background job proposes changes, fails or stops at a limit while the window is not in front." },
+    notify_missing: { default: true, label: "Notify about items gone from their apps", hint: "When a refresh finds items their apps no longer have." },
+  },
+  settings: common_settings,
+  settings_descriptions,
+  setting_key_example: "refresh_minutes",
+  features: [contexts_feature, history_feature, conversations_feature, policy_feature, privacy_feature, search_feature, graph_feature, items_feature, sources_feature, blueprints_feature, jobs_feature, maintenance_feature, inbox_feature, tools_feature, mcp_feature, mood_feature, interests_feature, declared_feature, guidance_feature, engines_feature],
+});
 
-export const { store: settings_store, feature: settings_feature } = create_settings_feature(owning_features);
+// ── Store ────────────────────────────────────────────────────────────────────
 
-export const features = [settings_feature, ...owning_features];
+export const { features, settings_store, sync_engine, needs_upgrade, open_store, is_read_only, page_only } = app;
 
-export const sync_engine = create_sync_engine({ tables: features.flatMap((feature) => feature.tables), after_apply: forget_synced_changes });
-
-export const setting_defaults = settings_store.defaults;
-
-// ── Opening ──────────────────────────────────────────────────────────────────
-
-// Whether opening would change the schema of a database that already holds data, so it can be backed up first.
-export function needs_upgrade(database: SqlDatabase): boolean {
-  const has_versions = database.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'schema_versions'").get() !== undefined;
-  if (!has_versions) return false;
-  const version_of = database.prepare("SELECT version FROM schema_versions WHERE owner = ?");
-  return features.some((feature) => ((version_of.get(feature.id) as { version: number } | undefined)?.version ?? 0) < feature.migrations.length);
-}
-
-// Brings an open connection up to date and sets sync to stamp every change; run once each time the database opens.
-export function open_store(database: SqlDatabase): void {
-  database.exec("PRAGMA foreign_keys = ON");
-  // Each feature keeps its own schema version, so features grow apart without renumbering each other's steps.
-  for (const feature of features) migrate(database, feature.migrations, { owner: feature.id });
-  install_history(database);
-  sync_engine.install(database);
-  for (const feature of features) feature.on_open?.(database);
-  // What an upgrade changed, such as contexts moved under Global, is recorded now, as a change made on this device.
-  record_history(database);
-}
-
-// ── Calls ────────────────────────────────────────────────────────────────────
-
-// Every feature's calls as one type, from the list above.
-type Intersection<Union> = (Union extends unknown ? (each: Union) => void : never) extends (each: infer Both) => void ? Both : never;
-
-type FeatureMethods = Intersection<(typeof features)[number]["methods"]>;
-
-const all_methods = {
-  ...(Object.assign({}, ...features.map((feature) => feature.methods)) as FeatureMethods),
-};
-
-type Bound<Methods> = {
-  [Name in keyof Methods]: Methods[Name] extends (database: SqlDatabase, ...args: infer Args) => infer Result ? (...args: Args) => Result : never;
-};
+export const setting_defaults = app.setting_defaults;
 
 // Every call the page can make, as it makes them, without the database.
-export type ContextMethods = Bound<typeof all_methods>;
+export type ContextMethods = AppMethodsOf<typeof app>;
 
-export const method_names = Object.keys(all_methods) as (keyof ContextMethods & string)[];
-
-export { is_read_only };
+export const method_names = app.method_names as (keyof ContextMethods & string)[];
 
 // What every call does and takes, for programs other than the page, the calls only the user may make marked page-only in their own feature.
-export const context_api = Object.assign({}, ...features.map((feature) => feature.api)) as ApiSpec<ContextMethods>;
+export const context_api = app.api_spec;
 
 // The calls only the user at the page may make, as their features mark them.
-export const page_only_methods: ReadonlySet<string> = new Set(Object.entries(context_api).filter(([, spec]) => spec.page_only).map(([method]) => method));
-
-// The calls and setting writes only the user at the page may make, as the server's sign-in and both MCP endpoints refuse them.
-export const page_only = page_only_calls(context_api, { rule: settings_store.is_user_only_call, refusal: page_only_refusal });
+export const page_only_methods: ReadonlySet<string> = new Set(Object.entries(context_api).filter(([, spec]) => (spec as { page_only?: boolean }).page_only).map(([method]) => method));
 
 // The calls run on the database given, as the caller given; after each write the features catch up, the history records
 // what it touched and on_change tells the other pages and devices.
-export function bind_methods(database: () => SqlDatabase, on_change: () => void, caller: Caller = "page"): ContextMethods {
-  const bound = method_names.map((name) => {
-    const method = all_methods[name] as (database: SqlDatabase, ...args: unknown[]) => unknown;
-    const call = (...args: unknown[]): unknown => {
-      const result = as_caller(caller, () => method(database(), ...args));
-      if (is_read_only(name)) return result;
-      const after_write = () => {
-        for (const feature of features) feature.after_write?.(database());
-        record_history(database());
-        on_change();
-      };
-      if (result instanceof Promise) return result.then((value: unknown) => (after_write(), value));
-      after_write();
-      return result;
-    };
-    return [name, call];
-  });
-  return Object.fromEntries(bound) as ContextMethods;
-}
+export const bind_methods = app.bind_methods;
 
 // ── The assistant ────────────────────────────────────────────────────────────
 

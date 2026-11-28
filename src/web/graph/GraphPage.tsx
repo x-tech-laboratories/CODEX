@@ -3,7 +3,7 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { PageHeading } from "@x-tech-laboratories/x-libs/web/react/layout";
+import { PageHeading } from "@x-tech-laboratories/x-app/web/react/layout";
 
 import { GraphPanel } from "./GraphPanel.tsx";
 

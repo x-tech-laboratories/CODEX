@@ -3,10 +3,10 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import type { PluginManifest, SettingField } from "@x-tech-laboratories/x-libs/plugins";
-import { SettingsDialogRow } from "@x-tech-laboratories/x-libs/web/react/dialog";
-import { SettingRow } from "@x-tech-laboratories/x-libs/web/react/layout";
-import { Loaded } from "@x-tech-laboratories/x-libs/web/react/states";
+import type { PluginManifest, SettingField } from "@x-tech-laboratories/x-app/plugins";
+import { SettingsDialogRow } from "@x-tech-laboratories/x-app/web/react/dialog";
+import { SettingRow } from "@x-tech-laboratories/x-app/web/react/layout";
+import { Loaded } from "@x-tech-laboratories/x-app/web/react/states";
 
 import { declared_words, type DeclaredServerSummary, type DeclaredSummary } from "../../shared/declared/model.ts";
 import { attempt, calls, use_data } from "../api.ts";

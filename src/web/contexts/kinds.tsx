@@ -4,7 +4,7 @@
 // ── Imports ──────────────────────────────────────────────────────────────────
 
 import { Circle, CircleCheckBig, ClipboardList, Lightbulb, Mail, MessageSquare, ScrollText } from "lucide-react";
-import { FileIcon, FolderIcon, LinkIcon, NotesIcon, type IconGlyph } from "@x-tech-laboratories/x-libs/web/react/icons";
+import { FileIcon, FolderIcon, LinkIcon, NotesIcon, type IconGlyph } from "@x-tech-laboratories/x-app/web/react/icons";
 
 // ── Kinds ────────────────────────────────────────────────────────────────────
 

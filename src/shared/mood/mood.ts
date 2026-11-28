@@ -5,7 +5,7 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import type { SqlDatabase } from "@x-tech-laboratories/x-libs/sql";
+import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { untrusted_block } from "../engines/untrusted.ts";
 import { may_send, note_source, type Screen, type Screened } from "../privacy/screen.ts";

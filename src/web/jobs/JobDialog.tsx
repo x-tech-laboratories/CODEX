@@ -3,9 +3,9 @@
 // ── Imports ──────────────────────────────────────────────────────────────────
 
 import { useState } from "react";
-import { NumberField, Segmented, Select, Switch } from "@x-tech-laboratories/x-libs/web/react/controls";
-import { Dialog, open_dialog } from "@x-tech-laboratories/x-libs/web/react/dialog";
-import { FormGroup, FormRow } from "@x-tech-laboratories/x-libs/web/react/layout";
+import { NumberField, Segmented, Select, Switch } from "@x-tech-laboratories/x-app/web/react/controls";
+import { Dialog, open_dialog } from "@x-tech-laboratories/x-app/web/react/dialog";
+import { FormGroup, FormRow } from "@x-tech-laboratories/x-app/web/react/layout";
 
 import { global_context_id, global_first } from "../../shared/contexts/model.ts";
 import { default_limits, type IntervalUnit, type Job, type JobFields } from "../../shared/jobs/model.ts";

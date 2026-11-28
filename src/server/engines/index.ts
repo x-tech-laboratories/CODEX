@@ -3,7 +3,7 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { define_plugin, type SettingValues } from "@x-tech-laboratories/x-libs/plugins";
+import { define_plugin, type SettingValues } from "@x-tech-laboratories/x-app/plugins";
 
 import type { ContextPlugin, ContextPluginApi } from "../../shared/collectors/host.ts";
 import { direct_defaults, run_direct, type ChatModel } from "../../shared/engines/direct.ts";

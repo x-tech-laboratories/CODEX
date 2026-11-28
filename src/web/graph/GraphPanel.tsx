@@ -4,11 +4,11 @@
 // ── Imports ──────────────────────────────────────────────────────────────────
 
 import { useMemo, useRef, useState, type ReactNode } from "react";
-import { Dialog, confirm_dialog, open_dialog } from "@x-tech-laboratories/x-libs/web/react/dialog";
-import { Segmented, Select, Switch } from "@x-tech-laboratories/x-libs/web/react/controls";
-import { GraphView as GraphDrawing } from "@x-tech-laboratories/x-libs/web/react/graph";
-import { FormRow, Section, SelectionBar } from "@x-tech-laboratories/x-libs/web/react/layout";
-import { Loaded } from "@x-tech-laboratories/x-libs/web/react/states";
+import { Dialog, confirm_dialog, open_dialog } from "@x-tech-laboratories/x-app/web/react/dialog";
+import { Segmented, Select, Switch } from "@x-tech-laboratories/x-app/web/react/controls";
+import { GraphView as GraphDrawing } from "@x-tech-laboratories/x-app/web/react/graph";
+import { FormRow, Section, SelectionBar } from "@x-tech-laboratories/x-app/web/react/layout";
+import { Loaded } from "@x-tech-laboratories/x-app/web/react/states";
 
 import { global_context_id } from "../../shared/contexts/model.ts";
 import { entity_kinds, link_types, type EntityKind, type GraphFilter, type GraphLink, type GraphNode, type GraphProposals, type GraphStatus, type GraphView as GraphViewData, type LinkType } from "../../shared/graph/model.ts";

@@ -5,10 +5,10 @@
 // ── Imports ──────────────────────────────────────────────────────────────────
 
 import { useEffect, useState } from "react";
-import { create_plugin_host, define_plugin, type PluginHost, type PluginManifest, type PluginRecords } from "@x-tech-laboratories/x-libs/plugins";
-import { SettingsDialogRow } from "@x-tech-laboratories/x-libs/web/react/dialog";
-import { PluginSettings, use_plugins } from "@x-tech-laboratories/x-libs/web/react/plugins";
-import { Skeleton } from "@x-tech-laboratories/x-libs/web/react/states";
+import { create_plugin_host, define_plugin, type PluginHost, type PluginManifest, type PluginRecords } from "@x-tech-laboratories/x-app/plugins";
+import { SettingsDialogRow } from "@x-tech-laboratories/x-app/web/react/dialog";
+import { PluginSettings, use_plugins } from "@x-tech-laboratories/x-app/web/react/plugins";
+import { Skeleton } from "@x-tech-laboratories/x-app/web/react/states";
 
 import { app_info, plugins_setting } from "../../shared/collectors/collector.ts";
 import { bundled_manifests } from "../../shared/collectors/manifests.ts";

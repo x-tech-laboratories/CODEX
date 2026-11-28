@@ -5,9 +5,9 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { and, eq, inArray, sql } from "@x-tech-laboratories/x-libs/drizzle";
-import { parse_item_link } from "@x-tech-laboratories/x-libs/items";
-import type { SqlDatabase } from "@x-tech-laboratories/x-libs/sql";
+import { and, eq, inArray, sql } from "@x-tech-laboratories/x-app/drizzle";
+import { parse_item_link } from "@x-tech-laboratories/x-app/items";
+import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { contexts, items } from "../contexts/schema.ts";
 import { conversation_collector, conversation_item_id } from "../conversations/model.ts";

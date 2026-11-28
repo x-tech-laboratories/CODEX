@@ -4,7 +4,7 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import type { SqlDatabase } from "@x-tech-laboratories/x-libs/sql";
+import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import type { RefreshReport } from "../shared/contexts/model.ts";
 import { is_paused, runs_here } from "../shared/jobs/records.ts";

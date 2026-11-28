@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { hidden_secret } from "@x-tech-laboratories/x-libs/plugins";
+import { hidden_secret } from "@x-tech-laboratories/x-app/plugins";
 
 import { instructions_of, mcp_limits, node_mcp_connector, open_connections, passed_variables, result_text } from "../../../src/server/tools/mcp_client.ts";
 import { use_assistant_host } from "../../../src/shared/conversations/host.ts";

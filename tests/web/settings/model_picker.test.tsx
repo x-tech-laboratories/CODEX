@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 // Choosing an engine's model on the page: the Model field in Settings offering the endpoint's models and still taking a
 // typed name, a declared engine's model chosen over its default, and the compact picker beside the engine in the pane.
-import "@x-tech-laboratories/x-libs/web/react/test_stubs";
+import "@x-tech-laboratories/x-app/web/react/test_stubs";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { Client } from "@x-tech-laboratories/x-libs/electron/bridge";
-import { Dialogs } from "@x-tech-laboratories/x-libs/web/react/dialog";
+import type { Client } from "@x-tech-laboratories/x-app/electron/bridge";
+import { Dialogs } from "@x-tech-laboratories/x-app/web/react/dialog";
 
 import { read_secret_from } from "../../../src/server/declared.ts";
 import { make_openai, openai_plugin, type ModelLister, type ModelMaker } from "../../../src/server/engines/index.ts";
@@ -55,7 +55,7 @@ const listed: ModelLister = async () => ({
 function open_page(choose_engine = false, make: ModelMaker = make_openai): Fixture {
   const fixture = start_fixture({ choose_engine, plugins: [openai_plugin(make, async () => "", listed)], on_announce: () => data_watch.bump() });
   const calls = Object.fromEntries(Object.entries(fixture.calls).map(([name, call]) => [name, async (...args: unknown[]) => (call as (...args: unknown[]) => unknown)(...args)]));
-  set_page_api({ host: "web", calls: calls as unknown as Client<ContextMethods>, device: null, on_change: () => () => undefined, on_conversation: () => () => undefined });
+  set_page_api({ host: "web", calls: calls as unknown as Client<ContextMethods>, device: null, backups: null, on_change: () => () => undefined, on_event: () => () => undefined });
   return fixture;
 }
 
@@ -144,7 +144,7 @@ describe("the pane's model picker", () => {
   it("shows the model as text when the endpoint lists none", async () => {
     const fixture = start_fixture({ on_announce: () => data_watch.bump() });
     const calls = Object.fromEntries(Object.entries(fixture.calls).map(([name, call]) => [name, async (...args: unknown[]) => (call as (...args: unknown[]) => unknown)(...args)]));
-    set_page_api({ host: "web", calls: calls as unknown as Client<ContextMethods>, device: null, on_change: () => () => undefined, on_conversation: () => () => undefined });
+    set_page_api({ host: "web", calls: calls as unknown as Client<ContextMethods>, device: null, backups: null, on_change: () => () => undefined, on_event: () => () => undefined });
     render(<AssistantPane context_id={null} />);
     expect(await screen.findByText("Fake · fake-model")).toBeTruthy();
     expect(screen.queryByLabelText("Model")).toBeNull();

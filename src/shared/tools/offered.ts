@@ -3,9 +3,9 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import type { JsonSchema } from "@x-tech-laboratories/x-libs/api_spec";
-import type { PluginHost } from "@x-tech-laboratories/x-libs/plugins";
-import type { SqlDatabase } from "@x-tech-laboratories/x-libs/sql";
+import type { JsonSchema } from "@x-tech-laboratories/x-app/api_spec";
+import type { PluginHost } from "@x-tech-laboratories/x-app/plugins";
+import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { open_plugin_host, type ContextPluginApi } from "../collectors/host.ts";
 import { stored_guidance } from "../guidance/store.ts";

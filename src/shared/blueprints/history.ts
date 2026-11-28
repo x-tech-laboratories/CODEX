@@ -3,9 +3,9 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { eq } from "@x-tech-laboratories/x-libs/drizzle";
-import type { HistoryWatch } from "@x-tech-laboratories/x-libs/history";
-import type { SqlDatabase } from "@x-tech-laboratories/x-libs/sql";
+import { eq } from "@x-tech-laboratories/x-app/drizzle";
+import type { HistoryWatch } from "@x-tech-laboratories/x-app/history";
+import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { global_context_id } from "../contexts/model.ts";
 import { context_items, contexts } from "../contexts/schema.ts";

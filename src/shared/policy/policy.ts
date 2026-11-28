@@ -3,8 +3,8 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import type { MethodSpec } from "@x-tech-laboratories/x-libs/api_spec";
-import type { SqlDatabase } from "@x-tech-laboratories/x-libs/sql";
+import type { MethodSpec } from "@x-tech-laboratories/x-app/api_spec";
+import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { blueprints_feature } from "../blueprints/store.ts";
 import { contexts_feature } from "../contexts/store.ts";

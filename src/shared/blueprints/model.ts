@@ -2,7 +2,7 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { item_link } from "@x-tech-laboratories/x-libs/items";
+import { item_link } from "@x-tech-laboratories/x-app/items";
 
 // ── Blueprints ───────────────────────────────────────────────────────────────
 

@@ -3,9 +3,9 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { desc, lt, synced_tables } from "@x-tech-laboratories/x-libs/drizzle";
-import { settings_of } from "@x-tech-laboratories/x-libs/settings";
-import type { SqlDatabase } from "@x-tech-laboratories/x-libs/sql";
+import { desc, lt, synced_tables } from "@x-tech-laboratories/x-app/drizzle";
+import { settings_of } from "@x-tech-laboratories/x-app/settings";
+import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { text } from "../api_schemas.ts";
 import { open_plugin_host } from "../collectors/host.ts";

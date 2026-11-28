@@ -3,8 +3,8 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { input_schema, positional_args, type JsonSchema } from "@x-tech-laboratories/x-libs/api_spec";
-import type { SqlDatabase } from "@x-tech-laboratories/x-libs/sql";
+import { input_schema, positional_args, type JsonSchema } from "@x-tech-laboratories/x-app/api_spec";
+import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { open_plugin_host } from "../collectors/host.ts";
 import { stored_guidance } from "../guidance/store.ts";

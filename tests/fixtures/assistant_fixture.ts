@@ -2,7 +2,7 @@
 
 import { DatabaseSync } from "node:sqlite";
 
-import { define_plugin } from "@x-tech-laboratories/x-libs/plugins";
+import { define_plugin } from "@x-tech-laboratories/x-app/plugins";
 
 import { network_plugins } from "../../src/shared/collectors/bundled.ts";
 import { use_plugins, type ContextPlugin, type ContextPluginApi } from "../../src/shared/collectors/host.ts";

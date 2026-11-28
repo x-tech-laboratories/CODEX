@@ -3,8 +3,8 @@
 // CODEX's Settings against an app. With with_text, notes have text beyond their snippet and get_item_texts answers.
 
 import fastify, { type FastifyInstance } from "fastify";
-import { item_calls, type ItemFields, type ItemMethods, type ItemSource, type ItemTextMethods } from "@x-tech-laboratories/x-libs/items";
-import { register_call_table } from "@x-tech-laboratories/x-libs/server/call_table";
+import { item_calls, type ItemFields, type ItemMethods, type ItemSource, type ItemTextMethods } from "@x-tech-laboratories/x-app/items";
+import { register_call_table } from "@x-tech-laboratories/x-app/server/call_table";
 
 export interface FakeNote {
   id: string;

@@ -7,7 +7,7 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import type { SqlDatabase } from "@x-tech-laboratories/x-libs/sql";
+import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { has_live_runs } from "../conversations/run.ts";
 import { note_event_mood } from "../mood/mood.ts";

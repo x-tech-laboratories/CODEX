@@ -3,8 +3,8 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { hidden_secret } from "@x-tech-laboratories/x-libs/plugins";
-import type { SqlDatabase } from "@x-tech-laboratories/x-libs/sql";
+import { hidden_secret } from "@x-tech-laboratories/x-app/plugins";
+import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { read_setting, write_setting } from "../settings.ts";
 import { item_sources_setting, type ItemSourceRecord, type SourceKind } from "./model.ts";
