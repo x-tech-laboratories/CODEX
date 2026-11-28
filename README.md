@@ -663,7 +663,7 @@ src/
 scripts/       seed.ts for sample data, icons.ts for the icons
 tests/         one *.test.ts per behaviour, mirroring src/ (shared/, server/, web/, daemon/), and fixtures/
 legacy/        the pre-merge assistant, kept for porting; not built or tested
-docs/          the goal, the architecture, open questions, the roadmap and the merge plan
+docs/          the goal, the architecture and its diagrams, open questions, the roadmap, the merge plan, and done/
 nix/           flake.nix and flake.lock, package.nix, desktop-package.nix, module.nix and shell.nix
 config/       the Vite, electron-vite and Vitest configs and each target's tsconfig, all from X-App's presets
 ```

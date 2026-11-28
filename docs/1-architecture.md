@@ -2,7 +2,7 @@
 
 CODEX runs on X-Context's code, which merged into it on 2026-11-26 ([doc 4](4-merge-with-x-context.md)); X-Context was a separate
 application, and its repository no longer exists. This doc
-describes what runs today. The pre-merge assistant's design is in `done/done-assistant-architecture.md`, and its code
+describes what runs today, and [its diagrams](1-architecture-diagram.md) draw it. The pre-merge assistant's design is in `done/assistant-architecture.md`, and its code
 in `legacy/`, where nothing builds it.
 
 ## One page, two hosts

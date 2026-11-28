@@ -17,7 +17,7 @@ Each finding carries an importance flag (Critical, High, Medium, Low). Line numb
 | F7 | Medium | The nested run wastes its 6,144-token window | [taskTree.ts:990-997](../../src/core/taskTree.ts), [taskTree.ts:1185](../../src/core/taskTree.ts), [gather.ts:83](../../src/core/steps/gather.ts) | proposed |
 | F8 | Medium | Every brief a subagent gets is free prose | [2-open-questions-and-approaches.md:59](../2-open-questions-and-approaches.md) | proposed in doc 2; endorsed |
 | D1 | Low | Doc 1 contradicts itself on what the nested run receives | [1-architecture.md:264](../1-architecture.md) | built 2026-11-07 (commit `25fcc1b`) |
-| D2 | Low | Two `docs/done/` files duplicate docs 1 and 3 | [done-agents-eval-report.md](done-agents-eval-report.md), [done-agent-hierarchy.md](done-agent-hierarchy.md) | proposed |
+| D2 | Low | Two `docs/done/` files duplicate docs 1 and 3 | [agents-eval-report.md](agents-eval-report.md), [agent-hierarchy.md](agent-hierarchy.md) | proposed |
 | D3 | Low | No single failure taxonomy exists | [3-roadmap.md:30-33](../3-roadmap.md) | proposed |
 
 ### F1. The regex fallback was believed to be the live path (Low)
@@ -58,7 +58,7 @@ The "Why agents" table row "Nested run receives only the task's prompt, delivera
 
 ### D2. Duplicate done files (Low)
 
-`done-agents-eval-report.md` says the agents eval is "not yet run to completion" (line 14) and repeats docs 1 and 3. `done-agent-hierarchy.md` repeats doc 1's Agent hierarchy section.
+`agents-eval-report.md` says the agents eval is "not yet run to completion" (line 14) and repeats docs 1 and 3. `agent-hierarchy.md` repeats doc 1's Agent hierarchy section.
 
 ### D3. No failure taxonomy (Low)
 
@@ -79,7 +79,7 @@ In priority order.
 ## Documentation issues
 
 - D1: the contradiction in doc 1 above. Fixed in commit `25fcc1b`.
-- D2: reduce `done-agents-eval-report.md` and `done-agent-hierarchy.md` to a pointer or archive them.
+- D2: reduce `agents-eval-report.md` and `agent-hierarchy.md` to a pointer or archive them.
 - D3: add a failure taxonomy table to doc 3.
 
 ## Method and limits
