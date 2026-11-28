@@ -4,6 +4,7 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
+import { sends_outside } from "@x-tech-laboratories/x-app/mcp_servers";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { id_of } from "../api_schemas.ts";
@@ -12,7 +13,7 @@ import { declared_words } from "../declared/model.ts";
 import { define_feature } from "../feature.ts";
 import { device_id_of, list_devices } from "../jobs/records.ts";
 import { mcp_connector } from "./connector.ts";
-import { mcp_key_of, mcp_servers_setting, runs_on, sends_outside, type McpCommandConfirmation, type McpServerFields, type McpServerRecord, type McpServerSummary } from "./model.ts";
+import { mcp_key_of, mcp_servers_setting, runs_on, type McpCommandConfirmation, type McpServerFields, type McpServerRecord, type McpServerSummary } from "./model.ts";
 import { hide_server_tokens, keep_server_tokens, read_servers, write_servers } from "./records.ts";
 
 // ── Reading ──────────────────────────────────────────────────────────────────

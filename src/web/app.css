@@ -214,12 +214,6 @@
   display: block;
 }
 
-.listed-field {
-  display: grid;
-  gap: var(--space-1);
-  min-width: 0;
-}
-
 .mascot {
   position: relative;
   width: 96px;

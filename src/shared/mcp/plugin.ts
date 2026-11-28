@@ -6,6 +6,7 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
+import { sends_outside } from "@x-tech-laboratories/x-app/mcp_servers";
 import { define_plugin } from "@x-tech-laboratories/x-app/plugins";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
@@ -14,7 +15,7 @@ import { declarations, server_record } from "../declared/current.ts";
 import { device_id_of } from "../jobs/records.ts";
 import type { ToolPlugin } from "../tools/tool.ts";
 import { mcp_connector } from "./connector.ts";
-import { mcp_manifest, mcp_provider_of, runs_on, sends_outside, type McpServerRecord } from "./model.ts";
+import { mcp_manifest, mcp_provider_of, runs_on, type McpServerRecord } from "./model.ts";
 import { read_servers } from "./records.ts";
 
 // ── Plugin ───────────────────────────────────────────────────────────────────

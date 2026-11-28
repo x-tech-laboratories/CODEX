@@ -4,9 +4,10 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
+import { sends_outside, type McpListing, type McpToolRecord } from "@x-tech-laboratories/x-app/mcp_servers";
 import type { PluginRecords, SettingValues } from "@x-tech-laboratories/x-app/plugins";
 
-import { mcp_key_of, sends_outside, type McpListing, type McpServerRecord, type McpToolRecord } from "../mcp/model.ts";
+import { mcp_key_of, type McpServerRecord } from "../mcp/model.ts";
 import { no_declarations, type DeclaredConfig, type DeclaredPlugin, type DeclaredServer, type DeclaredSummary } from "./model.ts";
 
 // ── Source ───────────────────────────────────────────────────────────────────

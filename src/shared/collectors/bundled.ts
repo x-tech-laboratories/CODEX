@@ -3,6 +3,7 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
+import { html_to_text } from "@x-tech-laboratories/x-app/html_text";
 import { define_plugin, type SettingValues } from "@x-tech-laboratories/x-app/plugins";
 import { shorten } from "@x-tech-laboratories/x-app/snippets";
 
@@ -272,24 +273,6 @@ function trilium_headers(settings: SettingValues): Record<string, string> {
   return { authorization: String(settings.token ?? "") };
 }
 
-const html_entities: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
-
-// A Trilium text note's HTML as plain words: blocks on lines of their own, tags dropped, the common entities read.
-export function html_text(html: string): string {
-  return html
-    .replace(/<(script|style)[^>]*>[\s\S]*?<\/\1>/gi, "")
-    .replace(/<\/?(p|div|br|li|h[1-6]|tr|blockquote|pre)\b[^>]*>/gi, "\n")
-    .replace(/<[^>]+>/g, "")
-    .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole: string, name: string) => {
-      if (name.startsWith("#x") || name.startsWith("#X")) return String.fromCodePoint(parseInt(name.slice(2), 16));
-      if (name.startsWith("#")) return String.fromCodePoint(Number(name.slice(1)));
-      return html_entities[name.toLowerCase()] ?? whole;
-    })
-    .replace(/[ \t]+/g, " ")
-    .replace(/\n\s*\n+/g, "\n\n")
-    .trim();
-}
-
 // One note from ETAPI, or null when Trilium has none by that id.
 async function fetch_note(settings: SettingValues, address: string, id: string): Promise<TriliumNote | null> {
   const response = await fetch(`${address}/etapi/notes/${encodeURIComponent(id)}`, { headers: trilium_headers(settings) });
@@ -303,7 +286,8 @@ async function fetch_note_text(settings: SettingValues, address: string, note: T
   const body = await fetch(`${address}/etapi/notes/${encodeURIComponent(note.noteId)}/content`, { headers: trilium_headers(settings) });
   if (!body.ok) return null;
   const text = await body.text();
-  return note.type === "text" ? html_text(text) : text;
+  // A text note is HTML: its words a paragraph apart, each link with its address made whole against Trilium's.
+  return note.type === "text" ? html_to_text(text, address, { blank_lines: true }).text : text;
 }
 
 // How Trilium works, as its collector reads it, for the assistant's specialist for it.

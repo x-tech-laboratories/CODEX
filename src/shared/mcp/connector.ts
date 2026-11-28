@@ -3,7 +3,9 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import type { McpListing, McpServerRecord } from "./model.ts";
+import type { McpListing } from "@x-tech-laboratories/x-app/mcp_servers";
+
+import type { McpServerRecord } from "./model.ts";
 
 // ── Connector ────────────────────────────────────────────────────────────────
 
