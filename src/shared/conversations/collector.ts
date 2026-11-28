@@ -9,12 +9,11 @@ import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { app_info } from "../collectors/collector.ts";
 import type { ContextPlugin, ContextPluginApi } from "../collectors/host.ts";
-import { conversation_collector, conversation_kind } from "./model.ts";
+import { conversation_collector, conversation_kind, conversations_plugin_id } from "./model.ts";
 import { found_items } from "./records.ts";
 
 // ── Plugin ───────────────────────────────────────────────────────────────────
 
-export const conversations_plugin_id = "codex.conversations";
 
 export const conversations_label = "CODEX conversations";
 

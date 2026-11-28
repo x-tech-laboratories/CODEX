@@ -11,7 +11,7 @@ import { read_setting } from "@x-tech-laboratories/x-app/settings";
 
 import { codex_services, device_of, move_backup_schedule, waiting_words } from "../../src/server/services.ts";
 import type { JobRun } from "../../src/shared/jobs/model.ts";
-import { open_store } from "../../src/shared/store.ts";
+import { open_store } from "../fixtures/store.ts";
 
 // ============================================================================
 // Helpers

@@ -1,22 +1,23 @@
 // Links such as codex://context/<id>, which open the desktop app on that page from a notification or any other
-// program.
+// program, made and read by X-App's app links in CODEX's scheme.
+
+// ── Imports ──────────────────────────────────────────────────────────────────
+
+import { app_link as link_in, route_of_link as route_in } from "@x-tech-laboratories/x-app/app/links";
 
 // ── Links ────────────────────────────────────────────────────────────────────
 
 export const link_scheme = "codex";
 
-const link_pattern = /^codex:\/\/([a-z0-9/_-]*)$/i;
-
 // The link to a page, given its route such as "#/context/<id>".
 export function app_link(route: string): string {
-  return `${link_scheme}://${route.replace(/^#?\/?/, "")}`;
+  return link_in(link_scheme, route);
 }
 
-// The page's route a link names, such as "#/context/<id>", or null when the text is not one of the app's links; an
-// entity's link, codex://entity/<id>, opens the Graph page on it.
+// The page's route a link names, or null when the text is not one of CODEX's links; an entity's link,
+// codex://entity/<id>, opens the Graph page on it.
 export function route_of_link(text: string): string | null {
-  const path = link_pattern.exec(text)?.[1]?.replace(/\/+$/, "");
-  if (path === undefined) return null;
-  const entity = /^entity\/([^/]+)$/i.exec(path)?.[1];
-  return entity ? `#/graph/${encodeURIComponent(`entity:${entity}`)}` : `#/${path}`;
+  const route = route_in(link_scheme, text);
+  const entity = route && /^#\/entity\/([^/]+)$/i.exec(route)?.[1];
+  return entity ? `#/graph/${encodeURIComponent(`entity:${entity}`)}` : route;
 }

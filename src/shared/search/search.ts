@@ -15,7 +15,7 @@ import { drizzle_of } from "../feature.ts";
 import { graph_entities } from "../graph/schema.ts";
 import { parse_sources } from "../privacy/sources.ts";
 import { context_tree, subtree } from "./documents.ts";
-import { find_embedder } from "./indexer.ts";
+import { find_embedder } from "./embedding.ts";
 import type { HitKind, HitPlace, SearchHit } from "./model.ts";
 
 // ── Search ───────────────────────────────────────────────────────────────────

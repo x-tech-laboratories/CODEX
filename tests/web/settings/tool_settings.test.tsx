@@ -9,18 +9,19 @@ import { Dialogs } from "@x-tech-laboratories/x-app/web/react/dialog";
 
 import { web_plugin } from "../../../src/server/tools/web.ts";
 import type { ContextPluginApi } from "../../../src/shared/collectors/host.ts";
-import { use_assistant_host } from "../../../src/shared/conversations/host.ts";
-import type { ContextMethods } from "../../../src/shared/store.ts";
+
+import type { ContextMethods } from "../../fixtures/store.ts";
 import { set_page_api } from "../../../src/web/api.ts";
 import { forget_page_plugins } from "../../../src/web/plugins/plugins.tsx";
 import { SettingsView } from "../../../src/web/settings/SettingsView.tsx";
 import { tool_facts } from "../../../src/web/tools/ToolSettings.tsx";
 import { start_fixture, type Fixture } from "../../fixtures/assistant_fixture.ts";
+import { use_host } from "../../../src/shared/host.ts";
 
 afterEach(() => {
   cleanup();
   forget_page_plugins();
-  use_assistant_host(null);
+  use_host({ assistant: null });
 });
 
 const poster = define_plugin<ContextPluginApi>({

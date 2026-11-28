@@ -151,8 +151,9 @@ makes a context for the group with one inside following each of its outer feeds,
 Plugin keys are kept in the synced `plugins` setting. `get_settings` hides them with X-App `hide_secrets`, and
 `set_setting` puts the stored key back when the hidden one returns, so the page, the API and MCP never read a key.
 
-`src/server/refreshing.ts` refreshes every item once `refresh_minutes` have passed, checking each minute, on the server
-and in the desktop daemon. A refresh writes only the `items` table, which History does not watch.
+The maintenance job "Refresh items" refreshes every item once `refresh_minutes` have passed, on the device chosen for
+background work, looked at each minute on a clock of its own rather than at each tick ("Self-maintenance" below). A
+refresh writes only the `items` table, which History does not watch.
 
 ## The search index
 
@@ -412,18 +413,26 @@ naming the file and never its content). Nothing declared is stored or synced:
 
 ## The hosts
 
-The server and the desktop daemon run one runtime, `start_runtime` in `src/server/runtime.ts`: it opens the database,
-backs it up before an upgrade, brings the store up to date, and runs the collectors, the declared configuration, the
-refreshes, the search index, the maintenance and the assistant's jobs and the assistant, stopping them in one order. A
-host gives it a role: where its files are, `kind` (`server` or `desktop`), how a restore takes effect (`staged` for the
-next start on the server, `reopen` on the desktop) and a sync slot (`src/server/sync.ts`): the server's exchange
-(`sync_hub`) or the desktop's client (`sync_client_role`).
+X-App's base app runs CODEX from `src/app.ts` on every host: the server, the desktop daemon and window, and the page.
+It opens the database, backs it up before an upgrade, brings the store up to date, syncs it with the paired peers and
+serves its calls. What CODEX runs beside them is `codex_services` (`src/server/services.ts`): the collectors, the
+declared configuration, the search index, the maintenance (the refresh of the items among its jobs) and the
+assistant's jobs, and the assistant itself, with the desktop's notices.
 
-`src/server/main.ts` adds the accounts, the HTTP calls, OpenAPI, MCP and the page (`src/server/app.ts`). As in every
-X-app, `src/daemon/main.ts` is plain Node on Electron's own binary, adding the desktop's own settings, the missing-item
-and Inbox notices, the local MCP endpoint and stopping when unused, and serving the page's calls on
-`$XDG_RUNTIME_DIR/codex/daemon.sock`. `src/main/index.ts` keeps the window, the tray (`src/main/tray_menu.ts`) and
-the login entry.
+The store reaches what only a host has through one registry, `src/shared/host.ts`: `use_host({ ... })` sets the
+assistant, the jobs, the maintenance, the search index, the MCP connector, the declared configuration and the plugins
+as each starts, and `host_part`, `assistant_host` and `mcp_connector` read them; a test calls `clear_host`.
+
+### Layers
+
+The features sit in five layers, lowest first: prompts and guidance; the data (contexts, sources, history, items,
+declared, collectors, embedders, engines); the knowledge (privacy, search, graph, blueprints, interests, mcp, tools);
+the assistant (policy, conversations, mood, jobs); and the background (maintenance, inbox). A feature's code imports
+from its own layer and those below; any layer may import a feature's `model.ts`, `schema.ts` and `manifests.ts`,
+which hold what they share. Base modules beside the features (`host.ts`, `devices.ts`, `activity.ts`, `settings.ts`)
+sit below every layer, and `store.ts` above all of them, naming the plugins that answer from the database
+(`add_store_plugins`). `tests/shared/layers.test.ts` holds the rule, with the few imports that still reach up listed
+as known exceptions, which only shrink.
 
 ## History
 
@@ -1080,7 +1089,7 @@ and `background.hosted` (off).
 server or the daemon starts, records the device and, when `background.device` is empty, names it, so the first desktop
 app or server to start is the one; another starting later leaves the choice alone. `runs_here` compares the setting
 with this device's own id; only that device runs the assistant's jobs, the maintenance jobs that write synced data, and
-the background refresh (`keep_refreshing` in `src/server/refreshing.ts`), and none of them while `background.paused`
+the refresh of the items (the maintenance job `refresh`), and none of them while `background.paused`
 is on. The user changes it with the page-only `set_background_device(device_id)`.
 
 Calls: `list_jobs(context_id?)`, `get_job` (with its runs), `list_job_runs`, `get_background_state` (the switches, caps,
@@ -1117,11 +1126,12 @@ run and device, an on switch, Run now, Change, History and Remove; a context's j
 
 ### Self-maintenance
 
-Built 2026-11-27 on doc 4's step 7. `src/shared/maintenance/` keeps CODEX's own upkeep as eight built-in jobs
+Built 2026-11-27 on doc 4's step 7. `src/shared/maintenance/` keeps CODEX's own upkeep as nine built-in jobs
 (`model.ts`), which the user can turn on or off and budget but not remove, apart from the jobs the assistant makes:
 
 | Job | Where | What it does |
 | --- | --- | --- |
+| `refresh` Refresh items | chosen device | `refresh_items` for every context, through the assistant host's call so History and every page hear of it, every `refresh_minutes` minutes on a clock of its own (`every_minutes`), which `run_due_jobs` looks at each minute instead of the tick; the desktop's "Items gone" notice hears its report through `on_refreshed`. |
 | `index` Refresh the index | every device | `sync_documents` with at most `items_per_run` items' text read from their apps (`get_item_texts` for an app read through the item calls); its check, `count_out_of_step`, compares the store's documents with the index without asking any app. |
 | `embed` Embed documents | every device | `embed_pending` with at most `items_per_run` pieces; its check counts pieces without a vector from the embedder in use, those it may not be sent left out. |
 | `rules` Links from rules | chosen device | `run_rules` for the documents waiting in the index's `changed` table under `rules`. |

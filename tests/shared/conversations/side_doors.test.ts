@@ -8,20 +8,22 @@ import { afterEach, describe, expect, it } from "vitest";
 import { define_plugin } from "@x-tech-laboratories/x-app/plugins";
 
 import type { ContextPluginApi } from "../../../src/shared/collectors/host.ts";
-import { use_assistant_host } from "../../../src/shared/conversations/host.ts";
+
 import { add_message } from "../../../src/shared/conversations/messages.ts";
 import { add_conversation_record } from "../../../src/shared/conversations/records.ts";
 import { turns_of, wait_for_runs } from "../../../src/shared/conversations/run.ts";
 import { engine_tools, type ToolContext } from "../../../src/shared/conversations/tools.ts";
 import { open_screen } from "../../../src/shared/privacy/screen.ts";
-import { index_now, open_index, settle_index, use_search_index } from "../../../src/shared/search/indexer.ts";
+import { index_now, settle_index } from "../../../src/shared/search/indexer.ts";
+import { open_index } from "../../../src/shared/search/index_tables.ts";
 import { start_fixture, type Fixture } from "../../fixtures/assistant_fixture.ts";
+import { use_host } from "../../../src/shared/host.ts";
 
 afterEach(async () => {
   await settle_index();
   await wait_for_runs();
-  use_search_index(null);
-  use_assistant_host(null);
+  use_host({ index: null });
+  use_host({ assistant: null });
 });
 
 // A kitchen holding a web link, whose source is not marked for hosted engines.
@@ -180,7 +182,7 @@ describe("search", () => {
     const fixture = start_fixture({ plugins: [embedder] });
     const index = new DatabaseSync(":memory:");
     open_index(index);
-    use_search_index({ database: () => fixture.database, index: () => index });
+    use_host({ index: { database: () => fixture.database, index: () => index } });
     fixture.calls.set_setting("embedder", "fake-embedder");
     add_message(fixture.database, { conversation_id: "general", role: "user", text: "Mine: grout colour", sources: [] });
     add_message(fixture.database, { conversation_id: "general", role: "assistant", text: "From the link: grout guide", sources: ["links"] });

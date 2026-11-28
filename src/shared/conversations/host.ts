@@ -19,14 +19,3 @@ export interface AssistantHost {
   // Streams a run's progress to open pages.
   emit: (event: ConversationEvent) => void;
 }
-
-let current: AssistantHost | null = null;
-
-export function use_assistant_host(host: AssistantHost | null): void {
-  current = host;
-}
-
-export function assistant_host(): AssistantHost {
-  if (!current) throw new Error("The assistant runs only where the store runs: on the server or in the desktop app's daemon.");
-  return current;
-}

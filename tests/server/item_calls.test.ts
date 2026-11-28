@@ -9,7 +9,7 @@ import { build_codex_server as build_app } from "../fixtures/codex_server.ts";
 import { add_conversation_record } from "../../src/shared/conversations/records.ts";
 import { route_of_link } from "../../src/shared/links.ts";
 import { offered_api } from "../../src/shared/policy/policy.ts";
-import { bind_methods, context_api, open_store } from "../../src/shared/store.ts";
+import { bind_methods, context_api, open_store } from "../fixtures/store.ts";
 
 function store() {
   const database = new DatabaseSync(":memory:");

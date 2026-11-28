@@ -8,20 +8,20 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { Client } from "@x-tech-laboratories/x-app/electron/bridge";
 import { Dialogs } from "@x-tech-laboratories/x-app/web/react/dialog";
 
-import { use_assistant_host } from "../../../src/shared/conversations/host.ts";
 import type { Interest } from "../../../src/shared/interests/model.ts";
-import type { ContextMethods } from "../../../src/shared/store.ts";
+import type { ContextMethods } from "../../fixtures/store.ts";
 import { data_watch, set_page_api } from "../../../src/web/api.ts";
 import { InboxPage } from "../../../src/web/inbox/InboxPage.tsx";
 import { interest_hint } from "../../../src/web/interests/InterestSettings.tsx";
 import { forget_page_plugins } from "../../../src/web/plugins/plugins.tsx";
 import { SettingsView } from "../../../src/web/settings/SettingsView.tsx";
 import { start_fixture, type Fixture } from "../../fixtures/assistant_fixture.ts";
+import { use_host } from "../../../src/shared/host.ts";
 
 afterEach(() => {
   cleanup();
   forget_page_plugins();
-  use_assistant_host(null);
+  use_host({ assistant: null });
 });
 
 function open_page(page: "settings" | "inbox" = "settings", seed: (fixture: Fixture) => void = () => undefined): Fixture {

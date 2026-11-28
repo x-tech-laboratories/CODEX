@@ -5,7 +5,7 @@
 
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
-import { device_value, set_device_value } from "../jobs/records.ts";
+import { device_value, set_device_value } from "../devices.ts";
 import { engine_manifests } from "./manifests.ts";
 
 // ── Choices ──────────────────────────────────────────────────────────────────

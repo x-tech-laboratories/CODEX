@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { define_plugin } from "@x-tech-laboratories/x-app/plugins";
 
 import type { ContextPluginApi } from "../../../src/shared/collectors/host.ts";
-import { use_assistant_host } from "../../../src/shared/conversations/host.ts";
+
 import { add_message } from "../../../src/shared/conversations/messages.ts";
 import type { ToolCallRecord } from "../../../src/shared/conversations/model.ts";
 import { add_conversation_record, has_conversation } from "../../../src/shared/conversations/records.ts";
@@ -17,10 +17,11 @@ import { open_plugin_tools } from "../../../src/shared/tools/offered.ts";
 import type { ChatMessage } from "../../../src/shared/engines/direct.ts";
 import { default_chars_per_token, fit_request, tools_chars } from "../../../src/shared/engines/fitting.ts";
 import { start_fixture, type Fixture } from "../../fixtures/assistant_fixture.ts";
+import { use_host } from "../../../src/shared/host.ts";
 
 afterEach(async () => {
   await wait_for_runs();
-  use_assistant_host(null);
+  use_host({ assistant: null });
 });
 
 // The tools a run in a conversation in no context gets, calling the fixture's store as the host does.

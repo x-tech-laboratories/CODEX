@@ -20,6 +20,7 @@ import { adopt_stray_conversations, conversation_ids_in, conversation_row, delet
 import { find_engine, is_running, run_state, start_run, stop_run_of } from "./run.ts";
 import { conversation_tables } from "./schema.ts";
 import { read_task_list, set_task_list_tool, write_task_list, type TaskStep } from "./task_list.ts";
+import { suggest_links } from "./suggest_links.ts";
 
 // ── Calls ────────────────────────────────────────────────────────────────────
 
@@ -81,8 +82,12 @@ export const conversations_feature = define_feature({
   id: "conversations",
   migrations: migrations.map((migration) => migration.statements),
   tables: synced_tables(conversation_tables),
-  methods: { list_conversations, get_conversation, get_assistant_status, send_message, stop_reply, rename_conversation, delete_conversation, set_conversation_task_list },
+  methods: { list_conversations, get_conversation, get_assistant_status, send_message, stop_reply, rename_conversation, delete_conversation, set_conversation_task_list, suggest_links },
   api: {
+    suggest_links: {
+      description: "Starts a conversation in a context asking the assistant to propose entities and links from its items and the entities and links it already has, and to propose dropping wrong ones, offering it only the proposal tools and three reads for a few rounds; answers at once with the conversation's id and the run's id.",
+      params: [{ name: "context_id", schema: id_of("context") }],
+    },
     list_conversations: {
       description:
         "Lists the conversations with the assistant held in one context, Global for null, most recently used first: each with its title, when it was last used, how many messages it has, whether a reply is being written in it now and the contexts holding it.",

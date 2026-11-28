@@ -4,15 +4,16 @@
 
 import { checked_schedule, describe_schedule, next_due } from "@x-tech-laboratories/x-app/cron";
 import { start_of_day } from "@x-tech-laboratories/x-app/dates";
-import { and, asc, desc, eq, gte, inArray, like, ne, not } from "@x-tech-laboratories/x-app/drizzle";
+import { and, desc, eq, gte, inArray, like, ne, not } from "@x-tech-laboratories/x-app/drizzle";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { contexts } from "../contexts/schema.ts";
 import { context_or_global } from "../contexts/model.ts";
-import { drizzle_of, new_id } from "../feature.ts";
+import { device_id_of } from "../devices.ts";
+import { drizzle_of } from "../feature.ts";
 import { read_setting, write_setting } from "../settings.ts";
 import { background_defaults, background_settings, default_limits, job_schedule_limits, maintenance_prefix, type BackgroundDevice, type Job, type JobFields, type JobLimits, type JobMaker, type JobRun, type JobRunOutcome, type JobSchedule } from "./model.ts";
-import { background_devices, job_checks, job_device, job_runs, jobs } from "./schema.ts";
+import { background_devices, job_checks, job_runs, jobs } from "./schema.ts";
 
 // ── Checking ─────────────────────────────────────────────────────────────────
 
@@ -171,30 +172,6 @@ export function background_setting<Key extends keyof typeof background_settings>
 
 // ── Devices ──────────────────────────────────────────────────────────────────
 
-const device_id_key = "device_id";
-
-// This device's own id, made once and kept in its own table, never synced.
-export function device_id_of(database: SqlDatabase): string {
-  const db = drizzle_of(database);
-  const kept = db.select({ value: job_device.value }).from(job_device).where(eq(job_device.key, device_id_key)).get()?.value;
-  if (kept) return kept;
-  const id = new_id();
-  db.insert(job_device).values({ key: device_id_key, value: id }).onConflictDoNothing().run();
-  return db.select({ value: job_device.value }).from(job_device).where(eq(job_device.key, device_id_key)).get()!.value;
-}
-
-// A setting of this device alone, never synced, such as a model chosen over the one its configuration declares; empty when unset.
-export function device_value(database: SqlDatabase, key: string): string {
-  return drizzle_of(database).select({ value: job_device.value }).from(job_device).where(eq(job_device.key, key)).get()?.value ?? "";
-}
-
-// Sets a setting of this device alone; an empty value removes it.
-export function set_device_value(database: SqlDatabase, key: string, value: string): void {
-  const db = drizzle_of(database);
-  if (!value) db.delete(job_device).where(eq(job_device.key, key)).run();
-  else db.insert(job_device).values({ key, value }).onConflictDoUpdate({ target: job_device.key, set: { value } }).run();
-}
-
 // Says this device can run background work, under its name now; the first to start with none chosen becomes the one.
 export function register_device(database: SqlDatabase, name: string, kind: BackgroundDevice["kind"], now: number): string {
   const id = device_id_of(database);
@@ -202,15 +179,6 @@ export function register_device(database: SqlDatabase, name: string, kind: Backg
   drizzle_of(database).insert(background_devices).values({ id, name, kind, started_at }).onConflictDoUpdate({ target: background_devices.id, set: { name, kind, started_at } }).run();
   if (!background_setting(database, "device")) write_setting(database, background_settings.device, id);
   return id;
-}
-
-export function list_devices(database: SqlDatabase): BackgroundDevice[] {
-  return drizzle_of(database)
-    .select()
-    .from(background_devices)
-    .orderBy(asc(background_devices.name), asc(background_devices.id))
-    .all()
-    .map((row) => ({ ...row, kind: row.kind === "server" ? "server" : "desktop" }));
 }
 
 // Whether this device is the one the user chose to run background work; every other device does none.

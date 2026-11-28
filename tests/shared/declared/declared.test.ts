@@ -14,14 +14,15 @@ import { engine_plugins } from "../../../src/server/engines/index.ts";
 import { DeclaredKeyFailure, plugin_key } from "../../../src/server/engines/secret_command.ts";
 import { node_mcp_connector } from "../../../src/server/tools/mcp_client.ts";
 import { open_plugin_host } from "../../../src/shared/collectors/host.ts";
-import { declarations, declared_summary, use_declared, with_declared, without_declared } from "../../../src/shared/declared/current.ts";
+import { declarations, declared_summary, with_declared, without_declared } from "../../../src/shared/declared/current.ts";
 import { declarable_plugin_ids, read_declarations, type DeclaredConfig } from "../../../src/shared/declared/model.ts";
-import { use_mcp_connector } from "../../../src/shared/mcp/connector.ts";
-import { page_only_methods } from "../../../src/shared/store.ts";
-import { context_api, page_only } from "../../../src/shared/store.ts";
+
+import { page_only_methods } from "../../fixtures/store.ts";
+import { context_api, page_only } from "../../fixtures/store.ts";
 import { open_plugin_tools } from "../../../src/shared/tools/offered.ts";
 import { start_fixture } from "../../fixtures/assistant_fixture.ts";
 import { start_fake_mcp_http } from "../../fixtures/fake_mcp_server.ts";
+import { use_host } from "../../../src/shared/host.ts";
 
 let folder = "";
 
@@ -30,8 +31,8 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
-  use_declared(null);
-  use_mcp_connector(null);
+  use_host({ declared: null });
+  use_host({ mcp: null });
   await node_mcp_connector.forget();
   rmSync(folder, { recursive: true, force: true });
 });
@@ -43,7 +44,7 @@ function secret_file(name: string, value: string): string {
 }
 
 function declare(config: DeclaredConfig): void {
-  use_declared({ declarations: () => config, read_secret: read_secret_from });
+  use_host({ declared: { declarations: () => config, read_secret: read_secret_from } });
 }
 
 describe("reading the declarations", () => {
@@ -390,7 +391,7 @@ describe("declared MCP servers", () => {
         }),
       );
       const fixture = start_fixture();
-      use_mcp_connector(node_mcp_connector);
+      use_host({ mcp: node_mcp_connector });
       let changes = 0;
       const watch = keep_declared(
         config,

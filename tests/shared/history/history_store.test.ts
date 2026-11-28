@@ -3,7 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 
 import { prune_history } from "../../../src/shared/history/store.ts";
-import { bind_methods, open_store, sync_engine } from "../../../src/shared/store.ts";
+import { bind_methods, open_store, sync_engine } from "../../fixtures/store.ts";
 
 function open_methods() {
   const database = new DatabaseSync(":memory:");

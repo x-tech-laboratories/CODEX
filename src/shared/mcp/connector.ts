@@ -17,14 +17,3 @@ export interface McpConnector {
   // Closes the connection to one server, or to every server, stopping a local one.
   forget(server_id?: string): Promise<void>;
 }
-
-let current: McpConnector | null = null;
-
-export function use_mcp_connector(connector: McpConnector | null): void {
-  current = connector;
-}
-
-export function mcp_connector(): McpConnector {
-  if (!current) throw new Error("MCP servers are reached only where CODEX's data is: the server or the desktop app's daemon.");
-  return current;
-}

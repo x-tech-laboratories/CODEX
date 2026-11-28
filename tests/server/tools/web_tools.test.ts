@@ -7,13 +7,14 @@ import type { AddressInfo } from "node:net";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { fetch_page, search_address, search_web, web_plugin, web_tools, type WebOptions } from "../../../src/server/tools/web.ts";
-import { use_assistant_host } from "../../../src/shared/conversations/host.ts";
+
 import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
 import { start_fixture } from "../../fixtures/assistant_fixture.ts";
+import { use_host } from "../../../src/shared/host.ts";
 
 afterEach(async () => {
   await wait_for_runs();
-  use_assistant_host(null);
+  use_host({ assistant: null });
 });
 
 // ── Fake servers ─────────────────────────────────────────────────────────────

@@ -1,7 +1,6 @@
 import { ContextOverflow } from "@x-tech-laboratories/x-app/endpoints";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { use_assistant_host } from "../../../src/shared/conversations/host.ts";
 import { build_instructions } from "../../../src/shared/conversations/instructions.ts";
 import { add_message } from "../../../src/shared/conversations/messages.ts";
 import { title_from } from "../../../src/shared/conversations/records.ts";
@@ -12,10 +11,11 @@ import { forget_calibrations, message_chars } from "../../../src/shared/engines/
 import { listing_caps, sources_part } from "../../../src/shared/conversations/instructions.ts";
 import { offered_api } from "../../../src/shared/policy/policy.ts";
 import { start_fixture, type Fixture } from "../../fixtures/assistant_fixture.ts";
+import { use_host } from "../../../src/shared/host.ts";
 
 afterEach(async () => {
   await wait_for_runs();
-  use_assistant_host(null);
+  use_host({ assistant: null });
 });
 
 // Sends a message and waits for the reply; gives the conversation's id.
@@ -243,7 +243,7 @@ describe("a conversation", () => {
 
   it("is refused where no host runs the assistant", async () => {
     const fixture = start_fixture();
-    use_assistant_host(null);
+    use_host({ assistant: null });
     await expect(fixture.calls.send_message(null, "Hi")).rejects.toThrow("The assistant runs only where the store runs");
   });
 });

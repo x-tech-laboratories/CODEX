@@ -7,11 +7,10 @@ import type { Client } from "@x-tech-laboratories/x-app/electron/bridge";
 import { Dialogs } from "@x-tech-laboratories/x-app/web/react/dialog";
 import { ContextMenus } from "@x-tech-laboratories/x-app/web/react/menus";
 
-import { use_assistant_host } from "../../../src/shared/conversations/host.ts";
 import type { ConversationEvent } from "../../../src/shared/conversations/model.ts";
 import { conversation_event } from "../../../src/shared/page_api.ts";
 import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
-import type { ContextMethods } from "../../../src/shared/store.ts";
+import type { ContextMethods } from "../../fixtures/store.ts";
 import { data_watch, set_page_api } from "../../../src/web/api.ts";
 import { AssistantPane, ProposalCard } from "../../../src/web/assistant/AssistantPane.tsx";
 import { CallTree, call_nodes, grouped_parts, nested_parts } from "../../../src/web/assistant/CallTree.tsx";
@@ -22,6 +21,7 @@ import { moods as moods_of } from "../../../src/shared/mood/model.ts";
 import { want_conversation } from "../../../src/web/assistant/selection.ts";
 import { next_run, type LiveRun } from "../../../src/web/assistant/use_conversation.ts";
 import { start_fixture, type Fixture } from "../../fixtures/assistant_fixture.ts";
+import { use_host } from "../../../src/shared/host.ts";
 
 // RoboBuddy needs a 2D canvas, which jsdom lacks, so a stand-in records the moods it is given.
 const moods = vi.hoisted(() => [] as string[]);
@@ -70,7 +70,7 @@ beforeEach(() => {
 afterEach(async () => {
   cleanup();
   await wait_for_runs();
-  use_assistant_host(null);
+  use_host({ assistant: null });
   listeners.clear();
 });
 

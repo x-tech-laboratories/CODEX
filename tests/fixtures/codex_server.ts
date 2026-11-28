@@ -17,7 +17,7 @@ import { create_sync_peer } from "@x-tech-laboratories/x-app/sync_peer";
 
 import { app } from "../../src/app.ts";
 import { conversation_event } from "../../src/shared/page_api.ts";
-import { start_assistant } from "../../src/shared/store.ts";
+import { start_assistant } from "./store.ts";
 
 export interface CodexServerOptions {
   database: DatabaseSync;

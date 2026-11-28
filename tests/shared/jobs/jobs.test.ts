@@ -2,20 +2,20 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { checked_schedule, describe_schedule, is_due, next_due } from "@x-tech-laboratories/x-app/cron";
 
-import { use_assistant_host } from "../../../src/shared/conversations/host.ts";
 import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
 import { job_schedule_limits, type JobFields } from "../../../src/shared/jobs/model.ts";
-import { check_jobs, context_mark, job_running, keep_running_jobs, use_job_host, wait_for_job } from "../../../src/shared/jobs/runner.ts";
+import { check_jobs, context_mark, job_running, keep_running_jobs, wait_for_job } from "../../../src/shared/jobs/runner.ts";
 import { register_device } from "../../../src/shared/jobs/records.ts";
-import { page_only_methods } from "../../../src/shared/store.ts";
-import { bind_methods, settings_store } from "../../../src/shared/store.ts";
+import { page_only_methods } from "../../fixtures/store.ts";
+import { bind_methods, settings_store } from "../../fixtures/store.ts";
 import { start_fixture, type Fixture } from "../../fixtures/assistant_fixture.ts";
+import { use_host } from "../../../src/shared/host.ts";
 
 afterEach(async () => {
   await wait_for_job();
   await wait_for_runs();
-  use_job_host(null);
-  use_assistant_host(null);
+  use_host({ jobs: null });
+  use_host({ assistant: null });
 });
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -28,7 +28,7 @@ function with_jobs(): Fixture & { clock: { now: number }; finished: string[] } {
   const fixture = start_fixture();
   const clock = { now: Date.now() };
   const finished: string[] = [];
-  use_job_host({ database: () => fixture.database, device: "Test laptop", now: () => clock.now, on_finished: (run) => finished.push(run.outcome) });
+  use_host({ jobs: { database: () => fixture.database, device: "Test laptop", now: () => clock.now, on_finished: (run) => finished.push(run.outcome) } });
   return { ...fixture, clock, finished };
 }
 

@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { migrate } from "@x-tech-laboratories/x-app/sql";
 
-import { bind_methods, features, open_store, sync_engine } from "../../../src/shared/store.ts";
+import { bind_methods, features, open_store, sync_engine } from "../../fixtures/store.ts";
 
 // A database as CODEX kept it before conversations were items: one conversation per context, keyed by its id, and
 // "general" for when none was open.

@@ -7,11 +7,19 @@ import { define_app, type AppMethodsOf } from "@x-tech-laboratories/x-app/app/de
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import manifest from "../../package.json" with { type: "json" };
+import { blueprints_plugin } from "./blueprints/collector.ts";
 import { blueprints_feature } from "./blueprints/store.ts";
+import { add_store_plugins } from "./collectors/host.ts";
+import { conversations_plugin } from "./conversations/collector.ts";
+import { findings_plugin } from "./interests/collector.ts";
+import { mcp_plugin } from "./mcp/plugin.ts";
+import { item_sources_plugin } from "./sources/collector.ts";
 import { contexts_feature } from "./contexts/store.ts";
 import { declared_feature } from "./declared/store.ts";
 import { engines_feature } from "./engines/store.ts";
-import { assistant_host, use_assistant_host, type AssistantHost } from "./conversations/host.ts";
+import type { AssistantHost } from "./conversations/host.ts";
+import { assistant_host } from "./host.ts";
+import { use_host } from "./host.ts";
 import { conversations_feature } from "./conversations/store.ts";
 import { graph_feature } from "./graph/store.ts";
 import { guidance_feature } from "./guidance/store.ts";
@@ -31,6 +39,7 @@ import { common_settings, settings_descriptions } from "./settings.ts";
 import { sources_feature } from "./sources/store.ts";
 import { tools_feature } from "./tools/store.ts";
 import { mcp_feature } from "./mcp/store.ts";
+import { link_scheme } from "./links.ts";
 
 // ── App ──────────────────────────────────────────────────────────────────────
 
@@ -50,7 +59,7 @@ export const app = define_app({
   server_example: "https://codex.example.org",
   token_prefix: "cx",
   history_days: default_keep_days,
-  link_scheme: "codex",
+  link_scheme,
   page_only_refusal,
   local_mcp: { default_port: 3922 },
   desktop_settings: {
@@ -63,22 +72,16 @@ export const app = define_app({
   features: [contexts_feature, history_feature, conversations_feature, policy_feature, privacy_feature, search_feature, graph_feature, items_feature, sources_feature, blueprints_feature, jobs_feature, maintenance_feature, inbox_feature, tools_feature, mcp_feature, mood_feature, interests_feature, declared_feature, guidance_feature, engines_feature],
 });
 
+// The apps read through the item calls, the MCP servers' tools and the conversations', blueprints' and findings' own
+// collectors, last in every plugin host, answering from its database.
+add_store_plugins(item_sources_plugin, mcp_plugin, conversations_plugin, blueprints_plugin, findings_plugin);
+
 // ── Store ────────────────────────────────────────────────────────────────────
-
-export const { features, settings_store, sync_engine, needs_upgrade, open_store, is_read_only, page_only } = app;
-
-export const setting_defaults = app.setting_defaults;
 
 // Every call the page can make, as it makes them, without the database.
 export type ContextMethods = AppMethodsOf<typeof app>;
 
-export const method_names = app.method_names as (keyof ContextMethods & string)[];
-
-// What every call does and takes, for programs other than the page, the calls only the user may make marked page-only in their own feature.
-export const context_api = app.api_spec;
-
-// The calls only the user at the page may make, as their features mark them.
-export const page_only_methods: ReadonlySet<string> = new Set(Object.entries(context_api).filter(([, spec]) => (spec as { page_only?: boolean }).page_only).map(([method]) => method));
+const method_names = app.method_names as (keyof ContextMethods & string)[];
 
 // The calls run on the database given, as the caller given; after each write the features catch up, the history records
 // what it touched and on_change tells the other pages and devices.
@@ -88,12 +91,14 @@ export const bind_methods = app.bind_methods;
 
 // Lets runs start where this store runs, changing data through the same calls the page makes and streaming to its pages.
 export function start_assistant(options: Omit<AssistantHost, "call">): void {
-  use_assistant_host({
-    ...options,
-    call: async (method, args, caller = "page") => {
-      if (!(method_names as string[]).includes(method)) throw new Error(`There is no call ${method}.`);
-      const bound = bind_methods(options.database, options.announce, caller) as unknown as Record<string, (...args: unknown[]) => unknown>;
-      return bound[method]!(...args);
+  use_host({
+    assistant: {
+      ...options,
+      call: async (method, args, caller = "page") => {
+        if (!(method_names as string[]).includes(method)) throw new Error(`There is no call ${method}.`);
+        const bound = bind_methods(options.database, options.announce, caller) as unknown as Record<string, (...args: unknown[]) => unknown>;
+        return bound[method]!(...args);
+      },
     },
   });
 }

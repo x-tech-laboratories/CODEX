@@ -8,28 +8,28 @@ import { Dialogs } from "@x-tech-laboratories/x-app/web/react/dialog";
 import { ContextMenus } from "@x-tech-laboratories/x-app/web/react/menus";
 import { Toasts } from "@x-tech-laboratories/x-app/web/react/toasts";
 
-import { use_assistant_host } from "../../../src/shared/conversations/host.ts";
 import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
-import { use_job_host, wait_for_job } from "../../../src/shared/jobs/runner.ts";
+import { wait_for_job } from "../../../src/shared/jobs/runner.ts";
 import { register_device } from "../../../src/shared/jobs/records.ts";
-import type { ContextMethods } from "../../../src/shared/store.ts";
+import type { ContextMethods } from "../../fixtures/store.ts";
 import { set_page_api } from "../../../src/web/api.ts";
 import { InboxPage } from "../../../src/web/inbox/InboxPage.tsx";
 import { assistant_jobs_section, background_section, maintenance_section, run_words } from "../../../src/web/jobs/BackgroundSettings.tsx";
 import { JobsPage } from "../../../src/web/jobs/JobsPage.tsx";
 import { start_fixture, type Fixture } from "../../fixtures/assistant_fixture.ts";
+import { use_host } from "../../../src/shared/host.ts";
 
 afterEach(async () => {
   cleanup();
   await wait_for_job();
   await wait_for_runs();
-  use_job_host(null);
-  use_assistant_host(null);
+  use_host({ jobs: null });
+  use_host({ assistant: null });
 });
 
 function open_page(): Fixture {
   const fixture = start_fixture();
-  use_job_host({ database: () => fixture.database, device: "Test laptop", now: () => Date.now() });
+  use_host({ jobs: { database: () => fixture.database, device: "Test laptop", now: () => Date.now() } });
   const calls = Object.fromEntries(Object.entries(fixture.calls).map(([name, call]) => [name, async (...args: unknown[]) => (call as (...args: unknown[]) => unknown)(...args)]));
   set_page_api({ host: "desktop", calls: calls as unknown as Client<ContextMethods>, device: null, backups: null, on_change: () => () => undefined, on_event: () => () => undefined });
   return fixture;

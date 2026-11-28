@@ -8,14 +8,16 @@ import { hidden_secret } from "@x-tech-laboratories/x-app/plugins";
 import { hash_password } from "@x-tech-laboratories/x-app/server/passwords";
 
 import { build_codex_server as build_app } from "../../fixtures/codex_server.ts";
-import { use_plugins } from "../../../src/shared/collectors/host.ts";
+
 import { offered_api } from "../../../src/shared/policy/policy.ts";
 import { open_screen } from "../../../src/shared/privacy/screen.ts";
 import { list_kinds, read_cursor } from "../../../src/shared/sources/collector.ts";
 import { open_plugin_host } from "../../../src/shared/collectors/host.ts";
-import { open_index, sync_documents } from "../../../src/shared/search/indexer.ts";
-import { bind_methods, open_store } from "../../../src/shared/store.ts";
+import { open_index } from "../../../src/shared/search/index_tables.ts";
+import { sync_documents } from "../../../src/shared/search/indexer.ts";
+import { bind_methods, open_store } from "../../fixtures/store.ts";
 import { start_fake_item_app, type FakeItemApp } from "../../fixtures/fake_item_app.ts";
+import { use_host } from "../../../src/shared/host.ts";
 
 const token = "read-only-test-token";
 let apps: FakeItemApp[] = [];
@@ -33,7 +35,7 @@ function store() {
 }
 
 beforeEach(() => {
-  use_plugins([]);
+  use_host({ plugins: [] });
   forget_item_prefixes();
 });
 
@@ -228,7 +230,7 @@ describe("apps read through the item calls", () => {
     const app = await fake({ notes });
     const { database, calls } = store();
     const { x_tasks_plugin } = await import("../../../src/shared/collectors/bundled.ts");
-    use_plugins([x_tasks_plugin]);
+    use_host({ plugins: [x_tasks_plugin] });
     calls.set_source_mark("codex.x-tasks", "trusted", true);
     await calls.add_item_source("Notes", app.address, token);
     await calls.add_item_source("Mail", app.address, token);

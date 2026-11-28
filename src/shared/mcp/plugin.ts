@@ -12,9 +12,9 @@ import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import type { ContextPlugin, ContextPluginApi } from "../collectors/host.ts";
 import { declarations, server_record } from "../declared/current.ts";
-import { device_id_of } from "../jobs/records.ts";
+import { device_id_of } from "../devices.ts";
 import type { ToolPlugin } from "../tools/tool.ts";
-import { mcp_connector } from "./connector.ts";
+import { mcp_connector } from "../host.ts";
 import { mcp_manifest, mcp_provider_of, runs_on, type McpServerRecord } from "./model.ts";
 import { read_servers } from "./records.ts";
 

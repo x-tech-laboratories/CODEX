@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { Client } from "@x-tech-laboratories/x-app/electron/bridge";
 import { Dialogs } from "@x-tech-laboratories/x-app/web/react/dialog";
 
-import { bind_methods, open_store, type ContextMethods } from "../../../src/shared/store.ts";
+import { bind_methods, open_store, type ContextMethods } from "../../fixtures/store.ts";
 import { set_page_api } from "../../../src/web/api.ts";
 import { HistoryButton, HistoryView } from "../../../src/web/history/HistoryView.tsx";
 

@@ -11,17 +11,18 @@ import { Dialogs } from "@x-tech-laboratories/x-app/web/react/dialog";
 import { read_secret_from } from "../../../src/server/declared.ts";
 import { make_openai, openai_plugin, type ModelLister, type ModelMaker } from "../../../src/server/engines/index.ts";
 import { open_plugin_host } from "../../../src/shared/collectors/host.ts";
-import { use_assistant_host } from "../../../src/shared/conversations/host.ts";
+
 import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
-import { use_declared } from "../../../src/shared/declared/current.ts";
+
 import { read_declarations } from "../../../src/shared/declared/model.ts";
 import { chosen_model } from "../../../src/shared/engines/choices.ts";
-import type { ContextMethods } from "../../../src/shared/store.ts";
+import type { ContextMethods } from "../../fixtures/store.ts";
 import { data_watch, set_page_api } from "../../../src/web/api.ts";
 import { AssistantPane } from "../../../src/web/assistant/AssistantPane.tsx";
 import { forget_page_plugins } from "../../../src/web/plugins/plugins.tsx";
 import { SettingsView } from "../../../src/web/settings/SettingsView.tsx";
 import { start_fixture, type Fixture } from "../../fixtures/assistant_fixture.ts";
+import { use_host } from "../../../src/shared/host.ts";
 
 // RoboBuddy needs a 2D canvas, which jsdom lacks.
 vi.mock("@x-tech-laboratories/robobuddy", () => ({
@@ -38,8 +39,8 @@ afterEach(async () => {
   cleanup();
   await wait_for_runs();
   forget_page_plugins();
-  use_declared(null);
-  use_assistant_host(null);
+  use_host({ declared: null });
+  use_host({ assistant: null });
 });
 
 const listed: ModelLister = async () => ({
@@ -94,7 +95,7 @@ describe("the Model setting", () => {
   });
 
   it("lets a declared engine's model be chosen over its default on this device, and goes back to it", async () => {
-    use_declared({ declarations: () => read_declarations({ engines: { "codex.openai": { endpoint: "http://127.0.0.1:1/v1", model: "qwen3.6-35b-a3b" } } }), read_secret: read_secret_from });
+    use_host({ declared: { declarations: () => read_declarations({ engines: { "codex.openai": { endpoint: "http://127.0.0.1:1/v1", model: "qwen3.6-35b-a3b" } } }), read_secret: read_secret_from } });
     const fixture = open_page();
     const dialog = await open_engine_dialog();
     expect(within(dialog).getByText(/but for the model, which you can choose on this device/)).toBeTruthy();

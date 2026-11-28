@@ -10,7 +10,8 @@ import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { define_feature } from "../feature.ts";
 import { job_host } from "../jobs/runner.ts";
-import { background_setting, device_id_of, list_devices } from "../jobs/records.ts";
+import { background_setting } from "../jobs/records.ts";
+import { device_id_of, list_devices } from "../devices.ts";
 import { write_setting } from "../settings.ts";
 import { maintenance_host } from "./loop.ts";
 import { migrations } from "./migrations/index.ts";

@@ -7,7 +7,7 @@ import type { Client } from "@x-tech-laboratories/x-app/electron/bridge";
 import { Dialogs } from "@x-tech-laboratories/x-app/web/react/dialog";
 
 import type { SyncDeviceClient, SyncStatus } from "@x-tech-laboratories/x-app/sync_protocol";
-import { method_names, setting_defaults, type ContextMethods } from "../../../src/shared/store.ts";
+import { method_names, setting_defaults, type ContextMethods } from "../../fixtures/store.ts";
 import { set_page_api } from "../../../src/web/api.ts";
 import { forget_page_plugins } from "../../../src/web/plugins/plugins.tsx";
 import { SettingsView } from "../../../src/web/settings/SettingsView.tsx";

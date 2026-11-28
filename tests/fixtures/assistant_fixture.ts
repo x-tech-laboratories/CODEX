@@ -5,10 +5,11 @@ import { DatabaseSync } from "node:sqlite";
 import { define_plugin } from "@x-tech-laboratories/x-app/plugins";
 
 import { network_plugins } from "../../src/shared/collectors/bundled.ts";
-import { use_plugins, type ContextPlugin, type ContextPluginApi } from "../../src/shared/collectors/host.ts";
+import { type ContextPlugin, type ContextPluginApi } from "../../src/shared/collectors/host.ts";
 import type { ConversationEvent } from "../../src/shared/conversations/model.ts";
 import type { EngineEvent, EngineRequest } from "../../src/shared/engines/engine.ts";
-import { bind_methods, open_store, start_assistant, type ContextMethods } from "../../src/shared/store.ts";
+import { bind_methods, open_store, start_assistant, type ContextMethods } from "./store.ts";
+import { use_host } from "../../src/shared/host.ts";
 
 // What the scripted engine does with each request: yields events, calling tools as it likes.
 export type Script = (request: EngineRequest, signal: AbortSignal) => AsyncGenerator<EngineEvent>;
@@ -51,7 +52,7 @@ export function start_fixture(options: { choose_engine?: boolean; hosted?: boole
         },
       }),
   });
-  use_plugins([...network_plugins, fake, ...(options.plugins ?? [])]);
+  use_host({ plugins: [...network_plugins, fake, ...(options.plugins ?? [])] });
   const announce = () => {
     announcements += 1;
     options.on_announce?.();

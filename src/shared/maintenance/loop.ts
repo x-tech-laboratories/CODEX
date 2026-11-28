@@ -9,11 +9,14 @@
 
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
+import type { RefreshReport } from "../contexts/model.ts";
 import { has_live_runs } from "../conversations/run.ts";
+import { host as current_host, use_host } from "../host.ts";
 import { note_event_mood } from "../mood/mood.ts";
 import { background_setting, is_paused, register_device, runs_here } from "../jobs/records.ts";
 import type { BackgroundDevice } from "../jobs/model.ts";
-import { job_work, type Done, type JobContext } from "./jobs.ts";
+import { job_work } from "./jobs.ts";
+import type { Done, JobContext } from "./work.ts";
 import { maintenance_jobs, maintenance_keys, type MaintenanceKey } from "./model.ts";
 import { budget_of, finish_run_record, job_on, note_ran, note_skip, start_run_record, use_today } from "./records.ts";
 
@@ -28,21 +31,17 @@ export interface MaintenanceHost {
   now: () => number;
   // Told when a job changed the store, so History records it and pages hear of it.
   on_change?: () => void;
+  // Told what each refresh of the items found, such as to say on the desktop that some are gone from their apps.
+  on_refreshed?: (report: RefreshReport) => void;
   // How long to wait between looks while a reply is being written or a pause is on.
   wait_ms?: number;
 }
 
-let current: MaintenanceHost | null = null;
 let ticking: Promise<TickReport> | null = null;
 let stopping = new AbortController();
 
-export function use_maintenance_host(host: MaintenanceHost | null): void {
-  current = host;
-  if (host && stopping.signal.aborted) stopping = new AbortController();
-}
-
 export function maintenance_host(): MaintenanceHost | null {
-  return current;
+  return current_host().maintenance;
 }
 
 // ── Waiting ──────────────────────────────────────────────────────────────────
@@ -158,6 +157,7 @@ export async function run_maintenance_job(host: MaintenanceHost, key: Maintenanc
     );
     note_finding_mood(host.database(), key, result, host.now());
     if (result.changed_store) host.on_change?.();
+    if (result.refreshed) host.on_refreshed?.(result.refreshed);
     // A run that used up the day's budget says so at once, for Settings and the digest.
     const now_used_up = used_up_reason(host.database(), key, host.now(), host.device);
     if (now_used_up) note_skip(host.database(), key, host.device, now_used_up, host.now(), now_used_up);
@@ -178,14 +178,14 @@ export interface TickReport {
 // Looks once at every job this device runs, in order, waiting while a reply is written and stopping at a pause.
 export function tick(): Promise<TickReport> {
   if (ticking) return ticking;
-  const host = current;
+  const host = current_host().maintenance;
   if (!host) return Promise.resolve({ reason: "Maintenance runs only where the store runs.", jobs: [] });
   const looking = async (): Promise<TickReport> => {
     const jobs: JobOutcome[] = [];
     if (is_paused(host.database())) return { reason: "Background work is paused.", jobs };
     for (const key of maintenance_keys) {
-      // A job turned off, or not this device's, is not looked at at all.
-      if ((maintenance_jobs[key].where === "chosen" && !runs_here(host.database())) || !job_on(host.database(), key)) continue;
+      // A job on a clock of its own, turned off, or not this device's, is not looked at at all.
+      if (job_work[key].every_minutes || (maintenance_jobs[key].where === "chosen" && !runs_here(host.database())) || !job_on(host.database(), key)) continue;
       if (!(await wait_for_quiet(host))) return { reason: stopping.signal.aborted ? "Stopped." : "Background work is paused.", jobs };
       try {
         jobs.push(await run_maintenance_job(host, key));
@@ -203,6 +203,37 @@ export function tick(): Promise<TickReport> {
   return ticking;
 }
 
+// ── Own clocks ───────────────────────────────────────────────────────────────
+
+// When each job on a clock of its own last ran on each host, and which are running now.
+const clock_runs = new WeakMap<MaintenanceHost, Map<MaintenanceKey, number>>();
+const clock_running = new Set<MaintenanceKey>();
+
+// Runs each job on a clock of its own whose minutes have passed, on the device it belongs to and never while paused.
+export async function run_due_jobs(): Promise<JobOutcome[]> {
+  const host = current_host().maintenance;
+  if (!host || is_paused(host.database())) return [];
+  const outcomes: JobOutcome[] = [];
+  let last_runs = clock_runs.get(host);
+  if (!last_runs) clock_runs.set(host, (last_runs = new Map()));
+  for (const key of maintenance_keys) {
+    const every = job_work[key].every_minutes?.(host.database()) ?? 0;
+    if (!(every > 0) || clock_running.has(key) || !job_on(host.database(), key)) continue;
+    if (maintenance_jobs[key].where === "chosen" && !runs_here(host.database())) continue;
+    if (host.now() - (last_runs.get(key) ?? -Infinity) < every * 60_000) continue;
+    clock_running.add(key);
+    try {
+      outcomes.push(await run_maintenance_job(host, key));
+    } catch (error) {
+      console.warn(`maintenance ${key}:`, error);
+    } finally {
+      last_runs.set(key, host.now());
+      clock_running.delete(key);
+    }
+  }
+  return outcomes;
+}
+
 // Settles once the tick in hand, if any, has ended.
 export async function settle_maintenance(): Promise<void> {
   while (ticking) await ticking;
@@ -211,10 +242,11 @@ export async function settle_maintenance(): Promise<void> {
 // Says this device can run background work, then ticks every so many minutes, as the setting says, looking each
 // minute whether one is due; stop() ends the work in hand at its next safe point.
 export function keep_maintaining(host: MaintenanceHost, poll_ms = 60_000): { stop: () => Promise<void>; tick: () => Promise<TickReport> } {
-  use_maintenance_host(host);
+  use_host({ maintenance: host });
   register_device(host.database(), host.device, host.kind, host.now());
   let last = 0;
   const poll = () => {
+    void run_due_jobs();
     const minutes = Math.max(1, background_setting(host.database(), "tick_minutes"));
     if (host.now() - last < minutes * 60_000) return;
     last = host.now();
@@ -227,7 +259,9 @@ export function keep_maintaining(host: MaintenanceHost, poll_ms = 60_000): { sto
       clearInterval(timer);
       stopping.abort();
       await settle_maintenance();
-      use_maintenance_host(null);
+      use_host({ maintenance: null });
+      // A later start runs anew.
+      stopping = new AbortController();
     },
   };
 }

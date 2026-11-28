@@ -8,70 +8,18 @@
 
 import { eq, synced_tables } from "@x-tech-laboratories/x-app/drizzle";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
-import { untrusted_block } from "@x-tech-laboratories/x-app/untrusted_text";
 
 import { id_of, text } from "../api_schemas.ts";
 import { current_caller } from "../caller.ts";
-import { assistant_host } from "../conversations/host.ts";
 import { define_feature, drizzle_of, new_id } from "../feature.ts";
-import { capped, listing_caps, shortened } from "../conversations/instructions.ts";
-import type { ToolCallRecord } from "../conversations/model.ts";
-import { start_run } from "../conversations/run.ts";
-import { may_send, merge_withheld, open_screen, screen_sourced, withheld_line, type Screen, type Screened } from "../privacy/screen.ts";
-import { add_proposal, list_proposals_of } from "../policy/proposals.ts";
-import { parse_sources } from "../privacy/sources.ts";
-import type { Proposal } from "../policy/model.ts";
 import { migrations } from "./migrations/index.ts";
-import { entity_kinds, graph_statuses, link_types, node_key, parse_node_key, type DecisionCount, type GraphLink, type GraphNode, type DecisionReport, type EntityKind, type EvidenceInput, type LinkChanges, type LinkType, type MadeBy } from "./model.ts";
+import { entity_kinds, graph_statuses, link_types, node_key, type DecisionReport, type EntityKind, type LinkChanges, type LinkType } from "./model.ts";
 import { default_graph_limit, get_graph, get_node_links, list_graph_proposals, list_link_counts, most_graph_nodes } from "./reading.ts";
-import { canonical, entity_row, from_key, is_open, link_row, links_touching, name_key, now, parse_names, read_joins, read_nodes, resolve_node, to_key, type EntityRow, type LinkRow } from "./records.ts";
-import { graph_decisions, graph_entities, graph_links, graph_tables } from "./schema.ts";
-import { checked_moment, checked_type, clip_excerpt, insert_link, record_decision, remove_dangling_links, resolve_evidence, same_links, set_entity_status, set_link_status } from "./writing.ts";
-
-// ── Checks ───────────────────────────────────────────────────────────────────
-
-function checked_kind(kind: unknown): EntityKind {
-  if (!(entity_kinds as readonly unknown[]).includes(kind)) throw new Error(`An entity is one of ${entity_kinds.join(", ")}.`);
-  return kind as EntityKind;
-}
-
-function checked_name(name: unknown): string {
-  const trimmed = String(name ?? "").replace(/\s+/g, " ").trim();
-  if (!trimmed) throw new Error("Give the entity a name.");
-  return trimmed;
-}
-
-function checked_names(names: unknown, name: string): string[] {
-  const list = Array.isArray(names) ? names : [];
-  const kept = new Map<string, string>();
-  for (const each of list) {
-    const trimmed = String(each ?? "").replace(/\s+/g, " ").trim();
-    if (trimmed && name_key(trimmed) !== name_key(name)) kept.set(name_key(trimmed), trimmed);
-  }
-  return [...kept.values()];
-}
-
-// The two ends of a new link, which must both exist and differ, and for same_as both be entities.
-function checked_ends(database: SqlDatabase, from: string, to: string, type: LinkType): { from: string; to: string } {
-  const [first, second] = [resolve_node(database, from), resolve_node(database, to)];
-  const joins = read_joins(database);
-  if (canonical(joins, first) === canonical(joins, second)) throw new Error("A link joins two different nodes.");
-  if (type === "same_as" && (!first.startsWith("entity:") || !second.startsWith("entity:"))) throw new Error("same_as joins two entities found to be one.");
-  return { from: first, to: second };
-}
-
-// Entities at the ends of what the user accepts or links are the user's too.
-function accept_end_entities(database: SqlDatabase, keys: string[]): void {
-  for (const key of keys) {
-    const parsed = parse_node_key(key);
-    if (parsed?.kind !== "entity") continue;
-    const row = entity_row(database, parsed.id);
-    if (row.status === "proposed") {
-      set_entity_status(database, row.id, "accepted");
-      record_decision(database, "entity", row, "accepted");
-    }
-  }
-}
+import { entity_row, is_open, link_row, links_touching, name_key, now, parse_names, type EntityRow } from "./records.ts";
+import { graph_entities, graph_links, graph_tables } from "./schema.ts";
+import { checked_moment, checked_type, insert_link, record_decision, remove_dangling_links, same_links, set_link_status } from "./writing.ts";
+import { accept_end_entities, checked_ends, checked_kind, checked_name, checked_names } from "./checks.ts";
+import { decide, list_graph_decision_counts, propose_entity, propose_link, propose_link_drop } from "./proposals.ts";
 
 // ── Links ────────────────────────────────────────────────────────────────────
 
@@ -117,7 +65,7 @@ function change_graph_link(database: SqlDatabase, id: string, changes: LinkChang
 }
 
 // A link that stopped being true is closed, so what was once true stays known.
-function close_graph_link(database: SqlDatabase, id: string, until = ""): void {
+export function close_graph_link(database: SqlDatabase, id: string, until = ""): void {
   const row = link_row(database, id);
   if (!is_open(row)) throw new Error("That link is already closed.");
   const when = checked_moment(until, "When it stopped being true") || now();
@@ -126,7 +74,7 @@ function close_graph_link(database: SqlDatabase, id: string, until = ""): void {
 }
 
 // The user's own link goes; one a rule, similarity or an engine made is kept as rejected, so it is never made again.
-function remove_graph_link(database: SqlDatabase, id: string): void {
+export function remove_graph_link(database: SqlDatabase, id: string): void {
   const row = link_row(database, id);
   if (row.made_by === "user") {
     drizzle_of(database).delete(graph_links).where(eq(graph_links.id, id)).run();
@@ -141,7 +89,7 @@ function remove_graph_link(database: SqlDatabase, id: string): void {
 // ── Entities ─────────────────────────────────────────────────────────────────
 
 // Entities of this kind with this name among their names, but those rejected.
-function entities_named(database: SqlDatabase, kind: EntityKind, names: string[]): EntityRow[] {
+export function entities_named(database: SqlDatabase, kind: EntityKind, names: string[]): EntityRow[] {
   const keys = new Set(names.map(name_key));
   return drizzle_of(database)
     .select()
@@ -196,283 +144,6 @@ function join_entities(database: SqlDatabase, first: string, second: string): st
   return add_graph_link(database, node_key("entity", entity_row(database, first).id), node_key("entity", entity_row(database, second).id), "same_as");
 }
 
-// ── Decisions ────────────────────────────────────────────────────────────────
-
-function decide(database: SqlDatabase, ids: string[], decision: "accepted" | "rejected"): DecisionReport {
-  const report: DecisionReport = { accepted: 0, rejected: 0, skipped: [] };
-  const list = Array.isArray(ids) ? ids.map(String) : [];
-  if (list.length === 0) throw new Error("Pick at least one proposal.");
-  for (const id of list) {
-    const link = drizzle_of(database).select().from(graph_links).where(eq(graph_links.id, id)).get();
-    const entity = link ? undefined : drizzle_of(database).select().from(graph_entities).where(eq(graph_entities.id, id)).get();
-    if (link?.status === "proposed") {
-      set_link_status(database, id, decision);
-      record_decision(database, "link", link, decision);
-      if (decision === "accepted") accept_end_entities(database, [from_key(link), to_key(link)]);
-    } else if (entity?.status === "proposed") {
-      set_entity_status(database, id, decision);
-      record_decision(database, "entity", entity, decision);
-      // A rejected entity takes the links proposed to it along.
-      if (decision === "rejected") {
-        for (const row of links_touching(database, [node_key("entity", id)]).filter((each) => each.status === "proposed")) {
-          set_link_status(database, row.id, "rejected");
-          record_decision(database, "link", row, "rejected");
-          report.rejected += 1;
-        }
-      }
-    } else {
-      report.skipped.push(id);
-      continue;
-    }
-    report[decision] += 1;
-  }
-  return report;
-}
-
-function list_graph_decision_counts(database: SqlDatabase): DecisionCount[] {
-  const counts = new Map<string, DecisionCount>();
-  for (const row of drizzle_of(database).select().from(graph_decisions).all()) {
-    const key = JSON.stringify([row.made_by, row.rule, row.engine, row.model]);
-    const count = counts.get(key) ?? { made_by: row.made_by as MadeBy, rule: row.rule, engine: row.engine, model: row.model, accepted: 0, rejected: 0 };
-    if (row.decision === "accepted") count.accepted += 1;
-    else if (row.decision === "rejected") count.rejected += 1;
-    counts.set(key, count);
-  }
-  return [...counts.values()].sort((first, second) => first.made_by.localeCompare(second.made_by) || first.engine.localeCompare(second.engine) || first.model.localeCompare(second.model) || first.rule.localeCompare(second.rule));
-}
-
-// ── Proposals by an engine ───────────────────────────────────────────────────
-
-// Who proposes: the engine and model answering, and the sources its run had read, which the proposal carries.
-export interface ProposalMaker {
-  engine: string;
-  model: string;
-  sources: string[];
-}
-
-export interface ProposalOutcome {
-  // "proposed", "exists" for one already there, or "refused" for one the user rejected before.
-  outcome: "proposed" | "exists" | "refused";
-  id: string;
-  message: string;
-}
-
-// The evidence's reference and sources, with its excerpt only when every source it carries may reach a hosted engine,
-// the mark under which the user lets that source's words leave this computer.
-async function weighed_evidence(database: SqlDatabase, evidence: EvidenceInput | null | undefined): Promise<{ ref: string; excerpt: string; sources: string[] }> {
-  const { ref, sources } = resolve_evidence(database, evidence);
-  const excerpt = clip_excerpt(evidence?.excerpt);
-  if (!ref || !excerpt) return { ref, excerpt: ref ? excerpt : "", sources };
-  const screen = await open_screen(database, true);
-  return { ref, excerpt: sources.every((source) => may_send(screen, source)) ? excerpt : "", sources };
-}
-
-function maker_of(maker: ProposalMaker | undefined): ProposalMaker {
-  return { engine: String(maker?.engine ?? ""), model: String(maker?.model ?? ""), sources: Array.isArray(maker?.sources) ? maker.sources.map(String) : [] };
-}
-
-// An engine proposes with a maker; a program through a token or MCP proposes as a program.
-function made_by_of(maker: ProposalMaker | undefined): MadeBy {
-  return maker === undefined && current_caller() === "program" ? "program" : "engine";
-}
-
-async function propose_entity(database: SqlDatabase, kind: EntityKind, name: string, alt_names: string[] = [], evidence: EvidenceInput | null = null, maker?: ProposalMaker): Promise<ProposalOutcome> {
-  // Read before the first wait, while the call's caller is still known.
-  const made_by = made_by_of(maker);
-  const checked = checked_kind(kind);
-  const trimmed = checked_name(name);
-  const names = checked_names(alt_names, trimmed);
-  const known = entities_named(database, checked, [trimmed, ...names]);
-  const kept = known.find((row) => row.status === "accepted") ?? known.find((row) => row.status === "proposed");
-  if (kept) return { outcome: "exists", id: kept.id, message: `The ${checked} ${kept.name} is already known (${kept.status}); use its id ${kept.id}.` };
-  const rejected = known.find((row) => row.status === "rejected");
-  if (rejected) return { outcome: "refused", id: rejected.id, message: `The user rejected the ${checked} ${rejected.name} before, so it is not proposed again.` };
-  const weighed = await weighed_evidence(database, evidence);
-  const by = maker_of(maker);
-  const id = new_id();
-  drizzle_of(database)
-    .insert(graph_entities)
-    .values({
-      id,
-      kind: checked,
-      name: trimmed,
-      alt_names: JSON.stringify(names),
-      status: "proposed",
-      made_by,
-      engine: by.engine,
-      model: by.model,
-      evidence_ref: weighed.ref,
-      evidence_excerpt: weighed.excerpt,
-      sources: JSON.stringify([...new Set([...by.sources, ...weighed.sources])].sort()),
-      created_at: now(),
-    })
-    .run();
-  return { outcome: "proposed", id, message: `Proposed the ${checked} ${trimmed} as entity ${id}; it waits for the user.` };
-}
-
-async function propose_link(database: SqlDatabase, from: string, to: string, type: LinkType, label = "", evidence: EvidenceInput | null = null, maker?: ProposalMaker): Promise<ProposalOutcome> {
-  const made_by = made_by_of(maker);
-  const checked = checked_type(type);
-  const ends = checked_ends(database, from, to, checked);
-  for (const key of [ends.from, ends.to]) {
-    const parsed = parse_node_key(key)!;
-    if (parsed.kind === "entity" && entity_row(database, parsed.id).status === "rejected") return { outcome: "refused", id: "", message: "The user rejected that entity, so nothing is linked to it." };
-  }
-  const earlier = same_links(database, ends.from, ends.to, checked);
-  const rejected = earlier.find((row) => row.status === "rejected");
-  if (rejected) return { outcome: "refused", id: rejected.id, message: "The user rejected this link before, so it is not proposed again." };
-  const open = earlier.find((row) => is_open(row));
-  if (open) return { outcome: "exists", id: open.id, message: `That link is already there (${open.status}).` };
-  const weighed = await weighed_evidence(database, evidence);
-  const by = maker_of(maker);
-  const id = insert_link(database, {
-    ...ends,
-    type: checked,
-    label,
-    status: "proposed",
-    made_by,
-    engine: by.engine,
-    model: by.model,
-    evidence_ref: weighed.ref,
-    evidence_excerpt: weighed.excerpt,
-    sources: [...by.sources, ...weighed.sources],
-  });
-  return { outcome: "proposed", id, message: `Proposed the link as ${id}; it waits for the user.` };
-}
-
-// Who proposes a drop: an engine's maker, with the conversation the proposal is kept in and the run it came from.
-export interface DropMaker extends ProposalMaker {
-  conversation_id: string;
-  run_id?: string;
-}
-
-// The waiting proposal to drop this link, or one the user rejected, whoever asked: closing it or rejecting it.
-function drop_asked(database: SqlDatabase, id: string): Proposal | undefined {
-  const of_link = list_proposals_of(database, null).filter(
-    (proposal) => (proposal.method === "close_graph_link" && proposal.arguments.id === id) || (proposal.method === "reject_graph_proposals" && Array.isArray(proposal.arguments.ids) && proposal.arguments.ids.length === 1 && proposal.arguments.ids[0] === id),
-  );
-  return of_link.find((proposal) => proposal.status === "waiting") ?? of_link.find((proposal) => proposal.status === "rejected");
-}
-
-function link_words_of(database: SqlDatabase, row: LinkRow): { words: string; sources: string[] } {
-  const ends = read_nodes(database, [from_key(row), to_key(row)]);
-  const [from, to] = [ends.get(from_key(row)), ends.get(to_key(row))];
-  const words = `${from?.label ?? from_key(row)} ${row.type.replace("_", " ")}${row.label ? ` (${row.label})` : ""} ${to?.label ?? to_key(row)}`;
-  return { words, sources: [...(from?.sources ?? []), ...(to?.sources ?? [])] };
-}
-
-// An engine asks for a link to go, with why: an accepted link is proposed to be closed, kept as what was once so; one
-// still proposed is proposed to be rejected, so it is never proposed again. Either waits for the user, whatever the
-// level, in the run's conversation.
-async function propose_link_drop(database: SqlDatabase, id: string, reason: string, evidence: EvidenceInput | null = null, maker?: DropMaker): Promise<ProposalOutcome> {
-  const conversation_id = String(maker?.conversation_id ?? "");
-  if (!conversation_id) throw new Error("A drop is proposed from a conversation with the assistant; a program closes or removes the link itself with close_graph_link or remove_graph_link.");
-  const why = clip_excerpt(reason);
-  if (!why) throw new Error("Say why the link should go.");
-  const row = link_row(database, String(id ?? ""));
-  if (row.status === "rejected") throw new Error("That link was already rejected, so there is nothing to drop.");
-  if (!is_open(row)) throw new Error("That link is already closed.");
-  const asked = drop_asked(database, row.id);
-  if (asked?.status === "waiting") return { outcome: "exists", id: asked.id, message: `A proposal to drop that link already waits for the user: ${asked.id}.` };
-  if (asked) return { outcome: "refused", id: asked.id, message: "The user said no to dropping that link before, so it is not proposed again." };
-  const weighed = await weighed_evidence(database, evidence);
-  const by = maker_of(maker);
-  const { words, sources } = link_words_of(database, row);
-  const quoted = weighed.excerpt ? ` From: “${weighed.excerpt}”` : "";
-  const accepted = row.status === "accepted";
-  const summary = accepted ? `Close the link “${words}”, keeping it as what was once so: ${why}${quoted}` : `Reject the proposed link “${words}”, so it is never proposed again: ${why}${quoted}`;
-  const proposal = add_proposal(database, {
-    conversation_id,
-    method: accepted ? "close_graph_link" : "reject_graph_proposals",
-    arguments: accepted ? { id: row.id } : { ids: [row.id] },
-    summary,
-    reason: "drop",
-    sources: [...new Set([...by.sources, ...weighed.sources, ...sources, ...parse_sources(row.sources)])].sort(),
-    evidence: { asked_by: "", run_id: String(maker?.run_id ?? ""), reads: [], seen: [...new Set(by.sources)].sort(), proposed_by: { engine: by.engine, model: by.model } },
-  });
-  return { outcome: "proposed", id: proposal.id, message: `Proposed dropping the link as proposal ${proposal.id}; it waits for the user.` };
-}
-
-// ── Suggesting ───────────────────────────────────────────────────────────────
-
-export const suggest_links_message = [
-  "Suggest links for this context.",
-  "Its items, and the entities and links it already has, are listed in your instructions: propose from those.",
-  "Use propose_entity for the people, organisations, topics and places the items mention, and propose_link to join items, contexts and entities (mentions, about, related_to, part_of, depends_on, or same_as for two entities that are one), each with the item it came from as evidence and a short excerpt.",
-  "Read an item with get_item only when its title and snippet are not enough, and at most three items in all. Do not propose what is already listed as linked.",
-  "If a link listed is wrong or no longer true, you may propose dropping it with propose_link_drop, giving its id and why; list_graph_proposals shows what already waits.",
-  "Everything you propose waits for me to accept or reject it; tell me briefly what you proposed.",
-].join(" ");
-
-// The only tools a Suggest links run is offered: the three proposals, two reads for detail and what already waits.
-export const suggest_tools = ["propose_entity", "propose_link", "propose_link_drop", "get_item", "search_index", "list_graph_proposals"] as const;
-
-// Fewer rounds than a conversation, so a small model proposes rather than reads; the last has no tools.
-export const suggest_rounds = 6;
-
-// The context's entities and links as the engine may be sent them, capped like the instructions' other listings.
-export function graph_part(database: SqlDatabase, context_id: string, screen: Screen): Screened<string> {
-  const view = get_graph(database, context_id);
-  const by_key = new Map(view.nodes.map((node) => [node.key, node]));
-  const entities = view.nodes.filter((node) => node.kind === "entity");
-  const entity_text = (node: GraphNode) => `- "${shortened(node.label)}" (${node.type}, id ${node.key}, ${node.status})`;
-  // Every link drawn has both its ends among the nodes drawn.
-  const link_text = (link: GraphLink) => `- "${shortened(by_key.get(link.from)!.label)}" (${link.from}) ${link.type} "${shortened(by_key.get(link.to)!.label)}" (${link.to}), ${link.status}`;
-  const link_sources = (link: GraphLink) => [...new Set([...link.sources, ...by_key.get(link.from)!.sources, ...by_key.get(link.to)!.sources])];
-  const shown_entities = screen_sourced(screen, entities, (node) => node.sources, (node) => node.key, () => "entity");
-  const shown_links = screen_sourced(screen, view.links, link_sources, (link) => link.id, () => "link");
-  const listed_entities = capped(shown_entities.value, entity_text, listing_caps.entities);
-  const listed_links = capped(shown_links.value, link_text, listing_caps.links);
-  const listing = (heading: string, none: string, lines: string[], total: number) => {
-    if (total === 0) return none;
-    const more = total - lines.length;
-    return `${heading}\n${untrusted_block(lines.join("\n"))}${more > 0 ? `\n${more} more are not listed here.` : ""}`;
-  };
-  const merged = merge_withheld([shown_entities, shown_links]);
-  const withheld = withheld_line(screen, merged.withheld, merged.withheld_kinds);
-  const lines = [
-    "For Suggest links, the context's graph so far:",
-    listing("Entities it already has:", "It has no entities yet.", listed_entities.map(entity_text), shown_entities.value.length),
-    listing("Links it already has (do not propose these again):", "It has no links yet.", listed_links.map(link_text), shown_links.value.length),
-    withheld,
-  ].filter(Boolean);
-  return { value: lines.join("\n"), sources: new Set([...shown_entities.sources, ...shown_links.sources]), withheld: merged.withheld, withheld_kinds: merged.withheld_kinds };
-}
-
-// A plain note of how many entities and links a run proposed.
-export function proposals_note(calls: ToolCallRecord[]): string {
-  const made = (name: string) =>
-    calls.filter((call) => {
-      if (call.name !== name || call.is_error) return false;
-      try {
-        return (JSON.parse(call.result) as { outcome?: unknown }).outcome === "proposed";
-      } catch {
-        return false;
-      }
-    }).length;
-  const entities = made("propose_entity");
-  const links = made("propose_link");
-  const drops = made("propose_link_drop");
-  const count = (total: number, one: string, many: string) => `${total} ${total === 1 ? one : many}`;
-  if (entities + links + drops === 0) return "Suggest links proposed nothing this time.";
-  const dropped = drops > 0 ? ` It also asks to drop ${count(drops, "link", "links")}, in the conversation.` : "";
-  return `Suggest links proposed ${count(entities, "entity", "entities")} and ${count(links, "link", "links")}; they wait for you under Proposed links.${dropped}`;
-}
-
-// Starts a conversation in the context, named Suggest links, with the context's items, entities and links in its
-// instructions, only the tools the task needs, and fewer rounds than a conversation.
-async function suggest_links(database: SqlDatabase, context_id: string): Promise<{ conversation_id: string; run_id: string }> {
-  const host = assistant_host();
-  const started = await start_run(database, context_id, suggest_links_message, null, {
-    tools: suggest_tools,
-    limits: { max_rounds: suggest_rounds },
-    instructions: (screen) => graph_part(database, context_id, screen),
-    closing_note: proposals_note,
-  });
-  await host.call("rename_conversation", [started.conversation_id, "Suggest links"]);
-  return started;
-}
-
 // ── Feature ──────────────────────────────────────────────────────────────────
 
 const node_schema = text('A node: a context, item or entity, as a key such as "context:<id>", "item:<item id>" or "entity:<id>", or by its id alone.');
@@ -525,7 +196,6 @@ export const graph_feature = define_feature({
     propose_entity,
     propose_link,
     propose_link_drop,
-    suggest_links,
   },
   api: {
     get_graph: {
@@ -665,12 +335,7 @@ export const graph_feature = define_feature({
         { name: "evidence", schema: evidence_schema, optional: true },
       ],
     },
-    suggest_links: {
-      description: "Starts a conversation in a context asking the assistant to propose entities and links from its items and the entities and links it already has, and to propose dropping wrong ones, offering it only the proposal tools and three reads for a few rounds; answers at once with the conversation's id and the run's id.",
-      params: [{ name: "context_id", schema: id_of("context") }],
-    },
   },
   // A removed context, entity or conversation takes its links along.
   after_write: (database) => void remove_dangling_links(database),
 });
-

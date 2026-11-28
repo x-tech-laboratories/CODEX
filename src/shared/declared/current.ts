@@ -7,6 +7,7 @@
 import { sends_outside, type McpListing, type McpToolRecord } from "@x-tech-laboratories/x-app/mcp_servers";
 import type { PluginRecords, SettingValues } from "@x-tech-laboratories/x-app/plugins";
 
+import { host as current_host } from "../host.ts";
 import { mcp_key_of, type McpServerRecord } from "../mcp/model.ts";
 import { no_declarations, type DeclaredConfig, type DeclaredPlugin, type DeclaredServer, type DeclaredSummary } from "./model.ts";
 
@@ -25,15 +26,12 @@ const none: DeclaredSource = {
   },
 };
 
-let current: DeclaredSource = none;
-
-export function use_declared(source: DeclaredSource | null): void {
-  current = source ?? none;
-  listed.clear();
+function current(): DeclaredSource {
+  return current_host().declared ?? none;
 }
 
 export function declarations(): DeclaredConfig {
-  return current.declarations();
+  return current().declarations();
 }
 
 export function declared_plugin(plugin_id: string): DeclaredPlugin | undefined {
@@ -43,7 +41,7 @@ export function declared_plugin(plugin_id: string): DeclaredPlugin | undefined {
 // The secret in a declared file, or the reason it could not be read; the message never holds what the file holds.
 export function read_declared_secret(path: string): { secret: string } | { problem: string } {
   try {
-    return { secret: current.read_secret(path) };
+    return { secret: current().read_secret(path) };
   } catch (error) {
     return { problem: error instanceof Error ? error.message : String(error) };
   }
@@ -100,8 +98,14 @@ interface Listed {
   problem: string;
 }
 
-// The tools each declared server listed, kept in memory on this device alone, by id.
-const listed = new Map<string, Listed>();
+// The tools each declared server listed, kept in memory on this device alone, by id, for each source of declarations.
+const listed_by_source = new WeakMap<DeclaredSource, Map<string, Listed>>();
+
+function listed_now(): Map<string, Listed> {
+  let listed = listed_by_source.get(current());
+  if (!listed) listed_by_source.set(current(), (listed = new Map()));
+  return listed;
+}
 
 // A declared server as the MCP connector takes it, its token read from its file now; null with the reason when the file cannot be read.
 export function server_record(server: DeclaredServer, device_id: string): { record: McpServerRecord } | { problem: string } {
@@ -111,7 +115,7 @@ export function server_record(server: DeclaredServer, device_id: string): { reco
     if ("problem" in read) return { problem: read.problem };
     token = read.secret;
   }
-  const tools = listed.get(server.id)?.tools ?? [];
+  const tools = listed_now().get(server.id)?.tools ?? [];
   const device = server.transport === "stdio" ? device_id : "";
   return {
     record: {
@@ -126,8 +130,8 @@ export function server_record(server: DeclaredServer, device_id: string): { reco
       device,
       enabled: true,
       tools,
-      instructions: listed.get(server.id)?.instructions ?? "",
-      listed_at: listed.get(server.id)?.listed_at ?? "",
+      instructions: listed_now().get(server.id)?.instructions ?? "",
+      listed_at: listed_now().get(server.id)?.listed_at ?? "",
     },
   };
 }
@@ -144,25 +148,25 @@ export async function list_declared_server(
 ): Promise<void> {
   const made = server_record(server, device_id);
   if ("problem" in made) {
-    listed.set(server.id, {
-      tools: listed.get(server.id)?.tools ?? [],
-      instructions: listed.get(server.id)?.instructions ?? "",
-      listed_at: listed.get(server.id)?.listed_at ?? "",
+    listed_now().set(server.id, {
+      tools: listed_now().get(server.id)?.tools ?? [],
+      instructions: listed_now().get(server.id)?.instructions ?? "",
+      listed_at: listed_now().get(server.id)?.listed_at ?? "",
       problem: made.problem,
     });
     return;
   }
   try {
-    listed.set(server.id, {
+    listed_now().set(server.id, {
       ...(await list(made.record)),
       listed_at: new Date().toISOString(),
       problem: "",
     });
   } catch (error) {
-    listed.set(server.id, {
-      tools: listed.get(server.id)?.tools ?? [],
-      instructions: listed.get(server.id)?.instructions ?? "",
-      listed_at: listed.get(server.id)?.listed_at ?? "",
+    listed_now().set(server.id, {
+      tools: listed_now().get(server.id)?.tools ?? [],
+      instructions: listed_now().get(server.id)?.instructions ?? "",
+      listed_at: listed_now().get(server.id)?.listed_at ?? "",
       problem: error instanceof Error ? error.message : String(error),
     });
   }
@@ -189,7 +193,7 @@ export function declared_summary(config: DeclaredConfig = declarations()): Decla
     engine: config.engine,
     embedder: config.embedder,
     mcp_servers: config.mcp_servers.map((server) => {
-      const known = listed.get(server.id);
+      const known = listed_now().get(server.id);
       return {
         id: server.id,
         name: server.name,

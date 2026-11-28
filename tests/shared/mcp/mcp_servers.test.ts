@@ -8,22 +8,24 @@ import { afterEach, describe, expect, it } from "vitest";
 import { hidden_secret } from "@x-tech-laboratories/x-app/plugins";
 
 import { mcp_client, node_mcp_connector } from "../../../src/server/tools/mcp_client.ts";
-import { use_assistant_host } from "../../../src/shared/conversations/host.ts";
+
 import { add_conversation_record, has_conversation } from "../../../src/shared/conversations/records.ts";
 import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
 import { engine_tools, type ToolContext } from "../../../src/shared/conversations/tools.ts";
-import { specialist_groups, specialist_instructions } from "../../../src/shared/conversations/specialists.ts";
-import { use_mcp_connector, mcp_connector, type McpConnector } from "../../../src/shared/mcp/connector.ts";
+import { specialist_groups, specialist_instructions } from "../../../src/shared/conversations/specialist_groups.ts";
+import { type McpConnector } from "../../../src/shared/mcp/connector.ts";
+import { mcp_connector } from "../../../src/shared/host.ts";
 import type { McpServerFields } from "../../../src/shared/mcp/model.ts";
-import { device_id_of } from "../../../src/shared/jobs/records.ts";
+import { device_id_of } from "../../../src/shared/devices.ts";
 import { background_devices } from "../../../src/shared/jobs/schema.ts";
 import { drizzle_of } from "../../../src/shared/feature.ts";
-import { page_only_methods } from "../../../src/shared/store.ts";
+import { page_only_methods } from "../../fixtures/store.ts";
 import { local_screen, note_source } from "../../../src/shared/privacy/screen.ts";
-import { page_only, settings_store } from "../../../src/shared/store.ts";
+import { page_only, settings_store } from "../../fixtures/store.ts";
 import { open_plugin_tools } from "../../../src/shared/tools/offered.ts";
 import { start_fixture, type Fixture } from "../../fixtures/assistant_fixture.ts";
 import { start_fake_mcp_http } from "../../fixtures/fake_mcp_server.ts";
+import { use_host } from "../../../src/shared/host.ts";
 
 const fake_program = fileURLToPath(new URL("../../fixtures/fake_mcp_server.ts", import.meta.url));
 const saved_limits = { ...mcp_client.limits };
@@ -32,8 +34,8 @@ afterEach(async () => {
   await wait_for_runs();
   await node_mcp_connector.forget();
   Object.assign(mcp_client.limits, saved_limits);
-  use_mcp_connector(null);
-  use_assistant_host(null);
+  use_host({ mcp: null });
+  use_host({ assistant: null });
 });
 
 function stdio(name: string, args: string[] = [], extra: Partial<McpServerFields> = {}): McpServerFields {
@@ -42,7 +44,7 @@ function stdio(name: string, args: string[] = [], extra: Partial<McpServerFields
 
 function with_mcp(): Fixture {
   const fixture = start_fixture();
-  use_mcp_connector(node_mcp_connector);
+  use_host({ mcp: node_mcp_connector });
   return fixture;
 }
 
@@ -207,11 +209,11 @@ describe("where a local MCP server runs", () => {
   // A connector that counts how often a server is started or reached, beside the real one.
   function counting(fixture: Fixture) {
     const started: string[] = [];
-    use_mcp_connector({
+    use_host({ mcp: {
       list_tools: (server) => (started.push(`list ${server.id}`), node_mcp_connector.list_tools(server)),
       call_tool: (server, name, args, signal) => (started.push(`call ${server.id}`), node_mcp_connector.call_tool(server, name, args, signal)),
       forget: (id) => node_mcp_connector.forget(id),
-    });
+    } });
     return { fixture, started };
   }
 
@@ -380,7 +382,7 @@ describe("a remote MCP server's tools", () => {
       call_tool: async (_server, name) => (called.push(name), "Found it."),
       forget: async () => undefined,
     };
-    use_mcp_connector(connector);
+    use_host({ mcp: connector });
     return { fixture, called };
   }
 

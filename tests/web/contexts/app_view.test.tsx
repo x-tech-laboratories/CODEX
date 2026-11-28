@@ -11,16 +11,17 @@ import { define_plugin } from "@x-tech-laboratories/x-app/plugins";
 
 import { app_info, type Feed } from "../../../src/shared/collectors/collector.ts";
 import { links_plugin } from "../../../src/shared/collectors/bundled.ts";
-import { use_plugins, type ContextPluginApi } from "../../../src/shared/collectors/host.ts";
+import { type ContextPluginApi } from "../../../src/shared/collectors/host.ts";
 import { add_message } from "../../../src/shared/conversations/messages.ts";
 import { add_conversation_record } from "../../../src/shared/conversations/records.ts";
 import { route_of_link } from "../../../src/shared/links.ts";
-import { bind_methods, open_store, type ContextMethods } from "../../../src/shared/store.ts";
+import { bind_methods, open_store, type ContextMethods } from "../../fixtures/store.ts";
 import { set_page_api } from "../../../src/web/api.ts";
 import { App } from "../../../src/web/App.tsx";
-import { group_by_kind } from "../../../src/web/contexts/ContextView.tsx";
+import { group_by_kind } from "../../../src/web/contexts/ContextCards.tsx";
 import { groups_of, kinds_of, plural_of } from "../../../src/web/contexts/FeedDialogs.tsx";
 import { forget_page_plugins } from "../../../src/web/plugins/plugins.tsx";
+import { use_host } from "../../../src/shared/host.ts";
 
 // The page's calls answered by a real store on a throwaway database, as the desktop app would, which needs no sign-in.
 function fake_page(database = new DatabaseSync(":memory:")): ContextMethods {
@@ -41,13 +42,13 @@ function go(hash: string) {
 beforeEach(() => {
   window.localStorage.clear();
   window.location.hash = "";
-  use_plugins([links_plugin]);
+  use_host({ plugins: [links_plugin] });
   forget_page_plugins();
 });
 
 afterEach(() => {
   cleanup();
-  use_plugins([]);
+  use_host({ plugins: [] });
 });
 
 describe("the page", () => {
@@ -297,7 +298,7 @@ const grouped_plugin = define_plugin<ContextPluginApi>({
 describe("contexts from a filter group", () => {
   beforeEach(() => {
     offered = [area_tag("home", "Home"), area_tag("garden", "Home/Garden"), area_tag("work", "Work"), { id: "tag:loose", label: "Loose", kind: "Tag" }, { id: "task:k", label: "Kitchen", kind: "Task with subtasks" }];
-    use_plugins([links_plugin, grouped_plugin]);
+    use_host({ plugins: [links_plugin, grouped_plugin] });
   });
 
   it("counts a context for each outer feed of a group, and names a tab for each kind", () => {

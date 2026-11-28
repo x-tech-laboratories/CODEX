@@ -204,6 +204,9 @@ export interface AssistantStatus {
 
 // The collector, and the kind, a conversation is kept under as an item; CODEX's own, so never an outside source.
 export const conversation_collector = "conversation";
+
+// The plugin that holds the conversations' own collector, which is never listed under Plugins.
+export const conversations_plugin_id = "codex.conversations";
 export const conversation_kind = "conversation";
 
 // The id of the general conversation kept before conversations were items; it became a conversation in Global.

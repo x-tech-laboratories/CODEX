@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { define_plugin } from "@x-tech-laboratories/x-app/plugins";
 
 import type { ContextPlugin, ContextPluginApi } from "../../../src/shared/collectors/host.ts";
-import { use_assistant_host } from "../../../src/shared/conversations/host.ts";
+
 import { add_conversation_record } from "../../../src/shared/conversations/records.ts";
 import { has_live_runs, wait_for_runs } from "../../../src/shared/conversations/run.ts";
 import { engine_tools } from "../../../src/shared/conversations/tools.ts";
@@ -19,17 +19,18 @@ import { budget_of } from "../../../src/shared/maintenance/records.ts";
 import { maintenance_keys } from "../../../src/shared/maintenance/model.ts";
 import { half_life_minutes, mood_settings, moods, strength_at, type Mood } from "../../../src/shared/mood/model.ts";
 import { date_mood, mood_state, note_event_mood, settle_reply_mood } from "../../../src/shared/mood/mood.ts";
-import { page_only_methods } from "../../../src/shared/store.ts";
+import { page_only_methods } from "../../fixtures/store.ts";
 import { decide, level_of } from "../../../src/shared/policy/policy.ts";
 import { local_screen, open_screen } from "../../../src/shared/privacy/screen.ts";
-import { page_only, settings_store } from "../../../src/shared/store.ts";
+import { page_only, settings_store } from "../../fixtures/store.ts";
 import { open_plugin_tools } from "../../../src/shared/tools/offered.ts";
 import type { PluginTool } from "../../../src/shared/tools/tool.ts";
 import { start_fixture, type Fixture } from "../../fixtures/assistant_fixture.ts";
+import { use_host } from "../../../src/shared/host.ts";
 
 afterEach(async () => {
   await wait_for_runs();
-  use_assistant_host(null);
+  use_host({ assistant: null });
 });
 
 const hour = 3_600_000;

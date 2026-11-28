@@ -9,21 +9,24 @@ import { content_words, matches_by_words, recall_blueprints, recall_caps, recall
 import { blueprint_item_id } from "../../../src/shared/blueprints/model.ts";
 import { save_as_blueprint_message } from "../../../src/shared/blueprints/store.ts";
 import type { ContextPluginApi } from "../../../src/shared/collectors/host.ts";
-import { use_assistant_host } from "../../../src/shared/conversations/host.ts";
+
 import { add_conversation_record } from "../../../src/shared/conversations/records.ts";
 import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
 import { engine_tools, type ToolContext } from "../../../src/shared/conversations/tools.ts";
-import { page_only_methods } from "../../../src/shared/store.ts";
+import { page_only_methods } from "../../fixtures/store.ts";
 import { open_screen } from "../../../src/shared/privacy/screen.ts";
-import { embed_pending, open_index, sync_documents, use_search_index } from "../../../src/shared/search/indexer.ts";
+import { embed_pending } from "../../../src/shared/search/embedding.ts";
+import { open_index } from "../../../src/shared/search/index_tables.ts";
+import { sync_documents } from "../../../src/shared/search/indexer.ts";
 import { search } from "../../../src/shared/search/search.ts";
-import { bind_methods, context_api } from "../../../src/shared/store.ts";
+import { bind_methods, context_api } from "../../fixtures/store.ts";
 import { start_fixture, type Fixture } from "../../fixtures/assistant_fixture.ts";
+import { use_host } from "../../../src/shared/host.ts";
 
 afterEach(async () => {
   await wait_for_runs();
-  use_assistant_host(null);
-  use_search_index(null);
+  use_host({ assistant: null });
+  use_host({ index: null });
 });
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -326,7 +329,7 @@ describe("recall", () => {
     const fixture = start_fixture({ plugins: [embedder] });
     const index = new DatabaseSync(":memory:");
     open_index(index);
-    use_search_index({ database: () => fixture.database, index: () => index });
+    use_host({ index: { database: () => fixture.database, index: () => index } });
     const sort = fixture.calls.add_blueprint("Mail", "Mail mail sort sort.", "Sort mail.");
     for (const name of ["Garden", "Kitchen", "Taxes", "Holidays", "Car", "Books", "Music", "Health", "Bank"]) fixture.calls.add_context(name);
 

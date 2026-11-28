@@ -6,8 +6,9 @@ import { define_plugin } from "@x-tech-laboratories/x-app/plugins";
 
 import { app_info, type Feed, type FoundItem } from "../../../src/shared/collectors/collector.ts";
 import { links_plugin } from "../../../src/shared/collectors/bundled.ts";
-import { use_plugins, type ContextPluginApi } from "../../../src/shared/collectors/host.ts";
-import { bind_methods, open_store } from "../../../src/shared/store.ts";
+import { type ContextPluginApi } from "../../../src/shared/collectors/host.ts";
+import { bind_methods, open_store } from "../../fixtures/store.ts";
+import { use_host } from "../../../src/shared/host.ts";
 
 // ── A collector of its own ───────────────────────────────────────────────────
 
@@ -67,10 +68,10 @@ beforeEach(() => {
   grouped = [];
   tagged = { "tag:seeds": ["t1", "t2"] };
   held = { t1: { source_id: "t1", kind: "task", title: "Order seeds", uri: "x-tasks://task/t1" }, t2: { source_id: "t2", kind: "task", title: "Fix fence" } };
-  use_plugins([fake_plugin, broken_plugin, links_plugin]);
+  use_host({ plugins: [fake_plugin, broken_plugin, links_plugin] });
 });
 
-afterEach(() => use_plugins([]));
+afterEach(() => use_host({ plugins: [] }));
 
 // ── Contexts ─────────────────────────────────────────────────────────────────
 

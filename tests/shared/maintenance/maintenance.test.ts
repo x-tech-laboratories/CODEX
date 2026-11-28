@@ -10,28 +10,31 @@ import { define_plugin } from "@x-tech-laboratories/x-app/plugins";
 
 import type { FoundItem } from "../../../src/shared/collectors/collector.ts";
 import type { ContextPlugin, ContextPluginApi } from "../../../src/shared/collectors/host.ts";
-import { use_assistant_host } from "../../../src/shared/conversations/host.ts";
+
 import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
-import { check_jobs, use_job_host, wait_for_job } from "../../../src/shared/jobs/runner.ts";
-import { device_id_of, register_device, runs_here } from "../../../src/shared/jobs/records.ts";
-import { digest_lines } from "../../../src/shared/maintenance/jobs.ts";
-import { keep_maintaining, run_maintenance_job, settle_maintenance, tick, use_maintenance_host, type MaintenanceHost } from "../../../src/shared/maintenance/loop.ts";
+import { check_jobs, wait_for_job } from "../../../src/shared/jobs/runner.ts";
+import { device_id_of } from "../../../src/shared/devices.ts";
+import { register_device, runs_here } from "../../../src/shared/jobs/records.ts";
+import { digest_lines } from "../../../src/shared/maintenance/digest.ts";
+import { keep_maintaining, run_maintenance_job, settle_maintenance, tick, type MaintenanceHost } from "../../../src/shared/maintenance/loop.ts";
 import { maintenance_jobs } from "../../../src/shared/maintenance/model.ts";
 import { mood_state } from "../../../src/shared/mood/mood.ts";
-import { page_only_methods } from "../../../src/shared/store.ts";
-import { count_changed, open_index, settle_index, use_search_index } from "../../../src/shared/search/indexer.ts";
-import { page_only, settings_store } from "../../../src/shared/store.ts";
+import { page_only_methods } from "../../fixtures/store.ts";
+import { count_changed, open_index } from "../../../src/shared/search/index_tables.ts";
+import { settle_index } from "../../../src/shared/search/indexer.ts";
+import { page_only, settings_store } from "../../fixtures/store.ts";
 import { start_fixture, type Fixture } from "../../fixtures/assistant_fixture.ts";
+import { use_host } from "../../../src/shared/host.ts";
 
 afterEach(async () => {
   await settle_maintenance();
   await settle_index();
   await wait_for_job();
   await wait_for_runs();
-  use_maintenance_host(null);
-  use_job_host(null);
-  use_search_index(null);
-  use_assistant_host(null);
+  use_host({ maintenance: null });
+  use_host({ jobs: null });
+  use_host({ index: null });
+  use_host({ assistant: null });
 });
 
 // ── Fakes ────────────────────────────────────────────────────────────────────
@@ -98,12 +101,12 @@ function set_up(options: { embedder?: boolean; hosted?: boolean; chosen?: boolea
   const fixture = start_fixture({ plugins: [notes_plugin(texts, reads), embedder_plugin(embedded, hold)], hosted: options.hosted });
   const index = new DatabaseSync(":memory:");
   open_index(index);
-  use_search_index({ database: () => fixture.database, index: () => index });
+  use_host({ index: { database: () => fixture.database, index: () => index } });
   if (options.embedder) fixture.calls.set_setting("embedder", "fake-embedder");
   const clock = { now: Date.parse("2026-11-27T10:00:00") };
   const changes = { count: 0 };
   const host: MaintenanceHost = { database: () => fixture.database, index: () => index, device: "Test laptop", kind: "desktop", now: () => clock.now, on_change: () => void (changes.count += 1), wait_ms: 5 };
-  use_maintenance_host(host);
+  use_host({ maintenance: host });
   if (options.chosen !== false) register_device(fixture.database, host.device, host.kind, clock.now);
   return { ...fixture, index, clock, host, reads, texts, embedded, hold, changes };
 }
@@ -141,7 +144,7 @@ describe("the device that runs background work", () => {
 
   it("is the only one that runs the assistant's jobs, and none runs while background work is paused", async () => {
     const setup = set_up();
-    use_job_host({ database: () => setup.database, device: "Test laptop", now: () => setup.clock.now });
+    use_host({ jobs: { database: () => setup.database, device: "Test laptop", now: () => setup.clock.now } });
     setup.calls.set_setting("background.enabled", true);
     setup.calls.add_job({ title: "Look", instruction: "Look.", context_id: null, schedule: { kind: "every", every: 1, unit: "hours" }, only_when_changed: false, limits: { max_rounds: 2, max_tokens: 5000, max_runs_per_day: 4 } });
     setup.clock.now += 2 * 3_600_000;
@@ -228,7 +231,7 @@ describe("a tick", () => {
 
   it("comes every so many minutes, as the setting says, once the loop starts", async () => {
     const setup = set_up();
-    use_maintenance_host(null);
+    use_host({ maintenance: null });
     const loop = keep_maintaining(setup.host, 5);
     setup.calls.add_context("Garden");
     await new Promise((resolve) => setTimeout(resolve, 40));

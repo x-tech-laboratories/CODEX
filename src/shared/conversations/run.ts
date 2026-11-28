@@ -13,15 +13,16 @@ import { engine_setting, is_hosted, type Engine, type EngineEvent, type EngineTu
 import { recall_blueprints, recalled_part } from "../blueprints/recall.ts";
 import { record_uses } from "../blueprints/records.ts";
 import { new_id } from "../feature.ts";
-import { type Presence } from "../policy/policy.ts";
+import type { Presence } from "../policy/policy.ts";
 import { mood_part, set_mood_tool, settle_reply_mood } from "../mood/mood.ts";
 import { counts_of, local_screen, may_send, note_source, open_screen, taints, type Screen, type Screened } from "../privacy/screen.ts";
 import { record_hosted_send } from "../privacy/store.ts";
 import { read_setting } from "../settings.ts";
 import { tool_source_of } from "../tools/model.ts";
 import { open_plugin_tools } from "../tools/offered.ts";
-import { reply_ended, reply_started } from "./activity.ts";
-import { assistant_host, type AssistantHost } from "./host.ts";
+import { reply_ended, reply_started } from "../activity.ts";
+import type { AssistantHost } from "./host.ts";
+import { assistant_host } from "../host.ts";
 import { screened_instructions, sources_part } from "./instructions.ts";
 import { declarations } from "../declared/current.ts";
 import { add_message, list_messages } from "./messages.ts";
@@ -30,7 +31,8 @@ import { specialist_limits, stream_throttle, type Nest } from "./specialists.ts"
 import { fill, prompts } from "../prompts/prompts.ts";
 import { add_conversation_record, conversation_ids_in, conversation_row, has_conversation, summaries_of } from "./records.ts";
 import { is_open as is_open_step, read_task_list, task_list_part } from "./task_list.ts";
-import { engine_tools, open_collector_sources, plugin_tools_part, read_sources, run_guidance_part, type RunTool } from "./tools.ts";
+import { engine_tools, open_collector_sources, read_sources, run_guidance_part, type RunTool } from "./tools.ts";
+import { plugin_tools_part } from "./tool_offer.ts";
 
 // ── Engines ──────────────────────────────────────────────────────────────────
 

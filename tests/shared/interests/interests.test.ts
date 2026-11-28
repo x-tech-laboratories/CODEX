@@ -9,24 +9,25 @@ import { DatabaseSync } from "node:sqlite";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { web_plugin, type WebOptions } from "../../../src/server/tools/web.ts";
-import { use_assistant_host } from "../../../src/shared/conversations/host.ts";
+
 import { build_instructions } from "../../../src/shared/conversations/instructions.ts";
 import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
 import type { EngineRequest } from "../../../src/shared/engines/engine.ts";
 import { finding_collector, interest_settings } from "../../../src/shared/interests/model.ts";
 import { finding_source } from "../../../src/shared/interests/records.ts";
 import { register_device } from "../../../src/shared/jobs/records.ts";
-import { digest_lines } from "../../../src/shared/maintenance/jobs.ts";
-import { run_maintenance_job, use_maintenance_host, type MaintenanceHost } from "../../../src/shared/maintenance/loop.ts";
+import { digest_lines } from "../../../src/shared/maintenance/digest.ts";
+import { run_maintenance_job, type MaintenanceHost } from "../../../src/shared/maintenance/loop.ts";
 import { research_message, save_finding_name, web_fetch_tool, web_search_tool } from "../../../src/shared/maintenance/research.ts";
 import { mood_state } from "../../../src/shared/mood/mood.ts";
-import { page_only_methods } from "../../../src/shared/store.ts";
+import { page_only_methods } from "../../fixtures/store.ts";
 import { screen_result } from "../../../src/shared/privacy/results.ts";
 import { open_screen } from "../../../src/shared/privacy/screen.ts";
 import { read_documents } from "../../../src/shared/search/documents.ts";
-import { open_index } from "../../../src/shared/search/indexer.ts";
-import { page_only, settings_store } from "../../../src/shared/store.ts";
+import { open_index } from "../../../src/shared/search/index_tables.ts";
+import { page_only, settings_store } from "../../fixtures/store.ts";
 import { start_fixture, type Fixture } from "../../fixtures/assistant_fixture.ts";
+import { use_host } from "../../../src/shared/host.ts";
 
 // ── The fake web ─────────────────────────────────────────────────────────────
 
@@ -55,8 +56,8 @@ afterAll(async () => {
 
 afterEach(async () => {
   await wait_for_runs();
-  use_maintenance_host(null);
-  use_assistant_host(null);
+  use_host({ maintenance: null });
+  use_host({ assistant: null });
 });
 
 // pages.test is the fake web on loopback, which only this allowance lets the address guard reach; the search endpoint,
@@ -83,7 +84,7 @@ function set_up(): Setup {
   open_index(index);
   const clock = { now: Date.parse("2026-11-27T10:00:00") };
   const host: MaintenanceHost = { database: () => fixture.database, index: () => index, device: "Test laptop", kind: "desktop", now: () => clock.now, wait_ms: 5 };
-  use_maintenance_host(host);
+  use_host({ maintenance: host });
   register_device(fixture.database, host.device, host.kind, clock.now);
   return { ...fixture, host, clock };
 }

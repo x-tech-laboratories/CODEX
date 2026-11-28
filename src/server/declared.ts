@@ -10,10 +10,11 @@ import { existsSync, readFileSync } from "node:fs";
 import { watch_config, type ConfigWatch } from "@x-tech-laboratories/x-app/config_watch";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
-import { list_declared_server, use_declared } from "../shared/declared/current.ts";
+import { list_declared_server } from "../shared/declared/current.ts";
 import { no_declarations, read_declarations, type DeclaredConfig } from "../shared/declared/model.ts";
-import { device_id_of } from "../shared/jobs/records.ts";
-import { mcp_connector } from "../shared/mcp/connector.ts";
+import { use_host } from "../shared/host.ts";
+import { device_id_of } from "../shared/devices.ts";
+import { mcp_connector } from "../shared/host.ts";
 
 // ── Files ────────────────────────────────────────────────────────────────────
 
@@ -72,7 +73,7 @@ export interface DeclaredWatch {
 export function keep_declared(path: string, database: () => SqlDatabase, on_change: () => void = () => {}): DeclaredWatch {
   let config: DeclaredConfig = no_declarations;
   let digest: string | null = null;
-  use_declared({ declarations: () => config, read_secret: read_secret_from });
+  use_host({ declared: { declarations: () => config, read_secret: read_secret_from } });
   const reload = async () => {
     if (!path || !existsSync(path)) {
       config = no_declarations;

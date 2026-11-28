@@ -5,9 +5,9 @@ import { DatabaseSync } from "node:sqlite";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { use_plugins } from "../../../src/shared/collectors/host.ts";
-import { bind_methods, open_store } from "../../../src/shared/store.ts";
+import { bind_methods, open_store } from "../../fixtures/store.ts";
 import { load_collectors } from "../../../src/server/collectors/index.ts";
+import { use_host } from "../../../src/shared/host.ts";
 
 async function labels_running(): Promise<string[]> {
   const database = new DatabaseSync(":memory:");
@@ -16,7 +16,7 @@ async function labels_running(): Promise<string[]> {
 }
 
 afterEach(() => {
-  use_plugins([]);
+  use_host({ plugins: [] });
   vi.restoreAllMocks();
 });
 
