@@ -99,7 +99,6 @@ function made_by_of(maker: ProposalMaker | undefined): MadeBy {
 }
 
 export async function propose_entity(database: SqlDatabase, kind: EntityKind, name: string, alt_names: string[] = [], evidence: EvidenceInput | null = null, maker?: ProposalMaker): Promise<ProposalOutcome> {
-  // Read before the first wait, while the call's caller is still known.
   const made_by = made_by_of(maker);
   const checked = checked_kind(kind);
   const trimmed = checked_name(name);
