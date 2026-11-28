@@ -9,6 +9,7 @@ import type { HistoryWatch } from "@x-tech-laboratories/x-app/history";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { drizzle_of } from "../feature.ts";
+import { insert_row } from "../rows.ts";
 import { node_key, type NodeKind } from "./model.ts";
 import { read_nodes } from "./records.ts";
 import { graph_entities, graph_links } from "./schema.ts";
@@ -19,12 +20,6 @@ type Row = Record<string, unknown>;
 type Snapshot = Record<string, Row[]>;
 
 const entity_links = "SELECT * FROM graph_links WHERE (from_kind = 'entity' AND from_id = ?) OR (to_kind = 'entity' AND to_id = ?) ORDER BY id";
-
-export function insert_row(database: SqlDatabase, table: string, row: Row): void {
-  const existing = new Set((database.prepare(`SELECT name FROM pragma_table_info('${table}')`).all() as { name: string }[]).map((column) => column.name));
-  const columns = Object.keys(row).filter((column) => existing.has(column));
-  database.prepare(`INSERT OR REPLACE INTO ${table} (${columns.join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`).run(...(columns.map((column) => row[column]) as never[]));
-}
 
 // Whether a link's ends both exist, so putting it back never leaves a link to nothing.
 export function link_ends_exist(database: SqlDatabase, row: Row): boolean {

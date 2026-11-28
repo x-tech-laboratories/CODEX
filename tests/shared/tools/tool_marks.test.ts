@@ -20,7 +20,7 @@ import { has_read_private, open_screen } from "../../../src/shared/privacy/scree
 import { index_now, settle_index } from "../../../src/shared/search/indexer.ts";
 import { open_index } from "../../../src/shared/search/index_tables.ts";
 import { is_plugin_tool_name, tool_source_of } from "../../../src/shared/tools/model.ts";
-import { marks_of, open_plugin_tools } from "../../../src/shared/tools/offered.ts";
+import { marks_of, open_plugin_tools } from "../../../src/shared/collectors/tool_plugins.ts";
 import type { PluginTool } from "../../../src/shared/tools/tool.ts";
 import { start_fixture } from "../../fixtures/assistant_fixture.ts";
 import { use_host } from "../../../src/shared/host.ts";

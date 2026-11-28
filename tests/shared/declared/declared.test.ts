@@ -19,7 +19,7 @@ import { declarable_plugin_ids, read_declarations, type DeclaredConfig } from ".
 
 import { page_only_methods } from "../../fixtures/store.ts";
 import { context_api, page_only } from "../../fixtures/store.ts";
-import { open_plugin_tools } from "../../../src/shared/tools/offered.ts";
+import { open_plugin_tools } from "../../../src/shared/collectors/tool_plugins.ts";
 import { start_fixture } from "../../fixtures/assistant_fixture.ts";
 import { start_fake_mcp_http } from "../../fixtures/fake_mcp_server.ts";
 import { use_host } from "../../../src/shared/host.ts";

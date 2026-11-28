@@ -42,8 +42,8 @@ Read `README.md` first, then `docs/1-architecture.md`, then `docs/4-merge-with-x
 - Every feature lives in `src/shared/<feature>/` (store, types) and `src/web/<feature>/` (views); `src/shared/store.ts`
   only lists features.
 - Features sit in layers (`tests/shared/layers.test.ts`): a feature's code imports from its own layer and those below
-  it; any layer may import another feature's `model.ts`, `schema.ts` and `manifests.ts`. The test's list of known
-  exceptions only shrinks. What runs where the store runs reaches the store through `src/shared/host.ts`.
+  it; any layer may import another feature's `model.ts`, `schema.ts` and `manifests.ts`. What runs where the store
+  runs reaches the store through `src/shared/host.ts`.
 - CODEX never keeps an item's content as its own: an item is a pointer and what its collector last said of it. What it
   derives (indexes, embeddings, links) can be rebuilt.
 - A collector is an X-App plugin providing a `collector`; one that needs Node goes in `src/server/collectors/`, any other

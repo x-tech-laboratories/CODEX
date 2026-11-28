@@ -26,7 +26,7 @@ import { tool_source_of } from "../../../src/shared/tools/model.ts";
 import { list_declared_server } from "../../../src/shared/declared/current.ts";
 import { no_declarations, type DeclaredServer } from "../../../src/shared/declared/model.ts";
 import { mcp_connector } from "../../../src/shared/host.ts";
-import { open_plugin_tools } from "../../../src/shared/tools/offered.ts";
+import { open_plugin_tools } from "../../../src/shared/collectors/tool_plugins.ts";
 import type { PluginTool } from "../../../src/shared/tools/tool.ts";
 import { start_fixture, type Fixture } from "../../fixtures/assistant_fixture.ts";
 import { use_host } from "../../../src/shared/host.ts";

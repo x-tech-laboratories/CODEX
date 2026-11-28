@@ -18,7 +18,7 @@ import { has_conversation } from "../conversations/records.ts";
 import { define_feature } from "../feature.ts";
 import { record_tool_send } from "../privacy/store.ts";
 import { is_plugin_tool_name, tool_source_of } from "../tools/model.ts";
-import { find_plugin_tool, run_tool } from "../tools/offered.ts";
+import { find_plugin_tool, run_tool } from "../collectors/tool_plugins.ts";
 import { write_setting } from "../settings.ts";
 import { migrations } from "./migrations/index.ts";
 import { default_level, is_policy_level, policy_levels, type PolicyEntry, type PolicyLevel, type Proposal, type ProposalStatus } from "./model.ts";

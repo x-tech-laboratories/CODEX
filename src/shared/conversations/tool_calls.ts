@@ -19,7 +19,7 @@ import { has_read_private, is_trusted, may_send, note_source, open_screen, taint
 import { record_tool_send } from "../privacy/store.ts";
 import { default_hits } from "../search/search.ts";
 import { tool_source_of } from "../tools/model.ts";
-import { run_tool, type OpenedTool } from "../tools/offered.ts";
+import { run_tool, type OpenedTool } from "../collectors/tool_plugins.ts";
 import { work_line } from "./instructions.ts";
 import type { ToolCallRecord } from "./model.ts";
 import { collector_read_calls, type SpecialistGroup } from "./specialist_groups.ts";

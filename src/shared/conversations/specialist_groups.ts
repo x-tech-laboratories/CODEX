@@ -7,7 +7,7 @@ import { untrusted_block } from "@x-tech-laboratories/x-app/untrusted_text";
 import type { ToolDefinition } from "../engines/engine.ts";
 import { offered_api } from "../policy/policy.ts";
 import { fill, fill_each, prompts } from "../prompts/prompts.ts";
-import { longest_tool_name, namespace_of, type OpenedTool } from "../tools/offered.ts";
+import { longest_tool_name, namespace_of, type OpenedTool } from "../collectors/tool_plugins.ts";
 import { give_up_line, one_at_a_time_line } from "./instructions.ts";
 import { listed_tool_names, shortened_guidance, specialist_limits } from "./specialists.ts";
 

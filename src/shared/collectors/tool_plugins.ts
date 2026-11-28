@@ -7,12 +7,12 @@ import type { JsonSchema } from "@x-tech-laboratories/x-app/api_spec";
 import type { PluginHost } from "@x-tech-laboratories/x-app/plugins";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
-import { open_plugin_host, type ContextPluginApi } from "../collectors/host.ts";
+import { open_plugin_host, type ContextPluginApi } from "./host.ts";
 import { stored_guidance } from "../guidance/store.ts";
 import { read_setting } from "../settings.ts";
-import { web_manifest, web_tools_id } from "./manifests.ts";
-import { namespace_mark, tool_plugins_setting, tool_source_of, type ToolMarks, type ToolPluginRecord } from "./model.ts";
-import type { PluginTool, ToolPlugin } from "./tool.ts";
+import { web_manifest, web_tools_id } from "../tools/manifests.ts";
+import { namespace_mark, tool_plugins_setting, tool_source_of, type ToolMarks, type ToolPluginRecord } from "../tools/model.ts";
+import type { PluginTool, ToolPlugin } from "../tools/tool.ts";
 
 // ── Records ──────────────────────────────────────────────────────────────────
 

@@ -10,7 +10,7 @@ import { core_tools, is_offered, offered_api } from "../policy/policy.ts";
 import { set_mood_brief, set_mood_tool } from "../mood/mood.ts";
 import { local_screen, may_send, type Screen } from "../privacy/screen.ts";
 import { tool_source_of } from "../tools/model.ts";
-import { type OpenedTool } from "../tools/offered.ts";
+import { type OpenedTool } from "../collectors/tool_plugins.ts";
 import { ask_definition, collector_groups, collector_read_calls, linked_keys, own_groups, specialist_groups, type SpecialistGroup } from "./specialist_groups.ts";
 import { fill, prompts } from "../prompts/prompts.ts";
 import { read_result_tool } from "./results.ts";

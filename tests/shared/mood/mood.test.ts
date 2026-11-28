@@ -23,7 +23,7 @@ import { page_only_methods } from "../../fixtures/store.ts";
 import { decide, level_of } from "../../../src/shared/policy/policy.ts";
 import { local_screen, open_screen } from "../../../src/shared/privacy/screen.ts";
 import { page_only, settings_store } from "../../fixtures/store.ts";
-import { open_plugin_tools } from "../../../src/shared/tools/offered.ts";
+import { open_plugin_tools } from "../../../src/shared/collectors/tool_plugins.ts";
 import type { PluginTool } from "../../../src/shared/tools/tool.ts";
 import { start_fixture, type Fixture } from "../../fixtures/assistant_fixture.ts";
 import { use_host } from "../../../src/shared/host.ts";

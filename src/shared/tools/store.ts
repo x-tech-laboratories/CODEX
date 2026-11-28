@@ -12,7 +12,7 @@ import { is_policy_level, policy_levels, type PolicyLevel } from "../policy/mode
 import { level_of, policy_setting, stored_levels } from "../policy/policy.ts";
 import { write_setting } from "../settings.ts";
 import { tool_mark_names, tool_plugins_setting, type ToolMarkName, type ToolOfferName, type ToolPluginEntry, type ToolPluginRecord } from "./model.ts";
-import { open_plugin_tools, open_tool_plugins, stored_tool_plugins } from "./offered.ts";
+import { open_plugin_tools, open_tool_plugins, stored_tool_plugins } from "../collectors/tool_plugins.ts";
 
 // ── Listing ──────────────────────────────────────────────────────────────────
 

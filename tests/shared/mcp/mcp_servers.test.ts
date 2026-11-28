@@ -22,7 +22,7 @@ import { drizzle_of } from "../../../src/shared/feature.ts";
 import { page_only_methods } from "../../fixtures/store.ts";
 import { local_screen, note_source } from "../../../src/shared/privacy/screen.ts";
 import { page_only, settings_store } from "../../fixtures/store.ts";
-import { open_plugin_tools } from "../../../src/shared/tools/offered.ts";
+import { open_plugin_tools } from "../../../src/shared/collectors/tool_plugins.ts";
 import { start_fixture, type Fixture } from "../../fixtures/assistant_fixture.ts";
 import { start_fake_mcp_http } from "../../fixtures/fake_mcp_server.ts";
 import { use_host } from "../../../src/shared/host.ts";

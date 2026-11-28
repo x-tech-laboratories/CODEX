@@ -13,7 +13,7 @@ import { type Presence } from "../policy/policy.ts";
 import type { ProposalRead } from "../policy/model.ts";
 import { type Screen } from "../privacy/screen.ts";
 import { namespace_mark } from "../tools/model.ts";
-import { type OpenedTool } from "../tools/offered.ts";
+import { type OpenedTool } from "../collectors/tool_plugins.ts";
 import type { AssistantHost } from "./host.ts";
 import { own_collectors } from "./instructions.ts";
 import { declarations } from "../declared/current.ts";
