@@ -5,7 +5,7 @@ import * as electron from "electron";
 import { run_desktop } from "@x-tech-laboratories/x-app/app/desktop";
 
 import { app } from "../app.ts";
-import { first_window_size } from "../shared/desktop.ts";
+import { first_window_size } from "./window_size.ts";
 import { route_of_link } from "../shared/links.ts";
 import { tray_rows } from "./tray_menu.ts";
 
