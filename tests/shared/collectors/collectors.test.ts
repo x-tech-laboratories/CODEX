@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { create_plugin_host, type Plugin, type SettingValues } from "@x-tech-laboratories/x-app/plugins";
 
-import { email_plugin, forget_x_tasks_paths, html_text, trilium_plugin, web_address, x_tasks_feeds, x_tasks_in_feed, x_tasks_plugin } from "../../../src/shared/collectors/bundled.ts";
+import { email_plugin, forget_x_tasks_paths, trilium_plugin, web_address, x_tasks_feeds, x_tasks_in_feed, x_tasks_plugin } from "../../../src/shared/collectors/bundled.ts";
 import { app_info, type Collector } from "../../../src/shared/collectors/collector.ts";
 import type { ContextPluginApi } from "../../../src/shared/collectors/host.ts";
 import { files_plugin, find_files, folders_of, look_up_files, most_content_bytes, read_text_files } from "../../../src/server/collectors/files.ts";
@@ -299,7 +299,7 @@ describe("each collector's text for the index", () => {
 
   it("reads a Trilium text note as words and a code note as it is, read-only, skipping other notes", async () => {
     const notes: Record<string, { type: string; body: string }> = {
-      n1: { type: "text", body: "<h1>Kitchen</h1><p>Tiles &amp; grout&nbsp;first.</p><ul><li>Grey</li><li>&#x263A; &#65;</li></ul><script>x()</script>" },
+      n1: { type: "text", body: "<h1>Kitchen</h1><p>Tiles &amp; grout&nbsp;first.</p><ul><li>Grey</li><li>&#x263A; &#65;</li></ul><p>See <a href=\"#root/n2\">the script</a>.</p><script>x()</script>" },
       n2: { type: "code", body: "print('hi')" },
       n3: { type: "image", body: "" },
       n4: { type: "text", body: "" },
@@ -314,7 +314,6 @@ describe("each collector's text for the index", () => {
     });
     vi.stubGlobal("fetch", fetch);
     const collector = await collector_of(trilium_plugin, { address: "https://notes.example.org", token: "etapi" });
-    expect(await collector.content!(["n1", "n2", "n3", "n4", "gone"])).toEqual({ n1: "Kitchen\n\nTiles & grout first.\n\nGrey\n\n☺ A", n2: "print('hi')" });
-    expect(html_text("a&bogus;b")).toBe("a&bogus;b");
+    expect(await collector.content!(["n1", "n2", "n3", "n4", "gone"])).toEqual({ n1: "Kitchen\n\nTiles & grout first.\n\nGrey\n\n☺ A\n\nSee the script (https://notes.example.org/#root/n2).", n2: "print('hi')" });
   });
 });

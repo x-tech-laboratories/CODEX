@@ -4,11 +4,12 @@
 // ── Imports ──────────────────────────────────────────────────────────────────
 
 import type { JsonSchema } from "@x-tech-laboratories/x-app/api_spec";
+import type { McpToolRecord } from "@x-tech-laboratories/x-app/mcp_servers";
 import { hidden_secret } from "@x-tech-laboratories/x-app/plugins";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { read_setting, write_setting } from "../settings.ts";
-import { mcp_servers_setting, type McpServerRecord, type McpToolRecord } from "./model.ts";
+import { mcp_servers_setting, type McpServerRecord } from "./model.ts";
 
 // ── Reading ──────────────────────────────────────────────────────────────────
 

@@ -14,7 +14,7 @@ import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
 import { engine_tools, type ToolContext } from "../../../src/shared/conversations/tools.ts";
 import { specialist_groups, specialist_instructions } from "../../../src/shared/conversations/specialists.ts";
 import { use_mcp_connector, mcp_connector, type McpConnector } from "../../../src/shared/mcp/connector.ts";
-import { is_loopback_address, sends_outside, type McpServerFields } from "../../../src/shared/mcp/model.ts";
+import type { McpServerFields } from "../../../src/shared/mcp/model.ts";
 import { device_id_of } from "../../../src/shared/jobs/records.ts";
 import { background_devices } from "../../../src/shared/jobs/schema.ts";
 import { drizzle_of } from "../../../src/shared/feature.ts";
@@ -368,12 +368,6 @@ describe("the MCP servers' settings", () => {
     for (const name of ["list_mcp_servers", "add_mcp_server", "change_mcp_server", "refresh_mcp_server", "move_mcp_server_here", "remove_mcp_server"]) expect(tools.definitions.map((tool) => tool.name)).not.toContain(name);
   });
 
-  it("count a server's tools as sending outside unless it is a local command or on a loopback address", () => {
-    for (const address of ["http://localhost:3000/mcp", "http://127.0.0.1/mcp", "http://[::1]:8/mcp", "http://notes.localhost/mcp"]) expect(is_loopback_address(address), address).toBe(true);
-    for (const address of ["https://mcp.example.org/mcp", "http://192.168.1.4/mcp", "http://10.0.0.1/", "not an address"]) expect(is_loopback_address(address), address).toBe(false);
-    expect(sends_outside({ transport: "stdio", address: "" })).toBe(false);
-    expect(sends_outside({ transport: "http", address: "http://192.168.1.4/mcp" })).toBe(true);
-  });
 });
 
 describe("a remote MCP server's tools", () => {

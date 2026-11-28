@@ -3,7 +3,7 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import type { JsonSchema } from "@x-tech-laboratories/x-app/api_spec";
+import type { McpServerTarget, McpToolRecord, McpTransport } from "@x-tech-laboratories/x-app/mcp_servers";
 import type { PluginManifest } from "@x-tech-laboratories/x-app/plugins";
 
 import { app_info } from "../collectors/collector.ts";
@@ -35,18 +35,8 @@ export function mcp_key_of(server_id: string): string {
 
 // ── Servers ──────────────────────────────────────────────────────────────────
 
-export type McpTransport = "http" | "stdio";
-
-// A tool as the server listed it; its description is the server's own words.
-export interface McpToolRecord {
-  name: string;
-  description: string;
-  // The server marks it read-only; every other tool counts as changing something.
-  read_only: boolean;
-  input_schema: JsonSchema;
-}
-
-export interface McpServerRecord {
+// A server as CODEX keeps it: X-App's McpServerTarget with every field filled, and what CODEX adds.
+export interface McpServerRecord extends McpServerTarget {
   id: string;
   name: string;
   transport: McpTransport;
@@ -67,12 +57,6 @@ export interface McpServerRecord {
   instructions?: string;
   // When its tools were last listed.
   listed_at: string;
-}
-
-// What a server answers when its tools are listed: the tools, and its instructions, empty for none.
-export interface McpListing {
-  tools: McpToolRecord[];
-  instructions: string;
 }
 
 // What the page sends to add or change a server; a token left null keeps the one stored.
@@ -118,24 +102,8 @@ export interface McpCommandConfirmation {
 
 // ── Where it runs ────────────────────────────────────────────────────────────
 
-// Whether an address is this machine's own: localhost or a loopback address.
-export function is_loopback_address(address: string): boolean {
-  let host: string;
-  try {
-    host = new URL(address).hostname.replace(/^\[|\]$/g, "").toLowerCase();
-  } catch {
-    return false;
-  }
-  return host === "localhost" || host.endsWith(".localhost") || /^127\.\d+\.\d+\.\d+$/.test(host) || host === "::1" || /^::ffff:127\./.test(host);
-}
-
 // Whether a server may be started or reached from the device given: one at an address from anywhere, a local command
 // only on the device that added it.
 export function runs_on(server: Pick<McpServerRecord, "transport" | "device">, device_id: string): boolean {
   return server.transport === "http" || (server.device !== "" && server.device === device_id);
-}
-
-// A server's tools stay on this machine only when it is a local command or answers on a loopback address.
-export function sends_outside(server: Pick<McpServerRecord, "transport" | "address">): boolean {
-  return server.transport === "http" && !is_loopback_address(server.address);
 }

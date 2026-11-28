@@ -6,12 +6,13 @@
 
 import { useState, type FormEvent } from "react";
 
+import type { McpTransport } from "@x-tech-laboratories/x-app/mcp_servers";
 import { Select, Switch } from "@x-tech-laboratories/x-app/web/react/controls";
 import { Dialog, SettingsDialogRow, confirm_dialog, open_dialog } from "@x-tech-laboratories/x-app/web/react/dialog";
 import { FormRow, SettingRow } from "@x-tech-laboratories/x-app/web/react/layout";
 import { Loaded } from "@x-tech-laboratories/x-app/web/react/states";
 
-import type { McpServerFields, McpServerSummary, McpTransport } from "../../shared/mcp/model.ts";
+import type { McpServerFields, McpServerSummary } from "../../shared/mcp/model.ts";
 import { attempt, calls, data_watch, succeeds, use_data } from "../api.ts";
 import { ToolRows } from "../tools/ToolSettings.tsx";
 
