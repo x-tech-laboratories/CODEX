@@ -24,7 +24,7 @@ Read `README.md` first, then `docs/1-architecture.md`, then `docs/4-merge-with-x
   served over REST, OpenAPI and MCP.
 - **`legacy/`:** the pre-merge assistant on SmartHarness. Nothing builds, tests, lints or measures it, and its
   dependencies are not installed. Port a feature from it onto the store and the X-App widgets, with tests, rather
-  than reviving it in place; delete what has been ported. Its mail code is frozen for a separate mail application.
+  than reviving it in place; delete what has been ported. Its mail code has moved to X-Mail.
 - **Engines and assistant features** come back as plugins and features of this store, in the order of doc 4. A change
   to SmartHarness's task tree, agents, prompts or evals belongs in SmartHarness.
 

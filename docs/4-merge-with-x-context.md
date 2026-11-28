@@ -387,7 +387,7 @@ dialog):
 
 ## Later, as separate projects
 
-- **A mail application** with an MCP server, seeded by the mail code frozen here.
+- **A mail application** with an MCP server: X-Mail, seeded by the mail code moved there from `legacy/`.
 - **X-Contacts.**
 
 ## Risks
