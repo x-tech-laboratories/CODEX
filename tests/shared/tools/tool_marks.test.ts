@@ -10,24 +10,25 @@ import { define_plugin } from "@x-tech-laboratories/x-app/plugins";
 
 import { web_plugin } from "../../../src/server/tools/web.ts";
 import type { ContextPlugin, ContextPluginApi } from "../../../src/shared/collectors/host.ts";
-import { use_assistant_host } from "../../../src/shared/conversations/host.ts";
+
 import { add_message } from "../../../src/shared/conversations/messages.ts";
 import { turns_of, wait_for_runs } from "../../../src/shared/conversations/run.ts";
 import { engine_tools, type ToolContext } from "../../../src/shared/conversations/tools.ts";
 import { server_tools } from "../../../src/shared/mcp/plugin.ts";
 import { mcp_key_of, type McpServerRecord } from "../../../src/shared/mcp/model.ts";
 import { has_read_private, open_screen } from "../../../src/shared/privacy/screen.ts";
-import { index_now, open_index, settle_index, use_search_index } from "../../../src/shared/search/indexer.ts";
+import { index_now, open_index, settle_index } from "../../../src/shared/search/indexer.ts";
 import { is_plugin_tool_name, tool_source_of } from "../../../src/shared/tools/model.ts";
 import { marks_of, open_plugin_tools } from "../../../src/shared/tools/offered.ts";
 import type { PluginTool } from "../../../src/shared/tools/tool.ts";
 import { start_fixture } from "../../fixtures/assistant_fixture.ts";
+import { use_host } from "../../../src/shared/host.ts";
 
 afterEach(async () => {
   await settle_index();
   await wait_for_runs();
-  use_search_index(null);
-  use_assistant_host(null);
+  use_host({ index: null });
+  use_host({ assistant: null });
 });
 
 const files_key = "tests.files/files";
@@ -179,7 +180,7 @@ describe("a hosted engine and an unmarked tool plugin", () => {
     const fixture = start_fixture({ plugins: [files_plugin(), embedder] });
     const index = new DatabaseSync(":memory:");
     open_index(index);
-    use_search_index({ database: () => fixture.database, index: () => index });
+    use_host({ index: { database: () => fixture.database, index: () => index } });
     fixture.calls.set_setting("embedder", "fake-embedder");
     add_message(fixture.database, { conversation_id: "general", role: "assistant", text: "From the files: plan in the drawer", sources: [files_source] });
     add_message(fixture.database, { conversation_id: "general", role: "assistant", text: "Plain: plan the week", sources: [] });

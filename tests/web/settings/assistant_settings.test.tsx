@@ -5,7 +5,6 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { Client } from "@x-tech-laboratories/x-app/electron/bridge";
 
-import { use_assistant_host } from "../../../src/shared/conversations/host.ts";
 import type { ContextMethods } from "../../fixtures/store.ts";
 import { set_page_api } from "../../../src/web/api.ts";
 import { call_words } from "../../../src/web/assistant/AssistantSettings.tsx";
@@ -13,11 +12,12 @@ import { day_words } from "../../../src/web/mood/MoodSettings.tsx";
 import { forget_page_plugins } from "../../../src/web/plugins/plugins.tsx";
 import { SettingsView } from "../../../src/web/settings/SettingsView.tsx";
 import { start_fixture, type Fixture } from "../../fixtures/assistant_fixture.ts";
+import { use_host } from "../../../src/shared/host.ts";
 
 afterEach(() => {
   cleanup();
   forget_page_plugins();
-  use_assistant_host(null);
+  use_host({ assistant: null });
 });
 
 function open_settings(choose_engine: boolean): Fixture {

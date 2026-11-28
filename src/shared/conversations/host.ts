@@ -6,6 +6,7 @@
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import type { Caller } from "../caller.ts";
+import { host_part } from "../host.ts";
 import type { ConversationEvent } from "./model.ts";
 
 // ── Host ─────────────────────────────────────────────────────────────────────
@@ -20,13 +21,6 @@ export interface AssistantHost {
   emit: (event: ConversationEvent) => void;
 }
 
-let current: AssistantHost | null = null;
-
-export function use_assistant_host(host: AssistantHost | null): void {
-  current = host;
-}
-
 export function assistant_host(): AssistantHost {
-  if (!current) throw new Error("The assistant runs only where the store runs: on the server or in the desktop app's daemon.");
-  return current;
+  return host_part("assistant", "The assistant runs");
 }

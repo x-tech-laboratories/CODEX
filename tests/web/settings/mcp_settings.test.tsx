@@ -6,10 +6,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { Client } from "@x-tech-laboratories/x-app/electron/bridge";
 import { Dialogs } from "@x-tech-laboratories/x-app/web/react/dialog";
 
-import { use_assistant_host } from "../../../src/shared/conversations/host.ts";
 import { drizzle_of } from "../../../src/shared/feature.ts";
 import { background_devices } from "../../../src/shared/jobs/schema.ts";
-import { use_mcp_connector, type McpConnector } from "../../../src/shared/mcp/connector.ts";
+import { type McpConnector } from "../../../src/shared/mcp/connector.ts";
 import type { McpServerRecord, McpServerSummary } from "../../../src/shared/mcp/model.ts";
 import type { ContextMethods } from "../../fixtures/store.ts";
 import { data_watch, set_page_api } from "../../../src/web/api.ts";
@@ -17,12 +16,13 @@ import { device_words, fields_of } from "../../../src/web/mcp/McpServers.tsx";
 import { forget_page_plugins } from "../../../src/web/plugins/plugins.tsx";
 import { SettingsView } from "../../../src/web/settings/SettingsView.tsx";
 import { start_fixture, type Fixture } from "../../fixtures/assistant_fixture.ts";
+import { use_host } from "../../../src/shared/host.ts";
 
 afterEach(() => {
   cleanup();
   forget_page_plugins();
-  use_mcp_connector(null);
-  use_assistant_host(null);
+  use_host({ mcp: null });
+  use_host({ assistant: null });
 });
 
 // A stand-in for the servers, so the page's test starts nothing.
@@ -43,7 +43,7 @@ function start(): { fixture: Fixture; listed: McpServerRecord[] } {
     call_tool: async () => "ok",
     forget: async () => undefined,
   };
-  use_mcp_connector(connector);
+  use_host({ mcp: connector });
   const calls = Object.fromEntries(Object.entries(fixture.calls).map(([name, call]) => [name, async (...args: unknown[]) => (call as (...args: unknown[]) => unknown)(...args)]));
   set_page_api({ host: "web", calls: calls as unknown as Client<ContextMethods>, device: null, backups: null, on_change: () => () => undefined, on_event: () => () => undefined });
   render(

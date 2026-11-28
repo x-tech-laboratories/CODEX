@@ -22,6 +22,7 @@ import { embedder_setting, type Embedder } from "../embedders/embedder.ts";
 import { is_hosted } from "../engines/engine.ts";
 import { may_send, open_screen } from "../privacy/screen.ts";
 import { read_setting } from "../settings.ts";
+import { host as current_host, host_part, use_host } from "../host.ts";
 import { read_documents, type SourceDocument } from "./documents.ts";
 import type { IndexedEmbedder, IndexState } from "./model.ts";
 
@@ -100,18 +101,10 @@ export function drop_changed(index: SqlDatabase, job: ChangedFor, keys: string[]
   for (const key of keys) remove.run(job, key);
 }
 
-let current: IndexHost | null = null;
 let stopping = new AbortController();
 
-// Set once where the store runs, the server or the desktop daemon; null stops using it.
-export function use_search_index(host: IndexHost | null): void {
-  current = host;
-  if (host && stopping.signal.aborted) stopping = new AbortController();
-}
-
 export function index_host(): IndexHost {
-  if (!current) throw new Error("The search index runs only where the store runs: on the server or in the desktop app's daemon.");
-  return current;
+  return host_part("index", "The search index runs");
 }
 
 // ── Meta ─────────────────────────────────────────────────────────────────────
@@ -447,6 +440,7 @@ let poke_timer: ReturnType<typeof setTimeout> | undefined;
 // Asks for an index pass soon, after a write; several close together make one. A change to the embedder's settings
 // ends the embedding in hand, so the next pass tries the new settings, and clears the last problem, which was the old ones'.
 export function poke_index(delay_ms = 1500): void {
+  const current = current_host().index;
   if (!current) return;
   const settings = embedder_settings(current.database());
   if (settings !== pass_settings) {
@@ -458,21 +452,23 @@ export function poke_index(delay_ms = 1500): void {
   clearTimeout(poke_timer);
   // The index may have been let go of meanwhile, as a test or a stopping host does.
   poke_timer = setTimeout(() => {
-    if (current) void index_now({ embed: false, most_texts: texts_after_write }).catch((error: unknown) => console.warn("index:", error));
+    if (current_host().index) void index_now({ embed: false, most_texts: texts_after_write }).catch((error: unknown) => console.warn("index:", error));
   }, delay_ms);
 }
 
 // Indexes the store at start, embedding nothing; the maintenance jobs keep it up from then on, catching changes that
 // came by sync, and a write asks for a pass of its own. stop() ends the work in hand.
 export function keep_indexing(host: IndexHost): { stop: () => Promise<void> } {
-  use_search_index(host);
+  use_host({ index: host });
   void index_now({ embed: false, most_texts: texts_after_write }).catch((error: unknown) => console.warn("index:", error));
   return {
     stop: async () => {
       clearTimeout(poke_timer);
       stopping.abort();
       await running;
-      use_search_index(null);
+      use_host({ index: null });
+      // A later start runs anew.
+      stopping = new AbortController();
     },
   };
 }

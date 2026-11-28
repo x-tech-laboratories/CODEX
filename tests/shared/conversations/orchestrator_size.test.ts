@@ -8,16 +8,17 @@ import { define_plugin } from "@x-tech-laboratories/x-app/plugins";
 
 import { web_plugin } from "../../../src/server/tools/web.ts";
 import type { ContextPlugin, ContextPluginApi } from "../../../src/shared/collectors/host.ts";
-import { use_assistant_host } from "../../../src/shared/conversations/host.ts";
+
 import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
 import { chosen_request, offered_tools } from "../../../src/shared/engines/direct.ts";
 import { default_chars_per_token, tools_chars } from "../../../src/shared/engines/fitting.ts";
 import type { PluginTool } from "../../../src/shared/tools/tool.ts";
 import { start_fixture } from "../../fixtures/assistant_fixture.ts";
+import { use_host } from "../../../src/shared/host.ts";
 
 afterEach(async () => {
   await wait_for_runs();
-  use_assistant_host(null);
+  use_host({ assistant: null });
 });
 
 // ── Setup ────────────────────────────────────────────────────────────────────

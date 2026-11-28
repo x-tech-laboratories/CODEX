@@ -5,6 +5,7 @@
 
 import type { McpListing } from "@x-tech-laboratories/x-app/mcp_servers";
 
+import { host_part } from "../host.ts";
 import type { McpServerRecord } from "./model.ts";
 
 // ── Connector ────────────────────────────────────────────────────────────────
@@ -18,13 +19,6 @@ export interface McpConnector {
   forget(server_id?: string): Promise<void>;
 }
 
-let current: McpConnector | null = null;
-
-export function use_mcp_connector(connector: McpConnector | null): void {
-  current = connector;
-}
-
 export function mcp_connector(): McpConnector {
-  if (!current) throw new Error("MCP servers are reached only where CODEX's data is: the server or the desktop app's daemon.");
-  return current;
+  return host_part("mcp", "MCP servers are reached");
 }

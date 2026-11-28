@@ -9,10 +9,10 @@ import { network_plugins } from "../../shared/collectors/bundled.ts";
 import { embedder_plugins } from "../embedders/openai.ts";
 import { engine_plugins } from "../engines/index.ts";
 import { smartharness_plugin } from "../engines/smartharness.ts";
-import { use_mcp_connector } from "../../shared/mcp/connector.ts";
+import { use_host } from "../../shared/host.ts";
 import { node_mcp_connector } from "../tools/mcp_client.ts";
 import { tool_plugins } from "../tools/web.ts";
-import { use_plugins, type ContextPlugin, type ContextPluginApi } from "../../shared/collectors/host.ts";
+import type { ContextPlugin, ContextPluginApi } from "../../shared/collectors/host.ts";
 import { bookmarks_plugin } from "./bookmarks.ts";
 import { files_plugin } from "./files.ts";
 
@@ -32,6 +32,5 @@ export async function load_collectors(plugins_folder: string | null, on_desktop 
     for (const problem of loaded.problems) console.warn(`plugin ${problem.name}: ${problem.problem}`);
     from_folder.push(...loaded.plugins);
   }
-  use_plugins([...bundled_plugins, ...(on_desktop ? desktop_plugins : []), ...from_folder]);
-  use_mcp_connector(node_mcp_connector);
+  use_host({ plugins: [...bundled_plugins, ...(on_desktop ? desktop_plugins : []), ...from_folder], mcp: node_mcp_connector });
 }

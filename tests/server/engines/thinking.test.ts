@@ -3,7 +3,6 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { use_assistant_host } from "../../../src/shared/conversations/host.ts";
 import { add_message, list_messages } from "../../../src/shared/conversations/messages.ts";
 import { add_thinking, keep_thinking_setting, reply_parts, type ThinkingPiece, type ToolCallRecord } from "../../../src/shared/conversations/model.ts";
 import { add_conversation_record } from "../../../src/shared/conversations/records.ts";
@@ -15,10 +14,11 @@ import { direct_engine } from "../../../src/server/engines/index.ts";
 import { OpenAiModel } from "../../../src/server/engines/openai.ts";
 import { harness_engine } from "../../../src/server/engines/smartharness.ts";
 import { start_fixture, type Fixture } from "../../fixtures/assistant_fixture.ts";
+import { use_host } from "../../../src/shared/host.ts";
 
 afterEach(async () => {
   await wait_for_runs();
-  use_assistant_host(null);
+  use_host({ assistant: null });
 });
 
 // ── Helpers ──────────────────────────────────────────────────────────────────

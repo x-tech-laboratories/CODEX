@@ -7,7 +7,6 @@ import type { Client } from "@x-tech-laboratories/x-app/electron/bridge";
 import { Dialogs } from "@x-tech-laboratories/x-app/web/react/dialog";
 import { Toasts } from "@x-tech-laboratories/x-app/web/react/toasts";
 
-import { use_assistant_host } from "../../../src/shared/conversations/host.ts";
 import { forget_item_prefixes as forget_prefixes } from "@x-tech-laboratories/x-app/item_client";
 import type { ContextMethods } from "../../fixtures/store.ts";
 import { set_page_api } from "../../../src/web/api.ts";
@@ -15,6 +14,7 @@ import { forget_page_plugins } from "../../../src/web/plugins/plugins.tsx";
 import { SettingsView } from "../../../src/web/settings/SettingsView.tsx";
 import { start_fixture, type Fixture } from "../../fixtures/assistant_fixture.ts";
 import { start_fake_item_app, type FakeItemApp } from "../../fixtures/fake_item_app.ts";
+import { use_host } from "../../../src/shared/host.ts";
 
 let app: FakeItemApp | null = null;
 
@@ -22,7 +22,7 @@ afterEach(async () => {
   cleanup();
   forget_page_plugins();
   forget_prefixes();
-  use_assistant_host(null);
+  use_host({ assistant: null });
   await app?.close();
   app = null;
 });

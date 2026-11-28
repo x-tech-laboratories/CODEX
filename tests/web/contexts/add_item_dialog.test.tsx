@@ -11,10 +11,11 @@ import { Dialogs } from "@x-tech-laboratories/x-app/web/react/dialog";
 
 import { email_plugin, links_plugin } from "../../../src/shared/collectors/bundled.ts";
 import { app_info } from "../../../src/shared/collectors/collector.ts";
-import { use_plugins, type ContextPluginApi } from "../../../src/shared/collectors/host.ts";
+import { type ContextPluginApi } from "../../../src/shared/collectors/host.ts";
 import { bind_methods, open_store, type ContextMethods } from "../../fixtures/store.ts";
 import { set_page_api } from "../../../src/web/api.ts";
 import { add_item_dialog } from "../../../src/web/contexts/AddItemDialog.tsx";
+import { use_host } from "../../../src/shared/host.ts";
 
 // A collector that finds tasks by their title, and whose app is down when asked for "down".
 const tasks_plugin = define_plugin<ContextPluginApi>({
@@ -57,13 +58,13 @@ function search(text: string) {
   fireEvent.keyDown(box, { key: "Enter" });
 }
 
-beforeEach(() => use_plugins([tasks_plugin, links_plugin, email_plugin]));
+beforeEach(() => use_host({ plugins: [tasks_plugin, links_plugin, email_plugin] }));
 
 afterEach(() => {
   // Open dialogs are kept apart from what is rendered, so each test closes its own.
   for (const done of screen.queryAllByRole("button", { name: "Done" })) fireEvent.click(done);
   cleanup();
-  use_plugins([]);
+  use_host({ plugins: [] });
 });
 
 describe("adding items to a context", () => {
@@ -124,7 +125,7 @@ describe("adding items to a context", () => {
   });
 
   it("says so when no collector runs", async () => {
-    use_plugins([]);
+    use_host({ plugins: [] });
     const store = fake_page();
     open(store.add_context("Garden", null));
     expect(await screen.findByText("No collectors running")).toBeTruthy();

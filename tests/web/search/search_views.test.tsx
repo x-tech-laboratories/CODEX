@@ -7,11 +7,10 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { Client } from "@x-tech-laboratories/x-app/electron/bridge";
 import { Dialogs } from "@x-tech-laboratories/x-app/web/react/dialog";
 
-import { use_assistant_host } from "../../../src/shared/conversations/host.ts";
 import { add_message } from "../../../src/shared/conversations/messages.ts";
 import { add_conversation_record } from "../../../src/shared/conversations/records.ts";
 import { wanted_conversation } from "../../../src/web/assistant/selection.ts";
-import { index_now, open_index, settle_index, use_search_index } from "../../../src/shared/search/indexer.ts";
+import { index_now, open_index, settle_index } from "../../../src/shared/search/indexer.ts";
 import type { IndexState, SearchHit } from "../../../src/shared/search/model.ts";
 import type { ContextMethods } from "../../fixtures/store.ts";
 import { set_page_api } from "../../../src/web/api.ts";
@@ -21,20 +20,21 @@ import { forget_page_plugins } from "../../../src/web/plugins/plugins.tsx";
 import { embedding_words, held_words, StateRows } from "../../../src/web/search/IndexSettings.tsx";
 import { SettingsView } from "../../../src/web/settings/SettingsView.tsx";
 import { start_fixture, type Fixture } from "../../fixtures/assistant_fixture.ts";
+import { use_host } from "../../../src/shared/host.ts";
 
 afterEach(async () => {
   cleanup();
   forget_page_plugins();
   await settle_index();
-  use_search_index(null);
-  use_assistant_host(null);
+  use_host({ index: null });
+  use_host({ assistant: null });
 });
 
 function open_page(): { fixture: Fixture; calls_made: string[] } {
   const fixture = start_fixture();
   const index = new DatabaseSync(":memory:");
   open_index(index);
-  use_search_index({ database: () => fixture.database, index: () => index });
+  use_host({ index: { database: () => fixture.database, index: () => index } });
   const calls_made: string[] = [];
   const calls = Object.fromEntries(
     Object.entries(fixture.calls).map(([name, call]) => [

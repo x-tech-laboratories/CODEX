@@ -27,9 +27,8 @@ vi.mock("force-graph", () => ({
   },
 }));
 
-import { use_assistant_host } from "../../../src/shared/conversations/host.ts";
 import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
-import { index_now, open_index, settle_index, use_search_index } from "../../../src/shared/search/indexer.ts";
+import { index_now, open_index, settle_index } from "../../../src/shared/search/indexer.ts";
 import type { ContextMethods } from "../../fixtures/store.ts";
 import { set_page_api } from "../../../src/web/api.ts";
 import { wanted_conversation } from "../../../src/web/assistant/selection.ts";
@@ -38,6 +37,7 @@ import { GraphPage, graph_href } from "../../../src/web/graph/GraphPage.tsx";
 import { drawn, kinds_of, maker_text, type_name } from "../../../src/web/graph/look.ts";
 import { open_node } from "../../../src/web/graph/NodePanel.tsx";
 import { start_fixture, type Fixture } from "../../fixtures/assistant_fixture.ts";
+import { use_host } from "../../../src/shared/host.ts";
 
 beforeEach(() => {
   drawings.length = 0;
@@ -47,15 +47,15 @@ afterEach(async () => {
   cleanup();
   await wait_for_runs();
   await settle_index();
-  use_search_index(null);
-  use_assistant_host(null);
+  use_host({ index: null });
+  use_host({ assistant: null });
 });
 
 function open_page(): Fixture {
   const fixture = start_fixture();
   const index = new DatabaseSync(":memory:");
   open_index(index);
-  use_search_index({ database: () => fixture.database, index: () => index });
+  use_host({ index: { database: () => fixture.database, index: () => index } });
   const calls = Object.fromEntries(Object.entries(fixture.calls).map(([name, call]) => [name, async (...args: unknown[]) => (call as (...args: unknown[]) => unknown)(...args)]));
   set_page_api({ host: "web", calls: calls as unknown as Client<ContextMethods>, device: null, backups: null, on_change: () => () => undefined, on_event: () => () => undefined });
   return fixture;

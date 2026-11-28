@@ -11,14 +11,15 @@ import { openai_embedder_plugin } from "../../../src/server/embedders/openai.ts"
 import type { FoundItem } from "../../../src/shared/collectors/collector.ts";
 import type { ContextPlugin, ContextPluginApi } from "../../../src/shared/collectors/host.ts";
 import { reply_ended, reply_started } from "../../../src/shared/conversations/activity.ts";
-import { use_assistant_host } from "../../../src/shared/conversations/host.ts";
+
 import { openai_embeddings_manifest, openai_embedder_id } from "../../../src/shared/embedders/manifests.ts";
 import { add_message } from "../../../src/shared/conversations/messages.ts";
 import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
 import { engine_tools, type ToolContext } from "../../../src/shared/conversations/tools.ts";
-import { embed_pending, open_index, settle_index, sync_documents, use_search_index, index_now, keep_indexing, poke_index } from "../../../src/shared/search/indexer.ts";
+import { embed_pending, open_index, settle_index, sync_documents, index_now, keep_indexing, poke_index } from "../../../src/shared/search/indexer.ts";
 import { open_screen } from "../../../src/shared/privacy/screen.ts";
 import { start_fixture, type Fixture } from "../../fixtures/assistant_fixture.ts";
+import { use_host } from "../../../src/shared/host.ts";
 
 // ── Fakes ────────────────────────────────────────────────────────────────────
 
@@ -112,7 +113,7 @@ function set_up(options: { hosted_embedder?: boolean; hosted_engine?: boolean; w
   const fixture = start_fixture({ hosted: options.hosted_engine, plugins: [notes.plugin, embedder.plugin] });
   const index = new DatabaseSync(":memory:");
   open_index(index);
-  use_search_index({ database: () => fixture.database, index: () => index });
+  use_host({ index: { database: () => fixture.database, index: () => index } });
   if (options.with_embedder !== false) fixture.calls.set_setting("embedder", "fake-embedder");
   return { fixture, index, notes, embedder };
 }
@@ -136,8 +137,8 @@ const count = (index: DatabaseSync, table: string) => (index.prepare(`SELECT COU
 afterEach(async () => {
   await settle_index();
   await wait_for_runs();
-  use_search_index(null);
-  use_assistant_host(null);
+  use_host({ index: null });
+  use_host({ assistant: null });
 });
 
 // ── Text ─────────────────────────────────────────────────────────────────────
@@ -224,7 +225,7 @@ describe("indexing", () => {
     const fixture = start_fixture({ plugins: [failing] });
     const index = new DatabaseSync(":memory:");
     open_index(index);
-    use_search_index({ database: () => fixture.database, index: () => index });
+    use_host({ index: { database: () => fixture.database, index: () => index } });
     const home = fixture.calls.add_context("Home");
     fixture.calls.add_item([home], "broken", { source_id: "b1", kind: "note", title: "Broken note" });
     await index_now();
@@ -314,7 +315,7 @@ describe("indexing", () => {
       const fixture = start_fixture({ plugins: [notes.plugin, slow_notes, openai_embedder_plugin()] });
       const index = new DatabaseSync(":memory:");
       open_index(index);
-      use_search_index({ database: () => fixture.database, index: () => index });
+      use_host({ index: { database: () => fixture.database, index: () => index } });
       const home = fixture.calls.add_context("Home");
       fixture.calls.add_item([home], "slow", { source_id: "s1", kind: "note", title: "First note" });
       const plugins = (endpoint: string) => ({ [openai_embeddings_manifest.id]: { enabled: true, settings: { endpoint, model: "small", dimensions: 8 } } });
@@ -396,7 +397,7 @@ describe("indexing", () => {
     await settle_index();
     expect((await setup.fixture.calls.get_index_state()).contexts).toBe(before.contexts + 1);
 
-    use_search_index(null);
+    use_host({ index: null });
     const kept = keep_indexing({ database: () => setup.fixture.database, index: () => setup.index });
     setup.fixture.calls.add_context("Shed");
     poke_index(1);

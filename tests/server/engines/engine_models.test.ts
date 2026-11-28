@@ -7,20 +7,21 @@ import { read_secret_from } from "../../../src/server/declared.ts";
 import { make_openai, openai_plugin, type ModelLister } from "../../../src/server/engines/index.ts";
 import { smartharness_plugin } from "../../../src/server/engines/smartharness.ts";
 import { open_plugin_host } from "../../../src/shared/collectors/host.ts";
-import { use_assistant_host } from "../../../src/shared/conversations/host.ts";
+
 import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
-import { use_declared } from "../../../src/shared/declared/current.ts";
+
 import { read_declarations } from "../../../src/shared/declared/model.ts";
 import { chosen_model } from "../../../src/shared/engines/choices.ts";
 import { page_only } from "../../fixtures/store.ts";
 import { start_fixture } from "../../fixtures/assistant_fixture.ts";
 import { start_fake_openai, type FakeOpenAiServer } from "../../fixtures/fake_openai_server.ts";
+import { use_host } from "../../../src/shared/host.ts";
 
 const closers: (() => Promise<void>)[] = [];
 
 afterEach(async () => {
-  use_declared(null);
-  use_assistant_host(null);
+  use_host({ declared: null });
+  use_host({ assistant: null });
   for (const close of closers.splice(0)) await close();
 });
 
@@ -76,7 +77,7 @@ describe("choosing an engine's model", () => {
   });
 
   it("starts a declared engine on its declared model, holds the owner's choice over it on this device alone, and goes back to it", async () => {
-    use_declared({ declarations: () => read_declarations({ engines: { "codex.openai": { endpoint: "http://127.0.0.1:1/v1", model: "qwen3.6-35b-a3b" } } }), read_secret: read_secret_from });
+    use_host({ declared: { declarations: () => read_declarations({ engines: { "codex.openai": { endpoint: "http://127.0.0.1:1/v1", model: "qwen3.6-35b-a3b" } } }), read_secret: read_secret_from } });
     const fixture = start_fixture({ choose_engine: false, plugins: [openai_plugin(make_openai, no_key, listed)] });
     expect((await fixture.calls.get_assistant_status()).engine).toMatchObject({ id: "openai", model: "qwen3.6-35b-a3b" });
 
@@ -101,7 +102,7 @@ describe("choosing an engine's model", () => {
   it("answers the next reply with the model chosen, and records it on the reply", async () => {
     const server: FakeOpenAiServer = await start_fake_openai(() => ({ text: ["Hi."] }));
     closers.push(server.close);
-    use_declared({ declarations: () => read_declarations({ engines: { "codex.openai": { endpoint: server.endpoint, model: "qwen3.6-35b-a3b" } } }), read_secret: read_secret_from });
+    use_host({ declared: { declarations: () => read_declarations({ engines: { "codex.openai": { endpoint: server.endpoint, model: "qwen3.6-35b-a3b" } } }), read_secret: read_secret_from } });
     const fixture = start_fixture({ choose_engine: false, plugins: [openai_plugin(make_openai, no_key, listed)] });
     const { conversation_id } = await fixture.calls.send_message(null, "One");
     await wait_for_runs();

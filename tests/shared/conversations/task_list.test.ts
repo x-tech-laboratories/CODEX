@@ -3,7 +3,6 @@
 // page; with the rule to work one step at a time in every run's and specialist's instructions.
 import { afterEach, describe, expect, it } from "vitest";
 
-import { use_assistant_host } from "../../../src/shared/conversations/host.ts";
 import { one_at_a_time_line } from "../../../src/shared/conversations/instructions.ts";
 import { add_conversation_record } from "../../../src/shared/conversations/records.ts";
 import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
@@ -23,10 +22,11 @@ import {
 } from "../../../src/shared/conversations/task_list.ts";
 import { open_screen } from "../../../src/shared/privacy/screen.ts";
 import { start_fixture, type Fixture } from "../../fixtures/assistant_fixture.ts";
+import { use_host } from "../../../src/shared/host.ts";
 
 afterEach(async () => {
   await wait_for_runs();
-  use_assistant_host(null);
+  use_host({ assistant: null });
 });
 
 async function talk(fixture: Fixture, text: string, conversation_id?: string | null): Promise<string> {

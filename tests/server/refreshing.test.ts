@@ -5,10 +5,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { define_plugin } from "@x-tech-laboratories/x-app/plugins";
 
 import { app_info } from "../../src/shared/collectors/collector.ts";
-import { use_plugins, type ContextPluginApi } from "../../src/shared/collectors/host.ts";
+import { type ContextPluginApi } from "../../src/shared/collectors/host.ts";
 import { bind_methods, open_store } from "../fixtures/store.ts";
 import { keep_refreshing } from "../../src/server/refreshing.ts";
 import { register_device } from "../../src/shared/jobs/records.ts";
+import { use_host } from "../../src/shared/host.ts";
 
 // A collector whose app says each item's title, or fails when asked to.
 function tasks_plugin(answer: () => Promise<Record<string, { source_id: string; kind: string; title: string }>>) {
@@ -33,13 +34,13 @@ function open_database() {
 }
 
 afterEach(() => {
-  use_plugins([]);
+  use_host({ plugins: [] });
   vi.restoreAllMocks();
 });
 
 describe("refreshing in the background", () => {
   it("refreshes once the set minutes have passed, and not again before", async () => {
-    use_plugins([tasks_plugin(async () => ({ t1: { source_id: "t1", kind: "task", title: "Order more seeds" } }))]);
+    use_host({ plugins: [tasks_plugin(async () => ({ t1: { source_id: "t1", kind: "task", title: "Order more seeds" } }))] });
     const { database, store, garden } = open_database();
     let clock = 60 * 60_000;
     const reports: number[] = [];
@@ -61,7 +62,7 @@ describe("refreshing in the background", () => {
   });
 
   it("refreshes only on the device chosen for background work, and not while it is paused", async () => {
-    use_plugins([tasks_plugin(async () => ({ t1: { source_id: "t1", kind: "task", title: "Order more seeds" } }))]);
+    use_host({ plugins: [tasks_plugin(async () => ({ t1: { source_id: "t1", kind: "task", title: "Order more seeds" } }))] });
     const { database, store } = open_database();
     const on_report = vi.fn();
     const refreshing = keep_refreshing(() => database, { on_report });
@@ -85,7 +86,7 @@ describe("refreshing in the background", () => {
   });
 
   it("logs each collector that could not answer", async () => {
-    use_plugins([tasks_plugin(async () => Promise.reject(new Error("Tasks is down")))]);
+    use_host({ plugins: [tasks_plugin(async () => Promise.reject(new Error("Tasks is down")))] });
     const { database } = open_database();
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const on_report = vi.fn();

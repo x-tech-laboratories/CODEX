@@ -13,10 +13,9 @@ import { Dialogs } from "@x-tech-laboratories/x-app/web/react/dialog";
 import { read_secret_from } from "../../../src/server/declared.ts";
 import { embedder_plugins } from "../../../src/server/embedders/openai.ts";
 import { anthropic_plugin, make_openai, openai_plugin } from "../../../src/server/engines/index.ts";
-import { use_assistant_host } from "../../../src/shared/conversations/host.ts";
-import { use_declared } from "../../../src/shared/declared/current.ts";
+
 import { read_declarations } from "../../../src/shared/declared/model.ts";
-import { use_mcp_connector, type McpConnector } from "../../../src/shared/mcp/connector.ts";
+import { type McpConnector } from "../../../src/shared/mcp/connector.ts";
 import type { McpServerRecord } from "../../../src/shared/mcp/model.ts";
 import type { ContextMethods } from "../../fixtures/store.ts";
 import { set_page_api } from "../../../src/web/api.ts";
@@ -24,15 +23,16 @@ import { declared_value } from "../../../src/web/declared/declared.tsx";
 import { forget_page_plugins } from "../../../src/web/plugins/plugins.tsx";
 import { SettingsView } from "../../../src/web/settings/SettingsView.tsx";
 import { start_fixture } from "../../fixtures/assistant_fixture.ts";
+import { use_host } from "../../../src/shared/host.ts";
 
 let folder = "";
 
 afterEach(() => {
   cleanup();
   forget_page_plugins();
-  use_declared(null);
-  use_mcp_connector(null);
-  use_assistant_host(null);
+  use_host({ declared: null });
+  use_host({ mcp: null });
+  use_host({ assistant: null });
   if (folder) rmSync(folder, { recursive: true, force: true });
 });
 
@@ -70,7 +70,7 @@ function start(): { listed: McpServerRecord[] } {
     ],
     colour: "blue",
   });
-  use_declared({ declarations: () => config, read_secret: read_secret_from });
+  use_host({ declared: { declarations: () => config, read_secret: read_secret_from } });
   const listed: McpServerRecord[] = [];
   const connector: McpConnector = {
     list_tools: async (server) => (
@@ -90,7 +90,7 @@ function start(): { listed: McpServerRecord[] } {
     call_tool: async () => "ok",
     forget: async () => undefined,
   };
-  use_mcp_connector(connector);
+  use_host({ mcp: connector });
   const fixture = start_fixture({
     choose_engine: false,
     // The OpenAI-compatible engine lists its models from a stand-in, so no server on this machine is asked.

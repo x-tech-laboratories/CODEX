@@ -11,7 +11,8 @@ import { blueprints_feature } from "./blueprints/store.ts";
 import { contexts_feature } from "./contexts/store.ts";
 import { declared_feature } from "./declared/store.ts";
 import { engines_feature } from "./engines/store.ts";
-import { assistant_host, use_assistant_host, type AssistantHost } from "./conversations/host.ts";
+import { assistant_host, type AssistantHost } from "./conversations/host.ts";
+import { use_host } from "./host.ts";
 import { conversations_feature } from "./conversations/store.ts";
 import { graph_feature } from "./graph/store.ts";
 import { guidance_feature } from "./guidance/store.ts";
@@ -79,12 +80,14 @@ export const bind_methods = app.bind_methods;
 
 // Lets runs start where this store runs, changing data through the same calls the page makes and streaming to its pages.
 export function start_assistant(options: Omit<AssistantHost, "call">): void {
-  use_assistant_host({
-    ...options,
-    call: async (method, args, caller = "page") => {
-      if (!(method_names as string[]).includes(method)) throw new Error(`There is no call ${method}.`);
-      const bound = bind_methods(options.database, options.announce, caller) as unknown as Record<string, (...args: unknown[]) => unknown>;
-      return bound[method]!(...args);
+  use_host({
+    assistant: {
+      ...options,
+      call: async (method, args, caller = "page") => {
+        if (!(method_names as string[]).includes(method)) throw new Error(`There is no call ${method}.`);
+        const bound = bind_methods(options.database, options.announce, caller) as unknown as Record<string, (...args: unknown[]) => unknown>;
+        return bound[method]!(...args);
+      },
     },
   });
 }

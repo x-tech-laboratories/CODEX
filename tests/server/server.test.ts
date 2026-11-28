@@ -12,12 +12,13 @@ import { register_app_calls } from "@x-tech-laboratories/x-app/app/server";
 
 import { app as codex } from "../../src/app.ts";
 import { build_codex_server as build_app } from "../fixtures/codex_server.ts";
-import { use_plugins, type ContextPluginApi } from "../../src/shared/collectors/host.ts";
+import { type ContextPluginApi } from "../../src/shared/collectors/host.ts";
 import { wait_for_runs } from "../../src/shared/conversations/run.ts";
 import { method_names, open_store, page_only, settings_store } from "../fixtures/store.ts";
 import fastify from "fastify";
 import { EventStream } from "@x-tech-laboratories/x-app/server/events";
 import { register_lenient_json_body } from "@x-tech-laboratories/x-app/server/replies";
+import { use_host } from "../../src/shared/host.ts";
 
 let app: FastifyInstance;
 // The token every request but the sign-in tests carries.
@@ -220,7 +221,7 @@ describe("server", () => {
   });
 
   it("streams a reply to the pages over the event stream as it is written, and keeps it", async () => {
-    use_plugins([
+    use_host({ plugins: [
       define_plugin<ContextPluginApi>({
         id: "tests.echo",
         name: "Echo",
@@ -237,7 +238,7 @@ describe("server", () => {
             },
           }),
       }),
-    ]);
+    ] });
     await start();
     await app.listen({ host: "127.0.0.1", port: 0 });
     const address = app.server.address() as { port: number };

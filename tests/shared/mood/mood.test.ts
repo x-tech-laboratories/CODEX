@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { define_plugin } from "@x-tech-laboratories/x-app/plugins";
 
 import type { ContextPlugin, ContextPluginApi } from "../../../src/shared/collectors/host.ts";
-import { use_assistant_host } from "../../../src/shared/conversations/host.ts";
+
 import { add_conversation_record } from "../../../src/shared/conversations/records.ts";
 import { has_live_runs, wait_for_runs } from "../../../src/shared/conversations/run.ts";
 import { engine_tools } from "../../../src/shared/conversations/tools.ts";
@@ -26,10 +26,11 @@ import { page_only, settings_store } from "../../fixtures/store.ts";
 import { open_plugin_tools } from "../../../src/shared/tools/offered.ts";
 import type { PluginTool } from "../../../src/shared/tools/tool.ts";
 import { start_fixture, type Fixture } from "../../fixtures/assistant_fixture.ts";
+import { use_host } from "../../../src/shared/host.ts";
 
 afterEach(async () => {
   await wait_for_runs();
-  use_assistant_host(null);
+  use_host({ assistant: null });
 });
 
 const hour = 3_600_000;

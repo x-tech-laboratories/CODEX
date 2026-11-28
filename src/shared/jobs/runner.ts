@@ -17,6 +17,7 @@ import { conversation_item_id } from "../conversations/model.ts";
 import { add_conversation_record, has_conversation, rename_conversation_record } from "../conversations/records.ts";
 import { has_live_runs, start_run, type RunEnd } from "../conversations/run.ts";
 import { drizzle_of, new_id } from "../feature.ts";
+import { host_part, use_host } from "../host.ts";
 import { note_event_mood } from "../mood/mood.ts";
 import { proposal_of } from "../policy/proposals.ts";
 import { subtree } from "../search/documents.ts";
@@ -35,17 +36,11 @@ export interface JobHost {
   on_finished?: (run: JobRun) => void;
 }
 
-let current: JobHost | null = null;
 // The job whose run is going here now, if any; one at a time.
 let running: { job_id: string; done: Promise<JobRun> } | null = null;
 
-export function use_job_host(host: JobHost | null): void {
-  current = host;
-}
-
 export function job_host(): JobHost {
-  if (!current) throw new Error("Jobs run only where the store runs: on the server or in the desktop app's daemon.");
-  return current;
+  return host_part("jobs", "Jobs run");
 }
 
 export function job_running(): string | null {
@@ -195,7 +190,7 @@ export function check_jobs(): Promise<JobRun> | null {
 
 // Looks for due jobs every half minute; stop() ends the looking and waits for the run in hand.
 export function keep_running_jobs(host: JobHost, interval_ms = 30_000): { stop: () => Promise<void>; check: () => Promise<JobRun> | null } {
-  use_job_host(host);
+  use_host({ jobs: host });
   const check = () => {
     try {
       return check_jobs();
@@ -210,7 +205,7 @@ export function keep_running_jobs(host: JobHost, interval_ms = 30_000): { stop: 
     stop: async () => {
       clearInterval(timer);
       await wait_for_job();
-      use_job_host(null);
+      use_host({ jobs: null });
     },
   };
 }

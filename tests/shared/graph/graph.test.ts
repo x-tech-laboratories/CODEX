@@ -3,7 +3,6 @@ import { DatabaseSync } from "node:sqlite";
 import { to_blob, unit } from "@x-tech-laboratories/x-app/text_index";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { use_assistant_host } from "../../../src/shared/conversations/host.ts";
 import { add_message } from "../../../src/shared/conversations/messages.ts";
 import { conversation_item_id, type ToolCallRecord } from "../../../src/shared/conversations/model.ts";
 import { add_conversation_record } from "../../../src/shared/conversations/records.ts";
@@ -17,16 +16,17 @@ import { most_similar_per_item, propose_similar, similarity_link_id, standing_ou
 import { proposals_note, suggest_links_message, suggest_rounds, suggest_tools } from "../../../src/shared/graph/store.ts";
 import { approval_only_calls, brings_outside_content, changing_calls, core_tools, offered_api, proposable_spec, proposing_calls } from "../../../src/shared/policy/policy.ts";
 import { open_screen } from "../../../src/shared/privacy/screen.ts";
-import { count_changed, open_index, sync_documents, use_search_index, type IndexPass } from "../../../src/shared/search/indexer.ts";
+import { count_changed, open_index, sync_documents, type IndexPass } from "../../../src/shared/search/indexer.ts";
 import { run_maintenance_job } from "../../../src/shared/maintenance/loop.ts";
 import { search } from "../../../src/shared/search/search.ts";
 import { after_index_change, bind_methods, page_only, sync_engine } from "../../fixtures/store.ts";
 import { start_fixture, type Fixture } from "../../fixtures/assistant_fixture.ts";
+import { use_host } from "../../../src/shared/host.ts";
 
 afterEach(async () => {
   await wait_for_runs();
-  use_assistant_host(null);
-  use_search_index(null);
+  use_host({ assistant: null });
+  use_host({ index: null });
 });
 
 // A garden with a task, a web link whose snippet holds the task's address, and a note.
@@ -55,7 +55,7 @@ async function tools_of(fixture: Fixture, hosted = false): Promise<{ context: To
 function index_of(fixture: Fixture): DatabaseSync {
   const index = new DatabaseSync(":memory:");
   open_index(index);
-  use_search_index({ database: () => fixture.database, index: () => index });
+  use_host({ index: { database: () => fixture.database, index: () => index } });
   return index;
 }
 

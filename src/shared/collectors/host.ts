@@ -14,6 +14,7 @@ import { conversations_plugin } from "../conversations/collector.ts";
 import { findings_plugin } from "../interests/collector.ts";
 import type { Embedder } from "../embedders/embedder.ts";
 import type { Engine } from "../engines/engine.ts";
+import { host as current_host } from "../host.ts";
 import { read_setting, write_setting } from "../settings.ts";
 import { mcp_plugin } from "../mcp/plugin.ts";
 import { item_sources_plugin } from "../sources/collector.ts";
@@ -48,18 +49,11 @@ function settings_storage(database: SqlDatabase): PluginStorage {
 
 // ── Host ─────────────────────────────────────────────────────────────────────
 
-let known_plugins: ContextPlugin[] = [];
-
-// The plugins every host starts, bundled and from the plugins folder; set once where the store runs.
-export function use_plugins(plugins: ContextPlugin[]): void {
-  known_plugins = plugins;
-}
-
 // Made afresh for each use, so a plugin turned on or off on any device, or given a new key, holds at once. The apps
 // read through the item calls, the MCP servers' tools and the conversations', blueprints' and findings' own collectors come last, answering from this database.
 export async function open_plugin_host(database: SqlDatabase): Promise<PluginHost<ContextPluginApi>> {
   const host = create_plugin_host<ContextPluginApi>({ app: app_info, storage: settings_storage(database), on_error: (plugin_id, error) => console.warn(`plugin ${plugin_id}:`, error) });
-  for (const plugin of known_plugins) await host.add(plugin);
+  for (const plugin of current_host().plugins) await host.add(plugin);
   await host.add(item_sources_plugin(database));
   await host.add(mcp_plugin(database));
   await host.add(conversations_plugin(database));

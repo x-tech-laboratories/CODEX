@@ -10,6 +10,7 @@
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { has_live_runs } from "../conversations/run.ts";
+import { host as current_host, use_host } from "../host.ts";
 import { note_event_mood } from "../mood/mood.ts";
 import { background_setting, is_paused, register_device, runs_here } from "../jobs/records.ts";
 import type { BackgroundDevice } from "../jobs/model.ts";
@@ -32,17 +33,11 @@ export interface MaintenanceHost {
   wait_ms?: number;
 }
 
-let current: MaintenanceHost | null = null;
 let ticking: Promise<TickReport> | null = null;
 let stopping = new AbortController();
 
-export function use_maintenance_host(host: MaintenanceHost | null): void {
-  current = host;
-  if (host && stopping.signal.aborted) stopping = new AbortController();
-}
-
 export function maintenance_host(): MaintenanceHost | null {
-  return current;
+  return current_host().maintenance;
 }
 
 // ── Waiting ──────────────────────────────────────────────────────────────────
@@ -178,7 +173,7 @@ export interface TickReport {
 // Looks once at every job this device runs, in order, waiting while a reply is written and stopping at a pause.
 export function tick(): Promise<TickReport> {
   if (ticking) return ticking;
-  const host = current;
+  const host = current_host().maintenance;
   if (!host) return Promise.resolve({ reason: "Maintenance runs only where the store runs.", jobs: [] });
   const looking = async (): Promise<TickReport> => {
     const jobs: JobOutcome[] = [];
@@ -211,7 +206,7 @@ export async function settle_maintenance(): Promise<void> {
 // Says this device can run background work, then ticks every so many minutes, as the setting says, looking each
 // minute whether one is due; stop() ends the work in hand at its next safe point.
 export function keep_maintaining(host: MaintenanceHost, poll_ms = 60_000): { stop: () => Promise<void>; tick: () => Promise<TickReport> } {
-  use_maintenance_host(host);
+  use_host({ maintenance: host });
   register_device(host.database(), host.device, host.kind, host.now());
   let last = 0;
   const poll = () => {
@@ -227,7 +222,9 @@ export function keep_maintaining(host: MaintenanceHost, poll_ms = 60_000): { sto
       clearInterval(timer);
       stopping.abort();
       await settle_maintenance();
-      use_maintenance_host(null);
+      use_host({ maintenance: null });
+      // A later start runs anew.
+      stopping = new AbortController();
     },
   };
 }

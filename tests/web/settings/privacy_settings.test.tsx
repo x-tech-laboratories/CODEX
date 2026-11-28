@@ -6,7 +6,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { Client } from "@x-tech-laboratories/x-app/electron/bridge";
 import { Dialogs } from "@x-tech-laboratories/x-app/web/react/dialog";
 
-import { use_assistant_host } from "../../../src/shared/conversations/host.ts";
 import { record_hosted_send } from "../../../src/shared/privacy/store.ts";
 import type { ContextMethods } from "../../fixtures/store.ts";
 import { set_page_api } from "../../../src/web/api.ts";
@@ -14,11 +13,12 @@ import { forget_page_plugins } from "../../../src/web/plugins/plugins.tsx";
 import { send_words } from "../../../src/web/privacy/PrivacySettings.tsx";
 import { SettingsView } from "../../../src/web/settings/SettingsView.tsx";
 import { start_fixture, type Fixture } from "../../fixtures/assistant_fixture.ts";
+import { use_host } from "../../../src/shared/host.ts";
 
 afterEach(() => {
   cleanup();
   forget_page_plugins();
-  use_assistant_host(null);
+  use_host({ assistant: null });
 });
 
 function open_settings(fixture: Fixture): void {

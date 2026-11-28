@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import { anthropic_plugin, openai_plugin } from "../../../src/server/engines/index.ts";
-import { open_plugin_host, use_plugins } from "../../../src/shared/collectors/host.ts";
-import { use_assistant_host } from "../../../src/shared/conversations/host.ts";
+import { open_plugin_host } from "../../../src/shared/collectors/host.ts";
+
 import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
 import { engine_tools, type ToolContext } from "../../../src/shared/conversations/tools.ts";
 import { is_hosted } from "../../../src/shared/engines/engine.ts";
@@ -11,10 +11,11 @@ import { result_screeners, screen_result } from "../../../src/shared/privacy/res
 import { local_screen, open_screen, type Screen } from "../../../src/shared/privacy/screen.ts";
 import { record_hosted_send } from "../../../src/shared/privacy/store.ts";
 import { start_fixture, type Fixture } from "../../fixtures/assistant_fixture.ts";
+import { use_host } from "../../../src/shared/host.ts";
 
 afterEach(async () => {
   await wait_for_runs();
-  use_assistant_host(null);
+  use_host({ assistant: null });
 });
 
 // A kitchen holding a web link (from links) and an email, with the user's own notes.
@@ -43,7 +44,7 @@ describe("hosted and local engines", () => {
 
   it("say Anthropic is hosted, an OpenAI-compatible endpoint by its address, and any engine that does not say is hosted", async () => {
     const fixture = start_fixture();
-    use_plugins([anthropic_plugin(), openai_plugin()]);
+    use_host({ plugins: [anthropic_plugin(), openai_plugin()] });
     const engines = async () => Object.fromEntries((await open_plugin_host(fixture.database)).providers("engine").map(({ id, value }) => [id, is_hosted(value)]));
     expect(await engines()).toEqual({ anthropic: true, openai: true });
     fixture.calls.set_setting("plugins", { "codex.openai": { enabled: true, settings: { endpoint: "http://localhost:11434/v1" } } });
