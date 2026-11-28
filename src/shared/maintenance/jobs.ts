@@ -8,7 +8,7 @@
 
 import type { RefreshReport } from "../contexts/model.ts";
 import { context_items } from "../contexts/schema.ts";
-import { assistant_host } from "../conversations/host.ts";
+import { assistant_host } from "../host.ts";
 import { drizzle_of } from "../feature.ts";
 import { count_out_of_step, sync_documents } from "../search/indexer.ts";
 import { count_unembedded, embed_pending, find_embedder } from "../search/embedding.ts";

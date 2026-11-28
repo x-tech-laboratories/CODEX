@@ -20,7 +20,6 @@ import { graph_entities, graph_links, graph_tables } from "./schema.ts";
 import { checked_moment, checked_type, insert_link, record_decision, remove_dangling_links, same_links, set_link_status } from "./writing.ts";
 import { accept_end_entities, checked_ends, checked_kind, checked_name, checked_names } from "./checks.ts";
 import { decide, list_graph_decision_counts, propose_entity, propose_link, propose_link_drop } from "./proposals.ts";
-import { suggest_links } from "./suggest.ts";
 
 // ── Links ────────────────────────────────────────────────────────────────────
 
@@ -197,7 +196,6 @@ export const graph_feature = define_feature({
     propose_entity,
     propose_link,
     propose_link_drop,
-    suggest_links,
   },
   api: {
     get_graph: {
@@ -336,10 +334,6 @@ export const graph_feature = define_feature({
         { name: "reason", schema: text("Why the link is wrong or no longer true, in a sentence or two.") },
         { name: "evidence", schema: evidence_schema, optional: true },
       ],
-    },
-    suggest_links: {
-      description: "Starts a conversation in a context asking the assistant to propose entities and links from its items and the entities and links it already has, and to propose dropping wrong ones, offering it only the proposal tools and three reads for a few rounds; answers at once with the conversation's id and the run's id.",
-      params: [{ name: "context_id", schema: id_of("context") }],
     },
   },
   // A removed context, entity or conversation takes its links along.

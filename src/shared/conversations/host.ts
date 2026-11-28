@@ -6,7 +6,6 @@
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import type { Caller } from "../caller.ts";
-import { host_part } from "../host.ts";
 import type { ConversationEvent } from "./model.ts";
 
 // ── Host ─────────────────────────────────────────────────────────────────────
@@ -19,8 +18,4 @@ export interface AssistantHost {
   announce: () => void;
   // Streams a run's progress to open pages.
   emit: (event: ConversationEvent) => void;
-}
-
-export function assistant_host(): AssistantHost {
-  return host_part("assistant", "The assistant runs");
 }

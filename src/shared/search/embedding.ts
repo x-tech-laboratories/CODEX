@@ -6,7 +6,7 @@ import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 import { to_blob, unit } from "@x-tech-laboratories/x-app/text_index";
 
 import { open_plugin_host } from "../collectors/host.ts";
-import { is_replying } from "../conversations/activity.ts";
+import { is_replying } from "../activity.ts";
 import { declarations } from "../declared/current.ts";
 import { embedder_setting, type Embedder } from "../embedders/embedder.ts";
 import { is_hosted } from "../engines/engine.ts";

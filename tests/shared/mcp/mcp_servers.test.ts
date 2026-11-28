@@ -13,9 +13,10 @@ import { add_conversation_record, has_conversation } from "../../../src/shared/c
 import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
 import { engine_tools, type ToolContext } from "../../../src/shared/conversations/tools.ts";
 import { specialist_groups, specialist_instructions } from "../../../src/shared/conversations/specialist_groups.ts";
-import { mcp_connector, type McpConnector } from "../../../src/shared/mcp/connector.ts";
+import { type McpConnector } from "../../../src/shared/mcp/connector.ts";
+import { mcp_connector } from "../../../src/shared/host.ts";
 import type { McpServerFields } from "../../../src/shared/mcp/model.ts";
-import { device_id_of } from "../../../src/shared/jobs/records.ts";
+import { device_id_of } from "../../../src/shared/devices.ts";
 import { background_devices } from "../../../src/shared/jobs/schema.ts";
 import { drizzle_of } from "../../../src/shared/feature.ts";
 import { page_only_methods } from "../../fixtures/store.ts";

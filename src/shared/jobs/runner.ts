@@ -12,7 +12,7 @@ import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 import { text_hash } from "@x-tech-laboratories/x-app/text_index";
 
 import { context_items, contexts, items } from "../contexts/schema.ts";
-import { assistant_host } from "../conversations/host.ts";
+import { assistant_host } from "../host.ts";
 import { conversation_item_id } from "../conversations/model.ts";
 import { add_conversation_record, has_conversation, rename_conversation_record } from "../conversations/records.ts";
 import { has_live_runs, start_run, type RunEnd } from "../conversations/run.ts";

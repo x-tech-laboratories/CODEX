@@ -7,8 +7,8 @@ import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { id_of } from "../api_schemas.ts";
 import { define_feature } from "../feature.ts";
-import { device_id_of } from "../jobs/records.ts";
-import { mcp_connector } from "../mcp/connector.ts";
+import { device_id_of } from "../devices.ts";
+import { mcp_connector } from "../host.ts";
 import { declared_server, declared_summary, list_declared_server } from "./current.ts";
 import type { DeclaredSummary } from "./model.ts";
 

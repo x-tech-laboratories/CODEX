@@ -13,8 +13,8 @@ import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 import { list_declared_server } from "../shared/declared/current.ts";
 import { no_declarations, read_declarations, type DeclaredConfig } from "../shared/declared/model.ts";
 import { use_host } from "../shared/host.ts";
-import { device_id_of } from "../shared/jobs/records.ts";
-import { mcp_connector } from "../shared/mcp/connector.ts";
+import { device_id_of } from "../shared/devices.ts";
+import { mcp_connector } from "../shared/host.ts";
 
 // ── Files ────────────────────────────────────────────────────────────────────
 

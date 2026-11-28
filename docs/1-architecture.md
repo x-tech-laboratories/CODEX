@@ -413,18 +413,26 @@ naming the file and never its content). Nothing declared is stored or synced:
 
 ## The hosts
 
-The server and the desktop daemon run one runtime, `start_runtime` in `src/server/runtime.ts`: it opens the database,
-backs it up before an upgrade, brings the store up to date, and runs the collectors, the declared configuration, the
-refreshes, the search index, the maintenance and the assistant's jobs and the assistant, stopping them in one order. A
-host gives it a role: where its files are, `kind` (`server` or `desktop`), how a restore takes effect (`staged` for the
-next start on the server, `reopen` on the desktop) and a sync slot (`src/server/sync.ts`): the server's exchange
-(`sync_hub`) or the desktop's client (`sync_client_role`).
+X-App's base app runs CODEX from `src/app.ts` on every host: the server, the desktop daemon and window, and the page.
+It opens the database, backs it up before an upgrade, brings the store up to date, syncs it with the paired peers and
+serves its calls. What CODEX runs beside them is `codex_services` (`src/server/services.ts`): the collectors, the
+declared configuration, the search index, the maintenance (the refresh of the items among its jobs) and the
+assistant's jobs, and the assistant itself, with the desktop's notices.
 
-`src/server/main.ts` adds the accounts, the HTTP calls, OpenAPI, MCP and the page (`src/server/app.ts`). As in every
-X-app, `src/daemon/main.ts` is plain Node on Electron's own binary, adding the desktop's own settings, the missing-item
-and Inbox notices, the local MCP endpoint and stopping when unused, and serving the page's calls on
-`$XDG_RUNTIME_DIR/codex/daemon.sock`. `src/main/index.ts` keeps the window, the tray (`src/main/tray_menu.ts`) and
-the login entry.
+The store reaches what only a host has through one registry, `src/shared/host.ts`: `use_host({ ... })` sets the
+assistant, the jobs, the maintenance, the search index, the MCP connector, the declared configuration and the plugins
+as each starts, and `host_part`, `assistant_host` and `mcp_connector` read them; a test calls `clear_host`.
+
+### Layers
+
+The features sit in five layers, lowest first: prompts and guidance; the data (contexts, sources, history, items,
+declared, collectors, embedders, engines); the knowledge (privacy, search, graph, blueprints, interests, mcp, tools);
+the assistant (policy, conversations, mood, jobs); and the background (maintenance, inbox). A feature's code imports
+from its own layer and those below; any layer may import a feature's `model.ts`, `schema.ts` and `manifests.ts`,
+which hold what they share. Base modules beside the features (`host.ts`, `devices.ts`, `activity.ts`, `settings.ts`)
+sit below every layer, and `store.ts` above all of them, naming the plugins that answer from the database
+(`add_store_plugins`). `tests/shared/layers.test.ts` holds the rule, with the few imports that still reach up listed
+as known exceptions, which only shrink.
 
 ## History
 

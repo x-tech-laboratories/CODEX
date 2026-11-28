@@ -5,7 +5,6 @@
 
 import type { McpListing } from "@x-tech-laboratories/x-app/mcp_servers";
 
-import { host_part } from "../host.ts";
 import type { McpServerRecord } from "./model.ts";
 
 // ── Connector ────────────────────────────────────────────────────────────────
@@ -17,8 +16,4 @@ export interface McpConnector {
   call_tool(server: McpServerRecord, name: string, args: Record<string, unknown>, signal: AbortSignal): Promise<string>;
   // Closes the connection to one server, or to every server, stopping a local one.
   forget(server_id?: string): Promise<void>;
-}
-
-export function mcp_connector(): McpConnector {
-  return host_part("mcp", "MCP servers are reached");
 }

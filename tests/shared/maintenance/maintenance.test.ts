@@ -13,7 +13,8 @@ import type { ContextPlugin, ContextPluginApi } from "../../../src/shared/collec
 
 import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
 import { check_jobs, wait_for_job } from "../../../src/shared/jobs/runner.ts";
-import { device_id_of, register_device, runs_here } from "../../../src/shared/jobs/records.ts";
+import { device_id_of } from "../../../src/shared/devices.ts";
+import { register_device, runs_here } from "../../../src/shared/jobs/records.ts";
 import { digest_lines } from "../../../src/shared/maintenance/digest.ts";
 import { keep_maintaining, run_maintenance_job, settle_maintenance, tick, type MaintenanceHost } from "../../../src/shared/maintenance/loop.ts";
 import { maintenance_jobs } from "../../../src/shared/maintenance/model.ts";

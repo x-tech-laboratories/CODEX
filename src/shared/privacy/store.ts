@@ -10,7 +10,7 @@ import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 import { text } from "../api_schemas.ts";
 import { open_plugin_host } from "../collectors/host.ts";
 import { blueprints_plugin_id } from "../blueprints/collector.ts";
-import { conversations_plugin_id } from "../conversations/collector.ts";
+import { conversations_plugin_id } from "../conversations/model.ts";
 import { findings_plugin_id } from "../interests/collector.ts";
 import { define_feature, drizzle_of, new_id } from "../feature.ts";
 import { read_setting, write_setting } from "../settings.ts";

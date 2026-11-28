@@ -7,17 +7,12 @@
 import { create_plugin_host, type Plugin, type PluginHost, type PluginRecords, type PluginStorage } from "@x-tech-laboratories/x-app/plugins";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
-import { blueprints_plugin } from "../blueprints/collector.ts";
 import { with_declared, without_declared, declarations } from "../declared/current.ts";
 import { chosen_models } from "../engines/choices.ts";
-import { conversations_plugin } from "../conversations/collector.ts";
-import { findings_plugin } from "../interests/collector.ts";
 import type { Embedder } from "../embedders/embedder.ts";
 import type { Engine } from "../engines/engine.ts";
 import { host as current_host } from "../host.ts";
 import { read_setting, write_setting } from "../settings.ts";
-import { mcp_plugin } from "../mcp/plugin.ts";
-import { item_sources_plugin } from "../sources/collector.ts";
 import type { ToolPlugin } from "../tools/tool.ts";
 import { app_info, plugins_setting, type Collector } from "./collector.ts";
 
@@ -49,16 +44,22 @@ function settings_storage(database: SqlDatabase): PluginStorage {
 
 // ── Host ─────────────────────────────────────────────────────────────────────
 
+// The plugins that answer from the database the host is opened on, such as the conversations' own collector, which
+// the store names once it has every feature, so this folder need not import the features above it.
+type StorePlugin = (database: SqlDatabase) => ContextPlugin;
+
+const store_plugins: StorePlugin[] = [];
+
+export function add_store_plugins(...plugins: StorePlugin[]): void {
+  for (const plugin of plugins) if (!store_plugins.includes(plugin)) store_plugins.push(plugin);
+}
+
 // Made afresh for each use, so a plugin turned on or off on any device, or given a new key, holds at once. The apps
 // read through the item calls, the MCP servers' tools and the conversations', blueprints' and findings' own collectors come last, answering from this database.
 export async function open_plugin_host(database: SqlDatabase): Promise<PluginHost<ContextPluginApi>> {
   const host = create_plugin_host<ContextPluginApi>({ app: app_info, storage: settings_storage(database), on_error: (plugin_id, error) => console.warn(`plugin ${plugin_id}:`, error) });
   for (const plugin of current_host().plugins) await host.add(plugin);
-  await host.add(item_sources_plugin(database));
-  await host.add(mcp_plugin(database));
-  await host.add(conversations_plugin(database));
-  await host.add(blueprints_plugin(database));
-  await host.add(findings_plugin(database));
+  for (const plugin of store_plugins) await host.add(plugin(database));
   await host.start();
   return host;
 }

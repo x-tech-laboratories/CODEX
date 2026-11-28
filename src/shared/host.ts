@@ -43,6 +43,16 @@ export function host(): Readonly<CodexHost> {
   return current;
 }
 
+// Where the assistant's runs live, so a run started by a call can outlive it and stream to open pages.
+export function assistant_host(): AssistantHost {
+  return host_part("assistant", "The assistant runs");
+}
+
+// How the store reaches MCP servers, which needs Node to start a local one.
+export function mcp_connector(): McpConnector {
+  return host_part("mcp", "MCP servers are reached");
+}
+
 // One part, or a plain error saying it runs only where the store does.
 export function host_part<Part extends Exclude<keyof CodexHost, "plugins">>(part: Part, what: string): NonNullable<CodexHost[Part]> {
   const found = current[part];

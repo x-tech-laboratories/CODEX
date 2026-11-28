@@ -5,13 +5,13 @@
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 import { untrusted_block } from "@x-tech-laboratories/x-app/untrusted_text";
 
-import { assistant_host } from "../conversations/host.ts";
-import { capped, listing_caps, shortened } from "../conversations/instructions.ts";
-import type { ToolCallRecord } from "../conversations/model.ts";
-import { start_run } from "../conversations/run.ts";
+import { assistant_host } from "../host.ts";
+import { capped, listing_caps, shortened } from "./instructions.ts";
+import type { ToolCallRecord } from "./model.ts";
+import { start_run } from "./run.ts";
 import { merge_withheld, screen_sourced, withheld_line, type Screen, type Screened } from "../privacy/screen.ts";
-import type { GraphLink, GraphNode } from "./model.ts";
-import { get_graph } from "./reading.ts";
+import type { GraphLink, GraphNode } from "../graph/model.ts";
+import { get_graph } from "../graph/reading.ts";
 
 // ── Suggesting ───────────────────────────────────────────────────────────────
 

@@ -9,7 +9,8 @@ import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { drizzle_of, new_id } from "../feature.ts";
 import { maintenance_prefix, type JobRun, type JobRunOutcome } from "../jobs/model.ts";
-import { as_run, background_setting, counted_today, list_devices } from "../jobs/records.ts";
+import { as_run, background_setting, counted_today } from "../jobs/records.ts";
+import { list_devices } from "../devices.ts";
 import { job_runs } from "../jobs/schema.ts";
 import { read_setting } from "../settings.ts";
 import { budget_bounds, is_maintenance_key, maintenance_jobs, maintenance_setting, type BudgetName, type MaintenanceBudget, type MaintenanceJobSetting, type MaintenanceKey, type MaintenanceUse } from "./model.ts";

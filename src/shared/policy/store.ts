@@ -12,7 +12,7 @@ import { untrusted_block } from "@x-tech-laboratories/x-app/untrusted_text";
 
 import { id_of, text } from "../api_schemas.ts";
 import { contexts_feature } from "../contexts/store.ts";
-import { assistant_host } from "../conversations/host.ts";
+import { assistant_host } from "../host.ts";
 import { add_message, call_at, list_messages, message_of, update_tool_call, type NewMessage } from "../conversations/messages.ts";
 import { has_conversation } from "../conversations/records.ts";
 import { define_feature } from "../feature.ts";

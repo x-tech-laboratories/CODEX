@@ -10,7 +10,7 @@ import { text_hash } from "@x-tech-laboratories/x-app/text_index";
 import { openai_embedder_plugin } from "../../../src/server/embedders/openai.ts";
 import type { FoundItem } from "../../../src/shared/collectors/collector.ts";
 import type { ContextPlugin, ContextPluginApi } from "../../../src/shared/collectors/host.ts";
-import { reply_ended, reply_started } from "../../../src/shared/conversations/activity.ts";
+import { reply_ended, reply_started } from "../../../src/shared/activity.ts";
 
 import { openai_embeddings_manifest, openai_embedder_id } from "../../../src/shared/embedders/manifests.ts";
 import { add_message } from "../../../src/shared/conversations/messages.ts";

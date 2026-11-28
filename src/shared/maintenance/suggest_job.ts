@@ -6,13 +6,13 @@ import { eq, ne } from "@x-tech-laboratories/x-app/drizzle";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { context_items, contexts, items } from "../contexts/schema.ts";
-import { assistant_host } from "../conversations/host.ts";
+import { assistant_host } from "../host.ts";
 import { conversation_collector, conversation_item_id } from "../conversations/model.ts";
 import { has_conversation } from "../conversations/records.ts";
 import { start_run, stop_run_of, type RunEnd } from "../conversations/run.ts";
 import { drizzle_of } from "../feature.ts";
 import { node_key, type NodeKind } from "../graph/model.ts";
-import { graph_part, proposals_note, suggest_links_message, suggest_rounds, suggest_tools } from "../graph/suggest.ts";
+import { graph_part, proposals_note, suggest_links_message, suggest_rounds, suggest_tools } from "../conversations/suggest_links.ts";
 import { context_mark } from "../jobs/runner.ts";
 import { background_engine } from "./engine.ts";
 import { maintenance_contexts } from "./schema.ts";
