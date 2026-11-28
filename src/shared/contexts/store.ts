@@ -4,18 +4,22 @@
 // ── Imports ──────────────────────────────────────────────────────────────────
 
 import { eq, synced_tables } from "@x-tech-laboratories/x-app/drizzle";
-import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
+import type { MigrationStep, SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { id_of, text } from "../api_schemas.ts";
 import { define_feature, drizzle_of } from "../feature.ts";
 import { migrations } from "./migrations/index.ts";
 import { global_context_id, type CardPlace, type ContextView } from "./model.ts";
 import { context_seeds, context_tables, contexts } from "./schema.ts";
-import { add_context, add_item, add_item_to_contexts, add_manual_item, checked_places, context_row, ensure_global, get_context, get_item, global_fixed, list_contexts, move_context, move_item, remove_context, remove_item, save_view, search_kept_items, set_item_note } from "./records.ts";
+import { add_context, add_item, add_item_to_contexts, add_manual_item, checked_places, context_row, ensure_global, get_context, hand_global_moves_to_ensure_global, get_item, global_fixed, list_contexts, move_context, move_item, remove_context, remove_item, save_view, search_kept_items, set_item_note } from "./records.ts";
 import { add_contexts_from_feed_group, add_contexts_from_feeds, follow_feed, get_source_content, get_source_item, list_collector_feeds, list_collectors, list_feed_group_news, refresh_items, search_collector, unfollow_feed } from "./feeds.ts";
 import { export_contexts, import_contexts } from "./transfer.ts";
 
 // ── Feature ──────────────────────────────────────────────────────────────────
+
+// Drizzle's steps in order, with the step that hands Global's moves to ensure_global right after Global's own.
+const global_step = migrations.findIndex((migration) => migration.name === "20261127152615_global") + 1;
+const contexts_steps: MigrationStep[] = [...migrations.slice(0, global_step).map((migration) => migration.statements), hand_global_moves_to_ensure_global, ...migrations.slice(global_step).map((migration) => migration.statements)];
 
 const found_item_schema = {
   type: "object",
@@ -38,7 +42,7 @@ const nullable_context = { type: ["string", "null"], description: "A context's i
 
 export const contexts_feature = define_feature({
   id: "contexts",
-  migrations: migrations.map((migration) => migration.statements),
+  migrations: contexts_steps,
   tables: synced_tables(context_tables),
   on_open: ensure_global,
   after_write: ensure_global,

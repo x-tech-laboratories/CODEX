@@ -24,7 +24,8 @@
     "coverage": "vitest run --coverage --config config/vitest.config.ts",
     "lint": "oxlint --ignore-pattern 'legacy/**'",
     "seed": "node scripts/seed.ts",
-    "icons": "node scripts/icons.ts"
+    "icons": "node scripts/icons.ts",
+    "dist": "npm run build:desktop && electron-builder --linux --publish never --config config/electron-builder.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",
@@ -37,7 +38,7 @@
     "@modelcontextprotocol/server": "^2.4.0",
     "@x-tech-laboratories/halon": "^0.35.0",
     "@x-tech-laboratories/smartharness": "github:x-tech-laboratories/SmartHarness#a4f380b605d1f631409dde29548a009846b47a7b",
-    "@x-tech-laboratories/x-app": "^0.113.0",
+    "@x-tech-laboratories/x-app": "^0.116.0",
     "fastify": "^5.12.8",
     "lucide-react": "^1.82.0",
     "node-llama-cpp": "file:./stubs/node-llama-cpp",
@@ -57,6 +58,7 @@
     "@x-tech-laboratories/robobuddy": "github:x-tech-laboratories/RoboBuddy#0ce6c01ed4116609ac78653fa9c5233906012a6c",
     "drizzle-kit": "1.0.0-rc.6",
     "electron": "^45.4.1",
+    "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
     "jsdom": "^31.0.1",
     "oxlint": "^1.94.0",
