@@ -104,7 +104,7 @@ function FieldControl({ field, value, on_change }: { field: SettingField; value:
   );
 }
 
-// An engine's own settings as X-Libs' PluginSettings lays them out, its model a choice from the endpoint's list.
+// An engine's own settings as X-App's PluginSettings lays them out, its model a choice from the endpoint's list.
 export function EngineSettings({ host, manifest }: { host: PluginHost; manifest: PluginManifest }) {
   const status = use_plugins(host).find((each) => each.manifest.id === manifest.id);
   if (!status) return null;

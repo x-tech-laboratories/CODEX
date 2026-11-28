@@ -12,9 +12,9 @@ import { Notifier } from "@x-tech-laboratories/x-app/agent/desktop_notify";
 import { backup_schedule_key } from "@x-tech-laboratories/x-app/app/define";
 import { read_desktop_settings } from "@x-tech-laboratories/x-app/app/protocol";
 import type { HostContext, HostServices } from "@x-tech-laboratories/x-app/app/services";
+import { read_backup_schedule } from "@x-tech-laboratories/x-app/backups";
 import { read_setting, write_setting } from "@x-tech-laboratories/x-app/settings";
 
-import { read_schedule } from "../shared/backups.ts";
 import type { RefreshReport } from "../shared/contexts/model.ts";
 import { stop_all_runs } from "../shared/conversations/run.ts";
 import type { JobRun } from "../shared/jobs/model.ts";
@@ -34,7 +34,7 @@ import { keep_refreshing } from "./refreshing.ts";
 export function move_backup_schedule(context: Pick<HostContext, "database" | "profile">): void {
   const file = join(context.profile, "backup-schedule.json");
   if (!existsSync(file)) return;
-  if (read_setting(context.database(), backup_schedule_key) === undefined) write_setting(context.database(), backup_schedule_key, read_schedule(JSON.parse(readFileSync(file, "utf8"))));
+  if (read_setting(context.database(), backup_schedule_key) === undefined) write_setting(context.database(), backup_schedule_key, read_backup_schedule(JSON.parse(readFileSync(file, "utf8"))));
   renameSync(file, `${file}.moved`);
 }
 

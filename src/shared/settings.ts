@@ -1,4 +1,4 @@
-// Settings every device shares, such as how often items are refreshed, kept as JSON values by key in the X-Libs
+// Settings every device shares, such as how often items are refreshed, kept as JSON values by key in the X-App
 // settings store, each feature declaring its own keys with who may write them and how their secrets are hidden.
 
 // ── Imports ──────────────────────────────────────────────────────────────────

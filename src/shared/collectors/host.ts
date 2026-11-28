@@ -1,4 +1,4 @@
-// The store's side of the plugins: an X-Libs plugin host whose plugins provide collectors, engines, embedders and tools, with every plugin's on or off
+// The store's side of the plugins: an X-App plugin host whose plugins provide collectors, engines, embedders and tools, with every plugin's on or off
 // and settings kept in the synced settings. The server and the desktop daemon hand over their plugins once at start,
 // since a collector such as Files needs Node and so cannot live in this folder.
 

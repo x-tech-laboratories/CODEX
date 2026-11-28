@@ -109,7 +109,7 @@ refused, and no engine is offered any of these calls (a test holds the engine's 
 read as before, keys hidden, and sync from the user's own devices as before. Sync honours the rule too (built
 2026-11-26): the server takes a change to one of these settings only from a device that signed in for sync, so a
 program's token cannot change them through the sync exchange, and it cannot replace the server's data either. The
-marking lives in X-Libs (`page_only` specs, `page_only_calls`, and sync's `device_only`), so every app can use it.
+marking lives in X-App (`page_only` specs, `page_only_calls`, and sync's `device_only`), so every app can use it.
 Backups honour it as well (built 2026-11-26): restoring a server's backup, deleting one and changing the backup
 schedule answer only the user at the page, so no token, an admin's included, can put back a crafted backup holding
 other settings; MCP offers no backup call, and the desktop's backups are reached only from its window.
@@ -184,7 +184,7 @@ dialog showing the exact topic, never ticked with others; a mood still never mak
 ## Order of work
 
 1. **Engine interface:** replace the interim one (`legacy/src/engine/engine.ts`, which has the task tree's signature) with conversation in, CODEX's tools in, events out. The hosted model adapters (`legacy/src/assistant/*Model.ts`, `models.ts`) and the direct loop carry over. *Done 2026-11-26: `src/shared/engines/engine.ts`, with the Anthropic and OpenAI-compatible engine plugins on the ported direct loop; the legacy files are deleted.*
-2. **Skeleton and conversation:** X-Context's code moves in (done 2026-11-26: it is `src/`, under CODEX's name, and the old code is in `legacy/`); conversations; the right pane with the mascot; engines as plugins. Needs a three-pane shell in X-Libs. *Done 2026-11-26: conversations, engines as plugins, the action policy for them, and the right pane with RoboBuddy's face, on X-Libs' `side_pane`.*
+2. **Skeleton and conversation:** X-Context's code moves in (done 2026-11-26: it is `src/`, under CODEX's name, and the old code is in `legacy/`); conversations; the right pane with the mascot; engines as plugins. Needs a three-pane shell in X-App. *Done 2026-11-26: conversations, engines as plugins, the action policy for them, and the right pane with RoboBuddy's face, on X-App's `side_pane`.*
 3. **Inbox and background queue** ported onto the new store, with the action policy. *Built 2026-11-26
    (`src/shared/inbox/`, `src/shared/jobs/runner.ts`): one Inbox page lists every proposal, graph proposal, blueprint
    proposal and job run that ended badly, decided in place or several at once; the background queue is the jobs'
@@ -197,7 +197,7 @@ dialog showing the exact topic, never ticked with others; a mood still never mak
    indexed again, embedding in the background and waiting for replies; the engine searches it as a tool under the
    source marks. Entities, links and their proposals built 2026-11-26 (`src/shared/graph/`, described in doc 1): rules on
    exact keys and similarity of embeddings make links without a model, engines propose through two tools, and only the
-   user accepts or rejects. The graph views built the same day on X-Libs' `GraphView`: a context's Graph view, a
+   user accepts or rejects. The graph views built the same day on X-App's `GraphView`: a context's Graph view, a
    Graph page for the whole graph, the selected node's links in the workspace, proposals accepted or rejected from the
    graph and a Proposed links list, and Suggest links on a context.*
 5. **Workspace:** an editor per kind of item, writing back through collectors.
@@ -355,8 +355,6 @@ dialog):
   saved again.
 - CODEX's own items (`codex://entity/<id>` among them) are not read by the index's `app_link` rule as links to
   entities, and the graph gives an entity node no `uri`; the item calls' links open entities on the Graph page.
-- The backup guard is CODEX's own hook around X-Libs' generic call table; X-Libs' `register_backup_routes` has no such
-  option yet, so another app on it still lets an admin's token restore.
 - A device still on the shape before conversations were items deletes, after any write of its own, the messages of
   every conversation whose id is not a context's, and syncs those deletions; every device should be updated together.
 - Undo covers contexts only: a change's effect on the graph (its links closed or removed with a context) comes back

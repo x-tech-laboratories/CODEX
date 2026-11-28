@@ -1,4 +1,4 @@
-// The calls every X-app answers about its items for other apps, through X-Libs `items`: CODEX's own contexts,
+// The calls every X-app answers about its items for other apps, through X-App `items`: CODEX's own contexts,
 // conversations, entities and blueprints, never the items it merely points to in other apps, which those apps answer
 // for. A conversation is told by its title, the contexts holding it and when it was used, never by its messages. A
 // context's notes and a blueprint's body are their full text, through get_item_texts; conversations and entities have none.

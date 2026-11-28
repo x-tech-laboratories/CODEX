@@ -1,5 +1,5 @@
 // Every change to a context, its name, notes and the items it holds, to the graph's entities and links, and to the
-// blueprints, kept as versions through X-Libs history: any version can be restored, and a deleted item brought back.
+// blueprints, kept as versions through X-App history: any version can be restored, and a deleted item brought back.
 // The versions sync.
 
 // ── Imports ──────────────────────────────────────────────────────────────────
