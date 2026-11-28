@@ -9,7 +9,8 @@ import type { ContextPlugin, ContextPluginApi } from "../../../src/shared/collec
 
 import { add_conversation_record, has_conversation } from "../../../src/shared/conversations/records.ts";
 import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
-import { engine_tools, plugin_tool_summary, plugin_tools_part, type ToolContext } from "../../../src/shared/conversations/tools.ts";
+import { engine_tools, type ToolContext } from "../../../src/shared/conversations/tools.ts";
+import { plugin_tool_summary, plugin_tools_part } from "../../../src/shared/conversations/tool_offer.ts";
 import { page_only_methods } from "../../fixtures/store.ts";
 import { offered_api } from "../../../src/shared/policy/policy.ts";
 import { has_read_private, local_screen, note_source, open_screen } from "../../../src/shared/privacy/screen.ts";

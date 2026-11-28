@@ -30,7 +30,8 @@ import { specialist_limits, stream_throttle, type Nest } from "./specialists.ts"
 import { fill, prompts } from "../prompts/prompts.ts";
 import { add_conversation_record, conversation_ids_in, conversation_row, has_conversation, summaries_of } from "./records.ts";
 import { is_open as is_open_step, read_task_list, task_list_part } from "./task_list.ts";
-import { engine_tools, open_collector_sources, plugin_tools_part, read_sources, run_guidance_part, type RunTool } from "./tools.ts";
+import { engine_tools, open_collector_sources, read_sources, run_guidance_part, type RunTool } from "./tools.ts";
+import { plugin_tools_part } from "./tool_offer.ts";
 
 // ── Engines ──────────────────────────────────────────────────────────────────
 
