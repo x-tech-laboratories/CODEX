@@ -13,7 +13,7 @@ import { node_key, parse_node_key } from "../../../src/shared/graph/model.ts";
 import { remove_dangling_links } from "../../../src/shared/graph/writing.ts";
 import { addresses_in, normal_address, rule_link_id, run_rules } from "../../../src/shared/graph/rules.ts";
 import { most_similar_per_item, propose_similar, similarity_link_id, standing_out } from "../../../src/shared/graph/similarity.ts";
-import { proposals_note, suggest_links_message, suggest_rounds, suggest_tools } from "../../../src/shared/graph/store.ts";
+import { proposals_note, suggest_links_message, suggest_rounds, suggest_tools } from "../../../src/shared/graph/suggest.ts";
 import { approval_only_calls, brings_outside_content, changing_calls, core_tools, offered_api, proposable_spec, proposing_calls } from "../../../src/shared/policy/policy.ts";
 import { open_screen } from "../../../src/shared/privacy/screen.ts";
 import { count_changed, open_index, sync_documents, type IndexPass } from "../../../src/shared/search/indexer.ts";

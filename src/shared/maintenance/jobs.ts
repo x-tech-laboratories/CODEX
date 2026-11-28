@@ -22,7 +22,7 @@ import { from_key, is_open, name_key, now as graph_now, parse_names, read_joins,
 import { rule_link_id, run_rules } from "../graph/rules.ts";
 import { graph_entities, graph_links } from "../graph/schema.ts";
 import { propose_similar } from "../graph/similarity.ts";
-import { graph_part, proposals_note, suggest_links_message, suggest_rounds, suggest_tools } from "../graph/store.ts";
+import { graph_part, proposals_note, suggest_links_message, suggest_rounds, suggest_tools } from "../graph/suggest.ts";
 import { insert_link } from "../graph/writing.ts";
 import { inbox_feature } from "../inbox/store.ts";
 import { context_mark } from "../jobs/runner.ts";
