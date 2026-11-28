@@ -1,19 +1,13 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import {
-  bookmark_feeds,
-  bookmarks_in_feed,
-  default_profile_of,
-  find_bookmarks,
-  look_up_bookmarks,
-  profile_of,
-  read_bookmarks,
-} from "../../../src/server/collectors/bookmarks.ts";
+import { read_firefox_bookmarks } from "@x-tech-laboratories/x-app/agent/firefox_bookmarks";
+
+import { bookmark_feeds, bookmarks_in_feed, find_bookmarks, look_up_bookmarks, profile_of } from "../../../src/server/collectors/bookmarks.ts";
 
 // ── A profile of its own ─────────────────────────────────────────────────────
 
@@ -53,12 +47,6 @@ afterEach(() => rmSync(profile, { recursive: true, force: true }));
 // ── Profiles ─────────────────────────────────────────────────────────────────
 
 describe("finding the profile", () => {
-  it("takes the install's default, then the default profile, then the first", () => {
-    expect(default_profile_of("[Install4F96]\nDefault=Personal\n\n[Profile0]\nName=Other\nPath=other\nDefault=1\n")).toEqual({ path: "Personal", is_relative: true });
-    expect(default_profile_of("[Profile0]\nPath=a\n\n[Profile1]\nPath=/abs/b\nIsRelative=0\nDefault=1\n")).toEqual({ path: "/abs/b", is_relative: false });
-    expect(default_profile_of("[Profile0]\nPath=a\n")).toEqual({ path: "a", is_relative: true });
-    expect(default_profile_of("[General]\nVersion=2\n")).toBeNull();
-  });
 
   it("uses the folder set, with ~ as home", async () => {
     expect(await profile_of({ profile: profile })).toBe(profile);
@@ -68,9 +56,9 @@ describe("finding the profile", () => {
 
 // ── Bookmarks ────────────────────────────────────────────────────────────────
 
-describe("reading bookmarks", () => {
+describe("bookmarks as items and feeds", () => {
   it("offers each folder by its path, leaving out Firefox's roots and tags", async () => {
-    const bookmarks = await read_bookmarks(profile);
+    const bookmarks = await read_firefox_bookmarks(profile);
     expect(bookmark_feeds(bookmarks)).toEqual([
       { id: "folder:career_guid", label: "Other Bookmarks/1. Career", kind: "Folder" },
       { id: "folder:portfolio_guid", label: "Other Bookmarks/1. Career/Portfolio", kind: "Folder" },
@@ -78,30 +66,21 @@ describe("reading bookmarks", () => {
   });
 
   it("holds a folder's bookmarks and those of every folder inside it", async () => {
-    const bookmarks = await read_bookmarks(profile);
+    const bookmarks = await read_firefox_bookmarks(profile);
     expect(bookmarks_in_feed(bookmarks, "folder:career_guid").map((item) => [item.source_id, item.title, item.snippet])).toEqual([
       ["jobs_guid", "Job board", "Other Bookmarks/1. Career"],
       ["cv_guid", "My CV", "Other Bookmarks/1. Career/Portfolio"],
     ]);
-    expect(() => bookmarks_in_feed(bookmarks, "folder:nothing")).toThrow("no bookmark folder");
+    expect(() => bookmarks_in_feed(bookmarks, "folder:nothing")).toThrow("Firefox has no bookmark folder folder:nothing.");
+    expect(() => bookmarks_in_feed(bookmarks, "tag:career_guid")).toThrow("Firefox has no bookmark folder tag:career_guid.");
   });
 
   it("finds bookmarks by title or address, and looks up the ones still there", async () => {
-    const bookmarks = await read_bookmarks(profile);
+    const bookmarks = await read_firefox_bookmarks(profile);
     expect(find_bookmarks(bookmarks, "bank").map((item) => item.uri)).toEqual(["https://bank.example.org/"]);
     expect(find_bookmarks(bookmarks, "recent")).toEqual([]);
     expect(find_bookmarks(bookmarks, " ")).toEqual([]);
     expect(Object.keys(look_up_bookmarks(bookmarks, ["cv_guid", "gone_guid", "tagged_bank"]))).toEqual(["cv_guid"]);
   });
 
-  it("says plainly when the profile has no bookmarks", async () => {
-    await expect(read_bookmarks(join(profile, "missing"))).rejects.toThrow("bookmarks were not found");
-  });
-
-  it("reads again once Firefox changes the file", async () => {
-    const before = await read_bookmarks(profile);
-    expect(await read_bookmarks(profile)).toBe(before);
-    writeFileSync(join(profile, "places.sqlite-wal"), "");
-    expect(await read_bookmarks(profile)).not.toBe(before);
-  });
 });

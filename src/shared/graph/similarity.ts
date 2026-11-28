@@ -6,12 +6,12 @@
 
 import { eq } from "@x-tech-laboratories/x-app/drizzle";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
+import { dot, from_blob } from "@x-tech-laboratories/x-app/text_index";
 
 import { conversation_collector } from "../conversations/model.ts";
 import { drizzle_of } from "../feature.ts";
 import type { IndexPass } from "../search/indexer.ts";
 import { meaning_floor } from "../search/search.ts";
-import { dot, from_blob } from "../search/text.ts";
 import { node_key } from "./model.ts";
 import { is_open, links_touching, now } from "./records.ts";
 import { graph_links } from "./schema.ts";

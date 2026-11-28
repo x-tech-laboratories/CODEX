@@ -93,7 +93,7 @@ themselves. It is never listed under Plugins, has no marks, and the Add dialog l
 
 The plugins live where they can run. The network ones (X-Tasks, Trilium, links, email) are in
 `src/shared/collectors/bundled.ts`; Files needs `node:fs`, so it is in `src/server/collectors/files.ts`, and Firefox
-bookmarks reads a copy of a Firefox profile's `places.sqlite` in `src/server/collectors/bookmarks.ts`. The server and
+bookmarks reads a copy of a Firefox profile's `places.sqlite` through X-App's `agent/firefox_bookmarks` in `src/server/collectors/bookmarks.ts`. The server and
 the daemon hand the store every plugin at start with `load_collectors`, the plugins folder's included; only the daemon
 adds the desktop plugins, Firefox bookmarks among them, since a server has no Firefox profile. The page runs
 its own plugin host over the same records only to show each plugin's settings (`src/web/plugins/plugins.tsx`).
@@ -197,7 +197,7 @@ Drizzle, which FTS5 and vector blobs need. The server and the daemon open it and
   excerpt and where each is, a message with the conversation it is in (its id and title) and that conversation's
   `codex://conversation/<id>` link as its `uri`; `get_index_state` the counts, pending and withheld pieces, the embedder and the last
   problem in plain words (an embedder's failure names its endpoint by host and port and says what to do, written by
-  `explain_embedder_failure` beside the engines' `explain_failure`) with its raw text as `last_error_detail`, cleared as
+  X-App's `explain_endpoint_failure` from `endpoints`, as the engines' `explain_failure` is) with its raw text as `last_error_detail`, cleared as
   soon as a later attempt embeds a batch; `rebuild_index` starts again from nothing. A change to the `embedder` or
   `plugins` setting clears the last problem, ends the embedding in hand, and the next pass tries the new settings. The
   engine is offered `search_index`, screened by source like every other read (PR A's withholding and trust), and
@@ -483,15 +483,15 @@ the source reads `search_collector` and `get_source_item`, `add_item` and seven 
 out); otherwise every offered call.
 The core set is the same calls under the same policy, and a test holds it to a written list as it does the whole set.
 
-Failures (`src/server/engines/errors.ts`) are put in plain words with the raw text as `detail`, shown under Details:
+Failures (`src/server/engines/errors.ts`, on X-App's `explain_endpoint_failure`) are put in plain words with the raw text as `detail`, shown under Details:
 an endpoint that cannot be reached or does not answer in time (named by host and port only), a request too large, an
 unknown model, a refused key, rate limiting, a key command that failed (never what it printed) and a reply cut off at
 its limit (or one that spent it all thinking); anything else says the engine could not answer, with the raw text behind
 Details. Text shaped like an API key, and the key itself, never reach a message.
 
 Choosing the model (`src/shared/engines/store.ts`, the `engines` feature, with no tables): an `Engine` may give
-`list_models(signal)`, which `codex.openai` and `codex.smartharness` do with `list_endpoint_models`
-(`src/server/engines/models.ts`): `GET <endpoint>/models` (OpenAI's own when the endpoint is empty), the key read as
+`list_models(signal)`, which `codex.openai` and `codex.smartharness` do with X-App's `list_endpoint_models`
+(`endpoint_models`): `GET <endpoint>/models` (OpenAI's own when the endpoint is empty), the key read as
 for a run (`plugin_key`) and sent only as a bearer token, five seconds at most, at most 500 ids. Each model keeps a
 `state` when the server says one: a llama.cpp router's `status` (`{ value: "loaded" | "loading" | "unloaded" |
 "failed" }`, or a plain word), or a `loaded` switch; empty otherwise. Any failure (unreachable, a refused key, another
@@ -612,7 +612,7 @@ adoption takes in what a device still on that shape syncs.
 The instructions (`instructions.ts`) say who the engine is, today's date and the context the pane is open on: its
 name, its place in the tree, its notes, the contexts inside it (at most 20, in 1,000 characters) and its items (at most
 30, in 3,000 characters), each listing ending with how many more there are and which call lists them, whose titles, snippets and notes go inside
-an `<untrusted-data>` fence (`src/shared/engines/untrusted.ts`, which also blanks sentences that give orders), then its
+an `<untrusted-data>` fence (X-App's `untrusted_text`, which also blanks sentences that give orders), then its
 other conversations by title alone, as CODEX's own items. With no context named it is Global, described as the root
 from which search and the tools cover everything. In any other context, Global's notes come first, after the date, as
 the user's standing guidance for every conversation; like a context's own notes they are the user's text, so they go
@@ -627,7 +627,7 @@ screened reads give it the title and notes only, and the `conversation` collecto
 set with `set_source_mark`, which answers only the page: `send_to_hosted` and `trusted`, both off until turned on.
 An `Engine` says whether it is local with `is_local()`; one that does not say is hosted. `codex.anthropic` is always
 hosted, and `codex.openai` is local while its endpoint's host is loopback or a private-network address
-(`src/shared/engines/hosting.ts`).
+(X-App's `is_local_endpoint` in `endpoints`).
 
 Each run opens a screen (`privacy/screen.ts`) with the marks as they stand and whether its engine is hosted. The
 instructions and every offered read that can carry other apps' text pass through it (`privacy/results.ts` holds one
@@ -779,12 +779,12 @@ the same `call` as CODEX's own, so it is recorded with its arguments and result:
 
 The bundled `codex.web` plugin (`src/server/tools/web.ts`, manifest in `tools/manifests.ts`, off by default) provides
 `web` with `web_fetch` and, once its `search_endpoint` is set, `web_search`, both reads that send outside, in its own
-words. `web_fetch` takes a public `http` or `https` address (`address_guard.ts`): no user name or password, port 80 or
+words. `web_fetch` takes a public `http` or `https` address (X-App's `server/address_guard`): no user name or password, port 80 or
 443 unless listed in `allowed_ports`, and a host whose every address is public, judged by `is_public_address` against
 IPv4's and IPv6's non-public ranges with an IPv4 address mapped into IPv6 or under 64:ff9b::/96 judged as itself. It
 checks the host before each request and again in the connection's own `lookup`, so the connection reaches only
 addresses just checked, and again after each of at most five redirects; it reads at most 2 MB in 15 seconds, only
-HTML, XHTML, plain text and Markdown, and gives the address, the title and the text (`tools/html_text.ts`: a block to a
+HTML, XHTML, plain text and Markdown, and gives the address, the title and the text (X-App's `html_text`: a block to a
 line, scripts and styles out, a link's address after its text) cut at 10,000 characters. The guard takes an injected
 resolver and a test-only `allow_address`, which only code can pass, so tests reach a fake server on loopback without
 weakening it. `web_search` sends `GET <endpoint>/search?q=<query>&format=json` to the user's SearXNG instance and gives
@@ -814,8 +814,8 @@ another device is never started here: refreshing it, or changing how it starts, 
 can still change; `move_mcp_server_here` takes the program and arguments the page showed, refuses them unless they are
 the stored ones, lists the tools here and records this device. `list_mcp_servers` gives each `runs_here` and the
 `device_name` it runs on, from the background devices. They reach servers through an `McpConnector` (`mcp/connector.ts`) set
-where the store runs by `load_collectors`, since a command needs Node: `src/server/tools/mcp_client.ts`, on the
-official SDK's client (`@modelcontextprotocol/client`). It keeps one connection a server, closed after two minutes
+where the store runs by `load_collectors`, since a command needs Node: `src/server/tools/mcp_client.ts`, one X-App
+`create_mcp_client` on the official SDK's client (`@modelcontextprotocol/client`). It keeps one connection a server, closed after two minutes
 unused; starts a command through the SDK's stdio transport, without a shell, with the SDK's safe variables (`HOME`,
 `LOGNAME`, `PATH`, `SHELL`, `TERM`, `USER`) and those named, keeping the last 600 characters of its stderr for errors;
 reaches an address over streamable HTTP with the token from an auth provider and same-origin redirects only; gives
@@ -999,7 +999,7 @@ until the reader picks another or closes it, the row says "Asking the <label> sp
 detail shows an indeterminate X-Libs `ProgressBar`, and its thinking and text so far stream in among its calls (`nested_parts`, the text after the
 thinking before each call); the page keeps the text in the live run's `specialists`, by the ask's id, and drops it once
 the kept answer arrives. The messages, and each Thinking box, follow new content only while the reader is at their
-bottom (`use_pinned_scroll` in `pinned_scroll.ts`): only scrolling up lets go, so content growing or the box's own
+bottom (X-App's `use_follow_tail` in `web/react/following`): only scrolling up lets go, so content growing or the box's own
 scroll never does, and once let go nothing moves the reader until they come back to the bottom or press **Jump to
 latest**; another conversation opens at its end. A reply's notices show as
 banners above it, and an error says what happened in plain words with the raw detail under Details. Settings gains an
@@ -1095,7 +1095,7 @@ records as its maker.
 
 The runner (`runner.ts`), started by the server and the daemon with `keep_running_jobs` (a check every 30 seconds, the
 clock passed in), does nothing unless the assistant's jobs are on, background work is not paused and this device runs it. A check takes the first job that
-is on and due (`schedule.ts`: "every" counts from its last run or check, "at" takes the latest slot at or before now
+is on and due (X-App's `cron` with a 5-minute floor: "every" counts from its last run or check, "at" takes the latest slot at or before now
 on a chosen weekday; either way due once however much was missed), within its runs a day and the global caps
 (`counted_today`, every device's runs since local midnight, a run that gave way not counting), while no live reply is
 written (`has_live_runs`). A job that runs only on change hashes its context, the contexts inside it and what they hold,

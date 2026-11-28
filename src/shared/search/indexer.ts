@@ -10,20 +10,20 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
+import { PlainFailure } from "@x-tech-laboratories/x-app/endpoints";
 import { migrate, type MigrationStep, type SqlDatabase } from "@x-tech-laboratories/x-app/sql";
+import { chunk_text, text_hash, to_blob, unit } from "@x-tech-laboratories/x-app/text_index";
 
 import { plugins_setting } from "../collectors/collector.ts";
 import { open_plugin_host } from "../collectors/host.ts";
 import { is_replying } from "../conversations/activity.ts";
 import { declarations } from "../declared/current.ts";
 import { embedder_setting, type Embedder } from "../embedders/embedder.ts";
-import { PlainFailure } from "../engines/direct.ts";
 import { is_hosted } from "../engines/engine.ts";
 import { may_send, open_screen } from "../privacy/screen.ts";
 import { read_setting } from "../settings.ts";
 import { read_documents, type SourceDocument } from "./documents.ts";
 import type { IndexedEmbedder, IndexState } from "./model.ts";
-import { chunk_text, text_hash, to_blob, unit } from "./text.ts";
 
 // ── Schema ───────────────────────────────────────────────────────────────────
 

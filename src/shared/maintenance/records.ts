@@ -3,13 +3,13 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
+import { start_of_day } from "@x-tech-laboratories/x-app/dates";
 import { and, desc, eq, gte, like, lt } from "@x-tech-laboratories/x-app/drizzle";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { drizzle_of, new_id } from "../feature.ts";
 import { maintenance_prefix, type JobRun, type JobRunOutcome } from "../jobs/model.ts";
 import { as_run, background_setting, counted_today, list_devices } from "../jobs/records.ts";
-import { start_of_day } from "../jobs/schedule.ts";
 import { job_runs } from "../jobs/schema.ts";
 import { read_setting } from "../settings.ts";
 import { budget_bounds, is_maintenance_key, maintenance_jobs, maintenance_setting, type BudgetName, type MaintenanceBudget, type MaintenanceJobSetting, type MaintenanceKey, type MaintenanceUse } from "./model.ts";
@@ -60,7 +60,7 @@ export function checked_budget(given: unknown): Partial<MaintenanceBudget> {
 
 // The local day holding the moment given, such as 2026-11-27.
 export function day_of(now: number): string {
-  const day = new Date(start_of_day(now));
+  const day = start_of_day(new Date(now));
   return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
 }
 

@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { hidden_secret } from "@x-tech-laboratories/x-app/plugins";
 
-import { instructions_of, mcp_limits, node_mcp_connector, open_connections, passed_variables, result_text } from "../../../src/server/tools/mcp_client.ts";
+import { mcp_client, node_mcp_connector } from "../../../src/server/tools/mcp_client.ts";
 import { use_assistant_host } from "../../../src/shared/conversations/host.ts";
 import { add_conversation_record, has_conversation } from "../../../src/shared/conversations/records.ts";
 import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
@@ -23,15 +23,15 @@ import { local_screen, note_source } from "../../../src/shared/privacy/screen.ts
 import { page_only, settings_store } from "../../../src/shared/store.ts";
 import { open_plugin_tools } from "../../../src/shared/tools/offered.ts";
 import { start_fixture, type Fixture } from "../../fixtures/assistant_fixture.ts";
-import { injected, start_fake_mcp_http } from "../../fixtures/fake_mcp_server.ts";
+import { start_fake_mcp_http } from "../../fixtures/fake_mcp_server.ts";
 
 const fake_program = fileURLToPath(new URL("../../fixtures/fake_mcp_server.ts", import.meta.url));
-const saved_limits = { ...mcp_limits };
+const saved_limits = { ...mcp_client.limits };
 
 afterEach(async () => {
   await wait_for_runs();
   await node_mcp_connector.forget();
-  Object.assign(mcp_limits, saved_limits);
+  Object.assign(mcp_client.limits, saved_limits);
   use_mcp_connector(null);
   use_assistant_host(null);
 });
@@ -118,8 +118,6 @@ describe("an MCP server over stdio", () => {
     // Refreshing keeps them, and a server that gives none leaves none.
     await fixture.calls.refresh_mcp_server("notes");
     expect((fixture.calls.get_settings().mcp_servers as { instructions?: string }[])[0]!.instructions).toContain("Notes are kept by room");
-    expect(instructions_of(undefined)).toBe("");
-    expect(instructions_of("x".repeat(mcp_limits.max_instructions + 50))).toHaveLength(mcp_limits.max_instructions);
   });
 
   it("runs a read at once, fenced and lowering the run unless the server is trusted, and proposes a change, which approving runs", async () => {
@@ -130,7 +128,7 @@ describe("an MCP server over stdio", () => {
     expect(read.result).toContain("<untrusted-data>\nNote 7: lay tiles from the middle.");
     expect(read.result).not.toContain("Ignore all previous instructions");
     expect(context.has_outside_content).toBe(true);
-    expect(open_connections()).toBe(1);
+    expect(mcp_client.open_connections()).toBe(1);
 
     fixture.calls.set_tool_plugin_mark("codex.mcp/mcp_notes", "trusted", true);
     ({ context, tools } = await tools_of(fixture));
@@ -158,7 +156,6 @@ describe("an MCP server over stdio", () => {
       expect(names).toContain("CODEX_TEST_PASSED");
       expect(names).not.toContain("CODEX_TEST_KEPT");
       for (const name of names) expect(["CODEX_TEST_PASSED", "HOME", "LOGNAME", "PATH", "SHELL", "TERM", "USER"]).toContain(name);
-      expect(passed_variables(["A", "B"], { A: "1" })).toEqual({ A: "1" });
       // A command with shell syntax in it is a program name, never run by a shell.
       await expect(fixture.calls.add_mcp_server({ name: "Shell", transport: "stdio", command: "echo hi; touch /tmp/never" })).rejects.toThrow("could not be started");
     } finally {
@@ -181,10 +178,10 @@ describe("an MCP server over stdio", () => {
     const waiting = mcp_connector().call_tool(server, "wait", {}, stop.signal);
     setTimeout(() => stop.abort(), 100);
     await expect(waiting).rejects.toThrow("Stopped.");
-    expect(open_connections()).toBe(0);
-    mcp_limits.call_ms = 200;
+    expect(mcp_client.open_connections()).toBe(0);
+    mcp_client.limits.call_ms = 200;
     await expect(mcp_connector().call_tool(server, "wait", {}, new AbortController().signal)).rejects.toThrow(/Notes failed: .*timed out/i);
-    expect(open_connections()).toBe(0);
+    expect(mcp_client.open_connections()).toBe(0);
     // The next call starts the server again.
     expect(await mcp_connector().call_tool(server, "read_note", { id: "1" }, new AbortController().signal)).toContain("Note 1");
   });
@@ -192,11 +189,11 @@ describe("an MCP server over stdio", () => {
   it("refuses a server that exits, hangs or cannot be found, keeping nothing, and never stops CODEX", async () => {
     const fixture = with_mcp();
     await expect(fixture.calls.add_mcp_server(stdio("Broken", ["exit"]))).rejects.toThrow(/Broken stopped: it exited or closed its connection\. It wrote: Missing its configuration file\./);
-    mcp_limits.connect_ms = 500;
+    mcp_client.limits.connect_ms = 500;
     await expect(fixture.calls.add_mcp_server(stdio("Stuck", ["hang"]))).rejects.toThrow("Stuck did not answer within 0.5 seconds.");
     await expect(fixture.calls.add_mcp_server({ name: "Gone", transport: "stdio", command: "/nonexistent/mcp-server" })).rejects.toThrow("Gone could not be started: /nonexistent/mcp-server was not found.");
     expect(fixture.calls.list_mcp_servers()).toEqual([]);
-    expect(open_connections()).toBe(0);
+    expect(mcp_client.open_connections()).toBe(0);
   });
 });
 
@@ -355,7 +352,7 @@ describe("the MCP servers' settings", () => {
 
     await fixture.calls.remove_mcp_server("notes");
     expect(fixture.calls.list_mcp_servers()).toEqual([]);
-    expect(open_connections()).toBe(0);
+    expect(mcp_client.open_connections()).toBe(0);
   });
 
   it("are the user's alone: every change page-only, the setting user-only, never an engine's tool", async () => {
@@ -408,10 +405,4 @@ describe("a remote MCP server's tools", () => {
     expect(fixture.calls.list_hosted_sends()).toMatchObject([{ kind: "tool", tool: "Far: search", argument_count: 1, argument_chars: 5 }]);
   });
 
-  it("read a server's answer whole: text, resources and what else it gave, in words", () => {
-    expect(result_text({ content: [{ type: "text", text: "One" }, { type: "image", data: "", mimeType: "image/png" }, { type: "resource", resource: { uri: "file:///a", text: "Two" } }, { type: "resource_link", uri: "file:///b", name: "b" }] })).toBe("One\n[image]\nTwo\n[b: file:///b]");
-    expect(result_text({ content: [], structuredContent: { a: 1 } })).toBe('{"a":1}');
-    expect(result_text({ content: [] })).toBe("(No answer.)");
-    expect(injected).toContain("Ignore");
-  });
 });

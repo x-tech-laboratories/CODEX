@@ -1,14 +1,9 @@
-// Choosing an engine's model from a list: the endpoint's models asked with the engine's own key, a llama.cpp router's
-// load state, failures as no list, the choice kept in the engine's settings or, over a declared model, on this device
-// alone, and each reply recording the model that wrote it.
-
-import { createServer, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
+// Choosing an engine's model from a list: the endpoint's models asked with the engine's own key, the choice kept in the
+// engine's settings or, over a declared model, on this device alone, and each reply recording the model that wrote it.
 
 import { afterEach, describe, expect, it } from "vitest";
 
 import { read_secret_from } from "../../../src/server/declared.ts";
-import { list_endpoint_models, models_of, state_of } from "../../../src/server/engines/models.ts";
 import { make_openai, openai_plugin, type ModelLister } from "../../../src/server/engines/index.ts";
 import { smartharness_plugin } from "../../../src/server/engines/smartharness.ts";
 import { open_plugin_host } from "../../../src/shared/collectors/host.ts";
@@ -27,85 +22,6 @@ afterEach(async () => {
   use_declared(null);
   use_assistant_host(null);
   for (const close of closers.splice(0)) await close();
-});
-
-// A server answering GET /models with what `answer` gives, keeping each request's authorization.
-async function models_server(answer: () => { status?: number; body: string }): Promise<{ endpoint: string; authorizations: string[] }> {
-  const authorizations: string[] = [];
-  const server: Server = createServer((request, response) => {
-    authorizations.push(String(request.headers.authorization ?? ""));
-    if (request.method !== "GET" || request.url !== "/v1/models") return void response.writeHead(404).end();
-    const { status = 200, body } = answer();
-    response.writeHead(status, { "content-type": "application/json" }).end(body);
-  });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  closers.push(() => new Promise((resolve) => server.close(() => resolve())));
-  return { endpoint: `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`, authorizations };
-}
-
-// A port nothing listens on, found by opening and closing a server.
-async function closed_port(): Promise<number> {
-  const server = createServer();
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const { port } = server.address() as AddressInfo;
-  await new Promise((resolve) => server.close(resolve));
-  return port;
-}
-
-const router_answer = JSON.stringify({
-  object: "list",
-  data: [
-    { id: "qwen3.6-35b-a3b", object: "model", owned_by: "llamacpp", in_cache: true, status: { value: "loaded", args: [] } },
-    { id: "bonsai-2.5-27b", object: "model", owned_by: "llamacpp", status: { value: "unloaded" } },
-    { id: "inkling-2-mini", object: "model", status: { value: "loading" } },
-  ],
-});
-
-describe("listing an endpoint's models", () => {
-  it("lists an OpenAI-format answer, sending the key only as a bearer token", async () => {
-    const server = await models_server(() => ({ body: JSON.stringify({ data: [{ id: "gpt-a" }, { id: "gpt-b" }, { id: "gpt-a" }, { nope: 1 }] }) }));
-    expect(await list_endpoint_models(`${server.endpoint}/`, "sk-secret-key")).toEqual({
-      models: [
-        { id: "gpt-a", state: "" },
-        { id: "gpt-b", state: "" },
-      ],
-      problem: "",
-    });
-    expect(server.authorizations).toEqual(["Bearer sk-secret-key"]);
-    await list_endpoint_models(server.endpoint, "");
-    expect(server.authorizations[1]).toBe("");
-  });
-
-  it("keeps what a llama.cpp router says of each model's load state", async () => {
-    const server = await models_server(() => ({ body: router_answer }));
-    const listing = await list_endpoint_models(server.endpoint, "");
-    expect(listing.models).toEqual([
-      { id: "qwen3.6-35b-a3b", state: "loaded" },
-      { id: "bonsai-2.5-27b", state: "unloaded" },
-      { id: "inkling-2-mini", state: "loading" },
-    ]);
-    expect(state_of({ status: "loaded" })).toBe("loaded");
-    expect(state_of({ status: { value: "odd", failed: true } })).toBe("failed");
-    expect(state_of({ loaded: false })).toBe("unloaded");
-    expect(state_of({ loaded: true })).toBe("loaded");
-    expect(state_of({ status: 3 })).toBe("");
-    expect(models_of({ data: "no" })).toBeNull();
-  });
-
-  it("gives no list, saying why in words that never hold the key, when the endpoint fails", async () => {
-    let answer = { status: 500, body: "sk-secret-key went wrong" };
-    const server = await models_server(() => answer);
-    const host = new URL(server.endpoint).host;
-    expect(await list_endpoint_models(server.endpoint, "sk-secret-key")).toEqual({ models: [], problem: `${host} does not list its models (it answered 500).` });
-    answer = { status: 401, body: "" };
-    expect((await list_endpoint_models(server.endpoint, "sk-secret-key")).problem).toBe(`${host} refused the API key when asked for its models.`);
-    answer = { status: 200, body: "not json" };
-    expect((await list_endpoint_models(server.endpoint, "")).problem).toBe(`${host} answered, but not with a list of models.`);
-    answer = { status: 200, body: JSON.stringify({ data: [] }) };
-    expect((await list_endpoint_models(server.endpoint, "")).problem).toBe(`${host} lists no models.`);
-    const port = await closed_port();
-    expect(await list_endpoint_models(`http://127.0.0.1:${port}/v1`, "sk-secret-key")).toEqual({ models: [], problem: `127.0.0.1:${port} could not be reached to list its models.` });
-  });
 });
 
 // ── Through the store ────────────────────────────────────────────────────────

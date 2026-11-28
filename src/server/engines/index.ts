@@ -3,16 +3,16 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
+import { list_endpoint_models } from "@x-tech-laboratories/x-app/endpoint_models";
+import { is_local_endpoint } from "@x-tech-laboratories/x-app/endpoints";
 import { define_plugin, type SettingValues } from "@x-tech-laboratories/x-app/plugins";
 
 import type { ContextPlugin, ContextPluginApi } from "../../shared/collectors/host.ts";
 import { direct_defaults, run_direct, type ChatModel } from "../../shared/engines/direct.ts";
 import type { Engine, EngineEvent, EngineRequest, ModelListing, SpecialistSet, ToolSet } from "../../shared/engines/engine.ts";
-import { is_local_endpoint } from "../../shared/engines/hosting.ts";
 import { anthropic_engine_id, anthropic_manifest, openai_engine_id, openai_manifest } from "../../shared/engines/manifests.ts";
 import { AnthropicModel } from "./anthropic.ts";
 import { explain_failure, key_command_failure } from "./errors.ts";
-import { list_endpoint_models } from "./models.ts";
 import { OpenAiModel } from "./openai.ts";
 import { plugin_key, read_secret, type SecretReader } from "./secret_command.ts";
 

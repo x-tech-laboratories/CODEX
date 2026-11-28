@@ -19,7 +19,6 @@ import { chosen_model } from "../../../src/shared/engines/choices.ts";
 import type { ContextMethods } from "../../../src/shared/store.ts";
 import { data_watch, set_page_api } from "../../../src/web/api.ts";
 import { AssistantPane } from "../../../src/web/assistant/AssistantPane.tsx";
-import { may_load, model_label } from "../../../src/web/engines/ModelPicker.tsx";
 import { forget_page_plugins } from "../../../src/web/plugins/plugins.tsx";
 import { SettingsView } from "../../../src/web/settings/SettingsView.tsx";
 import { start_fixture, type Fixture } from "../../fixtures/assistant_fixture.ts";
@@ -150,12 +149,4 @@ describe("the pane's model picker", () => {
     expect(screen.queryByLabelText("Model")).toBeNull();
   });
 
-  it("knows when a model may have to load", () => {
-    const listing = { plugin_id: "p", model: "a", declared_model: "", problem: "", models: [{ id: "a", state: "loaded" as const }, { id: "b", state: "" as const }] };
-    expect(may_load(listing, "a", true)).toBe(false);
-    expect(may_load(listing, "b", true)).toBe(true);
-    expect(may_load(listing, "b", false)).toBe(false);
-    expect(may_load(null, "c", false)).toBe(false);
-    expect(model_label({ id: "x", state: "failed" })).toBe("x (failed to load)");
-  });
 });

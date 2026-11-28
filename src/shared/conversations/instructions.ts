@@ -8,6 +8,7 @@
 
 import { eq } from "@x-tech-laboratories/x-app/drizzle";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
+import { untrusted_block } from "@x-tech-laboratories/x-app/untrusted_text";
 
 import { blueprint_collector } from "../blueprints/model.ts";
 import type { CollectorSummary } from "../collectors/collector.ts";
@@ -15,7 +16,6 @@ import { contexts_feature } from "../contexts/store.ts";
 import { context_or_global, global_context_id, type ContextItem } from "../contexts/model.ts";
 import { contexts } from "../contexts/schema.ts";
 import { drizzle_of } from "../feature.ts";
-import { untrusted_block } from "../engines/untrusted.ts";
 import { finding_collector } from "../interests/model.ts";
 import { fill, fill_each, prompts } from "../prompts/prompts.ts";
 import { item_sources, local_screen, may_send, screen_sourced, withheld_line, type Screen, type Screened } from "../privacy/screen.ts";

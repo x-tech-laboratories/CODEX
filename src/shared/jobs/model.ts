@@ -1,12 +1,19 @@
 // The shapes the jobs store hands the page and other programs: the assistant's own recurring work, its runs, and the
 // switches and caps that let it run at all. The page imports only these types.
 
+// ── Imports ──────────────────────────────────────────────────────────────────
+
+import type { RunSchedule, ScheduleLimits } from "@x-tech-laboratories/x-app/cron";
+
 // ── Schedules ────────────────────────────────────────────────────────────────
 
-export type IntervalUnit = "minutes" | "hours" | "days";
+export type { IntervalUnit } from "@x-tech-laboratories/x-app/cron";
 
 // Every so many minutes, hours or days; or at a time of day on the weekdays chosen (0 is Sunday).
-export type JobSchedule = { kind: "every"; every: number; unit: IntervalUnit } | { kind: "at"; time: string; weekdays: number[] };
+export type JobSchedule = RunSchedule;
+
+// A job runs at most every 5 minutes.
+export const job_schedule_limits: ScheduleLimits = { min_minutes: 5 };
 
 // ── Jobs ─────────────────────────────────────────────────────────────────────
 

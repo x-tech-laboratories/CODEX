@@ -3,6 +3,8 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
+import { ContextOverflow, PlainFailure, type PlainError } from "@x-tech-laboratories/x-app/endpoints";
+
 import type { EngineEvent, EngineRequest, EngineTools, SpecialistSet, ToolDefinition, ToolSet } from "./engine.ts";
 import { calibrate, chars_per_token, default_chars_per_token, fit_request, least_ratio, refused, tools_chars, type Fit } from "./fitting.ts";
 
@@ -47,33 +49,6 @@ export interface ChatCompletion {
 // One call to a model, such as Anthropic's Messages API or an OpenAI-compatible chat completion.
 export interface ChatModel {
   complete(request: ChatRequest): Promise<ChatCompletion>;
-}
-
-// The engine refused a request as larger than its context, with the size it counted when it said.
-export class ContextOverflow extends Error {
-  readonly prompt_tokens: number | null;
-
-  constructor(message: string, prompt_tokens: number | null = null) {
-    super(message);
-    this.name = "ContextOverflow";
-    this.prompt_tokens = prompt_tokens;
-  }
-}
-
-// A failure put in plain words, with the raw detail behind it.
-export interface PlainError {
-  message: string;
-  detail?: string;
-}
-
-export class PlainFailure extends Error {
-  readonly detail: string | undefined;
-
-  constructor(message: string, detail?: string) {
-    super(message);
-    this.name = "PlainFailure";
-    this.detail = detail;
-  }
 }
 
 export interface DirectOptions {

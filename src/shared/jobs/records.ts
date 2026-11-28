@@ -2,6 +2,8 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
+import { checked_schedule, describe_schedule, next_due } from "@x-tech-laboratories/x-app/cron";
+import { start_of_day } from "@x-tech-laboratories/x-app/dates";
 import { and, asc, desc, eq, gte, inArray, like, ne, not } from "@x-tech-laboratories/x-app/drizzle";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
@@ -9,8 +11,7 @@ import { contexts } from "../contexts/schema.ts";
 import { context_or_global } from "../contexts/model.ts";
 import { drizzle_of, new_id } from "../feature.ts";
 import { read_setting, write_setting } from "../settings.ts";
-import { background_defaults, background_settings, default_limits, maintenance_prefix, type BackgroundDevice, type Job, type JobFields, type JobLimits, type JobMaker, type JobRun, type JobRunOutcome, type JobSchedule } from "./model.ts";
-import { checked_schedule, describe_schedule, next_due, start_of_day } from "./schedule.ts";
+import { background_defaults, background_settings, default_limits, job_schedule_limits, maintenance_prefix, type BackgroundDevice, type Job, type JobFields, type JobLimits, type JobMaker, type JobRun, type JobRunOutcome, type JobSchedule } from "./model.ts";
 import { background_devices, job_checks, job_device, job_runs, jobs } from "./schema.ts";
 
 // ── Checking ─────────────────────────────────────────────────────────────────
@@ -45,7 +46,7 @@ export function checked_fields(database: SqlDatabase, given: Partial<JobFields>,
     title,
     instruction,
     context_id,
-    schedule: checked_schedule(given.schedule ?? base?.schedule),
+    schedule: checked_schedule(given.schedule ?? base?.schedule, job_schedule_limits),
     only_when_changed: Boolean(given.only_when_changed ?? base?.only_when_changed ?? false),
     limits: checked_limits(given.limits, base?.limits ?? default_limits),
   };
@@ -64,7 +65,7 @@ export function job_row(database: SqlDatabase, id: string): JobRow {
 
 export function schedule_of(row: JobRow): JobSchedule {
   try {
-    return checked_schedule(JSON.parse(row.schedule));
+    return checked_schedule(JSON.parse(row.schedule), job_schedule_limits);
   } catch {
     return { kind: "every", every: 1, unit: "days" };
   }
@@ -125,7 +126,7 @@ export function note_check(database: SqlDatabase, job_id: string, at: string, ma
 // assistant's own jobs on every device together, the maintenance jobs, with budgets of their own, left out; a device
 // given counts only its runs.
 export function counted_today(database: SqlDatabase, now: number, job_id?: string, device?: string): { runs: number; tokens: number; rounds: number; items: number } {
-  const since = new Date(start_of_day(now)).toISOString();
+  const since = start_of_day(new Date(now)).toISOString();
   const rows = drizzle_of(database)
     .select({ input: job_runs.input_tokens, output: job_runs.output_tokens, rounds: job_runs.rounds, items: job_runs.items })
     .from(job_runs)

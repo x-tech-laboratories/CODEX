@@ -1,4 +1,4 @@
-// The Web tool plugin: the address guard on its own, reading pages from a fake web server and searching a fake SearXNG
+// The Web tool plugin: reading pages from a fake web server and searching a fake SearXNG
 // instance, both on random ports on this machine, which only the tests' own allowance lets the guard reach.
 
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
@@ -6,73 +6,14 @@ import type { AddressInfo } from "node:net";
 
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
-import { checked_web_address, is_public_address, ports_of, public_addresses } from "../../../src/server/tools/address_guard.ts";
 import { fetch_page, search_address, search_web, web_plugin, web_tools, type WebOptions } from "../../../src/server/tools/web.ts";
 import { use_assistant_host } from "../../../src/shared/conversations/host.ts";
 import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
-import { html_to_text, unescape_html } from "../../../src/shared/tools/html_text.ts";
 import { start_fixture } from "../../fixtures/assistant_fixture.ts";
 
 afterEach(async () => {
   await wait_for_runs();
   use_assistant_host(null);
-});
-
-// ── The guard ────────────────────────────────────────────────────────────────
-
-describe("the address guard", () => {
-  it("knows public addresses from loopback, private, link-local and other ranges, in IPv4 and IPv6", () => {
-    for (const address of ["93.184.216.34", "8.8.8.8", "2606:4700:4700::1111", "::ffff:8.8.8.8", "64:ff9b::808:808"]) expect(is_public_address(address), address).toBe(true);
-    for (const address of [
-      "127.0.0.1", "10.1.2.3", "172.16.0.1", "192.168.1.1", "169.254.169.254", "100.64.0.1", "0.0.0.0", "224.0.0.1", "255.255.255.255", "198.18.0.1",
-      "::1", "::", "fe80::1", "fc00::1", "fd12:3456::1", "ff02::1", "::ffff:127.0.0.1", "::ffff:7f00:1", "::127.0.0.1", "64:ff9b::7f00:1", "64:ff9b::10.0.0.1", "2001:db8::1", "fe80::1%eth0", "not an address",
-    ]) {
-      expect(is_public_address(address), address).toBe(false);
-    }
-  });
-
-  it("takes only whole http and https addresses, without a name or password, on the usual ports unless allowed", () => {
-    expect(checked_web_address("https://example.org/a#b").href).toBe("https://example.org/a");
-    expect(checked_web_address("http://example.org:80/").href).toBe("http://example.org/");
-    expect(() => checked_web_address("example.org")).toThrow("Give a whole web address");
-    expect(() => checked_web_address("file:///etc/passwd")).toThrow("Only http and https addresses can be read, not file.");
-    expect(() => checked_web_address("ftp://example.org/")).toThrow("not ftp");
-    expect(() => checked_web_address(["https://someone", "word@example.org/"].join(":"))).toThrow("name or password");
-    expect(() => checked_web_address("https://someone@example.org/")).toThrow("name or password");
-    expect(() => checked_web_address("https://example.org:8443/")).toThrow("Port 8443 is not allowed");
-    expect(checked_web_address("https://example.org:8443/", { allowed_ports: ports_of("8080, 8443") }).port).toBe("8443");
-    expect([...ports_of("80 x 70000, 8080;-1")]).toEqual([80, 8080]);
-  });
-
-  it("refuses a name that resolves to any address not public, and lets a test allow one only by its own allowance", async () => {
-    const answers: Record<string, string[]> = { "public.test": ["93.184.216.34"], "mixed.test": ["93.184.216.34", "10.0.0.5"], "nothing.test": [] };
-    const resolve = async (host: string) => answers[host] ?? Promise.reject(new Error("NXDOMAIN"));
-    expect(await public_addresses("public.test", { resolve })).toEqual(["93.184.216.34"]);
-    await expect(public_addresses("mixed.test", { resolve })).rejects.toThrow("mixed.test is not a public address (it leads to 10.0.0.5)");
-    await expect(public_addresses("nothing.test", { resolve })).rejects.toThrow("could not be found");
-    await expect(public_addresses("gone.test", { resolve })).rejects.toThrow("The host gone.test could not be found.");
-    await expect(public_addresses("[::1]", { resolve })).rejects.toThrow("is not a public address");
-    await expect(public_addresses("127.0.0.1")).rejects.toThrow("is not a public address");
-    expect(await public_addresses("127.0.0.1", { allow_address: (address) => address === "127.0.0.1" })).toEqual(["127.0.0.1"]);
-    await expect(public_addresses("127.0.0.2", { allow_address: (address) => address === "127.0.0.1" })).rejects.toThrow("is not a public address");
-  });
-});
-
-// ── Page text ────────────────────────────────────────────────────────────────
-
-describe("a page's readable text", () => {
-  it("is its title, then a block to a line, links as plain text with their addresses, scripts and styles left out", () => {
-    const page = html_to_text(
-      `<html><head><title>Tiles &amp; grout</title><style>p{color:red}</style><script>alert("<p>x</p>")</script></head>
-       <body><h1>Laying tiles</h1><p>Start <b>from</b> the middle.<br>Use <a href="/spacers">spacers</a> and <a href="https://example.org/grout">https://example.org/grout</a>.</p>
-       <ul><li>One</li><li>Two &#8217;s</li></ul><!-- hidden --><svg><text>drawing</text></svg><a href="mailto:a@b.c">mail</a><a href="/empty"></a></body></html>`,
-      "https://tiles.example/guide/",
-    );
-    expect(page.title).toBe("Tiles & grout");
-    expect(page.text).toBe(["Laying tiles", "Start from the middle.", "Use spacers (https://tiles.example/spacers) and https://example.org/grout.", "One", "Two ’s", "mailhttps://tiles.example/empty"].join("\n"));
-    expect(unescape_html("&lt;&#x41;&#0;&unknown;&NBSP;")).toBe("<A�&unknown; ");
-    expect(html_to_text("<p>Unclosed <script>never closed").text).toBe("Unclosed");
-  });
 });
 
 // ── Fake servers ─────────────────────────────────────────────────────────────
@@ -144,7 +85,7 @@ describe("web_fetch", () => {
     const { allow_address: _, ...without } = web_options();
     await expect(fetch_page(`http://127.0.0.1:${port}/`, settings(), signal(), without)).rejects.toThrow("is not a public address");
     await expect(fetch_page(`http://pages.test:${port}/`, settings(), signal(), without)).rejects.toThrow("is not a public address");
-    await expect(fetch_page(`http://pages.test:${port}/`, {}, signal(), web_options())).rejects.toThrow(`Port ${port} is not allowed`);
+    await expect(fetch_page(`http://pages.test:${port}/`, {}, signal(), web_options())).rejects.toThrow(`Port ${port} is not allowed; only 80 and 443 are, unless the user lists others in the Web plugin's settings.`);
     expect(seen.length).toBe(before);
   });
 
