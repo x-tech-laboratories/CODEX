@@ -777,9 +777,11 @@ describe("the search index", () => {
 });
 
 describe("sync between devices", () => {
+  // How far each device's changes were sent, as a paired device keeps for each of its peers.
+  const pushed = new WeakMap<object, number>();
   function push(from: Fixture, to: Fixture): void {
-    const outgoing = sync_engine.collect_unpushed_changes(from.database);
-    sync_engine.write_state(from.database, { pushed_seq: outgoing.up_to_seq });
+    const outgoing = sync_engine.collect_changes_since(from.database, pushed.get(from.database) ?? 0, "");
+    pushed.set(from.database, outgoing.up_to_seq);
     sync_engine.apply_changes(to.database, outgoing.changes);
   }
 

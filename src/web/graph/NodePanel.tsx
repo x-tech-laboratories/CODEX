@@ -5,11 +5,11 @@
 // ── Imports ──────────────────────────────────────────────────────────────────
 
 import { useEffect, useState } from "react";
-import { Badge } from "@x-tech-laboratories/x-libs/web/react/badges";
-import { Dialog, confirm_dialog, open_dialog } from "@x-tech-laboratories/x-libs/web/react/dialog";
-import { SearchBox, Select } from "@x-tech-laboratories/x-libs/web/react/controls";
-import { FormRow, Section } from "@x-tech-laboratories/x-libs/web/react/layout";
-import { Loaded } from "@x-tech-laboratories/x-libs/web/react/states";
+import { Badge } from "@x-tech-laboratories/x-app/web/react/badges";
+import { Dialog, confirm_dialog, open_dialog } from "@x-tech-laboratories/x-app/web/react/dialog";
+import { SearchBox, Select } from "@x-tech-laboratories/x-app/web/react/controls";
+import { FormRow, Section } from "@x-tech-laboratories/x-app/web/react/layout";
+import { Loaded } from "@x-tech-laboratories/x-app/web/react/states";
 
 import { link_types, type GraphLink, type GraphNode, type LinkType, type NodeLink } from "../../shared/graph/model.ts";
 import type { SearchHit } from "../../shared/search/model.ts";

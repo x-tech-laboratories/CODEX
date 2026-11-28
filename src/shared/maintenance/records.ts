@@ -3,8 +3,8 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { and, desc, eq, gte, like, lt } from "@x-tech-laboratories/x-libs/drizzle";
-import type { SqlDatabase } from "@x-tech-laboratories/x-libs/sql";
+import { and, desc, eq, gte, like, lt } from "@x-tech-laboratories/x-app/drizzle";
+import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { drizzle_of, new_id } from "../feature.ts";
 import { maintenance_prefix, type JobRun, type JobRunOutcome } from "../jobs/model.ts";

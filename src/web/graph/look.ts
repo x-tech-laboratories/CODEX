@@ -3,7 +3,7 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import type { GraphKind, GraphLinkData, GraphNodeData, GraphTone } from "@x-tech-laboratories/x-libs/web/react/graph";
+import type { GraphKind, GraphLinkData, GraphNodeData, GraphTone } from "@x-tech-laboratories/x-app/web/react/graph";
 
 import { symmetric_link_types, type GraphLink, type GraphNode, type GraphView, type LinkType, type MadeBy } from "../../shared/graph/model.ts";
 import { look_of } from "../contexts/kinds.tsx";

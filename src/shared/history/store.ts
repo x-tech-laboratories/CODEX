@@ -4,9 +4,9 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { create_history, type History, type HistoryWatch, type Version, type VersionKind } from "@x-tech-laboratories/x-libs/history";
-import { settings_of } from "@x-tech-laboratories/x-libs/settings";
-import type { SqlDatabase } from "@x-tech-laboratories/x-libs/sql";
+import { create_history, type History, type HistoryWatch, type Version, type VersionKind } from "@x-tech-laboratories/x-app/history";
+import { read_setting, write_setting } from "@x-tech-laboratories/x-app/settings";
+import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { id_of, text } from "../api_schemas.ts";
 import { define_feature } from "../feature.ts";
@@ -171,18 +171,26 @@ export function history_of(kind: string): History<Snapshot> {
 
 export const history_tables = [...histories.values()].map((history) => history.synced_table);
 
-export const history_setting_defaults = {
-  // Versions older than this are pruned, each item keeping its newest.
-  "history.keep_days": 180,
-};
+// How many days of versions CODEX keeps unless the user chose, under the base app's history_days.
+export const default_keep_days = 180;
+
+// The setting an older CODEX kept the days under, before the base app's history_days.
+const old_keep_days_setting = "history.keep_days";
 
 function keep_days(database: SqlDatabase): number {
-  const row = database.prepare("SELECT value FROM settings WHERE key = 'history.keep_days'").get() as { value: string } | undefined;
-  const days = row ? Number(JSON.parse(row.value)) : history_setting_defaults["history.keep_days"];
-  return Number.isFinite(days) && days > 0 ? days : history_setting_defaults["history.keep_days"];
+  const days = Number(read_setting(database, "history_days") ?? default_keep_days);
+  return Number.isFinite(days) && days > 0 ? days : default_keep_days;
 }
 
-// Run each time the database opens, before sync installs, since the versions tables sync too.
+// The days an older CODEX kept, when the user chose some, move to the base's history_days once.
+function move_keep_days(database: SqlDatabase): void {
+  if (read_setting(database, "history_days") !== undefined) return;
+  const old = Number(read_setting(database, old_keep_days_setting));
+  if (Number.isFinite(old) && old > 0) write_setting(database, "history_days", old);
+}
+
+// Run each time the database opens, before sync installs, since the versions tables sync too; the base app does this
+// for CODEX's histories, and tests that open a store of their own call it.
 export function install_history(database: SqlDatabase): void {
   for (const history of histories.values()) history.install(database);
   prune_history(database);
@@ -195,10 +203,14 @@ export function prune_history(database: SqlDatabase, now = Date.now()): void {
 
 const pruned_at = new WeakMap<SqlDatabase, number>();
 
-// Saves a version of every item a write touched; run after each write, however it was made. Old versions go at most
-// once a day too, so a server that runs for weeks still prunes.
+// Saves a version of every item a write touched; the base app does this after every call, and tests call it.
 export function record_history(database: SqlDatabase, now = Date.now()): void {
   for (const history of histories.values()) history.record(database);
+  prune_daily(database, now);
+}
+
+// Old versions go at most once a day after a write, so a server that runs for weeks still prunes.
+function prune_daily(database: SqlDatabase, now = Date.now()): void {
   const last = pruned_at.get(database);
   if (last !== undefined && now - last < 24 * 60 * 60 * 1000) return;
   pruned_at.set(database, now);
@@ -243,8 +255,11 @@ const kinds = item_kinds.map((item) => item.kind);
 export const history_feature = define_feature({
   id: "history",
   migrations: [],
-  tables: history_tables,
-  settings: settings_of(history_setting_defaults),
+  tables: [],
+  // The base app installs, records, forgets on sync and prunes them under history_days.
+  histories: [...histories.values()],
+  on_open: move_keep_days,
+  after_write: (database) => prune_daily(database),
   methods: {
     list_item_history: (database: SqlDatabase, kind: string, item_id: string): ItemChange[] => {
       const { item, history } = kind_of(kind);

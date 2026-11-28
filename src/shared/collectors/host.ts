@@ -4,8 +4,8 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { create_plugin_host, type Plugin, type PluginHost, type PluginRecords, type PluginStorage } from "@x-tech-laboratories/x-libs/plugins";
-import type { SqlDatabase } from "@x-tech-laboratories/x-libs/sql";
+import { create_plugin_host, type Plugin, type PluginHost, type PluginRecords, type PluginStorage } from "@x-tech-laboratories/x-app/plugins";
+import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { blueprints_plugin } from "../blueprints/collector.ts";
 import { with_declared, without_declared, declarations } from "../declared/current.ts";

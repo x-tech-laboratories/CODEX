@@ -1,6 +1,6 @@
 // Written by x-libs-bundle-migrations from the migration folders beside it; run it again after drizzle-kit generate.
 
-import type { DrizzleMigration } from "@x-tech-laboratories/x-libs/drizzle";
+import type { DrizzleMigration } from "@x-tech-laboratories/x-app/drizzle";
 
 export const migrations: DrizzleMigration[] = [
   {

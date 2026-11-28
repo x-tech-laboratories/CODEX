@@ -5,9 +5,9 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { and, eq, inArray, like, or, sql } from "@x-tech-laboratories/x-libs/drizzle";
-import { item_calls, history_item_changes, type DeletedItem, type ItemFields, type ItemMethods, type ItemTextFields, type ItemTextMethods } from "@x-tech-laboratories/x-libs/items";
-import { in_transaction, type SqlDatabase } from "@x-tech-laboratories/x-libs/sql";
+import { and, eq, inArray, like, or, sql } from "@x-tech-laboratories/x-app/drizzle";
+import { item_calls, history_item_changes, type DeletedItem, type ItemFields, type ItemMethods, type ItemTextFields, type ItemTextMethods } from "@x-tech-laboratories/x-app/items";
+import { in_transaction, type SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { blueprints } from "../blueprints/schema.ts";
 import { context_items, contexts, items } from "../contexts/schema.ts";

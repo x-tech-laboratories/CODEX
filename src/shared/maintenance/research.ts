@@ -5,7 +5,7 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import type { SqlDatabase } from "@x-tech-laboratories/x-libs/sql";
+import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { add_conversation_record, has_conversation, rename_conversation_record } from "../conversations/records.ts";
 import { find_engine, start_run, stop_run_of, type RunEnd } from "../conversations/run.ts";

@@ -4,15 +4,15 @@
 // ── Imports ──────────────────────────────────────────────────────────────────
 
 import { CalendarClock } from "lucide-react";
-import { Chip, Chips, StateBadge } from "@x-tech-laboratories/x-libs/web/react/badges";
-import { Switch } from "@x-tech-laboratories/x-libs/web/react/controls";
-import { confirm_dialog } from "@x-tech-laboratories/x-libs/web/react/dialog";
-import { AddIcon, HistoryIcon, Icon, MoreIcon } from "@x-tech-laboratories/x-libs/web/react/icons";
-import { PageHeading, Section } from "@x-tech-laboratories/x-libs/web/react/layout";
-import { open_context_menu } from "@x-tech-laboratories/x-libs/web/react/menus";
-import { Empty, Loaded } from "@x-tech-laboratories/x-libs/web/react/states";
-import { stamp, until } from "@x-tech-laboratories/x-libs/web/format";
-import { Age } from "@x-tech-laboratories/x-libs/web/react/time";
+import { Chip, Chips, StateBadge } from "@x-tech-laboratories/x-app/web/react/badges";
+import { Switch } from "@x-tech-laboratories/x-app/web/react/controls";
+import { confirm_dialog } from "@x-tech-laboratories/x-app/web/react/dialog";
+import { AddIcon, HistoryIcon, Icon, MoreIcon } from "@x-tech-laboratories/x-app/web/react/icons";
+import { PageHeading, Section } from "@x-tech-laboratories/x-app/web/react/layout";
+import { open_context_menu } from "@x-tech-laboratories/x-app/web/react/menus";
+import { Empty, Loaded } from "@x-tech-laboratories/x-app/web/react/states";
+import { stamp, until } from "@x-tech-laboratories/x-app/web/format";
+import { Age } from "@x-tech-laboratories/x-app/web/react/time";
 
 import { conversation_route } from "../../shared/conversations/model.ts";
 import type { BackgroundState, Job, JobRun, JobRunOutcome } from "../../shared/jobs/model.ts";

@@ -2,7 +2,7 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { index, integer, sqliteTable, text } from "@x-tech-laboratories/x-libs/drizzle";
+import { index, integer, sqliteTable, text } from "@x-tech-laboratories/x-app/drizzle";
 
 // ── Tables ───────────────────────────────────────────────────────────────────
 

@@ -4,11 +4,11 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { NumberField, Select, Switch } from "@x-tech-laboratories/x-libs/web/react/controls";
-import { SettingsDialogRow } from "@x-tech-laboratories/x-libs/web/react/dialog";
-import { SettingRow, type SettingsSection } from "@x-tech-laboratories/x-libs/web/react/layout";
-import { Loaded } from "@x-tech-laboratories/x-libs/web/react/states";
-import { Age } from "@x-tech-laboratories/x-libs/web/react/time";
+import { NumberField, Select, Switch } from "@x-tech-laboratories/x-app/web/react/controls";
+import { SettingsDialogRow } from "@x-tech-laboratories/x-app/web/react/dialog";
+import { SettingRow, type SettingsSection } from "@x-tech-laboratories/x-app/web/react/layout";
+import { Loaded } from "@x-tech-laboratories/x-app/web/react/states";
+import { Age } from "@x-tech-laboratories/x-app/web/react/time";
 
 import { background_settings, type BackgroundState, type JobRun } from "../../shared/jobs/model.ts";
 import { budget_bounds, type BudgetName, type MaintenanceJobEntry, type MaintenanceKey } from "../../shared/maintenance/model.ts";

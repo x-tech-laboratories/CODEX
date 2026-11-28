@@ -8,7 +8,7 @@ import { homedir } from "node:os";
 import { basename, dirname, extname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { define_plugin, type SettingValues } from "@x-tech-laboratories/x-libs/plugins";
+import { define_plugin, type SettingValues } from "@x-tech-laboratories/x-app/plugins";
 
 import type { FoundItem } from "../../shared/collectors/collector.ts";
 import type { ContextPluginApi } from "../../shared/collectors/host.ts";

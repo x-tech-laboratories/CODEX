@@ -2,7 +2,7 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { backup_naming, default_backup_schedule, type BackupSchedule } from "@x-tech-laboratories/x-libs/backups";
+import { backup_naming, default_backup_schedule, type BackupSchedule } from "@x-tech-laboratories/x-app/backups";
 
 // ── Backups ──────────────────────────────────────────────────────────────────
 

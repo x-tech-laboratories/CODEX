@@ -3,7 +3,7 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import type { SqlDatabase } from "@x-tech-laboratories/x-libs/sql";
+import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import type { Caller } from "../caller.ts";
 import type { ConversationEvent } from "./model.ts";

@@ -6,10 +6,10 @@
 
 import { useState, type FormEvent } from "react";
 
-import { NumberField } from "@x-tech-laboratories/x-libs/web/react/controls";
-import { Dialog, open_dialog } from "@x-tech-laboratories/x-libs/web/react/dialog";
-import { FormRow, SettingRow, type SettingsSection } from "@x-tech-laboratories/x-libs/web/react/layout";
-import { Loaded } from "@x-tech-laboratories/x-libs/web/react/states";
+import { NumberField } from "@x-tech-laboratories/x-app/web/react/controls";
+import { Dialog, open_dialog } from "@x-tech-laboratories/x-app/web/react/dialog";
+import { FormRow, SettingRow, type SettingsSection } from "@x-tech-laboratories/x-app/web/react/layout";
+import { Loaded } from "@x-tech-laboratories/x-app/web/react/states";
 
 import { interest_settings, longest_topic, max_accepted_bounds, type Interest, type InterestState } from "../../shared/interests/model.ts";
 import { calls, data_watch, succeeds, use_data } from "../api.ts";

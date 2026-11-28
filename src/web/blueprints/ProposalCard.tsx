@@ -4,7 +4,7 @@
 // ── Imports ──────────────────────────────────────────────────────────────────
 
 import { useState } from "react";
-import { Markdown } from "@x-tech-laboratories/x-libs/web/react/markdown";
+import { Markdown } from "@x-tech-laboratories/x-app/web/react/markdown";
 
 import { line_diff } from "../../shared/blueprints/diff.ts";
 import { blueprint_route, type BlueprintProposal } from "../../shared/blueprints/model.ts";

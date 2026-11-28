@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 // Settings → Assistant → Interests: the list with states, accepting with the exact topic shown and editable, pausing,
 // dropping, adding one, and the cap; and a proposed interest in the Inbox, accepted only through the same dialog.
-import "@x-tech-laboratories/x-libs/web/react/test_stubs";
+import "@x-tech-laboratories/x-app/web/react/test_stubs";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
-import type { Client } from "@x-tech-laboratories/x-libs/electron/bridge";
-import { Dialogs } from "@x-tech-laboratories/x-libs/web/react/dialog";
+import type { Client } from "@x-tech-laboratories/x-app/electron/bridge";
+import { Dialogs } from "@x-tech-laboratories/x-app/web/react/dialog";
 
 import { use_assistant_host } from "../../../src/shared/conversations/host.ts";
 import type { Interest } from "../../../src/shared/interests/model.ts";
@@ -28,7 +28,7 @@ function open_page(page: "settings" | "inbox" = "settings", seed: (fixture: Fixt
   const fixture = start_fixture({ on_announce: () => data_watch.bump() });
   seed(fixture);
   const calls = Object.fromEntries(Object.entries(fixture.calls).map(([name, call]) => [name, async (...args: unknown[]) => (call as (...args: unknown[]) => unknown)(...args)]));
-  set_page_api({ host: "web", calls: calls as unknown as Client<ContextMethods>, device: null, on_change: () => () => undefined, on_conversation: () => () => undefined });
+  set_page_api({ host: "web", calls: calls as unknown as Client<ContextMethods>, device: null, backups: null, on_change: () => () => undefined, on_event: () => () => undefined });
   render(
     <>
       {page === "settings" ? <SettingsView /> : <InboxPage />}

@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
-import "@x-tech-laboratories/x-libs/web/react/test_stubs";
+import "@x-tech-laboratories/x-app/web/react/test_stubs";
 import { DatabaseSync } from "node:sqlite";
 
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
-import type { Client } from "@x-tech-laboratories/x-libs/electron/bridge";
-import { Dialogs } from "@x-tech-laboratories/x-libs/web/react/dialog";
+import type { Client } from "@x-tech-laboratories/x-app/electron/bridge";
+import { Dialogs } from "@x-tech-laboratories/x-app/web/react/dialog";
 
 import { bind_methods, open_store, type ContextMethods } from "../../../src/shared/store.ts";
 import { set_page_api } from "../../../src/web/api.ts";
@@ -23,8 +23,9 @@ function fake_page(): ContextMethods {
     host: "desktop",
     calls: calls as unknown as Client<ContextMethods>,
     device: null,
+    backups: null,
     on_change: (listener: () => void) => (listeners.add(listener), () => listeners.delete(listener)),
-    on_conversation: () => () => undefined,
+    on_event: () => () => undefined,
   });
   return methods;
 }

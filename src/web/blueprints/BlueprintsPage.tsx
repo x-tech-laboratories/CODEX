@@ -3,10 +3,10 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { Chip, Chips } from "@x-tech-laboratories/x-libs/web/react/badges";
-import { AddIcon, Icon } from "@x-tech-laboratories/x-libs/web/react/icons";
-import { PageHeading, Section } from "@x-tech-laboratories/x-libs/web/react/layout";
-import { Empty, Loaded } from "@x-tech-laboratories/x-libs/web/react/states";
+import { Chip, Chips } from "@x-tech-laboratories/x-app/web/react/badges";
+import { AddIcon, Icon } from "@x-tech-laboratories/x-app/web/react/icons";
+import { PageHeading, Section } from "@x-tech-laboratories/x-app/web/react/layout";
+import { Empty, Loaded } from "@x-tech-laboratories/x-app/web/react/states";
 import { ScrollText } from "lucide-react";
 
 import { blueprint_route, type BlueprintSummary } from "../../shared/blueprints/model.ts";

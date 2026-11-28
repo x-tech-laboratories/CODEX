@@ -4,7 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { define_plugin } from "@x-tech-laboratories/x-libs/plugins";
+import { define_plugin } from "@x-tech-laboratories/x-app/plugins";
 
 import { openai_embedder_plugin } from "../../../src/server/embedders/openai.ts";
 import type { FoundItem } from "../../../src/shared/collectors/collector.ts";

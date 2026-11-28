@@ -7,13 +7,14 @@ in `legacy/`, where nothing builds it.
 
 ## One page, two hosts
 
-The page in `src/web` is the same React tree in a browser and in the desktop app. At start, `src/web/main.tsx` picks
-the host it runs on and hands the page a `PageApi` (`src/shared/page_api.ts`):
+The page in `src/web` is the same React tree in a browser and in the desktop app. CODEX runs on X-App's base app:
+`src/shared/store.ts` defines it with `define_app`, and `src/web/main.tsx` calls `render_app`, which picks the host it
+runs on and hands the page the base app's `PageApi`:
 
 | Host    | Where the data is                         | How a call travels                                                              | Sync                               |
 | ------- | ----------------------------------------- | ------------------------------------------------------------------------------- | ---------------------------------- |
 | web     | the server's SQLite file                  | `POST api/call/<method>` with the arguments as JSON                             | none; the browser is online        |
-| desktop | `codex.db` in Electron's profile folder | IPC through the preload to the main process, then HTTP over the daemon's socket | X-Libs `sync_client` in the daemon |
+| desktop | `codex.db` in Electron's profile folder | IPC through the preload to the main process, then HTTP over the daemon's socket | X-App `sync_peer` in the daemon, paired with the other devices and the server |
 
 Views call `calls().<method>(...)` from `src/web/api.ts` and load with `use_data`, which reloads quietly whenever
 `data_watch` is bumped: after this page writes, and when another page or device changed something.

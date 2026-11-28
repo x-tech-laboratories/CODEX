@@ -3,7 +3,7 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { item_link } from "@x-tech-laboratories/x-libs/items";
+import { item_link } from "@x-tech-laboratories/x-app/items";
 
 import type { Proposal } from "../policy/model.ts";
 import type { TaskStep } from "./task_list.ts";

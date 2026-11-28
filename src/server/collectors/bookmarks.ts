@@ -9,7 +9,7 @@ import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
-import { define_plugin, type SettingValues } from "@x-tech-laboratories/x-libs/plugins";
+import { define_plugin, type SettingValues } from "@x-tech-laboratories/x-app/plugins";
 
 import type { Feed, FoundItem } from "../../shared/collectors/collector.ts";
 import type { ContextPluginApi } from "../../shared/collectors/host.ts";

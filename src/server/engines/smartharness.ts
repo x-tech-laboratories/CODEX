@@ -6,7 +6,7 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { define_plugin, type SettingValues } from "@x-tech-laboratories/x-libs/plugins";
+import { define_plugin, type SettingValues } from "@x-tech-laboratories/x-app/plugins";
 import type { ChatCompletion as HarnessCompletion, ChatCompletionRequest, ChatModel as HarnessModel } from "@x-tech-laboratories/smartharness/model";
 import type { Section } from "@x-tech-laboratories/smartharness/contextBudget";
 import type { McpServerSettings } from "@x-tech-laboratories/smartharness/settings";

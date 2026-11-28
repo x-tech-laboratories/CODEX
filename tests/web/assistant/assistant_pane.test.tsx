@@ -1,14 +1,15 @@
 // @vitest-environment jsdom
-import "@x-tech-laboratories/x-libs/web/react/test_stubs";
+import "@x-tech-laboratories/x-app/web/react/test_stubs";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { Client } from "@x-tech-laboratories/x-libs/electron/bridge";
-import { Dialogs } from "@x-tech-laboratories/x-libs/web/react/dialog";
-import { ContextMenus } from "@x-tech-laboratories/x-libs/web/react/menus";
+import type { Client } from "@x-tech-laboratories/x-app/electron/bridge";
+import { Dialogs } from "@x-tech-laboratories/x-app/web/react/dialog";
+import { ContextMenus } from "@x-tech-laboratories/x-app/web/react/menus";
 
 import { use_assistant_host } from "../../../src/shared/conversations/host.ts";
 import type { ConversationEvent } from "../../../src/shared/conversations/model.ts";
+import { conversation_event } from "../../../src/shared/page_api.ts";
 import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
 import type { ContextMethods } from "../../../src/shared/store.ts";
 import { data_watch, set_page_api } from "../../../src/web/api.ts";
@@ -48,8 +49,10 @@ function open_page(options: { choose_engine?: boolean } = {}): Fixture {
     host: "desktop",
     calls: calls as unknown as Client<ContextMethods>,
     device: null,
+    backups: null,
     on_change: () => () => undefined,
-    on_conversation: (listener) => (listeners.add(listener), () => listeners.delete(listener)),
+    // The assistant's replies stream as the conversation event, as the base app hands them on.
+    on_event: (event, listener) => (event === conversation_event ? listeners.add(listener as (event: ConversationEvent) => void) : undefined, () => listeners.delete(listener as (event: ConversationEvent) => void)),
   });
   return fixture;
 }

@@ -4,14 +4,14 @@
 // ── Imports ──────────────────────────────────────────────────────────────────
 
 import { useEffect, useState } from "react";
-import { Badge } from "@x-tech-laboratories/x-libs/web/react/badges";
-import { Select } from "@x-tech-laboratories/x-libs/web/react/controls";
-import { confirm_dialog, Dialog, open_dialog } from "@x-tech-laboratories/x-libs/web/react/dialog";
-import { HistoryIcon, Icon } from "@x-tech-laboratories/x-libs/web/react/icons";
-import { FormRow, PageHeading, Section } from "@x-tech-laboratories/x-libs/web/react/layout";
-import { RichText } from "@x-tech-laboratories/x-libs/web/react/rich_text";
-import { Loaded } from "@x-tech-laboratories/x-libs/web/react/states";
-import { Age } from "@x-tech-laboratories/x-libs/web/react/time";
+import { Badge } from "@x-tech-laboratories/x-app/web/react/badges";
+import { Select } from "@x-tech-laboratories/x-app/web/react/controls";
+import { confirm_dialog, Dialog, open_dialog } from "@x-tech-laboratories/x-app/web/react/dialog";
+import { HistoryIcon, Icon } from "@x-tech-laboratories/x-app/web/react/icons";
+import { FormRow, PageHeading, Section } from "@x-tech-laboratories/x-app/web/react/layout";
+import { RichText } from "@x-tech-laboratories/x-app/web/react/rich_text";
+import { Loaded } from "@x-tech-laboratories/x-app/web/react/states";
+import { Age } from "@x-tech-laboratories/x-app/web/react/time";
 import { ScrollText } from "lucide-react";
 
 import { blueprint_route, type Blueprint, type BlueprintStatus } from "../../shared/blueprints/model.ts";

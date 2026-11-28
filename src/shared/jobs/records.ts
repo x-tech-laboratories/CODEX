@@ -2,8 +2,8 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { and, asc, desc, eq, gte, inArray, like, ne, not } from "@x-tech-laboratories/x-libs/drizzle";
-import type { SqlDatabase } from "@x-tech-laboratories/x-libs/sql";
+import { and, asc, desc, eq, gte, inArray, like, ne, not } from "@x-tech-laboratories/x-app/drizzle";
+import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { contexts } from "../contexts/schema.ts";
 import { context_or_global } from "../contexts/model.ts";

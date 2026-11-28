@@ -2,7 +2,7 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { in_transaction, type SqlDatabase } from "@x-tech-laboratories/x-libs/sql";
+import { in_transaction, type SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { drizzle_of } from "../feature.ts";
 import { context_feeds, context_items, context_seeds, context_views, contexts, items } from "./schema.ts";

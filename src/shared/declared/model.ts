@@ -5,7 +5,7 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { fits, type PluginManifest, type SettingValues } from "@x-tech-laboratories/x-libs/plugins";
+import { fits, type PluginManifest, type SettingValues } from "@x-tech-laboratories/x-app/plugins";
 
 import { trilium_manifest, x_tasks_manifest } from "../collectors/manifests.ts";
 import { embedder_manifests, openai_embedder_id } from "../embedders/manifests.ts";

@@ -2,7 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { define_plugin } from "@x-tech-laboratories/x-libs/plugins";
+import { define_plugin } from "@x-tech-laboratories/x-app/plugins";
 
 import { app_info, type Feed, type FoundItem } from "../../../src/shared/collectors/collector.ts";
 import { links_plugin } from "../../../src/shared/collectors/bundled.ts";

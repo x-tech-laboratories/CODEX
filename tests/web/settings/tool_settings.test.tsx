@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
-import "@x-tech-laboratories/x-libs/web/react/test_stubs";
+import "@x-tech-laboratories/x-app/web/react/test_stubs";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
-import type { Client } from "@x-tech-laboratories/x-libs/electron/bridge";
-import { define_plugin } from "@x-tech-laboratories/x-libs/plugins";
-import { Dialogs } from "@x-tech-laboratories/x-libs/web/react/dialog";
+import type { Client } from "@x-tech-laboratories/x-app/electron/bridge";
+import { define_plugin } from "@x-tech-laboratories/x-app/plugins";
+import { Dialogs } from "@x-tech-laboratories/x-app/web/react/dialog";
 
 import { web_plugin } from "../../../src/server/tools/web.ts";
 import type { ContextPluginApi } from "../../../src/shared/collectors/host.ts";
@@ -37,7 +37,7 @@ const poster = define_plugin<ContextPluginApi>({
 
 function open_settings(fixture: Fixture): void {
   const calls = Object.fromEntries(Object.entries(fixture.calls).map(([name, call]) => [name, async (...args: unknown[]) => (call as (...args: unknown[]) => unknown)(...args)]));
-  set_page_api({ host: "web", calls: calls as unknown as Client<ContextMethods>, device: null, on_change: () => () => undefined, on_conversation: () => () => undefined });
+  set_page_api({ host: "web", calls: calls as unknown as Client<ContextMethods>, device: null, backups: null, on_change: () => () => undefined, on_event: () => () => undefined });
   render(
     <>
       <SettingsView />

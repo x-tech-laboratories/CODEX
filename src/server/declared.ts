@@ -7,8 +7,8 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 
-import { watch_config, type ConfigWatch } from "@x-tech-laboratories/x-libs/config_watch";
-import type { SqlDatabase } from "@x-tech-laboratories/x-libs/sql";
+import { watch_config, type ConfigWatch } from "@x-tech-laboratories/x-app/config_watch";
+import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { list_declared_server, use_declared } from "../shared/declared/current.ts";
 import { no_declarations, read_declarations, type DeclaredConfig } from "../shared/declared/model.ts";

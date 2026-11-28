@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { create_plugin_host, type Plugin, type SettingValues } from "@x-tech-laboratories/x-libs/plugins";
+import { create_plugin_host, type Plugin, type SettingValues } from "@x-tech-laboratories/x-app/plugins";
 
 import { email_plugin, forget_x_tasks_paths, html_text, trilium_plugin, web_address, x_tasks_feeds, x_tasks_in_feed, x_tasks_plugin } from "../../../src/shared/collectors/bundled.ts";
 import { app_info, type Collector } from "../../../src/shared/collectors/collector.ts";

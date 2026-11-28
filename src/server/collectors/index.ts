@@ -3,7 +3,7 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { load_plugin_folder } from "@x-tech-laboratories/x-libs/plugin_folder";
+import { load_plugin_folder } from "@x-tech-laboratories/x-app/plugin_folder";
 
 import { network_plugins } from "../../shared/collectors/bundled.ts";
 import { embedder_plugins } from "../embedders/openai.ts";

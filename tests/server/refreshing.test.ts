@@ -2,7 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { define_plugin } from "@x-tech-laboratories/x-libs/plugins";
+import { define_plugin } from "@x-tech-laboratories/x-app/plugins";
 
 import { app_info } from "../../src/shared/collectors/collector.ts";
 import { use_plugins, type ContextPluginApi } from "../../src/shared/collectors/host.ts";

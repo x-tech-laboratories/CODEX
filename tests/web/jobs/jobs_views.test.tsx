@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
-import "@x-tech-laboratories/x-libs/web/react/test_stubs";
+import "@x-tech-laboratories/x-app/web/react/test_stubs";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
-import type { Client } from "@x-tech-laboratories/x-libs/electron/bridge";
-import { Dialogs } from "@x-tech-laboratories/x-libs/web/react/dialog";
-import { ContextMenus } from "@x-tech-laboratories/x-libs/web/react/menus";
-import { Toasts } from "@x-tech-laboratories/x-libs/web/react/toasts";
+import type { Client } from "@x-tech-laboratories/x-app/electron/bridge";
+import { Dialogs } from "@x-tech-laboratories/x-app/web/react/dialog";
+import { ContextMenus } from "@x-tech-laboratories/x-app/web/react/menus";
+import { Toasts } from "@x-tech-laboratories/x-app/web/react/toasts";
 
 import { use_assistant_host } from "../../../src/shared/conversations/host.ts";
 import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
@@ -17,7 +17,6 @@ import { set_page_api } from "../../../src/web/api.ts";
 import { InboxPage } from "../../../src/web/inbox/InboxPage.tsx";
 import { assistant_jobs_section, background_section, maintenance_section, run_words } from "../../../src/web/jobs/BackgroundSettings.tsx";
 import { JobsPage } from "../../../src/web/jobs/JobsPage.tsx";
-import { sidebar_views } from "../../../src/web/Sidebar.tsx";
 import { start_fixture, type Fixture } from "../../fixtures/assistant_fixture.ts";
 
 afterEach(async () => {
@@ -32,7 +31,7 @@ function open_page(): Fixture {
   const fixture = start_fixture();
   use_job_host({ database: () => fixture.database, device: "Test laptop", now: () => Date.now() });
   const calls = Object.fromEntries(Object.entries(fixture.calls).map(([name, call]) => [name, async (...args: unknown[]) => (call as (...args: unknown[]) => unknown)(...args)]));
-  set_page_api({ host: "desktop", calls: calls as unknown as Client<ContextMethods>, device: null, on_change: () => () => undefined, on_conversation: () => () => undefined });
+  set_page_api({ host: "desktop", calls: calls as unknown as Client<ContextMethods>, device: null, backups: null, on_change: () => () => undefined, on_event: () => () => undefined });
   return fixture;
 }
 
@@ -135,8 +134,7 @@ describe("the Inbox", () => {
     await wait_for_runs();
     const maker = { engine: "fake", model: "fake-model", sources: [] };
     fixture.calls.propose_blueprint("Sort the mail", "When sorting mail.", "1. **Read**.", null, maker);
-    expect(sidebar_views(fixture.calls.get_inbox_count()).find((view) => view.id === "inbox")!.label).toBe("Inbox · 3");
-    expect(sidebar_views(0).find((view) => view.id === "inbox")!.label).toBe("Inbox");
+    expect(fixture.calls.get_inbox_count()).toBe(3);
 
     render(
       <>

@@ -6,19 +6,18 @@ import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance, InjectOptions } from "fastify";
 
-import { define_plugin } from "@x-tech-laboratories/x-libs/plugins";
-import { hash_password } from "@x-tech-laboratories/x-libs/server/passwords";
-import { create_sync_client } from "@x-tech-laboratories/x-libs/sync_client";
-import type { SyncConfig } from "@x-tech-laboratories/x-libs/sync_protocol";
+import { define_plugin } from "@x-tech-laboratories/x-app/plugins";
+import { hash_password } from "@x-tech-laboratories/x-app/server/passwords";
+import { register_app_calls } from "@x-tech-laboratories/x-app/app/server";
 
-import { build_app } from "../../src/server/app.ts";
+import { app as codex } from "../../src/app.ts";
+import { build_codex_server as build_app } from "../fixtures/codex_server.ts";
 import { use_plugins, type ContextPluginApi } from "../../src/shared/collectors/host.ts";
 import { wait_for_runs } from "../../src/shared/conversations/run.ts";
-import { method_names, open_store, page_only, settings_store, sync_engine } from "../../src/shared/store.ts";
-import { register_context_calls } from "../../src/server/calls.ts";
+import { method_names, open_store, page_only, settings_store } from "../../src/shared/store.ts";
 import fastify from "fastify";
-import { EventStream } from "@x-tech-laboratories/x-libs/server/events";
-import { register_lenient_json_body } from "@x-tech-laboratories/x-libs/server/replies";
+import { EventStream } from "@x-tech-laboratories/x-app/server/events";
+import { register_lenient_json_body } from "@x-tech-laboratories/x-app/server/replies";
 
 let app: FastifyInstance;
 // The token every request but the sign-in tests carries.
@@ -96,7 +95,7 @@ describe("server", () => {
     const write = await signed({ method: "POST", url: "/api/call/set_setting", payload: ["refresh_minutes", 5] });
     expect(write.statusCode).toBe(204);
     const read = await signed({ method: "POST", url: "/api/call/get_settings", payload: [] });
-    expect(read.json()).toMatchObject({ refresh_minutes: 5, "history.keep_days": 180 });
+    expect(read.json()).toMatchObject({ refresh_minutes: 5, history_days: 180 });
   });
 
   it("takes a call whose argument is a large import file", async () => {
@@ -160,24 +159,22 @@ describe("server", () => {
     expect(text).not.toContain("not-a-real-token");
   });
 
-  it("serves sync to devices", async () => {
+  it("serves its own sync to an admin, as a device paired with the others", async () => {
     await start();
-    const snapshot = await signed({ method: "GET", url: "/api/sync/snapshot" });
-    expect(snapshot.statusCode).toBe(200);
-    const { generation, changes } = snapshot.json() as { generation: string; changes: { table: string; key: string }[] };
-    expect(generation).not.toBe("");
-    expect(changes.some((change) => change.table === "settings")).toBe(false);
+    const status = await signed({ method: "POST", url: "/api/sync/get_sync_status", payload: [] });
+    expect(status.statusCode).toBe(200);
+    expect(status.json()).toMatchObject({ peers: [] });
   });
 
   it("lets an admin list and take the server's backups, and refuses unknown backup calls", async () => {
     await start();
 
-    expect((await app.inject({ method: "POST", url: "/api/backup/list_backups", payload: [] })).statusCode).toBe(401);
-    const listed = await signed({ method: "POST", url: "/api/backup/list_backups", payload: [] });
+    expect((await app.inject({ method: "POST", url: "/api/backups/list_backups", payload: [] })).statusCode).toBe(401);
+    const listed = await signed({ method: "POST", url: "/api/backups/list_backups", payload: [] });
     expect(listed.json()).toEqual([taken]);
-    expect((await signed({ method: "POST", url: "/api/backup/create_backup", payload: [] })).json()).toEqual(taken);
+    expect((await signed({ method: "POST", url: "/api/backups/create_backup", payload: [] })).json()).toEqual(taken);
     expect(fake_backups.create_backup).toHaveBeenCalled();
-    expect((await signed({ method: "POST", url: "/api/backup/drop_everything", payload: [] })).statusCode).toBe(404);
+    expect((await signed({ method: "POST", url: "/api/backups/drop_everything", payload: [] })).statusCode).toBe(404);
   });
 
   it("restores, deletes and reschedules backups only for the user at the page, never for a token", async () => {
@@ -197,7 +194,7 @@ describe("server", () => {
       for (const [method, args] of guarded) {
         // The plain address is refused as page-only; one spelled with an escaped letter reads two ways, so the sign-in
         // guard refuses it before any route runs.
-        for (const [url, status] of [[`/api/backup/${method}`, 403], [`/api/backup/${method.replace("e", "%65")}`, 400]] as const) {
+        for (const [url, status] of [[`/api/backups/${method}`, 403], [`/api/backups/${method.replace("e", "%65")}`, 400]] as const) {
           const refused = await app.inject({ method: "POST", url, headers: { authorization: `Bearer ${each}` }, payload: args });
           expect([url, refused.statusCode]).toEqual([url, status]);
         }
@@ -207,15 +204,15 @@ describe("server", () => {
     expect(fake_backups.remove_backup).not.toHaveBeenCalled();
     expect(fake_backups.set_backup_schedule).not.toHaveBeenCalled();
     // Listing, taking a backup and reading the schedule stay open to an admin's token.
-    expect((await signed({ method: "POST", url: "/api/backup/list_backups", payload: [] })).statusCode).toBe(200);
-    expect((await signed({ method: "POST", url: "/api/backup/create_backup", payload: [] })).statusCode).toBe(200);
-    expect((await signed({ method: "POST", url: "/api/backup/get_backup_schedule", payload: [] })).statusCode).toBe(200);
+    expect((await signed({ method: "POST", url: "/api/backups/list_backups", payload: [] })).statusCode).toBe(200);
+    expect((await signed({ method: "POST", url: "/api/backups/create_backup", payload: [] })).statusCode).toBe(200);
+    expect((await signed({ method: "POST", url: "/api/backups/get_backup_schedule", payload: [] })).statusCode).toBe(200);
 
     // The page still restores, deletes and sets the schedule.
-    expect((await as_page({ method: "POST", url: "/api/backup/restore_backup", payload: [taken.name] })).statusCode).toBe(204);
+    expect((await as_page({ method: "POST", url: "/api/backups/restore_backup", payload: [taken.name] })).statusCode).toBe(204);
     expect(fake_backups.restore_backup).toHaveBeenCalledWith(taken.name);
-    expect((await as_page({ method: "POST", url: "/api/backup/remove_backup", payload: [taken.name] })).statusCode).toBe(204);
-    expect((await as_page({ method: "POST", url: "/api/backup/set_backup_schedule", payload: [{ automatic: true, to_keep: 7 }] })).statusCode).toBe(204);
+    expect((await as_page({ method: "POST", url: "/api/backups/remove_backup", payload: [taken.name] })).statusCode).toBe(204);
+    expect((await as_page({ method: "POST", url: "/api/backups/set_backup_schedule", payload: [{ automatic: true, to_keep: 7 }] })).statusCode).toBe(204);
 
     // No MCP client is offered a backup call at all.
     const tools = ((await mcp("tools/list")).tools as { name: string }[]).map((tool) => tool.name);
@@ -368,7 +365,7 @@ describe("server", () => {
     open_store(database);
     const daemon = fastify();
     register_lenient_json_body(daemon);
-    register_context_calls(daemon, () => database, new EventStream());
+    register_app_calls(daemon, codex, () => database, new EventStream());
     app = daemon;
     const reply = await daemon.inject({ method: "POST", url: "/call/set_setting", payload: ["engine", "anthropic"] });
     expect(reply.statusCode).toBe(204);
@@ -376,65 +373,5 @@ describe("server", () => {
     expect(page_only.is_page_only_call("set_setting", ["engine", "x"])).toBe(true);
     expect(page_only.is_page_only_call("set_setting", ["refresh_minutes", 5])).toBe(false);
     expect(page_only.is_page_only_call("set_source_mark", [])).toBe(true);
-  });
-});
-
-describe("sync and the user's own settings", () => {
-  // A device's copy of the data, kept in memory with its sign-in.
-  function device(): { database: DatabaseSync; client: ReturnType<typeof create_sync_client> } {
-    const database = new DatabaseSync(":memory:");
-    open_store(database);
-    let config: SyncConfig | null = null;
-    const storage = { read_config: () => config, write_config: (next: SyncConfig) => void (config = next), remove_config: () => void (config = null), back_up_before_download: () => undefined };
-    return { database, client: create_sync_client({ engine: sync_engine, database: () => database, storage, device_name: "CODEX on a test", event_stream_retry_ms: 60_000 }) };
-  }
-
-  function setting_of(database: DatabaseSync, key: string): unknown {
-    const row = database.prepare("SELECT value FROM settings WHERE key = ?").get(key) as { value: string } | undefined;
-    return row === undefined ? undefined : JSON.parse(row.value);
-  }
-
-  it("refuses a protected setting pushed through the sync exchange by a program's token, and takes the rest", async () => {
-    await start();
-    const made = await as_page({ method: "POST", url: "/api/account/tokens", payload: { name: "script", read_only: false } });
-    const headers = { authorization: `Bearer ${made.json<{ token: string }>().token}` };
-    const { generation } = (await app.inject({ method: "GET", url: "/api/sync/snapshot", headers })).json() as { generation: string };
-    const row = (key: string, value: unknown) =>
-      ["_exists", "key", "value"].map((column) => ({ table: "settings", key, column, value: column === "_exists" ? 1 : column === "key" ? key : JSON.stringify(value), ts: Date.now(), site: "program" }));
-    const exchange = (changes: unknown[]) => app.inject({ method: "POST", url: "/api/sync/exchange", headers, payload: { site: "program", generation, cursor: 0, changes } });
-
-    for (const key of settings_store.user_only) {
-      const refused = await exchange([...row("refresh_minutes", 3), ...row(key, key === "action_policy" ? { rename_context: "background" } : "changed")]);
-      expect([key, refused.statusCode]).toEqual([key, 403]);
-    }
-    expect((await app.inject({ method: "POST", url: "/api/sync/replace", headers, payload: { changes: [] } })).statusCode).toBe(403);
-    const settings = (await signed({ method: "POST", url: "/api/call/get_settings", payload: [] })).json() as Record<string, unknown>;
-    expect(settings.engine).not.toBe("changed");
-    // A refused exchange takes none of its changes, the harmless ones beside a protected setting included.
-    expect(settings.refresh_minutes).not.toBe(3);
-    expect(settings.action_policy).not.toEqual({ rename_context: "background" });
-
-    expect((await exchange(row("refresh_minutes", 9))).statusCode).toBe(200);
-    expect(((await signed({ method: "POST", url: "/api/call/get_settings", payload: [] })).json() as Record<string, unknown>).refresh_minutes).toBe(9);
-  });
-
-  it("still syncs every setting both ways between the user's own devices", async () => {
-    await start();
-    const address = await app.listen({ port: 0, host: "127.0.0.1" });
-    const desktop = device();
-    const phone = device();
-
-    desktop.database.prepare("INSERT INTO settings (key, value) VALUES (?, ?)").run("engine", JSON.stringify("anthropic"));
-    expect((await desktop.client.connect(address, { name: "root", password }, "upload")).state).toBe("idle");
-    expect((await phone.client.connect(address, { name: "root", password }, "download")).state).toBe("idle");
-    expect(setting_of(phone.database, "engine")).toBe("anthropic");
-
-    phone.database.prepare("INSERT INTO settings (key, value) VALUES (?, ?)").run("action_policy", JSON.stringify({ rename_context: "auto" }));
-    expect((await phone.client.sync_now()).state).toBe("idle");
-    await desktop.client.sync_now();
-    expect(setting_of(desktop.database, "action_policy")).toEqual({ rename_context: "auto" });
-
-    desktop.client.stop();
-    phone.client.stop();
   });
 });

@@ -3,8 +3,8 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { checked_item_address } from "@x-tech-laboratories/x-libs/item_client";
-import type { SqlDatabase } from "@x-tech-laboratories/x-libs/sql";
+import { checked_item_address } from "@x-tech-laboratories/x-app/item_client";
+import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { id_of, text } from "../api_schemas.ts";
 import { define_feature } from "../feature.ts";

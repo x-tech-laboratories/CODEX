@@ -4,18 +4,18 @@
 // ── Imports ──────────────────────────────────────────────────────────────────
 
 import { createContext, useContext, useEffect, useRef, useState } from "react";
-import { Badge, Chip, Chips } from "@x-tech-laboratories/x-libs/web/react/badges";
-import { Dialog, open_dialog } from "@x-tech-laboratories/x-libs/web/react/dialog";
-import { AddIcon, ExternalLinkIcon, HistoryIcon, Icon, MoreIcon, RefreshIcon } from "@x-tech-laboratories/x-libs/web/react/icons";
-import { CardGrid } from "@x-tech-laboratories/x-libs/web/react/card_grid";
-import { Segmented } from "@x-tech-laboratories/x-libs/web/react/controls";
-import { Crumbs, FormRow, PageHeading, Section } from "@x-tech-laboratories/x-libs/web/react/layout";
-import { open_context_menu } from "@x-tech-laboratories/x-libs/web/react/menus";
-import { RichText } from "@x-tech-laboratories/x-libs/web/react/rich_text";
-import { Empty, Loaded } from "@x-tech-laboratories/x-libs/web/react/states";
-import { toast } from "@x-tech-laboratories/x-libs/web/react/toasts";
-import { Age } from "@x-tech-laboratories/x-libs/web/react/time";
-import type { MenuItem } from "@x-tech-laboratories/x-libs/web/menus";
+import { Badge, Chip, Chips } from "@x-tech-laboratories/x-app/web/react/badges";
+import { Dialog, open_dialog } from "@x-tech-laboratories/x-app/web/react/dialog";
+import { AddIcon, ExternalLinkIcon, HistoryIcon, Icon, MoreIcon, RefreshIcon } from "@x-tech-laboratories/x-app/web/react/icons";
+import { CardGrid } from "@x-tech-laboratories/x-app/web/react/card_grid";
+import { Segmented } from "@x-tech-laboratories/x-app/web/react/controls";
+import { Crumbs, FormRow, PageHeading, Section } from "@x-tech-laboratories/x-app/web/react/layout";
+import { open_context_menu } from "@x-tech-laboratories/x-app/web/react/menus";
+import { RichText } from "@x-tech-laboratories/x-app/web/react/rich_text";
+import { Empty, Loaded } from "@x-tech-laboratories/x-app/web/react/states";
+import { toast } from "@x-tech-laboratories/x-app/web/react/toasts";
+import { Age } from "@x-tech-laboratories/x-app/web/react/time";
+import type { MenuItem } from "@x-tech-laboratories/x-app/web/menus";
 
 import { global_context_id, type CardPlace, type ContextDetail, type ContextItem, type ContextSummary, type ContextView as ViewName } from "../../shared/contexts/model.ts";
 import { blueprint_collector, blueprint_route } from "../../shared/blueprints/model.ts";

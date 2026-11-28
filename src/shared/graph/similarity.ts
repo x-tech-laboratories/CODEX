@@ -4,8 +4,8 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { eq } from "@x-tech-laboratories/x-libs/drizzle";
-import type { SqlDatabase } from "@x-tech-laboratories/x-libs/sql";
+import { eq } from "@x-tech-laboratories/x-app/drizzle";
+import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { conversation_collector } from "../conversations/model.ts";
 import { drizzle_of } from "../feature.ts";

@@ -7,9 +7,9 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import type { SqlDatabase } from "@x-tech-laboratories/x-libs/sql";
+import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
-import { inArray, ne } from "@x-tech-laboratories/x-libs/drizzle";
+import { inArray, ne } from "@x-tech-laboratories/x-app/drizzle";
 import { blueprint_collector, blueprint_item_id } from "../blueprints/model.ts";
 import { blueprints } from "../blueprints/schema.ts";
 import { global_context_id } from "../contexts/model.ts";

@@ -3,7 +3,7 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { integer, primaryKey, sqliteTable, text } from "@x-tech-laboratories/x-libs/drizzle";
+import { integer, primaryKey, sqliteTable, text } from "@x-tech-laboratories/x-app/drizzle";
 
 // ── Synced ───────────────────────────────────────────────────────────────────
 

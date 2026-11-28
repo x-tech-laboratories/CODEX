@@ -4,13 +4,13 @@
 // ── Imports ──────────────────────────────────────────────────────────────────
 
 import { useEffect, useState } from "react";
-import type { PluginHost, PluginManifest, SettingField } from "@x-tech-laboratories/x-libs/plugins";
-import { StateBadge } from "@x-tech-laboratories/x-libs/web/react/badges";
-import { CommitInput, Select, Switch } from "@x-tech-laboratories/x-libs/web/react/controls";
-import { SettingRow } from "@x-tech-laboratories/x-libs/web/react/layout";
-import { use_plugins, type PluginStatus } from "@x-tech-laboratories/x-libs/web/react/plugins";
-import { use_resource } from "@x-tech-laboratories/x-libs/web/react/states";
-import { ComboField } from "@x-tech-laboratories/x-libs/web/react/suggestions";
+import type { PluginHost, PluginManifest, SettingField } from "@x-tech-laboratories/x-app/plugins";
+import { StateBadge } from "@x-tech-laboratories/x-app/web/react/badges";
+import { CommitInput, Select, Switch } from "@x-tech-laboratories/x-app/web/react/controls";
+import { SettingRow } from "@x-tech-laboratories/x-app/web/react/layout";
+import { use_plugins, type PluginStatus } from "@x-tech-laboratories/x-app/web/react/plugins";
+import { use_resource } from "@x-tech-laboratories/x-app/web/react/states";
+import { ComboField } from "@x-tech-laboratories/x-app/web/react/suggestions";
 
 import type { EngineSummary } from "../../shared/conversations/model.ts";
 import type { EndpointModel, ModelState } from "../../shared/engines/engine.ts";

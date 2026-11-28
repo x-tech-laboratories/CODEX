@@ -1,26 +1,8 @@
-// Starts the page on whichever host it runs: the desktop app or a browser.
+// Starts the page on whichever host it runs, the desktop app or a browser, in X-App's base app.
 
-// ── Imports ──────────────────────────────────────────────────────────────────
-
-import "@x-tech-laboratories/halon/halon-tokens.css";
-import "@x-tech-laboratories/halon/halon.css";
 import "./app.css";
-import { createRoot } from "react-dom/client";
+import { render_app } from "@x-tech-laboratories/x-app/app/web/app_page";
 
-import { set_page_api } from "./api.ts";
-import { App } from "./App.tsx";
-import { desktop_api, is_desktop } from "./hosts/desktop.ts";
-import { web_api } from "./hosts/web.ts";
-import type { PageApi } from "../shared/page_api.ts";
+import { app_pages } from "./pages.tsx";
 
-// ── Start ────────────────────────────────────────────────────────────────────
-
-async function host_api(): Promise<PageApi> {
-  if (is_desktop()) return desktop_api();
-  return web_api();
-}
-
-void host_api().then((api) => {
-  set_page_api(api);
-  createRoot(document.getElementById("app")!).render(<App />);
-});
+void render_app(app_pages);

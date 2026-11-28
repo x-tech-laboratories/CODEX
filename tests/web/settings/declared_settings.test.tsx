@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import "@x-tech-laboratories/x-libs/web/react/test_stubs";
+import "@x-tech-laboratories/x-app/web/react/test_stubs";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,8 +7,8 @@ import { join } from "node:path";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
-import type { Client } from "@x-tech-laboratories/x-libs/electron/bridge";
-import { Dialogs } from "@x-tech-laboratories/x-libs/web/react/dialog";
+import type { Client } from "@x-tech-laboratories/x-app/electron/bridge";
+import { Dialogs } from "@x-tech-laboratories/x-app/web/react/dialog";
 
 import { read_secret_from } from "../../../src/server/declared.ts";
 import { embedder_plugins } from "../../../src/server/embedders/openai.ts";
@@ -103,8 +103,9 @@ function start(): { listed: McpServerRecord[] } {
     host: "web",
     calls: calls as unknown as Client<ContextMethods>,
     device: null,
+    backups: null,
     on_change: () => () => undefined,
-    on_conversation: () => () => undefined,
+    on_event: () => () => undefined,
   });
   render(
     <>

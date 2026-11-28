@@ -48,7 +48,7 @@ describe("history", () => {
     const { database, store } = open_methods();
     const garden = store.add_context("Garden", null);
     const other = open_methods();
-    const outgoing = sync_engine.collect_unpushed_changes(database);
+    const outgoing = sync_engine.collect_changes_since(database, 0, "");
     sync_engine.apply_changes(other.database, outgoing.changes);
     expect(other.store.list_item_history("context", garden).every((version) => version.origin === "elsewhere")).toBe(true);
 

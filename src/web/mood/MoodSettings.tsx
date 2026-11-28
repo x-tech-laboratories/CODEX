@@ -5,9 +5,9 @@
 
 import { useState, type FormEvent } from "react";
 
-import { Select, Switch } from "@x-tech-laboratories/x-libs/web/react/controls";
-import { FormRow, SettingRow, type SettingsSection } from "@x-tech-laboratories/x-libs/web/react/layout";
-import { Loaded } from "@x-tech-laboratories/x-libs/web/react/states";
+import { Select, Switch } from "@x-tech-laboratories/x-app/web/react/controls";
+import { FormRow, SettingRow, type SettingsSection } from "@x-tech-laboratories/x-app/web/react/layout";
+import { Loaded } from "@x-tech-laboratories/x-app/web/react/states";
 
 import { date_kind_words, date_kinds, mood_settings, type DateKind, type DateToRemember } from "../../shared/mood/model.ts";
 import { calls, set_setting, succeeds, use_data } from "../api.ts";

@@ -3,9 +3,9 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { and, eq, inArray } from "@x-tech-laboratories/x-libs/drizzle";
-import { define_plugin } from "@x-tech-laboratories/x-libs/plugins";
-import type { SqlDatabase } from "@x-tech-laboratories/x-libs/sql";
+import { and, eq, inArray } from "@x-tech-laboratories/x-app/drizzle";
+import { define_plugin } from "@x-tech-laboratories/x-app/plugins";
+import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { app_info, type FoundItem } from "../collectors/collector.ts";
 import type { ContextPlugin, ContextPluginApi } from "../collectors/host.ts";

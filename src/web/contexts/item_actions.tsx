@@ -3,8 +3,8 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { confirm_dialog, open_dialog } from "@x-tech-laboratories/x-libs/web/react/dialog";
-import { pick_list_dialog, type PickableList } from "@x-tech-laboratories/x-libs/web/react/list_picker";
+import { confirm_dialog, open_dialog } from "@x-tech-laboratories/x-app/web/react/dialog";
+import { pick_list_dialog, type PickableList } from "@x-tech-laboratories/x-app/web/react/list_picker";
 
 import { blueprint_collector } from "../../shared/blueprints/model.ts";
 import { conversation_collector } from "../../shared/conversations/model.ts";

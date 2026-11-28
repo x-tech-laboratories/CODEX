@@ -2,9 +2,9 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { open_context_menu } from "@x-tech-laboratories/x-libs/web/react/menus";
-import { use_pref } from "@x-tech-laboratories/x-libs/web/react/prefs";
-import { Tree } from "@x-tech-laboratories/x-libs/web/react/tree";
+import { open_context_menu } from "@x-tech-laboratories/x-app/web/react/menus";
+import { use_pref } from "@x-tech-laboratories/x-app/web/react/prefs";
+import { Tree } from "@x-tech-laboratories/x-app/web/react/tree";
 
 import { global_context_id } from "../../shared/contexts/model.ts";
 import type { ContextSummary } from "../../shared/contexts/model.ts";

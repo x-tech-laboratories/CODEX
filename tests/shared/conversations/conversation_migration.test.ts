@@ -2,7 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 
 import { describe, expect, it } from "vitest";
 
-import { migrate } from "@x-tech-laboratories/x-libs/sql";
+import { migrate } from "@x-tech-laboratories/x-app/sql";
 
 import { bind_methods, features, open_store, sync_engine } from "../../../src/shared/store.ts";
 
@@ -63,7 +63,7 @@ describe("moving to conversations as items", () => {
     open_store(old_device);
     add_old_message(old_device, kitchen, "user", "From the old laptop", "2026-11-26T08:00:00.000Z");
     add_old_message(old_device, "general", "user", "Hi from the old laptop", "2026-11-26T08:00:01.000Z");
-    const outgoing = sync_engine.collect_unpushed_changes(old_device);
+    const outgoing = sync_engine.collect_changes_since(old_device, 0, "");
     sync_engine.apply_changes(device, outgoing.changes.filter((change) => change.table === "conversation_messages"));
 
     // The next write anywhere takes them in.
@@ -73,7 +73,7 @@ describe("moving to conversations as items", () => {
 
     // More from the old device lands in the conversation it already became.
     add_old_message(old_device, kitchen, "user", "And again", "2026-11-26T08:05:00.000Z");
-    sync_engine.apply_changes(device, sync_engine.collect_unpushed_changes(old_device).changes.filter((change) => change.table === "conversation_messages" && !outgoing.changes.includes(change)));
+    sync_engine.apply_changes(device, sync_engine.collect_changes_since(old_device, 0, "").changes.filter((change) => change.table === "conversation_messages" && !outgoing.changes.includes(change)));
     expect(calls.get_conversation(kitchen).messages.map((message) => message.text)).toEqual(["From the old laptop", "And again"]);
   });
 });

@@ -3,7 +3,7 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { FormGroup } from "@x-tech-laboratories/x-libs/web/react/layout";
+import { FormGroup } from "@x-tech-laboratories/x-app/web/react/layout";
 
 import { is_open, type TaskStatus, type TaskStep } from "../../shared/conversations/task_list.ts";
 import { attempt, calls } from "../api.ts";

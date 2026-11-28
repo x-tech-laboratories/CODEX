@@ -4,11 +4,11 @@
 
 import { useState } from "react";
 import { Layers, MessageSquare, Shapes } from "lucide-react";
-import { Chip, Chips } from "@x-tech-laboratories/x-libs/web/react/badges";
-import { SearchBox } from "@x-tech-laboratories/x-libs/web/react/controls";
-import { AddIcon, Icon, type IconGlyph } from "@x-tech-laboratories/x-libs/web/react/icons";
-import { Card, Cards, PageHeading, Section } from "@x-tech-laboratories/x-libs/web/react/layout";
-import { Empty, Loaded } from "@x-tech-laboratories/x-libs/web/react/states";
+import { Chip, Chips } from "@x-tech-laboratories/x-app/web/react/badges";
+import { SearchBox } from "@x-tech-laboratories/x-app/web/react/controls";
+import { AddIcon, Icon, type IconGlyph } from "@x-tech-laboratories/x-app/web/react/icons";
+import { Card, Cards, PageHeading, Section } from "@x-tech-laboratories/x-app/web/react/layout";
+import { Empty, Loaded } from "@x-tech-laboratories/x-app/web/react/states";
 
 import { global_context_id } from "../../shared/contexts/model.ts";
 import type { ContextSummary } from "../../shared/contexts/model.ts";

@@ -3,10 +3,10 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { NumberField, Switch } from "@x-tech-laboratories/x-libs/web/react/controls";
-import { EventsList } from "@x-tech-laboratories/x-libs/web/react/events_list";
-import { SettingRow, type SettingsSection } from "@x-tech-laboratories/x-libs/web/react/layout";
-import { Loaded } from "@x-tech-laboratories/x-libs/web/react/states";
+import { NumberField, Switch } from "@x-tech-laboratories/x-app/web/react/controls";
+import { EventsList } from "@x-tech-laboratories/x-app/web/react/events_list";
+import { SettingRow, type SettingsSection } from "@x-tech-laboratories/x-app/web/react/layout";
+import { Loaded } from "@x-tech-laboratories/x-app/web/react/states";
 
 import type { HostedSend, MarkName, SourceCount, SourceMark } from "../../shared/privacy/model.ts";
 import { attempt, calls, use_data, use_settings } from "../api.ts";

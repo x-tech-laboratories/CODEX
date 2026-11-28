@@ -4,13 +4,13 @@
 // ── Imports ──────────────────────────────────────────────────────────────────
 
 import { useState } from "react";
-import type { VersionKind } from "@x-tech-laboratories/x-libs/history";
-import { StateBadge, type Tone } from "@x-tech-laboratories/x-libs/web/react/badges";
-import { Select } from "@x-tech-laboratories/x-libs/web/react/controls";
-import { confirm_dialog, Dialog, open_dialog } from "@x-tech-laboratories/x-libs/web/react/dialog";
-import { PageHeading, Toolbar } from "@x-tech-laboratories/x-libs/web/react/layout";
-import { Empty, Loaded } from "@x-tech-laboratories/x-libs/web/react/states";
-import { DataTable, type TableColumn } from "@x-tech-laboratories/x-libs/web/react/table";
+import type { VersionKind } from "@x-tech-laboratories/x-app/history";
+import { StateBadge, type Tone } from "@x-tech-laboratories/x-app/web/react/badges";
+import { Select } from "@x-tech-laboratories/x-app/web/react/controls";
+import { confirm_dialog, Dialog, open_dialog } from "@x-tech-laboratories/x-app/web/react/dialog";
+import { PageHeading, Toolbar } from "@x-tech-laboratories/x-app/web/react/layout";
+import { Empty, Loaded } from "@x-tech-laboratories/x-app/web/react/states";
+import { DataTable, type TableColumn } from "@x-tech-laboratories/x-app/web/react/table";
 
 import type { ItemChange } from "../../shared/history/store.ts";
 import { calls, succeeds, use_data } from "../api.ts";

@@ -5,24 +5,24 @@
 // ── Imports ──────────────────────────────────────────────────────────────────
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
-import type { MenuItem } from "@x-tech-laboratories/x-libs/web/menus";
-import { age } from "@x-tech-laboratories/x-libs/web/format";
-import { AddIcon, ChevronDownIcon, EditIcon, Icon } from "@x-tech-laboratories/x-libs/web/react/icons";
-import { FormGroup } from "@x-tech-laboratories/x-libs/web/react/layout";
-import { Markdown } from "@x-tech-laboratories/x-libs/web/react/markdown";
-import { MenuButton } from "@x-tech-laboratories/x-libs/web/react/menu_button";
-import { Popover, open_context_menu } from "@x-tech-laboratories/x-libs/web/react/menus";
-import { Empty, Skeleton } from "@x-tech-laboratories/x-libs/web/react/states";
-import { use_now } from "@x-tech-laboratories/x-libs/web/react/time";
-import { toast } from "@x-tech-laboratories/x-libs/web/react/toasts";
-import { use_watch } from "@x-tech-laboratories/x-libs/web/react/watch";
+import type { MenuItem } from "@x-tech-laboratories/x-app/web/menus";
+import { age } from "@x-tech-laboratories/x-app/web/format";
+import { AddIcon, ChevronDownIcon, EditIcon, Icon } from "@x-tech-laboratories/x-app/web/react/icons";
+import { FormGroup } from "@x-tech-laboratories/x-app/web/react/layout";
+import { Markdown } from "@x-tech-laboratories/x-app/web/react/markdown";
+import { MenuButton } from "@x-tech-laboratories/x-app/web/react/menu_button";
+import { Popover, open_context_menu } from "@x-tech-laboratories/x-app/web/react/menus";
+import { Empty, Skeleton } from "@x-tech-laboratories/x-app/web/react/states";
+import { use_now } from "@x-tech-laboratories/x-app/web/react/time";
+import { toast } from "@x-tech-laboratories/x-app/web/react/toasts";
+import { use_watch } from "@x-tech-laboratories/x-app/web/react/watch";
 import { ArrowDown, Send, Square } from "lucide-react";
 
 import { global_context_id } from "../../shared/contexts/model.ts";
 import { conversation_item_id, reply_parts, type AssistantStatus, type ConversationMessage, type ConversationSummary } from "../../shared/conversations/model.ts";
 import type { Proposal } from "../../shared/policy/model.ts";
 import type { ChangeUndoState } from "../../shared/policy/undo.ts";
-import { attempt, calls, page, succeeds, use_data } from "../api.ts";
+import { attempt, calls, on_conversation, succeeds, use_data } from "../api.ts";
 import { BlueprintProposalCard } from "../blueprints/ProposalCard.tsx";
 import { add_to_contexts, delete_conversation, move_to_context, rename_conversation } from "../contexts/item_actions.tsx";
 import { open_conversation, take_wanted, wanted_watch } from "./selection.ts";
@@ -323,7 +323,7 @@ function use_ends(ended: { error: string; run_id: string } | null): [{ error: st
   }, [ended]);
   useEffect(
     () =>
-      page().on_conversation((event) => {
+      on_conversation((event) => {
         if (event.type !== "finished") return;
         if (awaited.current.delete(event.run_id)) note(event.run_id, event.error);
         else unclaimed.current.set(event.run_id, event.error);

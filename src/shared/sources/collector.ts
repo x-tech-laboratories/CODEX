@@ -6,11 +6,11 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { eq } from "@x-tech-laboratories/x-libs/drizzle";
-import { is_deleted_item, item_client, type ItemApp, type ItemClient } from "@x-tech-laboratories/x-libs/item_client";
-import type { Item, ItemKind } from "@x-tech-laboratories/x-libs/items";
-import { define_plugin } from "@x-tech-laboratories/x-libs/plugins";
-import type { SqlDatabase } from "@x-tech-laboratories/x-libs/sql";
+import { eq } from "@x-tech-laboratories/x-app/drizzle";
+import { is_deleted_item, item_client, type ItemApp, type ItemClient } from "@x-tech-laboratories/x-app/item_client";
+import type { Item, ItemKind } from "@x-tech-laboratories/x-app/items";
+import { define_plugin } from "@x-tech-laboratories/x-app/plugins";
+import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { item_id_of, type Collector, type FoundItem } from "../collectors/collector.ts";
 import type { ContextPlugin, ContextPluginApi } from "../collectors/host.ts";

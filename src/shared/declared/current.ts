@@ -4,7 +4,7 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import type { PluginRecords, SettingValues } from "@x-tech-laboratories/x-libs/plugins";
+import type { PluginRecords, SettingValues } from "@x-tech-laboratories/x-app/plugins";
 
 import { mcp_key_of, sends_outside, type McpListing, type McpServerRecord, type McpToolRecord } from "../mcp/model.ts";
 import { no_declarations, type DeclaredConfig, type DeclaredPlugin, type DeclaredServer, type DeclaredSummary } from "./model.ts";

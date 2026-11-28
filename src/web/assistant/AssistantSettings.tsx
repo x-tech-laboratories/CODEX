@@ -2,9 +2,9 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { Select, Switch } from "@x-tech-laboratories/x-libs/web/react/controls";
-import { SettingRow, type SettingsSection } from "@x-tech-laboratories/x-libs/web/react/layout";
-import { Loaded } from "@x-tech-laboratories/x-libs/web/react/states";
+import { Select, Switch } from "@x-tech-laboratories/x-app/web/react/controls";
+import { SettingRow, type SettingsSection } from "@x-tech-laboratories/x-app/web/react/layout";
+import { Loaded } from "@x-tech-laboratories/x-app/web/react/states";
 
 import { keep_thinking_setting } from "../../shared/conversations/model.ts";
 import type { PolicyEntry, PolicyLevel } from "../../shared/policy/model.ts";
