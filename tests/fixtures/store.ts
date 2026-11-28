@@ -1,6 +1,12 @@
 // What the tests reach on CODEX's app beyond the calls the source makes: opening a store, sync, settings and the page-only marks.
 
+import { use_caller_scope } from "@x-tech-laboratories/x-app/caller";
+import { node_caller_scope } from "@x-tech-laboratories/x-app/node_caller_scope";
+
 import { app } from "../../src/shared/store.ts";
+
+// As on the server and in the daemon, a call's caller holds across its awaits.
+use_caller_scope(node_caller_scope());
 
 export { after_index_change, bind_methods, start_assistant, type ContextMethods } from "../../src/shared/store.ts";
 
