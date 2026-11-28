@@ -10,9 +10,9 @@ is a pointer with what was last seen of it, and it opens in its own app.
 **The assistant is coming back.** CODEX was an assistant on [SmartHarness](https://github.com/x-tech-laboratories/SmartHarness)
 until version 0.2.1; from 0.3.0 it is built on the code of X-Context, a separate application whose code became CODEX's
 skeleton on 2026-11-26 and whose repository no longer exists. The conversation pane, its
-engines and the action policy are back; the Inbox, background queue and knowledge view return one by one, as
-[docs/4-merge-with-x-context.md](docs/4-merge-with-x-context.md) sets out. Until then the rest of the old assistant's
-code sits in [`legacy/`](legacy/README.md), where nothing builds or tests it.
+engines, the action policy, the Inbox, the background queue and the graph view are back, as
+[docs/4-merge-with-x-context.md](docs/4-merge-with-x-context.md) sets out. What is left of the old assistant's code,
+such as its workbench and command line, sits in [`legacy/`](legacy/README.md), where nothing builds or tests it.
 
 - **Global** is the root of the tree: every other context sits under it, it is open whenever no other context is, and
   it cannot be moved, archived or deleted, though it can be renamed. Its notes are your standing guidance, given to the
