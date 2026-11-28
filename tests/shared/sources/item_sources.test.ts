@@ -14,7 +14,7 @@ import { open_screen } from "../../../src/shared/privacy/screen.ts";
 import { list_kinds, read_cursor } from "../../../src/shared/sources/collector.ts";
 import { open_plugin_host } from "../../../src/shared/collectors/host.ts";
 import { open_index, sync_documents } from "../../../src/shared/search/indexer.ts";
-import { bind_methods, open_store } from "../../../src/shared/store.ts";
+import { bind_methods, open_store } from "../../fixtures/store.ts";
 import { start_fake_item_app, type FakeItemApp } from "../../fixtures/fake_item_app.ts";
 
 const token = "read-only-test-token";

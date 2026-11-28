@@ -11,7 +11,7 @@ import { drizzle_of } from "../../../src/shared/feature.ts";
 import { background_devices } from "../../../src/shared/jobs/schema.ts";
 import { use_mcp_connector, type McpConnector } from "../../../src/shared/mcp/connector.ts";
 import type { McpServerRecord, McpServerSummary } from "../../../src/shared/mcp/model.ts";
-import type { ContextMethods } from "../../../src/shared/store.ts";
+import type { ContextMethods } from "../../fixtures/store.ts";
 import { data_watch, set_page_api } from "../../../src/web/api.ts";
 import { device_words, fields_of } from "../../../src/web/mcp/McpServers.tsx";
 import { forget_page_plugins } from "../../../src/web/plugins/plugins.tsx";

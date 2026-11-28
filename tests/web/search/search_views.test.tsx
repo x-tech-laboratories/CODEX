@@ -13,7 +13,7 @@ import { add_conversation_record } from "../../../src/shared/conversations/recor
 import { wanted_conversation } from "../../../src/web/assistant/selection.ts";
 import { index_now, open_index, settle_index, use_search_index } from "../../../src/shared/search/indexer.ts";
 import type { IndexState, SearchHit } from "../../../src/shared/search/model.ts";
-import type { ContextMethods } from "../../../src/shared/store.ts";
+import type { ContextMethods } from "../../fixtures/store.ts";
 import { set_page_api } from "../../../src/web/api.ts";
 import { group_hits, HomeView } from "../../../src/web/contexts/HomeView.tsx";
 import { row_icon } from "../../../src/web/contexts/kinds.tsx";

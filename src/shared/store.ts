@@ -31,6 +31,7 @@ import { common_settings, settings_descriptions } from "./settings.ts";
 import { sources_feature } from "./sources/store.ts";
 import { tools_feature } from "./tools/store.ts";
 import { mcp_feature } from "./mcp/store.ts";
+import { link_scheme } from "./links.ts";
 
 // ── App ──────────────────────────────────────────────────────────────────────
 
@@ -50,7 +51,7 @@ export const app = define_app({
   server_example: "https://codex.example.org",
   token_prefix: "cx",
   history_days: default_keep_days,
-  link_scheme: "codex",
+  link_scheme,
   page_only_refusal,
   local_mcp: { default_port: 3922 },
   desktop_settings: {
@@ -65,20 +66,10 @@ export const app = define_app({
 
 // ── Store ────────────────────────────────────────────────────────────────────
 
-export const { features, settings_store, sync_engine, needs_upgrade, open_store, is_read_only, page_only } = app;
-
-export const setting_defaults = app.setting_defaults;
-
 // Every call the page can make, as it makes them, without the database.
 export type ContextMethods = AppMethodsOf<typeof app>;
 
-export const method_names = app.method_names as (keyof ContextMethods & string)[];
-
-// What every call does and takes, for programs other than the page, the calls only the user may make marked page-only in their own feature.
-export const context_api = app.api_spec;
-
-// The calls only the user at the page may make, as their features mark them.
-export const page_only_methods: ReadonlySet<string> = new Set(Object.entries(context_api).filter(([, spec]) => (spec as { page_only?: boolean }).page_only).map(([method]) => method));
+const method_names = app.method_names as (keyof ContextMethods & string)[];
 
 // The calls run on the database given, as the caller given; after each write the features catch up, the history records
 // what it touched and on_change tells the other pages and devices.

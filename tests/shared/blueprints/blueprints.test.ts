@@ -13,11 +13,11 @@ import { use_assistant_host } from "../../../src/shared/conversations/host.ts";
 import { add_conversation_record } from "../../../src/shared/conversations/records.ts";
 import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
 import { engine_tools, type ToolContext } from "../../../src/shared/conversations/tools.ts";
-import { page_only_methods } from "../../../src/shared/store.ts";
+import { page_only_methods } from "../../fixtures/store.ts";
 import { open_screen } from "../../../src/shared/privacy/screen.ts";
 import { embed_pending, open_index, sync_documents, use_search_index } from "../../../src/shared/search/indexer.ts";
 import { search } from "../../../src/shared/search/search.ts";
-import { bind_methods, context_api } from "../../../src/shared/store.ts";
+import { bind_methods, context_api } from "../../fixtures/store.ts";
 import { start_fixture, type Fixture } from "../../fixtures/assistant_fixture.ts";
 
 afterEach(async () => {

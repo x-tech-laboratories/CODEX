@@ -20,7 +20,7 @@ import { open_screen } from "../../../src/shared/privacy/screen.ts";
 import { count_changed, open_index, sync_documents, use_search_index, type IndexPass } from "../../../src/shared/search/indexer.ts";
 import { run_maintenance_job } from "../../../src/shared/maintenance/loop.ts";
 import { search } from "../../../src/shared/search/search.ts";
-import { after_index_change, bind_methods, page_only, sync_engine } from "../../../src/shared/store.ts";
+import { after_index_change, bind_methods, page_only, sync_engine } from "../../fixtures/store.ts";
 import { start_fixture, type Fixture } from "../../fixtures/assistant_fixture.ts";
 
 afterEach(async () => {

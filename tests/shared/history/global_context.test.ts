@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { migrate } from "@x-tech-laboratories/x-app/sql";
 
 import { install_history, record_history } from "../../../src/shared/history/store.ts";
-import { bind_methods, features, open_store, sync_engine } from "../../../src/shared/store.ts";
+import { bind_methods, features, open_store, sync_engine } from "../../fixtures/store.ts";
 
 // The contexts steps before Global, as the release before it ran them.
 const steps_before_global = 4;

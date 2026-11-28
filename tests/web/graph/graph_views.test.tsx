@@ -30,7 +30,7 @@ vi.mock("force-graph", () => ({
 import { use_assistant_host } from "../../../src/shared/conversations/host.ts";
 import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
 import { index_now, open_index, settle_index, use_search_index } from "../../../src/shared/search/indexer.ts";
-import type { ContextMethods } from "../../../src/shared/store.ts";
+import type { ContextMethods } from "../../fixtures/store.ts";
 import { set_page_api } from "../../../src/web/api.ts";
 import { wanted_conversation } from "../../../src/web/assistant/selection.ts";
 import { ContextView } from "../../../src/web/contexts/ContextView.tsx";

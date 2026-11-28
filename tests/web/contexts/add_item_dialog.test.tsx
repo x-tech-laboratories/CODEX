@@ -12,7 +12,7 @@ import { Dialogs } from "@x-tech-laboratories/x-app/web/react/dialog";
 import { email_plugin, links_plugin } from "../../../src/shared/collectors/bundled.ts";
 import { app_info } from "../../../src/shared/collectors/collector.ts";
 import { use_plugins, type ContextPluginApi } from "../../../src/shared/collectors/host.ts";
-import { bind_methods, open_store, type ContextMethods } from "../../../src/shared/store.ts";
+import { bind_methods, open_store, type ContextMethods } from "../../fixtures/store.ts";
 import { set_page_api } from "../../../src/web/api.ts";
 import { add_item_dialog } from "../../../src/web/contexts/AddItemDialog.tsx";
 

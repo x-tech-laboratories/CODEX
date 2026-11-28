@@ -12,7 +12,7 @@ import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
 import { use_declared } from "../../../src/shared/declared/current.ts";
 import { read_declarations } from "../../../src/shared/declared/model.ts";
 import { chosen_model } from "../../../src/shared/engines/choices.ts";
-import { page_only } from "../../../src/shared/store.ts";
+import { page_only } from "../../fixtures/store.ts";
 import { start_fixture } from "../../fixtures/assistant_fixture.ts";
 import { start_fake_openai, type FakeOpenAiServer } from "../../fixtures/fake_openai_server.ts";
 

@@ -14,7 +14,7 @@ import { app as codex } from "../../src/app.ts";
 import { build_codex_server as build_app } from "../fixtures/codex_server.ts";
 import { use_plugins, type ContextPluginApi } from "../../src/shared/collectors/host.ts";
 import { wait_for_runs } from "../../src/shared/conversations/run.ts";
-import { method_names, open_store, page_only, settings_store } from "../../src/shared/store.ts";
+import { method_names, open_store, page_only, settings_store } from "../fixtures/store.ts";
 import fastify from "fastify";
 import { EventStream } from "@x-tech-laboratories/x-app/server/events";
 import { register_lenient_json_body } from "@x-tech-laboratories/x-app/server/replies";

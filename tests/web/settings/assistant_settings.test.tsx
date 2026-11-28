@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { Client } from "@x-tech-laboratories/x-app/electron/bridge";
 
 import { use_assistant_host } from "../../../src/shared/conversations/host.ts";
-import type { ContextMethods } from "../../../src/shared/store.ts";
+import type { ContextMethods } from "../../fixtures/store.ts";
 import { set_page_api } from "../../../src/web/api.ts";
 import { call_words } from "../../../src/web/assistant/AssistantSettings.tsx";
 import { day_words } from "../../../src/web/mood/MoodSettings.tsx";

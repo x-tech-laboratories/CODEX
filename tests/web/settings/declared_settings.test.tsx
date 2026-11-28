@@ -18,7 +18,7 @@ import { use_declared } from "../../../src/shared/declared/current.ts";
 import { read_declarations } from "../../../src/shared/declared/model.ts";
 import { use_mcp_connector, type McpConnector } from "../../../src/shared/mcp/connector.ts";
 import type { McpServerRecord } from "../../../src/shared/mcp/model.ts";
-import type { ContextMethods } from "../../../src/shared/store.ts";
+import type { ContextMethods } from "../../fixtures/store.ts";
 import { set_page_api } from "../../../src/web/api.ts";
 import { declared_value } from "../../../src/web/declared/declared.tsx";
 import { forget_page_plugins } from "../../../src/web/plugins/plugins.tsx";

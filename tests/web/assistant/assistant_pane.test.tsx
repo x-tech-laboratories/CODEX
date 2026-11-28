@@ -11,7 +11,7 @@ import { use_assistant_host } from "../../../src/shared/conversations/host.ts";
 import type { ConversationEvent } from "../../../src/shared/conversations/model.ts";
 import { conversation_event } from "../../../src/shared/page_api.ts";
 import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
-import type { ContextMethods } from "../../../src/shared/store.ts";
+import type { ContextMethods } from "../../fixtures/store.ts";
 import { data_watch, set_page_api } from "../../../src/web/api.ts";
 import { AssistantPane, ProposalCard } from "../../../src/web/assistant/AssistantPane.tsx";
 import { CallTree, call_nodes, grouped_parts, nested_parts } from "../../../src/web/assistant/CallTree.tsx";

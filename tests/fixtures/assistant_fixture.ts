@@ -8,7 +8,7 @@ import { network_plugins } from "../../src/shared/collectors/bundled.ts";
 import { use_plugins, type ContextPlugin, type ContextPluginApi } from "../../src/shared/collectors/host.ts";
 import type { ConversationEvent } from "../../src/shared/conversations/model.ts";
 import type { EngineEvent, EngineRequest } from "../../src/shared/engines/engine.ts";
-import { bind_methods, open_store, start_assistant, type ContextMethods } from "../../src/shared/store.ts";
+import { bind_methods, open_store, start_assistant, type ContextMethods } from "./store.ts";
 
 // What the scripted engine does with each request: yields events, calling tools as it likes.
 export type Script = (request: EngineRequest, signal: AbortSignal) => AsyncGenerator<EngineEvent>;

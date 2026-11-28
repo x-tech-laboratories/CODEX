@@ -11,7 +11,7 @@ import { line_diff } from "../../../src/shared/blueprints/diff.ts";
 import { blueprint_item_id } from "../../../src/shared/blueprints/model.ts";
 import { use_assistant_host } from "../../../src/shared/conversations/host.ts";
 import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
-import type { ContextMethods } from "../../../src/shared/store.ts";
+import type { ContextMethods } from "../../fixtures/store.ts";
 import { set_page_api } from "../../../src/web/api.ts";
 import { AssistantPane } from "../../../src/web/assistant/AssistantPane.tsx";
 import { BlueprintsPage } from "../../../src/web/blueprints/BlueprintsPage.tsx";

@@ -2,7 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 
 import { describe, expect, it } from "vitest";
 
-import { bind_methods, open_store, sync_engine } from "../../src/shared/store.ts";
+import { bind_methods, open_store, sync_engine } from "../fixtures/store.ts";
 
 function open_device(): DatabaseSync {
   const database = new DatabaseSync(":memory:");

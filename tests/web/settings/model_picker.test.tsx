@@ -16,7 +16,7 @@ import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
 import { use_declared } from "../../../src/shared/declared/current.ts";
 import { read_declarations } from "../../../src/shared/declared/model.ts";
 import { chosen_model } from "../../../src/shared/engines/choices.ts";
-import type { ContextMethods } from "../../../src/shared/store.ts";
+import type { ContextMethods } from "../../fixtures/store.ts";
 import { data_watch, set_page_api } from "../../../src/web/api.ts";
 import { AssistantPane } from "../../../src/web/assistant/AssistantPane.tsx";
 import { forget_page_plugins } from "../../../src/web/plugins/plugins.tsx";

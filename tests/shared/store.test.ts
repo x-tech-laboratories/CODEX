@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { hidden_secret } from "@x-tech-laboratories/x-app/plugins";
 
-import { bind_methods, is_read_only, needs_upgrade, open_store, page_only, setting_defaults, settings_store } from "../../src/shared/store.ts";
+import { bind_methods, is_read_only, needs_upgrade, open_store, page_only, setting_defaults, settings_store } from "../fixtures/store.ts";
 
 function open_database(): DatabaseSync {
   const database = new DatabaseSync(":memory:");

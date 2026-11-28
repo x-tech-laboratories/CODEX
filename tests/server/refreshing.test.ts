@@ -6,7 +6,7 @@ import { define_plugin } from "@x-tech-laboratories/x-app/plugins";
 
 import { app_info } from "../../src/shared/collectors/collector.ts";
 import { use_plugins, type ContextPluginApi } from "../../src/shared/collectors/host.ts";
-import { bind_methods, open_store } from "../../src/shared/store.ts";
+import { bind_methods, open_store } from "../fixtures/store.ts";
 import { keep_refreshing } from "../../src/server/refreshing.ts";
 import { register_device } from "../../src/shared/jobs/records.ts";
 

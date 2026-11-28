@@ -7,8 +7,8 @@ import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
 import { job_schedule_limits, type JobFields } from "../../../src/shared/jobs/model.ts";
 import { check_jobs, context_mark, job_running, keep_running_jobs, use_job_host, wait_for_job } from "../../../src/shared/jobs/runner.ts";
 import { register_device } from "../../../src/shared/jobs/records.ts";
-import { page_only_methods } from "../../../src/shared/store.ts";
-import { bind_methods, settings_store } from "../../../src/shared/store.ts";
+import { page_only_methods } from "../../fixtures/store.ts";
+import { bind_methods, settings_store } from "../../fixtures/store.ts";
 import { start_fixture, type Fixture } from "../../fixtures/assistant_fixture.ts";
 
 afterEach(async () => {

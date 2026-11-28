@@ -10,7 +10,7 @@ import { pathToFileURL } from "node:url";
 import { email_uri } from "@x-tech-laboratories/x-app/email_links";
 
 import type { FoundItem } from "../src/shared/collectors/collector.ts";
-import { bind_methods, open_store } from "../src/shared/store.ts";
+import { app, bind_methods } from "../src/shared/store.ts";
 
 // ── Files ────────────────────────────────────────────────────────────────────
 
@@ -33,7 +33,7 @@ function sample_file(path: string): FoundItem {
 
 const database = new DatabaseSync(database_path);
 database.exec("PRAGMA journal_mode = WAL");
-open_store(database);
+app.open_store(database);
 const store = bind_methods(() => database, () => undefined);
 
 store.set_setting("plugins", { "codex.files": { enabled: true, settings: { folders: files_folder, depth: 6 } } });

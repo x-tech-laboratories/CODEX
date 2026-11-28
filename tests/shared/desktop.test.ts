@@ -12,7 +12,7 @@ import { register_app_calls } from "@x-tech-laboratories/x-app/app/server";
 import { read_desktop_settings } from "@x-tech-laboratories/x-app/app/protocol";
 
 import { app } from "../../src/app.ts";
-import { open_store, page_only } from "../../src/shared/store.ts";
+import { open_store, page_only } from "../fixtures/store.ts";
 import { tray_rows, tray_view, type TrayState } from "../../src/main/tray_menu.ts";
 import type { ContextSummary } from "../../src/shared/contexts/model.ts";
 

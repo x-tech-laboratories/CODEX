@@ -7,7 +7,7 @@ import { define_plugin } from "@x-tech-laboratories/x-app/plugins";
 import { app_info, type Feed, type FoundItem } from "../../../src/shared/collectors/collector.ts";
 import { links_plugin } from "../../../src/shared/collectors/bundled.ts";
 import { use_plugins, type ContextPluginApi } from "../../../src/shared/collectors/host.ts";
-import { bind_methods, open_store } from "../../../src/shared/store.ts";
+import { bind_methods, open_store } from "../../fixtures/store.ts";
 
 // ── A collector of its own ───────────────────────────────────────────────────
 
