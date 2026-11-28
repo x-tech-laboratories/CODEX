@@ -658,7 +658,7 @@ command line and `codex-daemon`, is CODEX 0.2.1.
 ```
 src/
   app.ts       CODEX as X-App's base app runs it, defined in shared/store.ts
-  server/      main.ts running the base app's server, services.ts with CODEX's work on every host, the collectors and refreshing
+  server/      main.ts running the base app's server, services.ts with CODEX's work on every host, and the collectors
   daemon/      main.ts running the base app's daemon with the same services
   main/        main.ts running the base app's window, with tray_menu.ts for CODEX's rows
   preload/     the base app's preload

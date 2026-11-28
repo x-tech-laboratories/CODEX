@@ -151,8 +151,9 @@ makes a context for the group with one inside following each of its outer feeds,
 Plugin keys are kept in the synced `plugins` setting. `get_settings` hides them with X-App `hide_secrets`, and
 `set_setting` puts the stored key back when the hidden one returns, so the page, the API and MCP never read a key.
 
-`src/server/refreshing.ts` refreshes every item once `refresh_minutes` have passed, checking each minute, on the server
-and in the desktop daemon. A refresh writes only the `items` table, which History does not watch.
+The maintenance job "Refresh items" refreshes every item once `refresh_minutes` have passed, on the device chosen for
+background work, looked at each minute on a clock of its own rather than at each tick ("Self-maintenance" below). A
+refresh writes only the `items` table, which History does not watch.
 
 ## The search index
 
@@ -1080,7 +1081,7 @@ and `background.hosted` (off).
 server or the daemon starts, records the device and, when `background.device` is empty, names it, so the first desktop
 app or server to start is the one; another starting later leaves the choice alone. `runs_here` compares the setting
 with this device's own id; only that device runs the assistant's jobs, the maintenance jobs that write synced data, and
-the background refresh (`keep_refreshing` in `src/server/refreshing.ts`), and none of them while `background.paused`
+the refresh of the items (the maintenance job `refresh`), and none of them while `background.paused`
 is on. The user changes it with the page-only `set_background_device(device_id)`.
 
 Calls: `list_jobs(context_id?)`, `get_job` (with its runs), `list_job_runs`, `get_background_state` (the switches, caps,
@@ -1117,11 +1118,12 @@ run and device, an on switch, Run now, Change, History and Remove; a context's j
 
 ### Self-maintenance
 
-Built 2026-11-27 on doc 4's step 7. `src/shared/maintenance/` keeps CODEX's own upkeep as eight built-in jobs
+Built 2026-11-27 on doc 4's step 7. `src/shared/maintenance/` keeps CODEX's own upkeep as nine built-in jobs
 (`model.ts`), which the user can turn on or off and budget but not remove, apart from the jobs the assistant makes:
 
 | Job | Where | What it does |
 | --- | --- | --- |
+| `refresh` Refresh items | chosen device | `refresh_items` for every context, through the assistant host's call so History and every page hear of it, every `refresh_minutes` minutes on a clock of its own (`every_minutes`), which `run_due_jobs` looks at each minute instead of the tick; the desktop's "Items gone" notice hears its report through `on_refreshed`. |
 | `index` Refresh the index | every device | `sync_documents` with at most `items_per_run` items' text read from their apps (`get_item_texts` for an app read through the item calls); its check, `count_out_of_step`, compares the store's documents with the index without asking any app. |
 | `embed` Embed documents | every device | `embed_pending` with at most `items_per_run` pieces; its check counts pieces without a vector from the embedder in use, those it may not be sent left out. |
 | `rules` Links from rules | chosen device | `run_rules` for the documents waiting in the index's `changed` table under `rules`. |

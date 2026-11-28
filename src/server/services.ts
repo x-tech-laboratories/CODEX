@@ -25,7 +25,6 @@ import { keep_indexing, open_index } from "../shared/search/indexer.ts";
 import { after_index_change, app, start_assistant } from "../shared/store.ts";
 import { load_collectors } from "./collectors/index.ts";
 import { keep_declared } from "./declared.ts";
-import { keep_refreshing } from "./refreshing.ts";
 
 // ── Moving in ────────────────────────────────────────────────────────────────
 
@@ -94,14 +93,13 @@ export async function codex_services(context: HostContext): Promise<HostServices
   // What this computer's configuration declares, read again when its file changes.
   const declared = keep_declared(context.declared_file, database, () => announce());
   void declared.reload();
-  const refreshing = keep_refreshing(database, { on_change: () => announce(), on_report: notices.on_refresh_report });
 
   // A file of its own beside the database, never synced or backed up, and rebuilt from the store if it is deleted.
   const index = context.side_database("index");
   open_index(index);
   const indexing = keep_indexing({ database, index: () => index });
   // This device's own index and embeddings, and, on the device chosen for background work, the graph's upkeep and the digest.
-  const maintaining = keep_maintaining({ database, index: () => index, device, kind: context.kind, now: () => Date.now(), on_change: () => after_index_change(database()) });
+  const maintaining = keep_maintaining({ database, index: () => index, device, kind: context.kind, now: () => Date.now(), on_change: () => after_index_change(database()), ...(notices.on_refresh_report ? { on_refreshed: notices.on_refresh_report } : {}) });
   // The assistant's jobs run only once the user chose this device as the one that does.
   const jobs = keep_running_jobs({ database, device, now: () => Date.now(), ...(notices.on_job_finished ? { on_finished: notices.on_job_finished } : {}) });
 
@@ -110,7 +108,6 @@ export async function codex_services(context: HostContext): Promise<HostServices
     before_restore: () => stop_all_runs(),
     stop: async () => {
       stop_all_runs();
-      refreshing.stop();
       declared.stop();
       await jobs.stop();
       await maintaining.stop();

@@ -9,6 +9,7 @@
 import { and, eq, inArray, ne } from "@x-tech-laboratories/x-app/drizzle";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
+import type { RefreshReport } from "../contexts/model.ts";
 import { context_items, contexts, items } from "../contexts/schema.ts";
 import { assistant_host } from "../conversations/host.ts";
 import { conversation_collector, conversation_item_id } from "../conversations/model.ts";
@@ -29,6 +30,7 @@ import { decide, level_of } from "../policy/policy.ts";
 import { add_proposal, list_proposals_of } from "../policy/proposals.ts";
 import { count_changed, count_out_of_step, count_unembedded, drop_changed, embed_pending, find_embedder, peek_changed, sync_documents } from "../search/indexer.ts";
 import { background_engine } from "./engine.ts";
+import { common_setting_defaults, read_setting } from "../settings.ts";
 import { research_job } from "./research.ts";
 import { maintenance_contexts } from "./schema.ts";
 import { maintenance_jobs, maintenance_keys, type MaintenanceBudget, type MaintenanceKey, type MaintenanceUse } from "./model.ts";
@@ -74,9 +76,13 @@ export interface Done {
   output_tokens?: number;
   conversation_id?: string;
   run_id?: string;
+  // What a refresh of the items found, for the host to tell the user.
+  refreshed?: RefreshReport;
 }
 
 export interface MaintenanceJob {
+  // A job that runs on a clock of its own, every so many minutes as a setting says, rather than at each tick; 0 is never.
+  every_minutes?: (database: SqlDatabase) => number;
   check(context: JobContext): Work | Promise<Work>;
   run(context: JobContext): Promise<Done>;
 }
@@ -88,6 +94,21 @@ function count_words(count: number, one: string, many: string): string {
 function done(items: number, applied: string[] = [], proposed: string[] = [], note = ""): Done {
   return { items, applied, proposed, note };
 }
+
+// ── 0. Refresh ───────────────────────────────────────────────────────────────
+
+// Asks every collector what became of the items kept, through the same call the page makes, so History and every page hear of it.
+const refresh_job: MaintenanceJob = {
+  every_minutes: (database) => Number(read_setting(database, "refresh_minutes") ?? common_setting_defaults.refresh_minutes),
+  check: ({ database }) => ({ count: drizzle_of(database).select({ id: context_items.item_id }).from(context_items).limit(1).all().length }),
+  async run() {
+    const report = (await assistant_host().call("refresh_items", [null])) as RefreshReport;
+    for (const problem of report.problems) console.warn(`refresh: ${problem}`);
+    const applied = report.updated > 0 ? [`Brought ${count_words(report.updated, "item", "items")} up to date.`] : [];
+    const note = [report.missing > 0 ? `${count_words(report.missing, "item is", "items are")} gone from its app.` : "", ...report.problems].filter(Boolean).join(" ");
+    return { ...done(report.updated, applied, [], note), refreshed: report };
+  },
+};
 
 // ── 1. Index ─────────────────────────────────────────────────────────────────
 
@@ -458,6 +479,7 @@ const digest_job: MaintenanceJob = {
 // ── Jobs ─────────────────────────────────────────────────────────────────────
 
 export const job_work: Record<MaintenanceKey, MaintenanceJob> = {
+  refresh: refresh_job,
   index: index_job,
   embed: embed_job,
   rules: rules_job,

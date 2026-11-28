@@ -8,10 +8,10 @@ import type { JobRun } from "../jobs/model.ts";
 
 // ── Jobs ─────────────────────────────────────────────────────────────────────
 
-export type MaintenanceKey = "index" | "embed" | "rules" | "similarity" | "tidy" | "suggest" | "research" | "digest";
+export type MaintenanceKey = "refresh" | "index" | "embed" | "rules" | "similarity" | "tidy" | "suggest" | "research" | "digest";
 
 // In the order a tick looks at them, so each works from what the one before it did.
-export const maintenance_keys: MaintenanceKey[] = ["index", "embed", "rules", "similarity", "tidy", "suggest", "research", "digest"];
+export const maintenance_keys: MaintenanceKey[] = ["refresh", "index", "embed", "rules", "similarity", "tidy", "suggest", "research", "digest"];
 
 export function is_maintenance_key(value: unknown): value is MaintenanceKey {
   return typeof value === "string" && (maintenance_keys as string[]).includes(value);
@@ -59,6 +59,17 @@ export interface MaintenanceJobInfo {
 const no_model = { model_calls_per_day: 0, tokens_per_day: 0, web_requests_per_run: 0 };
 
 export const maintenance_jobs: Record<MaintenanceKey, MaintenanceJobInfo> = {
+  refresh: {
+    key: "refresh",
+    title: "Refresh items",
+    about: "Asks every collector what became of the items your contexts hold, every refresh_minutes minutes, so titles and states stay current and items gone from their apps are marked missing.",
+    items: "items",
+    where: "chosen",
+    uses_model: false,
+    uses_web: false,
+    default_on: true,
+    default_budget: { runs_per_day: 288, items_per_run: 10_000, seconds_per_run: 600, ...no_model },
+  },
   index: {
     key: "index",
     title: "Refresh the index",
