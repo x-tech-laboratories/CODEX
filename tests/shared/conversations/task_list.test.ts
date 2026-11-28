@@ -7,7 +7,7 @@ import { one_at_a_time_line } from "../../../src/shared/conversations/instructio
 import { add_conversation_record } from "../../../src/shared/conversations/records.ts";
 import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
 import { engine_tools, type ToolContext } from "../../../src/shared/conversations/tools.ts";
-import { own_specialists, specialist_instructions } from "../../../src/shared/conversations/specialists.ts";
+import { own_specialists, specialist_instructions } from "../../../src/shared/conversations/specialist_groups.ts";
 import {
   calls_before_nudge,
   clean_steps,

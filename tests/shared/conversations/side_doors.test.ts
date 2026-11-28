@@ -14,7 +14,8 @@ import { add_conversation_record } from "../../../src/shared/conversations/recor
 import { turns_of, wait_for_runs } from "../../../src/shared/conversations/run.ts";
 import { engine_tools, type ToolContext } from "../../../src/shared/conversations/tools.ts";
 import { open_screen } from "../../../src/shared/privacy/screen.ts";
-import { index_now, open_index, settle_index } from "../../../src/shared/search/indexer.ts";
+import { index_now, settle_index } from "../../../src/shared/search/indexer.ts";
+import { open_index } from "../../../src/shared/search/index_tables.ts";
 import { start_fixture, type Fixture } from "../../fixtures/assistant_fixture.ts";
 import { use_host } from "../../../src/shared/host.ts";
 

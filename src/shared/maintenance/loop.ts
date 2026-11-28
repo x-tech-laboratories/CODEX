@@ -15,7 +15,8 @@ import { host as current_host, use_host } from "../host.ts";
 import { note_event_mood } from "../mood/mood.ts";
 import { background_setting, is_paused, register_device, runs_here } from "../jobs/records.ts";
 import type { BackgroundDevice } from "../jobs/model.ts";
-import { job_work, type Done, type JobContext } from "./jobs.ts";
+import { job_work } from "./jobs.ts";
+import type { Done, JobContext } from "./work.ts";
 import { maintenance_jobs, maintenance_keys, type MaintenanceKey } from "./model.ts";
 import { budget_of, finish_run_record, job_on, note_ran, note_skip, start_run_record, use_today } from "./records.ts";
 

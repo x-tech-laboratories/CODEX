@@ -14,12 +14,13 @@ import type { ContextPlugin, ContextPluginApi } from "../../../src/shared/collec
 import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
 import { check_jobs, wait_for_job } from "../../../src/shared/jobs/runner.ts";
 import { device_id_of, register_device, runs_here } from "../../../src/shared/jobs/records.ts";
-import { digest_lines } from "../../../src/shared/maintenance/jobs.ts";
+import { digest_lines } from "../../../src/shared/maintenance/digest.ts";
 import { keep_maintaining, run_maintenance_job, settle_maintenance, tick, type MaintenanceHost } from "../../../src/shared/maintenance/loop.ts";
 import { maintenance_jobs } from "../../../src/shared/maintenance/model.ts";
 import { mood_state } from "../../../src/shared/mood/mood.ts";
 import { page_only_methods } from "../../fixtures/store.ts";
-import { count_changed, open_index, settle_index } from "../../../src/shared/search/indexer.ts";
+import { count_changed, open_index } from "../../../src/shared/search/index_tables.ts";
+import { settle_index } from "../../../src/shared/search/indexer.ts";
 import { page_only, settings_store } from "../../fixtures/store.ts";
 import { start_fixture, type Fixture } from "../../fixtures/assistant_fixture.ts";
 import { use_host } from "../../../src/shared/host.ts";

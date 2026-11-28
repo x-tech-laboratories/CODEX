@@ -9,7 +9,9 @@ import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 import { text } from "../api_schemas.ts";
 import { embedder_setting } from "../embedders/embedder.ts";
 import { define_feature } from "../feature.ts";
-import { clear_and_reindex, index_host, index_state, poke_index } from "./indexer.ts";
+import { clear_and_reindex, poke_index } from "./indexer.ts";
+import { index_host } from "./index_tables.ts";
+import { index_state } from "./embedding.ts";
 import type { IndexState, SearchHit } from "./model.ts";
 import { default_hits, most_hits, search } from "./search.ts";
 

@@ -10,7 +10,7 @@ import type { RefreshReport } from "../../../src/shared/contexts/model.ts";
 import { clear_host, use_host } from "../../../src/shared/host.ts";
 import { register_device } from "../../../src/shared/jobs/records.ts";
 import { keep_maintaining, run_due_jobs, tick, type MaintenanceHost } from "../../../src/shared/maintenance/loop.ts";
-import { open_index } from "../../../src/shared/search/indexer.ts";
+import { open_index } from "../../../src/shared/search/index_tables.ts";
 import { bind_methods, open_store, start_assistant } from "../../fixtures/store.ts";
 
 // A collector whose app says each item's title, or fails when asked to.

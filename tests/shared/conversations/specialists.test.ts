@@ -14,23 +14,8 @@ import { keep_thinking_setting } from "../../../src/shared/conversations/model.t
 import { add_conversation_record, has_conversation } from "../../../src/shared/conversations/records.ts";
 import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
 import { engine_tools, open_collector_sources, run_guidance_part, type ToolContext } from "../../../src/shared/conversations/tools.ts";
-import {
-  ask_name_of,
-  collector_groups,
-  collector_read_calls,
-  own_groups,
-  own_specialist_names,
-  guidance_part,
-  guidance_text,
-  no_guidance,
-  shortened_guidance,
-  specialist_groups,
-  specialist_instructions,
-  specialist_limits,
-  stream_throttle,
-  user_request_label,
-  type StreamPiece,
-} from "../../../src/shared/conversations/specialists.ts";
+import { ask_name_of, collector_groups, collector_read_calls, own_groups, own_specialist_names, guidance_part, guidance_text, no_guidance, specialist_groups, specialist_instructions, user_request_label } from "../../../src/shared/conversations/specialist_groups.ts";
+import { shortened_guidance, specialist_limits, stream_throttle, type StreamPiece } from "../../../src/shared/conversations/specialists.ts";
 import { small_context, with_specialists } from "../../../src/shared/engines/direct.ts";
 import type { EngineEvent, EngineRequest, EngineTools } from "../../../src/shared/engines/engine.ts";
 import { tools_chars } from "../../../src/shared/engines/fitting.ts";

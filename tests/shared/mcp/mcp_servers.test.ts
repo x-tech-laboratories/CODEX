@@ -12,7 +12,7 @@ import { mcp_client, node_mcp_connector } from "../../../src/server/tools/mcp_cl
 import { add_conversation_record, has_conversation } from "../../../src/shared/conversations/records.ts";
 import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
 import { engine_tools, type ToolContext } from "../../../src/shared/conversations/tools.ts";
-import { specialist_groups, specialist_instructions } from "../../../src/shared/conversations/specialists.ts";
+import { specialist_groups, specialist_instructions } from "../../../src/shared/conversations/specialist_groups.ts";
 import { mcp_connector, type McpConnector } from "../../../src/shared/mcp/connector.ts";
 import type { McpServerFields } from "../../../src/shared/mcp/model.ts";
 import { device_id_of } from "../../../src/shared/jobs/records.ts";

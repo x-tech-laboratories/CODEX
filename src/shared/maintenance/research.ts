@@ -10,7 +10,7 @@ import { untrusted_block } from "@x-tech-laboratories/x-app/untrusted_text";
 
 import { add_conversation_record, has_conversation, rename_conversation_record } from "../conversations/records.ts";
 import { find_engine, start_run, stop_run_of, type RunEnd } from "../conversations/run.ts";
-import { type RunTool } from "../conversations/tools.ts";
+import type { RunTool } from "../conversations/tools.ts";
 import { is_hosted } from "../engines/engine.ts";
 import { findings_per_run, longest_finding_text, longest_finding_title, longest_topic } from "../interests/model.ts";
 import { accepted_rows, checked_finding, finding_source, finding_titles, interest_row, save_finding, update_interest, type InterestRow } from "../interests/records.ts";
@@ -20,7 +20,7 @@ import { fill, fill_each, prompts } from "../prompts/prompts.ts";
 import { web_tools_id } from "../tools/manifests.ts";
 import { open_plugin_tools, tool_name_of } from "../tools/offered.ts";
 import { background_engine } from "./engine.ts";
-import type { Done, MaintenanceJob } from "./jobs.ts";
+import type { Done, MaintenanceJob } from "./work.ts";
 
 // ── Tools ────────────────────────────────────────────────────────────────────
 

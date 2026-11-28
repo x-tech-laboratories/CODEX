@@ -10,7 +10,7 @@ import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 import { fuse_ranks } from "@x-tech-laboratories/x-app/text_index";
 
 import { fill, prompts } from "../prompts/prompts.ts";
-import { index_host } from "../search/indexer.ts";
+import { index_host } from "../search/index_tables.ts";
 import { meaning_matches } from "../search/search.ts";
 import { blueprint_item_id } from "./model.ts";
 import { blueprint_ids_applying, rows_of, type BlueprintRow } from "./records.ts";

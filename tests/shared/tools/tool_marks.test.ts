@@ -17,7 +17,8 @@ import { engine_tools, type ToolContext } from "../../../src/shared/conversation
 import { server_tools } from "../../../src/shared/mcp/plugin.ts";
 import { mcp_key_of, type McpServerRecord } from "../../../src/shared/mcp/model.ts";
 import { has_read_private, open_screen } from "../../../src/shared/privacy/screen.ts";
-import { index_now, open_index, settle_index } from "../../../src/shared/search/indexer.ts";
+import { index_now, settle_index } from "../../../src/shared/search/indexer.ts";
+import { open_index } from "../../../src/shared/search/index_tables.ts";
 import { is_plugin_tool_name, tool_source_of } from "../../../src/shared/tools/model.ts";
 import { marks_of, open_plugin_tools } from "../../../src/shared/tools/offered.ts";
 import type { PluginTool } from "../../../src/shared/tools/tool.ts";

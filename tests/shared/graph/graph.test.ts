@@ -16,7 +16,8 @@ import { most_similar_per_item, propose_similar, similarity_link_id, standing_ou
 import { proposals_note, suggest_links_message, suggest_rounds, suggest_tools } from "../../../src/shared/graph/suggest.ts";
 import { approval_only_calls, brings_outside_content, changing_calls, core_tools, offered_api, proposable_spec, proposing_calls } from "../../../src/shared/policy/policy.ts";
 import { open_screen } from "../../../src/shared/privacy/screen.ts";
-import { count_changed, open_index, sync_documents, type IndexPass } from "../../../src/shared/search/indexer.ts";
+import { count_changed, open_index } from "../../../src/shared/search/index_tables.ts";
+import { sync_documents, type IndexPass } from "../../../src/shared/search/indexer.ts";
 import { run_maintenance_job } from "../../../src/shared/maintenance/loop.ts";
 import { search } from "../../../src/shared/search/search.ts";
 import { after_index_change, bind_methods, page_only, sync_engine } from "../../fixtures/store.ts";
