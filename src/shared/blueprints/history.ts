@@ -10,7 +10,7 @@ import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 import { global_context_id } from "../contexts/model.ts";
 import { context_items, contexts } from "../contexts/schema.ts";
 import { drizzle_of } from "../feature.ts";
-import { insert_row } from "../graph/history.ts";
+import { insert_row } from "../rows.ts";
 import { blueprint_item_id } from "./model.ts";
 import { refresh_blueprint_items } from "./records.ts";
 import { blueprints } from "./schema.ts";

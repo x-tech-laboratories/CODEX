@@ -11,7 +11,8 @@ import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 import { id_of, text } from "../api_schemas.ts";
 import { define_feature } from "../feature.ts";
 import { blueprint_history } from "../blueprints/history.ts";
-import { entity_history, insert_row, link_ends_exist, link_history } from "../graph/history.ts";
+import { entity_history, link_ends_exist, link_history } from "../graph/history.ts";
+import { insert_row } from "../rows.ts";
 
 // ── Snapshots ────────────────────────────────────────────────────────────────
 

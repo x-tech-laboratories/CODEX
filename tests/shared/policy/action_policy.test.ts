@@ -13,7 +13,7 @@ import { engine_tools, type ToolContext } from "../../../src/shared/conversation
 import { record_history } from "../../../src/shared/history/store.ts";
 import { brings_outside_content, changing_calls, decide } from "../../../src/shared/policy/policy.ts";
 import { summarize_call } from "../../../src/shared/policy/summaries.ts";
-import { open_plugin_tools } from "../../../src/shared/tools/offered.ts";
+import { open_plugin_tools } from "../../../src/shared/collectors/tool_plugins.ts";
 import type { ChatMessage } from "../../../src/shared/engines/direct.ts";
 import { default_chars_per_token, fit_request, tools_chars } from "../../../src/shared/engines/fitting.ts";
 import { start_fixture, type Fixture } from "../../fixtures/assistant_fixture.ts";

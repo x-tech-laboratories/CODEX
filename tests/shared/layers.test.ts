@@ -6,26 +6,14 @@ import { describe, expect, it } from "vitest";
 // The features in layers, lowest first: a feature's code imports only from its own layer and those below.
 const layers = [
   ["prompts", "guidance"],
-  ["contexts", "sources", "history", "items", "declared", "collectors", "embedders", "engines"],
-  ["privacy", "search", "graph", "blueprints", "interests", "mcp", "tools"],
-  ["policy", "conversations", "mood", "jobs"],
-  ["maintenance", "inbox"],
+  ["contexts", "declared", "collectors", "embedders", "engines"],
+  ["privacy", "search", "blueprints", "interests", "mcp", "sources"],
+  ["policy", "conversations", "mood", "jobs", "tools", "graph", "history"],
+  ["maintenance", "inbox", "items"],
 ];
 
 // A feature's shapes, constants, tables and manifests are what every layer shares.
 const shared_files = new Set(["model.ts", "schema.ts", "manifests.ts"]);
-
-// The imports that still reach up a layer, which may only be taken off this list, never added to it.
-const known = [
-  "graph/proposals.ts -> policy/proposals.ts",
-  "history/store.ts -> blueprints/history.ts",
-  "history/store.ts -> graph/history.ts",
-  "items/store.ts -> conversations/records.ts",
-  "items/store.ts -> graph/records.ts",
-  "search/search.ts -> conversations/records.ts",
-  "sources/store.ts -> privacy/screen.ts",
-  "tools/store.ts -> policy/policy.ts",
-];
 
 const shared = join(import.meta.dirname, "../../src/shared");
 const rank = new Map(layers.flatMap((group, at) => group.map((feature) => [feature, at] as const)));
@@ -61,7 +49,7 @@ describe("the features' layers", () => {
     expect(rank.size).toBe(layers.flat().length);
   });
 
-  it("imports code only from the same layer or below, apart from the known exceptions, which only shrink", () => {
-    expect(upward_imports()).toEqual(known);
+  it("imports code only from the same layer or below", () => {
+    expect(upward_imports()).toEqual([]);
   });
 });

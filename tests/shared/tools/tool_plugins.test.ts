@@ -16,7 +16,7 @@ import { offered_api } from "../../../src/shared/policy/policy.ts";
 import { has_read_private, local_screen, note_source, open_screen } from "../../../src/shared/privacy/screen.ts";
 import { page_only, settings_store } from "../../fixtures/store.ts";
 import { is_plugin_tool_name, tool_source_of } from "../../../src/shared/tools/model.ts";
-import { open_plugin_tools, run_tool, tool_name_of, type OpenedTool } from "../../../src/shared/tools/offered.ts";
+import { open_plugin_tools, run_tool, tool_name_of, type OpenedTool } from "../../../src/shared/collectors/tool_plugins.ts";
 import type { PluginTool, ToolPlugin } from "../../../src/shared/tools/tool.ts";
 import { start_fixture, type Fixture } from "../../fixtures/assistant_fixture.ts";
 import { use_host } from "../../../src/shared/host.ts";

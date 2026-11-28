@@ -425,14 +425,14 @@ as each starts, and `host_part`, `assistant_host` and `mcp_connector` read them;
 
 ### Layers
 
-The features sit in five layers, lowest first: prompts and guidance; the data (contexts, sources, history, items,
-declared, collectors, embedders, engines); the knowledge (privacy, search, graph, blueprints, interests, mcp, tools);
-the assistant (policy, conversations, mood, jobs); and the background (maintenance, inbox). A feature's code imports
-from its own layer and those below; any layer may import a feature's `model.ts`, `schema.ts` and `manifests.ts`,
-which hold what they share. Base modules beside the features (`host.ts`, `devices.ts`, `activity.ts`, `settings.ts`)
-sit below every layer, and `store.ts` above all of them, naming the plugins that answer from the database
-(`add_store_plugins`). `tests/shared/layers.test.ts` holds the rule, with the few imports that still reach up listed
-as known exceptions, which only shrink.
+The features sit in five layers, lowest first: prompts and guidance; the data and the plugins (contexts, declared,
+collectors, embedders, engines); what is read and found (privacy, search, blueprints, interests, mcp, sources); the
+assistant and what it changes (policy, conversations, mood, jobs, tools, graph, history); and what gathers from all of
+them (maintenance, inbox, items). A feature's code imports from its own layer and those below; any layer may import a
+feature's `model.ts`, `schema.ts` and `manifests.ts`, which hold what they share. Base modules beside the features
+(`host.ts`, `devices.ts`, `activity.ts`, `rows.ts`, `settings.ts`) sit below every layer, and `store.ts` above all of
+them, naming the plugins that answer from the database (`add_store_plugins`). `tests/shared/layers.test.ts` holds the
+rule.
 
 ## History
 
@@ -745,14 +745,14 @@ plain-words description, a JSON Schema for its arguments, `changes` and `sends_o
 is taken to change something and to send outside), and `call(name, args, signal)` answering with text. Like engines,
 tool plugins need Node and are bundled where the store runs, by `load_collectors`; the page has their manifests only.
 
-`open_tool_plugins` (`tools/offered.ts`) reads every tool provider through the plugin host, each under its key
+`open_tool_plugins` (`collectors/tool_plugins.ts`) reads every tool provider through the plugin host, each under its key
 `<plugin id>/<provider id>`, and names each tool `<namespace>__<tool>`: the provider's id made safe as the namespace,
 the tool's own name made safe, cut with a hash at 64 characters. CODEX's own calls never hold `__`, so a tool cannot
 shadow one, and of two tools named alike the first is kept. A plugin whose `tools()` throws or takes over 15 seconds is
 listed with its problem and no tools. The synced setting `tool_plugins`, one of `user_only_settings`, holds per key the
 marks `send_to_hosted`, `trusted` and `after_private` and, per tool, `off` and `small`; `send_to_hosted` left unset
 reads as on only for the bundled Web plugin's key, `codex.web/web` (`hosted_by_default` and `marks_of` in
-`tools/offered.ts`), and as off for every other plugin and every MCP server, and the others as off; levels go in `action_policy` under the tool's
+`collectors/tool_plugins.ts`), and as off for every other plugin and every MCP server, and the others as off; levels go in `action_policy` under the tool's
 name. The feature's calls (`tools/store.ts`) are `list_plugin_tools` and the page-only `set_tool_plugin_mark`,
 `set_plugin_tool_offer` and `set_plugin_tool_level`.
 

@@ -14,7 +14,7 @@ import { conversation_collector } from "../conversations/model.ts";
 import { fill, prompts } from "../prompts/prompts.ts";
 import { read_setting } from "../settings.ts";
 import { is_tool_source, tool_source_of } from "../tools/model.ts";
-import { open_tool_plugins } from "../tools/offered.ts";
+import { open_tool_plugins } from "../collectors/tool_plugins.ts";
 import { mark_names, unmarked, type SourceCount, type SourceMark } from "./model.ts";
 import { unrecorded_label, unrecorded_source } from "./sources.ts";
 

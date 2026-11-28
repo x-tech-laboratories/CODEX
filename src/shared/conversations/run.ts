@@ -19,7 +19,7 @@ import { counts_of, local_screen, may_send, note_source, open_screen, taints, ty
 import { record_hosted_send } from "../privacy/store.ts";
 import { read_setting } from "../settings.ts";
 import { tool_source_of } from "../tools/model.ts";
-import { open_plugin_tools } from "../tools/offered.ts";
+import { open_plugin_tools } from "../collectors/tool_plugins.ts";
 import { reply_ended, reply_started } from "../activity.ts";
 import type { AssistantHost } from "./host.ts";
 import { assistant_host } from "../host.ts";

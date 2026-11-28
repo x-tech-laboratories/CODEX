@@ -9,7 +9,6 @@ import { dot, from_blob, fts_query, fuse_ranks, unit } from "@x-tech-laboratorie
 
 import { scope_of } from "../contexts/model.ts";
 import { items } from "../contexts/schema.ts";
-import { summaries_of } from "../conversations/records.ts";
 import { conversation_messages } from "../conversations/schema.ts";
 import { drizzle_of } from "../feature.ts";
 import { graph_entities } from "../graph/schema.ts";
@@ -17,6 +16,7 @@ import { parse_sources } from "../privacy/sources.ts";
 import { context_tree, subtree } from "./documents.ts";
 import { find_embedder } from "./embedding.ts";
 import type { HitKind, HitPlace, SearchHit } from "./model.ts";
+import { conversation_item_id } from "../conversations/model.ts";
 
 // ── Search ───────────────────────────────────────────────────────────────────
 
@@ -188,7 +188,9 @@ export async function search(database: SqlDatabase, index: SqlDatabase, query: s
   const item_rows = new Map(item_ids.length > 0 ? drizzle_of(database).select({ id: items.id, kind: items.kind, uri: items.uri }).from(items).where(inArray(items.id, item_ids)).all().map((row) => [row.id, row]) : []);
   const message_ids = [...rows.values()].filter((row) => row.kind === "message").map((row) => row.ref_id);
   const conversation_of = new Map(message_ids.length > 0 ? drizzle_of(database).select({ id: conversation_messages.id, conversation_id: conversation_messages.conversation_id }).from(conversation_messages).where(inArray(conversation_messages.id, message_ids)).all().map((row) => [row.id, row.conversation_id]) : []);
-  const conversations = new Map(summaries_of(database, [...new Set(conversation_of.values())]).map((summary) => [summary.id, summary]));
+  // Each conversation as its item keeps it: its title and where it opens, written whenever it changes.
+  const conversation_ids = [...new Set(conversation_of.values())].map(conversation_item_id);
+  const conversations = new Map(conversation_ids.length > 0 ? drizzle_of(database).select({ id: items.source_id, title: items.title, uri: items.uri }).from(items).where(inArray(items.id, conversation_ids)).all().map((row) => [row.id, row]) : []);
   const entity_ids = [...rows.values()].filter((row) => row.kind === "entity").map((row) => row.ref_id);
   const entity_kinds = new Map(entity_ids.length > 0 ? drizzle_of(database).select({ id: graph_entities.id, kind: graph_entities.kind }).from(graph_entities).where(inArray(graph_entities.id, entity_ids)).all().map((row) => [row.id, row.kind]) : []);
   const place = (id: string): HitPlace => ({ id, name: tree.get(id)?.name ?? id });
@@ -205,6 +207,6 @@ export async function search(database: SqlDatabase, index: SqlDatabase, query: s
     const found_in = conversations.get(conversation_of.get(row.ref_id) ?? "");
     const conversation = found_in ? { id: found_in.id, title: found_in.title } : null;
     const item_kind = row.kind === "entity" ? (entity_kinds.get(row.ref_id) ?? "") : (item?.kind ?? "");
-    return [{ kind: row.kind, id: row.ref_id, title: row.title, excerpt, collector: row.collector, item_kind, uri: item?.uri ?? found_in?.link ?? "", where, conversation, sources: parse_sources(row.sources), matched_by, score: scores.get(key)! }];
+    return [{ kind: row.kind, id: row.ref_id, title: row.title, excerpt, collector: row.collector, item_kind, uri: item?.uri ?? found_in?.uri ?? "", where, conversation, sources: parse_sources(row.sources), matched_by, score: scores.get(key)! }];
   });
 }

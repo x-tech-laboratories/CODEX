@@ -18,7 +18,7 @@ import { interests_feature } from "../interests/store.ts";
 import { note_source, type Screen, type Screened } from "../privacy/screen.ts";
 import { fill, fill_each, prompts } from "../prompts/prompts.ts";
 import { web_tools_id } from "../tools/manifests.ts";
-import { open_plugin_tools, tool_name_of } from "../tools/offered.ts";
+import { open_plugin_tools, tool_name_of } from "../collectors/tool_plugins.ts";
 import { background_engine } from "./engine.ts";
 import type { Done, MaintenanceJob } from "./work.ts";
 
