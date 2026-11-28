@@ -18,13 +18,6 @@ let
     types
     ;
 
-  state_directory = "/var/lib/codex";
-
-  config_file = json.generate "codex.json" {
-    database = "${state_directory}/codex.db";
-    backups_folder = "${state_directory}/backups";
-  };
-
   # A secret is only ever the path of a file read at run time, never its content.
   secret_file = mkOption {
     type = types.nullOr types.str;
@@ -78,6 +71,9 @@ let
   declared_path = "/etc/codex/declared.json";
 in
 {
+  # The accounts file was passwordHashFile before CODEX ran on X-App's module, which calls it adminsFile.
+  imports = [ (lib.mkRenamedOptionModule [ "services" "codex" "passwordHashFile" ] [ "services" "codex" "adminsFile" ]) ];
+
   options.programs.codex = {
     enable = mkEnableOption "the CODEX desktop app, for every user of this machine";
 
@@ -168,44 +164,6 @@ in
     };
   };
 
-  options.services.codex = {
-    enable = mkEnableOption "CODEX, a web app of contexts gathering items from other apps, that its devices sync with";
-
-    package = mkOption {
-      type = types.package;
-      default = self.packages.${pkgs.stdenv.hostPlatform.system}.default;
-      defaultText = literalExpression "codex (from flake)";
-      description = "The CODEX package to use.";
-    };
-
-    host = mkOption {
-      type = types.str;
-      default = "127.0.0.1";
-      description = "Address the page, API and sync listen on.";
-    };
-
-    port = mkOption {
-      type = types.port;
-      default = 7770;
-      description = "Port the page, API and sync listen on.";
-    };
-
-    openFirewall = mkOption {
-      type = types.bool;
-      default = false;
-      description = "Open the port in the firewall.";
-    };
-
-    passwordHashFile = mkOption {
-      type = types.str;
-      example = "/etc/codex/password-hash";
-      description = ''
-        The accounts file: one `name:hash` line per admin, from `npm run hash-password`. Admins add other users on the
-        Users page.
-      '';
-    };
-  };
-
   config = lib.mkMerge [
     {
       assertions = map (path: {
@@ -219,55 +177,7 @@ in
     # Every desktop daemon on this machine reads it, and the server when it runs here; it holds paths, never secrets.
     (mkIf is_declared { environment.etc."codex/declared.json".source = json.generate "codex-declared.json" declared_json; })
 
-    (mkIf cfg.enable {
-      systemd.services.codex = {
-        description = "CODEX";
-        wantedBy = [ "multi-user.target" ];
-        after = [ "network.target" ];
-
-        environment = {
-          CODEX_CONFIG = toString config_file;
-          CODEX_HOST = cfg.host;
-          CODEX_PORT = toString cfg.port;
-          CODEX_PASSWORD_HASH_FILE = "%d/password-hash";
-        }
-        // lib.optionalAttrs is_declared { CODEX_DECLARED_FILE = declared_path; };
-
-        serviceConfig = {
-          ExecStart = lib.getExe cfg.package;
-          DynamicUser = true;
-          StateDirectory = "codex";
-          StateDirectoryMode = "0700";
-          LoadCredential = [ "password-hash:${cfg.passwordHashFile}" ];
-          Restart = "always";
-          RestartSec = "5s";
-
-          CapabilityBoundingSet = "";
-          LockPersonality = true;
-          NoNewPrivileges = true;
-          PrivateDevices = true;
-          ProtectClock = true;
-          ProtectControlGroups = true;
-          ProtectHome = true;
-          ProtectHostname = true;
-          ProtectKernelLogs = true;
-          ProtectKernelModules = true;
-          ProtectKernelTunables = true;
-          ProtectSystem = "strict";
-          RestrictAddressFamilies = [
-            "AF_INET"
-            "AF_INET6"
-            "AF_UNIX"
-          ];
-          RestrictNamespaces = true;
-          RestrictRealtime = true;
-          SystemCallArchitectures = "native";
-          SystemCallFilter = [ "@system-service" ];
-          UMask = "0077";
-        };
-      };
-
-      networking.firewall.allowedTCPPorts = mkIf cfg.openFirewall [ cfg.port ];
-    })
+    # X-App's services.codex reads what this computer declares when there is anything declared.
+    (mkIf (cfg.enable && is_declared) { systemd.services.codex.environment.CODEX_DECLARED_FILE = declared_path; })
   ];
 }

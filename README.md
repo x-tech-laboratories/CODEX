@@ -625,9 +625,14 @@ inputs.codex.url = "github:x-tech-laboratories/CODEX?dir=nix";
 imports = [ codex.nixosModules.default ];
 services.codex = {
   enable = true;
-  passwordHashFile = "/etc/codex/password-hash";
+  # The admins' name:hash lines, such as a sops-nix secret; passwordHashFile, its name before, still works.
+  adminsFile = config.sops.secrets.codex_admins.path;
+  # Where devices reach this server's sync, if they should find it by address rather than only pair from a code.
+  syncAddress = "https://codex.example.org/api/";
 };
 ```
+
+The server is X-App's `services.<name>` module, built by X-App's Nix lib from `nix/app.nix`.
 
 `programs.codex.enable` installs the desktop app, and `programs.codex.declared` writes the declared configuration
 (above) for every desktop daemon on the machine and for the server, its secrets as paths:
@@ -664,7 +669,8 @@ scripts/       seed.ts for sample data, icons.ts for the icons
 tests/         one *.test.ts per behaviour, mirroring src/ (shared/, server/, web/, daemon/), and fixtures/
 legacy/        the pre-merge assistant, kept for porting; not built or tested
 docs/          the goal, the architecture and its diagrams, open questions, the roadmap, the merge plan, and done/
-nix/           flake.nix and flake.lock, package.nix, desktop-package.nix, module.nix and shell.nix
+nix/           app.nix, flake.nix building it with X-App's Nix lib, its flake.lock and shell.nix, and module.nix for
+               the desktop app and the declared configuration
 config/       the Vite, electron-vite and Vitest configs and each target's tsconfig, all from X-App's presets
 ```
 

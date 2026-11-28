@@ -4,19 +4,29 @@
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
     flake-utils.url = "github:numtide/flake-utils";
+    x-app.url = "github:x-tech-laboratories/X-App";
   };
 
-  outputs = { self, nixpkgs, flake-utils }:
+  outputs = { self, nixpkgs, flake-utils, x-app }:
+    let
+      app = import ./app.nix;
+    in
     flake-utils.lib.eachDefaultSystem (system:
       let
         pkgs = import nixpkgs { inherit system; };
       in
       {
-        packages.default = pkgs.callPackage ./package.nix { };
-        packages.desktop = pkgs.callPackage ./desktop-package.nix { };
-        devShells.default = import ./shell.nix { inherit pkgs; };
+        packages.default = x-app.lib.package pkgs app;
+        packages.desktop = x-app.lib.desktop_package pkgs app;
+        devShells.default = x-app.lib.shell pkgs app;
       }
     ) // {
-      nixosModules.default = import ./module.nix self;
+      # X-App's services.codex, with CODEX's own desktop app and the settings this computer's configuration declares.
+      nixosModules.default = {
+        imports = [
+          (x-app.lib.module self app)
+          (import ./module.nix self)
+        ];
+      };
     };
 }
