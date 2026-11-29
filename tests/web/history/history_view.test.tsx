@@ -16,15 +16,15 @@ import { HistoryButton, HistoryView } from "../../../src/web/history/HistoryView
 function fake_page(): ContextMethods {
   const database = new DatabaseSync(":memory:");
   open_store(database);
-  const listeners = new Set<() => void>();
-  const methods = bind_methods(() => database, () => listeners.forEach((listener) => listener()));
+  const listeners = new Set<(change: null) => void>();
+  const methods = bind_methods(() => database, () => listeners.forEach((listener) => listener(null)));
   const calls = Object.fromEntries(Object.entries(methods).map(([name, call]) => [name, async (...args: unknown[]) => (call as (...args: unknown[]) => unknown)(...args)]));
   set_page_api({
     host: "desktop",
     calls: calls as unknown as Client<ContextMethods>,
     device: null,
     backups: null,
-    on_change: (listener: () => void) => (listeners.add(listener), () => listeners.delete(listener)),
+    on_change: (listener) => (listeners.add(listener), () => void listeners.delete(listener)),
     on_event: () => () => undefined,
   });
   return methods;
