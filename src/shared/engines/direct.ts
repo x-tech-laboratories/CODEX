@@ -52,13 +52,13 @@ export interface ChatModel {
 }
 
 export interface DirectOptions {
-  // The model's context window in tokens.
-  context_size: number;
+  // The model's window in tokens.
+  window_size: number;
   // The longest reply asked for in one round; less when less is left.
   max_tokens: number;
   // Rounds of tool calls before the last, which has no tools.
   max_rounds: number;
-  // Which tools the model is offered; automatic offers the full set only when it fits in under `full_share` of the context.
+  // Which tools the model is offered; automatic offers the full set only when it fits in under `full_share` of the window.
   tool_set?: ToolSet;
   // Whether each tool plugin's tools go to a specialist; automatic does so when they would not fit comfortably.
   specialists?: SpecialistSet;
@@ -68,36 +68,36 @@ export interface DirectOptions {
   explain?: (error: unknown) => PlainError;
 }
 
-export const direct_defaults: DirectOptions = { context_size: 8192, max_tokens: 4096, max_rounds: 20 };
+export const direct_defaults: DirectOptions = { window_size: 8192, max_tokens: 4096, max_rounds: 20 };
 
-// The share of the context the full tool set and the instructions may take for automatic to offer it.
+// The share of the window the full tool set and the instructions may take for automatic to offer it.
 export const full_share = 0.5;
 
-// The tools the model is offered for a tool set and context size; automatic offers the full set only when its
-// definitions and the instructions take under `full_share` of the context, and the core set otherwise.
-export function offered_tools(tools: EngineTools, tool_set: ToolSet = "auto", context_size: number = direct_defaults.context_size, instructions = "", ratio = default_chars_per_token): ToolDefinition[] {
+// The tools the model is offered for a tool set and window size; automatic offers the full set only when its
+// definitions and the instructions take under `full_share` of the window, and the core set otherwise.
+export function offered_tools(tools: EngineTools, tool_set: ToolSet = "auto", window_size: number = direct_defaults.window_size, instructions = "", ratio = default_chars_per_token): ToolDefinition[] {
   if (!tools.core || tool_set === "all") return tools.definitions;
   if (tool_set === "core") return tools.core;
   const full = Math.ceil((tools_chars(tools.definitions) + instructions.length) / ratio);
-  return full < context_size * full_share ? tools.definitions : tools.core;
+  return full < window_size * full_share ? tools.definitions : tools.core;
 }
 
-// The largest context automatic always hands work to specialists at, since a small model reads every prompt slowly.
-export const small_context = 32_768;
+// The largest window automatic always hands work to specialists at, since a small model reads every prompt slowly.
+export const small_window = 32_768;
 
 // The run's tools with CODEX's own calls and each plugin's and app's tools behind their specialists' ask_ tools, or as
-// they are: on always, off never, and automatic for a context of `small_context` or less, or when the full definitions
-// of what the asks stand for and the instructions would take `full_share` of the context or more.
-export function with_specialists(tools: EngineTools, specialists: SpecialistSet = "auto", context_size: number = direct_defaults.context_size, instructions = "", ratio = default_chars_per_token): EngineTools {
+// they are: on always, off never, and automatic for a window of `small_window` or less, or when the full definitions
+// of what the asks stand for and the instructions would take `full_share` of the window or more.
+export function with_specialists(tools: EngineTools, specialists: SpecialistSet = "auto", window_size: number = direct_defaults.window_size, instructions = "", ratio = default_chars_per_token): EngineTools {
   const delegated = tools.specialists;
   if (!delegated || specialists === "off") return tools;
-  if (specialists === "auto" && context_size > small_context && Math.ceil((tools_chars(delegated.delegated) + instructions.length) / ratio) < context_size * full_share) return tools;
+  if (specialists === "auto" && window_size > small_window && Math.ceil((tools_chars(delegated.delegated) + instructions.length) / ratio) < window_size * full_share) return tools;
   return { definitions: delegated.definitions, ...(delegated.core ? { core: delegated.core } : {}), call: tools.call };
 }
 
 // The tools the engine offers by its Specialists setting, and the instructions that go with them.
-export function chosen_request(request: Pick<EngineRequest, "tools" | "instructions" | "instructions_with_specialists">, specialists: SpecialistSet = "auto", context_size: number = direct_defaults.context_size, ratio = default_chars_per_token): { tools: EngineTools; instructions: string } {
-  const tools = with_specialists(request.tools, specialists, context_size, request.instructions, ratio);
+export function chosen_request(request: Pick<EngineRequest, "tools" | "instructions" | "instructions_with_specialists">, specialists: SpecialistSet = "auto", window_size: number = direct_defaults.window_size, ratio = default_chars_per_token): { tools: EngineTools; instructions: string } {
+  const tools = with_specialists(request.tools, specialists, window_size, request.instructions, ratio);
   const instructions = tools !== request.tools && request.instructions_with_specialists ? request.instructions_with_specialists : request.instructions;
   return { tools, instructions };
 }
@@ -113,14 +113,14 @@ export function request_messages(request: Pick<EngineRequest, "summary" | "conve
   ];
 }
 
-// The characters the summary and the turns may take on the direct loop: the context less the margin, the reply's
+// The characters the summary and the turns may take on the direct loop: the window less the margin, the reply's
 // reserve, the instructions and the tools it would offer, and the volatile part sent with the newest message.
 export function history_room(request: Pick<EngineRequest, "tools" | "instructions" | "instructions_with_specialists" | "volatile">, options: DirectOptions = direct_defaults): number {
   const ratio = chars_per_token(options.calibration_key ?? "");
-  const { tools: chosen, instructions } = chosen_request(request, options.specialists, options.context_size, ratio);
-  const offered = offered_tools(chosen, options.tool_set, options.context_size, instructions, ratio);
+  const { tools: chosen, instructions } = chosen_request(request, options.specialists, options.window_size, ratio);
+  const offered = offered_tools(chosen, options.tool_set, options.window_size, instructions, ratio);
   const volatile = message_with_volatile("", request.volatile).length;
-  return room_chars({ context_size: options.context_size, max_tokens: options.max_tokens, chars_per_token: ratio }, instructions.length + framing_chars + volatile + tools_chars(offered));
+  return room_chars({ window_size: options.window_size, max_tokens: options.max_tokens, chars_per_token: ratio }, instructions.length + framing_chars + volatile + tools_chars(offered));
 }
 
 // ── Arguments ────────────────────────────────────────────────────────────────
@@ -179,27 +179,27 @@ export const stopped_message = "Stopped.";
 
 const count = (value: number) => value.toLocaleString("en");
 
-function too_small_message(context_size: number, fit: Extract<Fit, { fits: false }>, could_use_core: boolean): string {
+function too_small_message(window_size: number, fit: Extract<Fit, { fits: false }>, could_use_core: boolean): string {
   const core = could_use_core ? " Choosing the core tool set in the engine's settings also makes room." : "";
-  return `This conversation does not fit the model's context of ${count(context_size)} tokens: CODEX's instructions and tools take about ${count(fit.fixed_tokens)} of them, and a reply needs at least ${count(fit.reply_floor)}. Raise the engine's context size under Settings → Assistant → Engine (and on the model's server), or start a new conversation.${core}`;
+  return `This conversation does not fit the model's window of ${count(window_size)} tokens: CODEX's instructions and tools take about ${count(fit.fixed_tokens)} of them, and a reply needs at least ${count(fit.reply_floor)}. Raise the engine's window size under Settings → Assistant → Engine (and on the model's server), or start a new conversation.${core}`;
 }
 
-export const too_large_message = "The request was too large for the model's context, even after CODEX cut the conversation down. Raise the engine's context size under Settings → Assistant → Engine (and on the model's server), or start a new conversation.";
+export const too_large_message = "The request was too large for the model's window, even after CODEX cut the conversation down. Raise the engine's window size under Settings → Assistant → Engine (and on the model's server), or start a new conversation.";
 
 function cut_off_message(max_tokens: number, said: boolean, thought: boolean): string {
-  if (!said && thought) return `The model spent its whole reply allowance of ${count(max_tokens)} tokens thinking, and wrote no answer. Ask again more simply, or raise the engine's context size to leave more room for replies.`;
-  return `The reply was cut off at its limit of ${count(max_tokens)} tokens. Ask for a shorter answer, or raise the engine's context size to leave more room for replies.`;
+  if (!said && thought) return `The model spent its whole reply allowance of ${count(max_tokens)} tokens thinking, and wrote no answer. Ask again more simply, or raise the engine's window size to leave more room for replies.`;
+  return `The reply was cut off at its limit of ${count(max_tokens)} tokens. Ask for a shorter answer, or raise the engine's window size to leave more room for replies.`;
 }
 
 function fit_notices(fit: Extract<Fit, { fits: true }>): [key: string, text: string][] {
   const notices: [string, string][] = [];
   if (fit.shortened_earlier) {
     const { messages, left_out } = fit.shortened_earlier;
-    notices.push(["shortened_earlier", `${count(messages)} earlier message${messages === 1 ? " was" : "s were"} shortened in the middle, ${count(left_out)} characters in all, in what the model read, to fit its context.`]);
+    notices.push(["shortened_earlier", `${count(messages)} earlier message${messages === 1 ? " was" : "s were"} shortened in the middle, ${count(left_out)} characters in all, in what the model read, to fit its window.`]);
   }
-  if (fit.left_out > 0) notices.push(["left_out", `The ${fit.left_out === 1 ? "oldest message was" : `${count(fit.left_out)} oldest messages were`} left out of what the model read, to fit its context.`]);
+  if (fit.left_out > 0) notices.push(["left_out", `The ${fit.left_out === 1 ? "oldest message was" : `${count(fit.left_out)} oldest messages were`} left out of what the model read, to fit its window.`]);
   if (fit.shortened) {
-    notices.push(["shortened", `Your message was too long for this model's context, so ${count(fit.shortened.left_out)} of its ${count(fit.shortened.length)} characters, from the middle, were left out of what the model read. Your message is kept whole.`]);
+    notices.push(["shortened", `Your message was too long for this model's window, so ${count(fit.shortened.left_out)} of its ${count(fit.shortened.length)} characters, from the middle, were left out of what the model read. Your message is kept whole.`]);
   }
   return notices;
 }
@@ -217,9 +217,9 @@ function plain_of(error: unknown, options: DirectOptions): PlainError {
 export async function* run_direct(model: ChatModel, request: EngineRequest, signal: AbortSignal, options: DirectOptions = direct_defaults): AsyncGenerator<EngineEvent> {
   const key = options.calibration_key ?? "";
   let ratio = chars_per_token(key);
-  const { tools: chosen, instructions } = chosen_request(request, options.specialists, options.context_size, ratio);
+  const { tools: chosen, instructions } = chosen_request(request, options.specialists, options.window_size, ratio);
   const messages = request_messages(request, instructions);
-  const tools = offered_tools(chosen, options.tool_set, options.context_size, instructions, ratio);
+  const tools = offered_tools(chosen, options.tool_set, options.window_size, instructions, ratio);
   const could_use_core = chosen.core !== undefined && tools !== chosen.core;
   const told = new Set<string>();
   // The call ids given so far, so a server that numbers each round's calls afresh still names every result apart.
@@ -237,8 +237,8 @@ export async function* run_direct(model: ChatModel, request: EngineRequest, sign
       let started = false;
       // A request the engine finds too large is fitted again once, with the estimate corrected.
       for (let attempt = 0; completion === undefined; attempt += 1) {
-        const fitted = fit_request(messages, offered, { context_size: options.context_size, max_tokens: options.max_tokens, chars_per_token: ratio });
-        if (!fitted.fits) throw new PlainFailure(too_small_message(options.context_size, fitted, could_use_core));
+        const fitted = fit_request(messages, offered, { window_size: options.window_size, max_tokens: options.max_tokens, chars_per_token: ratio });
+        if (!fitted.fits) throw new PlainFailure(too_small_message(options.window_size, fitted, could_use_core));
         fit = fitted;
         for (const [notice, text] of fit_notices(fitted)) {
           if (told.has(notice)) continue;

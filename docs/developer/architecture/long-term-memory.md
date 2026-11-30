@@ -12,7 +12,7 @@ which parts are built; until a part is, the page for that part describes the cod
 
 Memory has two halves:
 
-- **Short term memory** is what a mode holds while it works: the global conversation, or an action's goal, plan and
+- **Working memory** is what a mode holds while it works: the global conversation, or an action's goal, plan and
   results ([Modes and the loop](modes.md)).
 - **Long term memory** (LTM) is everything CODEX knows between conversations, and the subject of this page.
 
@@ -55,7 +55,7 @@ in the next open conversation, or with a notification from the background.
 | Type          | Holds                                                                  | Its attributes                                                                                 | Page                                                    |
 | ------------- | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
 | `context`   | a project or area in the tree rooted at Global; its body says its purpose | parent, position, archived; the tree is these attributes, not links; Global has a fixed id     | [Contexts and items](contexts-and-items.md)             |
-| `memory`    | meta information about items, as in the example                        | none beyond the common ones                                                                    | [Entries](entries.md#memory)                            |
+| `note`      | meta information about items, as in the example                        | none beyond the common ones                                                                    | [Entries](entries.md#note)                              |
 | `entity`    | a person, organisation, topic, place or other thing                    | kind, other names, and the moods it carries with their strengths ([Mood](mood.md))                                                                              | [The knowledge graph](the-knowledge-graph.md)           |
 | `guidance`  | how the assistant should work, and the conventions the user keeps      | its kind (instruction or convention); its target (general, linking, or a named plugin). Which context it applies in is its `part_of` link, as for every type | [Guidance](guidance.md)                                 |
 | `blueprint` | a workflow the user taught                                             | applies when, steps, retired                                                                   | [Blueprints](blueprints.md)                             |
@@ -70,11 +70,11 @@ entries with fixed ids, as Global has.
 
 | What                                              | Kept as                                                                                                      | Why not a type of its own                                                                      |
 | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
-| Who the user is                                   | an `entity` of kind person with the fixed id `user`; its body is the short account, and `memory` entries about them link to it | the user is a person like any other in the graph, only always present                          |
+| Who the user is                                   | an `entity` of kind person with the fixed id `user`; its body is the short account, and `note` entries about them link to it | the user is a person like any other in the graph, only always present                          |
 | What CODEX is for in general                      | not an entry: the identity lines in `prompts.json`, the same on every copy and versioned with the code     | it is the program's own text, not something learned                                            |
 | What CODEX is for, for this user                  | an `entity` of kind other with the fixed id `codex`, standing for the assistant itself; its body says what this user wants from it | it is a fact about one thing, the assistant; rules on how to work stay `guidance`            |
 | What the contexts are and what each is for        | each `context` entry's own body, which states its purpose; the tree is the list                            | the purpose belongs to the context it describes                                                |
-| What is relevant about each context               | `memory` entries (and `guidance`, `job` and the rest) linked `part_of` that context                  | it is exactly what `memory` is                                                               |
+| What is relevant about each context               | `note` entries (and `guidance`, `job` and the rest) linked `part_of` that context                    | it is exactly what `note` is                                                                 |
 
 - The `user` and `codex` entries always exist and cannot be removed, only edited.
 - Every run's instructions start with them: the general purpose, the `codex` entry's body, the `user` entry's body, the
@@ -182,7 +182,7 @@ not entries.
 
 1. **In conversation.** The assistant writes or updates entries as the user tells it things.
 2. **Conversation summaries.** In background mode a maintenance job distils talk into `summary` entries, and proposes
-   new or changed `memory` and `entity` entries from it.
+   new or changed `note` and `entity` entries from it.
    - An action conversation gets one summary, when it has ended or gone quiet.
    - The global conversation never ends, so it is summarised a sitting at a time. A sitting is a stretch of talk
      between idle gaps, by the idle time the user sets for the modes. Its summary says what was discussed and settled,

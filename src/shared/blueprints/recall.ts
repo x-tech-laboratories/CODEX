@@ -2,7 +2,7 @@
 // blueprints that apply in the open context, and puts the best few in the instructions for the engine to follow. A
 // blueprint matches by its words when the message shares enough of its title's and "applies when"'s words, and by
 // meaning when the index's vectors set it clearly apart from everything else the index holds for that message. The
-// count and the characters are capped, so a small model's context is not crowded.
+// count and the characters are capped, so a small model's window is not crowded.
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 

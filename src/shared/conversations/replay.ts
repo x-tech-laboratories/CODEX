@@ -131,6 +131,6 @@ export const earlier_params = [
 ];
 
 export const earlier_description =
-  "Lists, word for word, the messages of a conversation that were folded into its summary to fit the model's context, oldest first: each with its role (the user's, the assistant's or an event), when it was kept and its text. With query, only those holding every word of it. It gives how many there are in all and pages through them with offset and limit.";
+  "Lists, word for word, the messages of a conversation that were folded into its summary to fit the model's window, oldest first: each with its role (the user's, the assistant's or an event), when it was kept and its text. With query, only those holding every word of it. It gives how many there are in all and pages through them with offset and limit.";
 
 export const earlier_name = "list_earlier_messages";

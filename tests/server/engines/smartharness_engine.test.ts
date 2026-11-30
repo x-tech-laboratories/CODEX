@@ -72,7 +72,7 @@ function tools_of(names: string[], call: (name: string, args: Record<string, unk
   return { definitions: names.map((name) => ({ name, description: `The ${name} tool.`, parameters: { type: "object", properties: {} } })), call };
 }
 
-const settings: SettingValues = { endpoint: "http://127.0.0.1:9/v1", model: "small-model", context_size: 16384, max_task_depth: 0, max_task_nodes: 1, tool_set: "all" };
+const settings: SettingValues = { endpoint: "http://127.0.0.1:9/v1", model: "small-model", window_size: 16384, max_task_depth: 0, max_task_nodes: 1, tool_set: "all" };
 
 function engine_with(model: ChatModel, values: SettingValues = settings, options: HarnessEngineOptions = {}): Engine {
   return harness_engine(() => values, { make: () => model, read: async () => "", ...options });
@@ -205,7 +205,7 @@ describe("the SmartHarness engine's knowledge", () => {
 
     const tight = harness_input({ instructions: "y".repeat(3000), conversation }, 4096);
     expect(tight).toMatchObject({ fits: true, left_out: 2 });
-    expect(harness_input({ instructions: "y".repeat(9000), conversation }, 4096)).toMatchObject({ fits: false, message: expect.stringContaining("Raise the SmartHarness engine's context size") });
+    expect(harness_input({ instructions: "y".repeat(9000), conversation }, 4096)).toMatchObject({ fits: false, message: expect.stringContaining("Raise the SmartHarness engine's window size") });
     expect(harness_input({ instructions: "", conversation: [] }, 4096)).toMatchObject({ fits: false });
 
     // A summary goes after the instructions and before the turns, and what holds for this message alone at the end.
@@ -240,7 +240,7 @@ describe("the SmartHarness engine", () => {
     const local = engine_with(scripted_model().model, { ...settings, endpoint: "http://192.168.1.5:8080/v1" });
     expect([local.label, local.model(), local.is_local?.()]).toEqual(["SmartHarness", "small-model", true]);
     expect(engine_with(scripted_model().model, { ...settings, endpoint: "" }).is_local?.()).toBe(false);
-    expect(harness_limits({ context_size: 4096, max_tokens: 9000, max_task_depth: 9, max_task_nodes: 0, max_tool_calls: 11 })).toEqual({ context_size: 4096, max_tokens: 2048, max_task_depth: 2, max_task_nodes: 12, max_tool_calls: 5 });
+    expect(harness_limits({ window_size: 4096, max_tokens: 9000, max_task_depth: 9, max_task_nodes: 0, max_tool_calls: 11 })).toEqual({ window_size: 4096, max_tokens: 2048, max_task_depth: 2, max_task_nodes: 12, max_tool_calls: 5 });
   });
 
   it("streams each step as thinking, counts each model call's tokens and ends with a note of how the tree went", async () => {
@@ -279,7 +279,7 @@ describe("the SmartHarness engine", () => {
     const failed = (await collect(engine_with(refused).run(asked("Hi", tools), signal))).at(-1) as { message: string; detail: string };
     expect(failed.message).toBe("The engine at 127.0.0.1:9 refused the API key. Check its API key command under Settings → Assistant → Engine.");
     expect(failed.detail).not.toContain("sk-abcdefghijkl");
-    const huge = await collect(engine_with(scripted_model().model, { ...settings, context_size: 2048 }).run(asked("Hi", tools, "z".repeat(5000)), signal));
+    const huge = await collect(engine_with(scripted_model().model, { ...settings, window_size: 2048 }).run(asked("Hi", tools, "z".repeat(5000)), signal));
     expect(huge.at(-1)).toMatchObject({ type: "error", message: expect.stringContaining("CODEX's instructions take about") });
   });
 

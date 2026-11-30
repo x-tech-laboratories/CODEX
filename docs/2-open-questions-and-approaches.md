@@ -110,7 +110,7 @@ Designed 2026-11-28 (doc 3, "Planning"); built 2026-11-30 and on by default sinc
 - **The harness owns retries, order and read-or-change.** The model never chooses attempt counts, never declares whether a step changes something (the tool's own `changes` flag says, as for the action policy), and order follows from the references.
 - **Every model call starts fresh, and the harness holds the state** (below).
 
-### Fresh context for every call
+### A fresh window for every call
 
 Today a specialist already starts fresh (its instructions, one user turn holding the user's message and the brief, and its own tools; `specialist_request` in `specialists.ts`), but the orchestrator carries everything: identity, the open context's listings, sources, recalled blueprints, mood, the open task list, every earlier user message and answer (`screened_turns` in `run.ts`), and every `ask_` result as the run goes. That one crowded context is where the planning happens. Under a plan, no call carries another's work: each is built afresh from only what it needs, step outputs are kept by the harness, and a reference is how a value reaches a call.
 
@@ -139,7 +139,7 @@ Each step has an `id` (letters, digits and `_`, unique in the plan) and exactly 
 | Key | What the harness does |
 | --- | --- |
 | `agent` | Calls the specialist with that label (`car` for `ask_car`) with `task`, its references filled in. A label not offered is an error. |
-| `think` | Makes one model call with fresh context: the instruction and only the values named in `from` or referenced in it. For extracting, comparing or judging text already in hand; no tools. |
+| `think` | Makes one model call with a fresh window: the instruction and only the values named in `from` or referenced in it. For extracting, comparing or judging text already in hand; no tools. |
 | `compute` | Works out a value in code with no model (below). |
 | `ask_user` | Asks the user the question, pauses the plan, and gives `{ "answer": "text" }`, read as `step.answer`. |
 | `plan` | When reached, plans the rest of a goal from the values in `from` and puts the new steps in its place (lazy planning). The last step of a plan. |
@@ -234,7 +234,7 @@ A short persona block, a few sentences naming the assistant and setting its pers
 - **Owned by the user:** a user settings file of its own, not one of the shipped prompts in `share/prompts/` (those are not user-editable; doc 1, "Prompt bundle"), shipped with a plain default and editable in the window, with a change applying from the next call (Nexus showed its bootstrap prompt in a panel editable while the loop ran); the model cannot edit it, matching the limits in "Cognitive loop".
 - **Not the user's voice:** drafts written on the user's behalf (mail replies) keep the user's voice, not the persona's.
 - **Contrast with Nexus:** Nexus's bootstrap prompt gave the model no identity and asked it to invent one; here the user sets the identity and the model keeps to it.
-- **Open:** whether mood or drive levels may tint the tone of a reply (the drives themselves start jobs, not tone; see "Cognitive loop"); how long the block can be before it crowds a 4B model's context.
+- **Open:** whether mood or drive levels may tint the tone of a reply (the drives themselves start jobs, not tone; see "Cognitive loop"); how long the block can be before it crowds a 4B model's window.
 - **Risk:** personality text can make a small model chattier or less exact, or invent feelings and actions. **How to test:** run `evals/tasks.json` with and without the persona on the final-answer stage over repeated rounds; keep it only if the pass rate holds, and rate tone by hand on a sample.
 
 ### Conversational continuity

@@ -127,7 +127,7 @@ describe("joining entities", () => {
     const garden = fixture.calls.add_context("Garden");
     const ada = entity(fixture, "Ada Lovelace", "person", ["Countess"]);
     const king = entity(fixture, "Ada King");
-    const note = fixture.calls.add_entry("memory", "Letters", "The letters Ada wrote.");
+    const note = fixture.calls.add_entry("note", "Letters", "The letters Ada wrote.");
     fixture.calls.link_entries(note, garden, "part_of");
     fixture.calls.link_entries(note, king, "about");
     const join = fixture.calls.join_entities(king, ada);
@@ -163,14 +163,14 @@ describe("links and decisions", () => {
     const fixture = start_fixture();
     const program = program_of(fixture);
     const ada = entity(fixture, "Ada");
-    const note = fixture.calls.add_entry("memory", "Letters");
+    const note = fixture.calls.add_entry("note", "Letters");
     const mine = fixture.calls.link_entries(note, ada, "about");
     fixture.calls.unlink_entries(mine);
     expect(fixture.calls.get_node_links(ada).links[0]!.valid_until).not.toBe("");
     fixture.calls.remove_entry_link(mine);
     expect(fixture.calls.get_node_links(ada).links).toEqual([]);
 
-    const proposed = program.add_entry("memory", "Garden plans");
+    const proposed = program.add_entry("note", "Garden plans");
     const link = program.link_entries(proposed, ada, "about");
     expect(() => program.remove_entry_link(mine)).toThrow("There is no link");
     fixture.calls.accept_entry_proposals([link]);
@@ -188,11 +188,11 @@ describe("the graph as drawn", () => {
     const garden = fixture.calls.add_context("Garden");
     const beds = fixture.calls.add_context("Beds", garden);
     const shed = fixture.calls.add_context("Shed");
-    const seeds = fixture.calls.add_entry("memory", "Seed orders", "Where the seed orders are kept.");
+    const seeds = fixture.calls.add_entry("note", "Seed orders", "Where the seed orders are kept.");
     fixture.calls.link_entries(seeds, beds, "part_of");
     const ada = entity(fixture, "Ada");
     fixture.calls.link_entries(seeds, ada, "about");
-    const tools = fixture.calls.add_entry("memory", "Tools");
+    const tools = fixture.calls.add_entry("note", "Tools");
     fixture.calls.link_entries(tools, shed, "part_of");
     return { garden, beds, shed, seeds, ada, tools };
   }
@@ -256,7 +256,7 @@ describe("the graph as drawn", () => {
     fixture.calls.add_entry_reference(seeds, task, "the order");
     fixture.calls.add_entry_reference(seeds, "trilium:n9", "notes on suppliers");
     const { node, links, references } = fixture.calls.get_node_links(seeds);
-    expect(node).toMatchObject({ id: seeds, type: "memory", body: "Where the seed orders are kept.", link_count: 2 });
+    expect(node).toMatchObject({ id: seeds, type: "note", body: "Where the seed orders are kept.", link_count: 2 });
     expect(links.map((link) => [link.direction, link.type, link.other.label])).toEqual(expect.arrayContaining([["out", "about", "Ada"], ["out", "part_of", "Beds"]]));
     expect(references).toMatchObject([
       { item_id: task, note: "the order", title: "Order seeds", kind: "task", collector: "x-tasks", uri: "x-tasks://task/t1" },
@@ -279,8 +279,8 @@ describe("the search index", () => {
     const garden = fixture.calls.add_context("Garden");
     const ada = entity(fixture, "Ada Lovelace", "person", ["Countess"]);
     fixture.calls.link_entries(ada, garden, "part_of");
-    const letters = fixture.calls.add_entry("memory", "Letters", "The countess wrote about engines.");
-    const retired = fixture.calls.add_entry("memory", "Old countess notes");
+    const letters = fixture.calls.add_entry("note", "Letters", "The countess wrote about engines.");
+    const retired = fixture.calls.add_entry("note", "Old countess notes");
     fixture.calls.retire_entry(retired);
     fixture.database.prepare("UPDATE entries SET sources = ? WHERE id = ?").run(JSON.stringify(["links"]), letters);
     const index = index_of(fixture);
@@ -326,7 +326,7 @@ describe("History", () => {
   it("keeps an entity as an entry, so a removed one comes back with its links", () => {
     const fixture = start_fixture();
     const ada = entity(fixture, "Ada");
-    const note = fixture.calls.add_entry("memory", "Letters");
+    const note = fixture.calls.add_entry("note", "Letters");
     fixture.calls.link_entries(note, ada, "about");
     fixture.calls.change_entry(ada, { title: "Ada L" });
     expect(fixture.calls.list_item_history("entry", ada)[0]).toMatchObject({ change: "edited", item_name: "Ada L", summary: "entity, 1 link, 0 references" });

@@ -24,7 +24,7 @@ export interface EntityAttributes {
 export interface GraphNode {
   // The entry's id.
   id: string;
-  // Its entry type, such as "context", "memory" or "entity".
+  // Its entry type, such as "context", "note" or "entity".
   type: string;
   // An entity's kind, such as "person"; empty for any other type.
   kind: string;
@@ -69,7 +69,7 @@ export interface GraphView {
 }
 
 export interface GraphFilter {
-  // Only entries of these types, such as "context", "memory" or "entity"; every type when empty.
+  // Only entries of these types, such as "context", "note" or "entity"; every type when empty.
   entry_types?: string[];
   // Only links of these types; all when empty.
   link_types?: EntryLinkType[];

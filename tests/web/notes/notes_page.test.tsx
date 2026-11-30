@@ -9,7 +9,7 @@ import { Dialogs } from "@x-tech-laboratories/x-app/web/react/dialog";
 import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
 import { use_host } from "../../../src/shared/host.ts";
 import { set_page_api } from "../../../src/web/api.ts";
-import { MemoryPage, memory_href } from "../../../src/web/memory/MemoryPage.tsx";
+import { NotesPage, note_href } from "../../../src/web/notes/NotesPage.tsx";
 import type { ContextMethods } from "../../fixtures/store.ts";
 import { start_fixture, type Fixture } from "../../fixtures/assistant_fixture.ts";
 
@@ -26,43 +26,43 @@ function open_page(): Fixture {
   return fixture;
 }
 
-describe("the Memory page", () => {
-  it("adds a memory, shows its references with what the checks found, references an item, changes, retires and removes it", async () => {
+describe("the Notes page", () => {
+  it("adds a note, shows its references with what the checks found, references an item, changes, retires and removes it", async () => {
     const fixture = open_page();
     const home = fixture.calls.add_context("Home");
     const task = fixture.calls.add_item([home], "x-tasks", { source_id: "t1", kind: "task", title: "Apartment cleaning", uri: "x-tasks://task/t1" });
     render(
       <>
-        <MemoryPage />
+        <NotesPage />
         <Dialogs />
       </>,
     );
-    expect(await screen.findByText("No memories yet")).toBeTruthy();
-    expect(memory_href("a b")).toBe("#/memory/a%20b");
+    expect(await screen.findByText("No notes yet")).toBeTruthy();
+    expect(note_href("a b")).toBe("#/notes/a%20b");
 
     // Add one through the dialog; it opens beside the list.
-    fireEvent.click(screen.getByRole("button", { name: "Add memory" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add note" }));
     const adding = await screen.findByRole("dialog");
     fireEvent.change(within(adding).getByLabelText("Title"), { target: { value: "Apartment cleaning" } });
     fireEvent.change(within(adding).getByLabelText("Body, in Markdown"), { target: { value: "The user tidies the apartment daily." } });
     fireEvent.click(within(adding).getByRole("button", { name: "Add" }));
     const panel = await screen.findByRole("region", { name: "About Apartment cleaning" });
-    const memory = fixture.calls.list_entries({ type: "memory" })[0]!;
-    expect(memory).toMatchObject({ title: "Apartment cleaning", made_by: "user", status: "accepted" });
+    const note = fixture.calls.list_entries({ type: "note" })[0]!;
+    expect(note).toMatchObject({ title: "Apartment cleaning", made_by: "user", status: "accepted" });
 
     // Reference the task by its id.
     fireEvent.change(within(panel).getByLabelText("Item id, such as x-tasks:<id>"), { target: { value: task } });
     fireEvent.change(within(panel).getByLabelText("What it is to this entry (optional)"), { target: { value: "the task" } });
     fireEvent.click(within(panel).getByRole("button", { name: "Add reference" }));
-    await waitFor(() => expect(fixture.calls.get_entry(memory.id).references.map((reference) => [reference.item_id, reference.note])).toEqual([[task, "the task"]]));
-    fixture.calls.add_entry_reference(memory.id, "trilium:n1", "supplies");
+    await waitFor(() => expect(fixture.calls.get_entry(note.id).references.map((reference) => [reference.item_id, reference.note])).toEqual([[task, "the task"]]));
+    fixture.calls.add_entry_reference(note.id, "trilium:n1", "supplies");
 
     // What the checks found shows on each reference.
     fixture.database.prepare("UPDATE entry_references SET found = 0, restates = ? WHERE item_id = ?").run("its state “open”", task);
     cleanup();
     render(
       <>
-        <MemoryPage focus={memory.id} />
+        <NotesPage focus={note.id} />
         <Dialogs />
       </>,
     );
@@ -73,21 +73,21 @@ describe("the Memory page", () => {
     expect(references.textContent).toContain("The body repeats its state “open”");
     expect(references.textContent).toContain("Not checked");
 
-    // Remove a reference, change the memory, retire it and bring it back, then remove it after asking.
+    // Remove a reference, change the note, retire it and bring it back, then remove it after asking.
     const supplies = within(references).getAllByRole("listitem").find((row) => row.textContent!.includes("trilium:n1"))!;
     fireEvent.click(within(supplies).getByRole("button", { name: "Remove" }));
-    await waitFor(() => expect(fixture.calls.get_entry(memory.id).references).toHaveLength(1));
+    await waitFor(() => expect(fixture.calls.get_entry(note.id).references).toHaveLength(1));
     fireEvent.click(within(shown).getByRole("button", { name: "Change…" }));
     const changing = await screen.findByRole("dialog");
     fireEvent.change(within(changing).getByLabelText("Body, in Markdown"), { target: { value: "Tidied daily." } });
     fireEvent.click(within(changing).getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(fixture.calls.get_entry(memory.id).entry.body).toBe("Tidied daily."));
+    await waitFor(() => expect(fixture.calls.get_entry(note.id).entry.body).toBe("Tidied daily."));
     fireEvent.click(await within(shown).findByRole("button", { name: "Retire" }));
-    await waitFor(() => expect(fixture.calls.get_entry(memory.id).entry.retired_at).not.toBe(""));
+    await waitFor(() => expect(fixture.calls.get_entry(note.id).entry.retired_at).not.toBe(""));
     fireEvent.click(await within(await screen.findByRole("region", { name: "About Apartment cleaning" })).findByRole("button", { name: "Bring back" }));
-    await waitFor(() => expect(fixture.calls.get_entry(memory.id).entry.retired_at).toBe(""));
+    await waitFor(() => expect(fixture.calls.get_entry(note.id).entry.retired_at).toBe(""));
     fireEvent.click(within(await screen.findByRole("region", { name: "About Apartment cleaning" })).getAllByRole("button", { name: "Remove" })[0]!);
     fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Remove" }));
-    await waitFor(() => expect(fixture.calls.list_entries({ type: "memory", include_retired: true })).toEqual([]));
+    await waitFor(() => expect(fixture.calls.list_entries({ type: "note", include_retired: true })).toEqual([]));
   });
 });

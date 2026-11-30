@@ -8,7 +8,7 @@ import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { blueprints_feature } from "../blueprints/store.ts";
 import { contexts_feature } from "../contexts/store.ts";
-import { entry_write_calls } from "../entries/model.ts";
+import { entry_write_calls, renamed_entry_types } from "../entries/model.ts";
 import { entries_feature } from "../entries/store.ts";
 import { entry_types, takes_type } from "../entries/types.ts";
 import { type_of_write } from "../entries/writing.ts";
@@ -67,7 +67,7 @@ export function proposable_spec(method: string): MethodSpec | undefined {
   return offered_api[method];
 }
 
-// The core set offered to a model with a small context, each briefly described: the reads, searching and reading the
+// The core set offered to a model with a small window, each briefly described: the reads, searching and reading the
 // source apps and adding what is found to a context, the most-used changes, finding, reading, adding and linking entries,
 // reading one blueprint whole and the two blueprint proposing calls, so a small model can save and amend what the user
 // teaches it, and saving guidance; recall lists the rest.
@@ -88,8 +88,8 @@ export const core_tools: Record<string, string> = {
   remove_item: "Takes an item out of a context; it stays in its own app.",
   search_entries: "Finds what you remember, entities among it, by words in its title or body.",
   get_entry: "Gets one entry with its links and the items it references.",
-  add_entry: "Adds an entry, such as a memory or an entity; one already known is given back.",
-  link_entries: "Links two entries, such as a memory to the entity it is about.",
+  add_entry: "Adds an entry, such as a note or an entity; one already known is given back.",
+  link_entries: "Links two entries, such as a note to the entity it is about.",
   unlink_entries: "Ends a link between entries that stopped being true.",
   get_blueprint: "Gets one blueprint whole.",
   propose_blueprint: "Proposes a blueprint: the rules and steps of a task the user taught you.",
@@ -119,7 +119,7 @@ export const guidance_calls: ReadonlySet<string> = new Set(["set_guidance", "set
 export const sourced_calls: ReadonlySet<string> = new Set(["add_entry", "change_entry", "link_entries", "add_entry_reference", ...guidance_calls]);
 
 // The key a level is kept under: the call's name, or for an entries change the call and the entry type, such as
-// "add_entry:memory".
+// "add_entry:note".
 export function typed_key(method: string, type: string): string {
   return `${method}:${type}`;
 }
@@ -150,10 +150,22 @@ export function brings_outside_content(method: string): boolean {
 
 // ── Levels ───────────────────────────────────────────────────────────────────
 
+// The levels the user set, by key; a level kept under a renamed entry type's old name, such as one a device not yet
+// updated wrote, is read under the name the type became unless that name has a level of its own.
 export function stored_levels(database: SqlDatabase): Record<string, PolicyLevel> {
   const saved = read_setting(database, policy_setting);
   if (!saved || typeof saved !== "object" || Array.isArray(saved)) return {};
-  return Object.fromEntries(Object.entries(saved as Record<string, unknown>).filter((entry): entry is [string, PolicyLevel] => is_policy_level(entry[1])));
+  const levels = Object.entries(saved as Record<string, unknown>).filter((entry): entry is [string, PolicyLevel] => is_policy_level(entry[1]));
+  const current = new Map(levels.map(([key, level]) => [current_key(key), level] as const));
+  for (const [key, level] of levels) if (current_key(key) === key) current.set(key, level);
+  return Object.fromEntries(current);
+}
+
+// A level's key with a renamed entry type's old name given as the name it became, such as "add_entry:memory" as
+// "add_entry:note".
+export function current_key(key: string): string {
+  const { method, type } = split_key(key);
+  return type !== null && Object.hasOwn(renamed_entry_types, type) ? typed_key(method, renamed_entry_types[type]!) : key;
 }
 
 // The level kept under a key, the default until the user sets one.

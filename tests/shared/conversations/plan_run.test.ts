@@ -82,8 +82,8 @@ function scripted(fixture: Fixture, script: Script): Record<Role, EngineRequest[
   return seen;
 }
 
-function plan_first(concurrent_calls?: number, context_tokens?: number): Fixture {
-  return start_fixture({ plan_first: true, ...(concurrent_calls ? { concurrent_calls } : {}), ...(context_tokens ? { context_tokens } : {}) });
+function plan_first(concurrent_calls?: number, window_tokens?: number): Fixture {
+  return start_fixture({ plan_first: true, ...(concurrent_calls ? { concurrent_calls } : {}), ...(window_tokens ? { window_tokens } : {}) });
 }
 
 async function send(fixture: Fixture, text: string, conversation_id?: string): Promise<string> {
@@ -399,13 +399,13 @@ describe("what a call is given and what runs at once", () => {
     expect(reply_of(fixture, conversation_id).notices.some((notice) => notice.includes("found.names") && notice.includes("longer than one call holds"))).toBe(true);
   });
 
-  it("refuses a step whose specialist's instructions and tools leave no room in the model's context, saying how much it needs", async () => {
+  it("refuses a step whose specialist's instructions and tools leave no room in the model's window, saying how much it needs", async () => {
     const fixture = plan_first(undefined, 900);
     const seen = scripted(fixture, { plans: [{ steps: [list_contexts, { id: "reply", answer: "Say what was found." }] }] });
     const conversation_id = await send(fixture, "Which contexts?");
 
     expect(seen.specialist).toHaveLength(0);
-    expect(seen.answer[0]!.conversation[0]!.text).toMatch(/- found \(agent contexts\): failed: its call would need about \d+ tokens, more than the model's 900/);
+    expect(seen.answer[0]!.conversation[0]!.text).toMatch(/- found \(agent contexts\): failed: its call would need about \d+ tokens, more than the model's window of 900/);
     expect(fixture.calls.get_conversation(conversation_id).task_list[0]!.status).toBe("failed");
   });
 

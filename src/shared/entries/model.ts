@@ -18,7 +18,16 @@ export type EntryLinkType = (typeof entry_link_types)[number];
 export const symmetric_entry_link_types: ReadonlySet<EntryLinkType> = new Set(["related_to", "same_as"]);
 
 // The type of an entry saying what a group of items is for, with no attributes beyond the common ones.
-export const memory_type = "memory";
+export const note_type = "note";
+
+// The types renamed since a release, by their old name, so an entry, a call or a level that still names one reaches
+// the type it became, such as one synced in from a device not yet updated.
+export const renamed_entry_types: Readonly<Record<string, string>> = { memory: note_type };
+
+// A type's name as it is now: the name it became when it was renamed, or the name given.
+export function current_type_name(name: string): string {
+  return Object.hasOwn(renamed_entry_types, name) ? renamed_entry_types[name]! : name;
+}
 
 // ── Caps ─────────────────────────────────────────────────────────────────────
 

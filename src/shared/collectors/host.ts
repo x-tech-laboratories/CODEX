@@ -9,6 +9,7 @@ import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { with_declared, without_declared, declarations } from "../declared/current.ts";
 import { chosen_models } from "../engines/choices.ts";
+import { with_renamed_settings } from "../engines/manifests.ts";
 import type { Embedder } from "../embedders/embedder.ts";
 import type { Engine } from "../engines/engine.ts";
 import { host as current_host } from "../host.ts";
@@ -28,9 +29,12 @@ export type ContextPlugin = Plugin<ContextPluginApi>;
 
 // ── Storage ──────────────────────────────────────────────────────────────────
 
+// The stored plugins, each one's settings with a value kept under a renamed setting's old key read under its new one,
+// so the next write keeps it there.
 export function plugin_records(database: SqlDatabase): PluginRecords {
   const saved = read_setting(database, plugins_setting);
-  return saved && typeof saved === "object" && !Array.isArray(saved) ? (saved as PluginRecords) : {};
+  if (!saved || typeof saved !== "object" || Array.isArray(saved)) return {};
+  return Object.fromEntries(Object.entries(saved as PluginRecords).map(([id, record]) => [id, record?.settings ? { ...record, settings: with_renamed_settings(record.settings) } : record]));
 }
 
 // The declared plugins are laid over what is stored as it is read, with the models chosen for them on this device, and

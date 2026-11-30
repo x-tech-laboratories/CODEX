@@ -16,7 +16,7 @@ import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
 import { engine_tools, open_collector_sources, run_guidance_part, type ToolContext } from "../../../src/shared/conversations/tools.ts";
 import { ask_name_of, collector_groups, collector_read_calls, own_groups, own_specialist_names, guidance_part, guidance_text, no_guidance, specialist_groups, specialist_instructions, user_request_label } from "../../../src/shared/conversations/specialist_groups.ts";
 import { shortened_guidance, specialist_limits, stream_throttle, type StreamPiece } from "../../../src/shared/conversations/specialists.ts";
-import { small_context, with_specialists } from "../../../src/shared/engines/direct.ts";
+import { small_window, with_specialists } from "../../../src/shared/engines/direct.ts";
 import type { EngineEvent, EngineRequest, EngineTools } from "../../../src/shared/engines/engine.ts";
 import { tools_chars } from "../../../src/shared/engines/fitting.ts";
 import { longest_guidance } from "../../../src/shared/guidance/model.ts";
@@ -153,12 +153,12 @@ describe("the ask_ tools", () => {
     const tools = await tools_of(fixture);
     const delegated_tokens = Math.ceil(tools_chars(tools.specialists!.delegated) / 2.5);
     // Instructions that bring the half above a small context, so the weighing decides.
-    const padding = "x".repeat(small_context * 2.5);
-    const half = delegated_tokens + small_context;
+    const padding = "x".repeat(small_window * 2.5);
+    const half = delegated_tokens + small_window;
     expect(with_specialists(tools, "off", 1000).definitions).toBe(tools.definitions);
     expect(with_specialists(tools, "on", 10_000_000).definitions).toBe(tools.specialists!.definitions);
     expect(with_specialists(tools, "on", 10_000_000).core).toBe(tools.specialists!.core);
-    expect(with_specialists(tools, "auto", small_context, "").definitions).toBe(tools.specialists!.definitions);
+    expect(with_specialists(tools, "auto", small_window, "").definitions).toBe(tools.specialists!.definitions);
     expect(with_specialists(tools, "auto", half * 2 + 10, padding).definitions).toBe(tools.definitions);
     expect(with_specialists(tools, "auto", half * 2 - 10, padding).definitions).toBe(tools.specialists!.definitions);
     // The instructions count toward the half.

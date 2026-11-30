@@ -1,4 +1,4 @@
-// Fitting a request into a model's context: tokens estimated from characters, following what engines report, and the
+// Fitting a request into a model's window: tokens estimated from characters, following what engines report, and the
 // conversation cut down, over-long messages shortened before the oldest turns go, until the instructions, the tools
 // as sent, the messages and a reply all fit.
 
@@ -97,25 +97,25 @@ const least_kept_chars = 200;
 const marker_room = 160;
 
 // Tokens kept free for what the estimate misses.
-export function margin_of(context_size: number): number {
-  return Math.max(256, Math.ceil(context_size * 0.05));
+export function margin_of(window_size: number): number {
+  return Math.max(256, Math.ceil(window_size * 0.05));
 }
 
-// The tokens kept for the reply: the most wanted, or a quarter of the context when that is less, never under the floor.
-export function reserve_of(context_size: number, max_tokens: number): number {
+// The tokens kept for the reply: the most wanted, or a quarter of the window when that is less, never under the floor.
+export function reserve_of(window_size: number, max_tokens: number): number {
   const floor = Math.min(reply_floor, max_tokens);
-  return Math.min(max_tokens, Math.max(floor, Math.floor(context_size / 4)));
+  return Math.min(max_tokens, Math.max(floor, Math.floor(window_size / 4)));
 }
 
-// The characters a model may be sent beside its instructions and tools: its context less a margin, the reply's reserve
+// The characters a model may be sent beside its instructions and tools: its window less a margin, the reply's reserve
 // and those fixed characters, at the ratio given; never below nothing.
 export function room_chars(options: FitOptions, fixed_chars: number): number {
-  const tokens = options.context_size - margin_of(options.context_size) - reserve_of(options.context_size, options.max_tokens) - Math.ceil(fixed_chars / options.chars_per_token);
+  const tokens = options.window_size - margin_of(options.window_size) - reserve_of(options.window_size, options.max_tokens) - Math.ceil(fixed_chars / options.chars_per_token);
   return Math.max(0, Math.floor(tokens * options.chars_per_token));
 }
 
 export interface FitOptions {
-  context_size: number;
+  window_size: number;
   // The longest reply wanted; the reply is given less when less is left.
   max_tokens: number;
   chars_per_token: number;
@@ -173,11 +173,11 @@ export function fit_request(given: ChatMessage[], tools: ToolDefinition[] | unde
   let body = given.slice(systems.length).map((message) => ({ ...message }));
   const fixed_chars = systems.reduce((sum, message) => sum + message_chars(message), 0) + tools_chars(tools);
   const fixed_tokens = tokens(fixed_chars);
-  const margin = margin_of(options.context_size);
+  const margin = margin_of(options.window_size);
   const floor = Math.min(reply_floor, options.max_tokens);
   const too_small = { fits: false as const, fixed_tokens, reply_floor: floor };
-  const reserve = reserve_of(options.context_size, options.max_tokens);
-  const room = (options.context_size - margin - fixed_tokens - reserve) * ratio;
+  const reserve = reserve_of(options.window_size, options.max_tokens);
+  const room = (options.window_size - margin - fixed_tokens - reserve) * ratio;
   if (room <= 0) return too_small;
   let total = body.reduce((sum, message) => sum + message_chars(message), 0);
   const tool_names = new Map(body.flatMap((message) => (message.role === "assistant" ? (message.tool_calls ?? []).map((call) => [call.id, call.name] as const) : [])));
@@ -260,7 +260,7 @@ export function fit_request(given: ChatMessage[], tools: ToolDefinition[] | unde
   const last = systems.at(-1);
   const head: ChatMessage[] = left_out === 0 ? systems : last ? [...systems.slice(0, -1), { ...last, content: `${last.content}\n\n${left_out_note}` }] : [{ role: "system", content: left_out_note }];
   const prompt_chars = fixed_chars + total;
-  const max_tokens = Math.min(options.max_tokens, options.context_size - margin - tokens(prompt_chars));
+  const max_tokens = Math.min(options.max_tokens, options.window_size - margin - tokens(prompt_chars));
   if (max_tokens < floor) return too_small;
   const kept_cuts = [...cut_earlier.values()];
   const shortened_earlier = kept_cuts.length > 0 ? { messages: kept_cuts.length, left_out: kept_cuts.reduce((sum, chars) => sum + chars, 0) } : null;

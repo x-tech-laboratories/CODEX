@@ -9,7 +9,7 @@ import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { current_caller } from "../caller.ts";
 import { drizzle_of, new_id } from "../feature.ts";
-import { symmetric_entry_link_types, type EntryChanges, type EntryDecisionReport, type EntryEvidenceInput, type EntryLinkType, type EntryMaker, type EntryMakerInput, type EntryStatus } from "./model.ts";
+import { current_type_name, symmetric_entry_link_types, type EntryChanges, type EntryDecisionReport, type EntryEvidenceInput, type EntryLinkType, type EntryMaker, type EntryMakerInput, type EntryStatus } from "./model.ts";
 import {
   attributes_json,
   attributes_of,
@@ -477,8 +477,13 @@ export function remove_dangling(database: SqlDatabase): void {
 // ── Policy ───────────────────────────────────────────────────────────────────
 
 // The type of entry a change is to, from its arguments by name, so the action policy can give each type its own
-// level; null when the entry named is not found.
+// level, a renamed type's old name given as the name it became; null when the entry named is not found.
 export function type_of_write(database: SqlDatabase, method: string, args: Record<string, unknown>): string | null {
+  const type = named_type_of_write(database, method, args);
+  return type === null ? null : current_type_name(type);
+}
+
+function named_type_of_write(database: SqlDatabase, method: string, args: Record<string, unknown>): string | null {
   const db = drizzle_of(database);
   const type_of_entry = (id: unknown) => (typeof id === "string" ? (db.select({ type: entries.type }).from(entries).where(eq(entries.id, id)).get()?.type ?? null) : null);
   if (method === "add_entry") return typeof args.type === "string" ? args.type : null;

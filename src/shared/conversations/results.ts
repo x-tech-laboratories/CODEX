@@ -1,5 +1,5 @@
 // A run's tool results kept whole in memory for the life of the run, so a result cut to fit or dropped from the
-// context can be read again in slices with read_tool_result. Each tool context keeps its own, so a specialist reads
+// window can be read again in slices with read_tool_result. Each tool context keeps its own, so a specialist reads
 // only its own calls' results. Nothing here is written to the store.
 
 // ── Imports ──────────────────────────────────────────────────────────────────
