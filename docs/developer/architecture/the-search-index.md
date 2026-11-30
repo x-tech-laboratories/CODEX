@@ -22,7 +22,7 @@ a cache: never synced, never backed up, and rebuilt whenever it is lost.
 
 `documents.ts` makes one document for each of:
 
-- every context: name, notes;
+- every context: its name (its guidance is indexed as entries, below);
 - every item some context holds: title, snippet, the user's notes on it. A conversation gives its title and notes
   alone, carrying no source;
 - every user and assistant message, placed in the contexts holding its conversation;

@@ -23,7 +23,7 @@ rules. Each context is one row of `entries`:
 | Its parent          | The attribute `parent_id`; Global has none                                       |
 | Its place among its siblings | The attribute `position`                                                |
 | Archived            | The attribute `archived`                                                         |
-| Its notes           | The attribute `notes`, until [guidance](guidance.md) holds them                  |
+| How the assistant works in it | [Guidance](guidance.md) entries part_of it, not an attribute; notes kept in the attribute `notes` before are left unused |
 | How its page shows its items | The attributes `view` and `card_places`                                 |
 | The group its children were made from | The attribute `seeded_from`, such as an X-Tasks filter group   |
 
@@ -40,19 +40,22 @@ rules. Each context is one row of `entries`:
 
 `tree.ts` gives the view `context_tree`, one row per context entry, reading its attributes from `entries.attributes`
 with `json_extract`, in the columns the tree is read in: `id`,
-`parent_id`, `name`, `notes`, `position`, `is_archived` and `created_at`. Global's `parent_id` is null, and any other
+`parent_id`, `name`, `position`, `is_archived` and `created_at`; its SQL still gives the unused `notes`, which `tree.ts` leaves out. Global's `parent_id` is null, and any other
 context with none reads as under Global. Search's tree, scopes, jobs, blueprints, guidance, the graph, conversations
 and the item calls read contexts through it. Nothing writes to it.
 
 ### Writing the tree
 
 Only the context calls write a context, each keeping its name, arguments, result, policy level and summary:
-`add_context`, `rename_context`, `set_context_notes`, `set_context_archived`, `move_context`, `remove_context`,
+`add_context`, `rename_context`, `set_context_archived`, `move_context`, `remove_context`,
 `set_context_view`, `set_card_places`, the feed calls and `import_contexts`.
 
 - A context is accepted whoever makes it, made by `user` at the page, or by the `engine` or `program` that called.
 - Names need not be unique: two contexts of the same name may sit in different places.
-- `remove_context` removes the context and every one inside it, with their memberships, feeds, attributes and links.
+- `remove_context` removes the context and every one inside it, with their memberships, feeds, attributes and links,
+  and the guidance entries part_of them and of no other context.
+- A context's guidance is written with `set_context_notes` or `set_guidance` from the guidance feature
+  ([Guidance](guidance.md)); `get_context` no longer gives notes.
 
 **The generic entry calls refuse a `context` entry.** `add_entry`, `change_entry`, `retire_entry`, `restore_entry`,
 `remove_entry`, `add_entry_reference` and `remove_entry_reference` say to use the context calls instead
@@ -109,7 +112,7 @@ everything, search and the graph cover everything.
 | -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | `move_context`, `remove_context`, `set_context_archived` | Refuse it with a plain message                                                                                                   |
 | `remove_entry` and the other generic entry calls             | Refuse it, as a fixed entry and as a context                                                                                     |
-| `rename_context`, `set_context_notes`                      | Take it like any context                                                                                                         |
+| `rename_context`, `set_context_notes`                      | Take it like any context; guidance for Global applies everywhere                                                                                                        |
 | `add_context`, `move_context` with a null parent           | Put the context directly under Global                                                                                            |
 | Any call that took `context_id: null` for "no context"       | Still takes null, which means Global (`context_or_global`), so tokens, MCP clients and engines made before it keep working     |
 
@@ -121,7 +124,7 @@ everything, search and the graph cover everything.
   `refresh_items` then cover everything kept.
 - Inside any other context, the scope stays that context and those under it.
 - A blueprint in Global applies everywhere.
-- Global's notes go into the instructions of every conversation, wherever it was started (see
+- Guidance part_of Global goes into the instructions of every conversation, wherever it was started (see
   [Conversations and runs](conversations-and-runs.md)).
 
 ### `ensure_global`

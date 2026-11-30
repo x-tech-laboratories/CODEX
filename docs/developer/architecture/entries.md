@@ -62,8 +62,8 @@ its attributes as a [Zod](https://zod.dev) schema. Adding a type never edits thi
 - Step 1 registers `memory`, with no attributes beyond the common ones; step 4 gives it its checks, its recall and the
   Memory page (below). Step 2 registers `context` from the contexts feature
   ([Contexts and items](contexts-and-items.md)). Step 3 registers `entity` from the graph feature
-  ([The knowledge graph](the-knowledge-graph.md#entities)). Later steps register `guidance`, `blueprint`, `interest`,
-  `job` and `summary` from their own features.
+  ([The knowledge graph](the-knowledge-graph.md#entities)). Step 5 registers `guidance` from the guidance feature
+  ([Guidance](guidance.md)). Later steps register `blueprint`, `interest`, `job` and `summary` from their own features.
 - A type may name its own calls (`own_calls`), as `context` does. The generic `add_entry`, `change_entry`,
   `retire_entry`, `restore_entry`, `remove_entry`, `add_entry_reference` and `remove_entry_reference` then refuse its
   entries, naming those calls, so the feature's rules cannot be bypassed; links to and from them are made as to any
@@ -195,7 +195,7 @@ holds nothing of what an item says, its state or a date its app holds ([Long ter
   app, and each whose entry's body repeats the item's state, a date or a run of its words; the digest says what they
   flagged ([Self-maintenance](self-maintenance.md#the-built-in-jobs)).
 - **Recall.** At the start of each run, the accepted entries of every type but `context` that match the user's message
-  go with it ([Conversations and runs](conversations-and-runs.md#recall-from-long-term-memory)).
+  go with it, leaving out the guidance that applies in the open context, which the instructions hold already ([Conversations and runs](conversations-and-runs.md#recall-from-long-term-memory)).
 - **The boundary** is stated once, `memory.boundary` in `prompts.json`, and filled into every prompt that writes
   entries: the conversation's own calls, the graph specialist's guidance (`own_guidance.memory`) and the recalled
   entries.

@@ -116,7 +116,7 @@ Each check:
 
 - The **Jobs** page (`#/jobs`, and `#/jobs/<id>` for one job's runs): each job's schedule, next turn, latest run and
   device, an on switch, Run now, Change, History and Remove.
-- A context's jobs, under its notes.
+- A context's jobs, under its guidance.
 - The job dialog (`JobDialog.tsx`).
 - Settings → Assistant → The assistant's jobs (`BackgroundSettings.tsx`).
 
