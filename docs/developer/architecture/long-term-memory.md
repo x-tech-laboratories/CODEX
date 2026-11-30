@@ -52,7 +52,7 @@ not, consider reminding the user in the next open conversation, or with a notifi
 | `context`   | the `contexts` table                               | parent, position, archived; the tree is these attributes, not links; Global keeps its fixed id          |
 | `memory`    | new: meta information about items, as in the example | none beyond the common ones                                                                             |
 | `entity`    | `graph_entities`                                   | kind (person, organisation, topic, place, other), other names                                           |
-| `guidance`  | context notes, linking guidance, plugin guidance     | what it applies to: a context (Global for everywhere), linking, or a plugin                             |
+| `guidance`  | context notes, linking guidance, plugin guidance     | its kind (an instruction to the assistant, or a convention); what it applies to: a context (Global for everywhere), linking, or a plugin |
 | `blueprint` | the `blueprints` table and its item                | applies when, steps, retired                                                                            |
 | `interest`  | the `interests` table                              | reason, state, researched at                                                                            |
 | `job`       | the `jobs` table                                   | instruction, a trigger (below), only when changed, limits, on or off                                    |
@@ -79,6 +79,21 @@ entries with fixed ids, as Global has.
   recalled by the message.
 - A context's body says what it is for; how the assistant should behave there is its guidance. The background questions
   ask for a context's purpose when its body is empty, and for who the user is while the `user` entry is empty.
+
+### Past conversations, guidance and conventions
+
+The owner asked on 2026-11-30 that these three be in long term memory. None needs a new type.
+
+| What               | Kept as                                                                                                                                                              |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Past conversations | a `summary` entry for each, saying what it settled and referencing the conversation; the messages themselves are text heavy, so the conversation stays an item |
+| Guidance           | `guidance` entries of kind instruction: how the assistant should work, everywhere, in a context, when linking or with a plugin                                   |
+| Conventions        | `guidance` entries of kind convention: how things are named, formatted and organised, which the user follows too, such as how tasks are titled or where notes of a kind are filed |
+
+- A convention applies to a context, a plugin or everywhere exactly as an instruction does, and is loaded with it at
+  the start of a run, so it is one type with a kind and not two types.
+- The Guidance page lists conventions in a section of their own.
+- A sequence of steps stays a `blueprint`; a convention says how a thing should be, not what to do in order.
 
 ### What stays outside LTM
 
