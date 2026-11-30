@@ -30,6 +30,14 @@ function is_scalar(value: unknown): value is Scalar {
   return typeof value === "string" && (scalar_shapes as readonly string[]).includes(value);
 }
 
+// A yes/no value as a model may write it: true or false, or the words yes, no, true or false; undefined for anything else.
+export function yes_no_of(value: unknown): boolean | undefined {
+  if (typeof value === "boolean") return value;
+  if (typeof value !== "string") return undefined;
+  const word = value.trim().toLowerCase();
+  return word === "yes" || word === "true" ? true : word === "no" || word === "false" ? false : undefined;
+}
+
 function is_record(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -301,8 +309,14 @@ class Checker {
     if (target === "text") return typeof value === "string";
     if (target === "number") return typeof value === "number" && Number.isFinite(value);
     if (target === "date") return typeof value === "string" && date_pattern.test(value);
-    if (target === "yes/no") return typeof value === "boolean";
+    if (target === "yes/no") return yes_no_of(value) !== undefined;
     return false;
+  }
+
+  // A value compared with a shape, as kept: a yes/no written as a word becomes true or false.
+  kept_value(shape: Shape, op: CompareOp, value: unknown): unknown {
+    const target = op === "contains" && typeof shape !== "string" && "list" in shape ? shape.list : shape;
+    return target === "yes/no" ? (yes_no_of(value) ?? value) : value;
   }
 
   // One comparison of a shape with an op and a value, its problems said in terms of the field named.
@@ -349,7 +363,7 @@ class Checker {
     const shape = this.resolve(step, field, item);
     if (shape === null) return null;
     if (!this.compare(step, field, shape, op, "value" in given, given.value)) return null;
-    return { field, op: op as CompareOp, ...("value" in given ? { value: given.value } : {}) };
+    return { field, op: op as CompareOp, ...("value" in given ? { value: this.kept_value(shape, op as CompareOp, given.value) } : {}) };
   }
 
   // A reference that must name a list, giving the list's item shape.
@@ -426,7 +440,7 @@ class Checker {
       const shape = element.fields[where.field];
       if (shape === undefined) return needs(`where: a condition on one of ${Object.keys(element.fields).join(", ")}`);
       if (!this.compare(step, where.field, shape, where.op, "value" in where, where.value)) return null;
-      step.compute.where = { field: where.field, op: where.op as CompareOp, ...("value" in where ? { value: where.value } : {}) };
+      step.compute.where = { field: where.field, op: where.op as CompareOp, ...("value" in where ? { value: this.kept_value(shape, where.op as CompareOp, where.value) } : {}) };
       return { list: element };
     }
     const other = this.list_of(step, raw.other, "other", item);
@@ -585,7 +599,13 @@ class Checker {
 
 // The plan given, checked whole against what the run offers: the plan with every step's dependencies and wave, or
 // every problem found, in plain words for the model to fix in one go.
-export function check_plan(given: unknown, offer: PlanOffer, budget?: PlanBudget): { plan: Plan; problems: [] } | { plan: null; problems: string[] } {
+export function check_plan(given: unknown, offer: PlanOffer, budget?: PlanBudget): { plan: Plan; problems: []; mended: string[] } | { plan: null; problems: string[]; mended: string[] } {
+  const mending = mend_plan(given);
+  const checked = check_mended(mending.plan, offer, budget);
+  return { ...checked, mended: mending.mended };
+}
+
+function check_mended(given: unknown, offer: PlanOffer, budget?: PlanBudget): { plan: Plan; problems: [] } | { plan: null; problems: string[] } {
   const t = prompts.plan;
   const checker = new Checker(offer);
   const depth = offer.depth ?? 0;
@@ -616,6 +636,68 @@ export function check_plan(given: unknown, offer: PlanOffer, budget?: PlanBudget
 // The words a refused plan goes back with.
 export function refused_plan_text(problems: string[]): string {
   return words(prompts.plan.refused, { problems: problems.map((problem) => `- ${problem}`).join("\n") });
+}
+
+// ── Mending ──────────────────────────────────────────────────────────────────
+
+const list_ops = new Set<string>(["count", "sum", "min", "max", "filter", "difference"]);
+const kind_keys_of_outputs = ["agent", "call", "think", "compute", "ask_user"];
+
+// Every text inside a value with the references to one step's fields pointed at another field of it.
+function renamed_refs(value: unknown, id: string, field: string): unknown {
+  const pattern = new RegExp(`\\b${id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\.[a-z0-9_]+\\b`, "gi");
+  if (typeof value === "string") return value.replace(pattern, `${id}.${field}`);
+  if (Array.isArray(value)) return value.map((each) => renamed_refs(each, id, field));
+  if (is_record(value)) return Object.fromEntries(Object.entries(value).map(([key, each]) => [key, key === "id" ? each : renamed_refs(each, id, field)]));
+  return value;
+}
+
+// The plan with the slips small models make most, as measured in docs/done/research-planner-measurement.md, put right
+// before it is checked, and a line for each: a question written as a specialist named ask_user, gives on a question
+// (whose later references then read its answer), a list op's parts written in args, and no answer step at the end.
+// What it cannot read as a plan it gives back as it came.
+export function mend_plan(given: unknown): { plan: unknown; mended: string[] } {
+  if (!is_record(given) || !Array.isArray(given.steps)) return { plan: given, mended: [] };
+  const t = prompts.plan.mended;
+  const mended: string[] = [];
+  let steps: unknown[] = structuredClone(given.steps);
+  steps.forEach((each, at) => {
+    if (!is_record(each)) return;
+    const id = typeof each.id === "string" ? each.id : String(at + 1);
+    if (each.agent === "ask_user" && !("ask_user" in each)) {
+      each.ask_user = typeof each.task === "string" ? each.task : "";
+      delete each.agent;
+      delete each.task;
+      mended.push(fill(t.question, { id }));
+    }
+    if ("ask_user" in each && "gives" in each) {
+      delete each.gives;
+      if (typeof each.id === "string") steps = steps.map((other, other_at) => (other_at > at ? renamed_refs(other, each.id as string, "answer") : other));
+      mended.push(fill(t.question_gives, { id }));
+    }
+    if (typeof each.compute === "string" && list_ops.has(each.compute) && !("list" in each) && Array.isArray(each.args) && typeof each.args[0] === "string") {
+      const [list, second, third] = each.args as unknown[];
+      each.list = list;
+      if (["sum", "min", "max"].includes(each.compute) && typeof second === "string" && !("field" in each)) each.field = second;
+      if (each.compute === "filter" && is_record(second) && !("where" in each)) each.where = second;
+      if (each.compute === "difference") {
+        if (typeof second === "string" && !("other" in each)) each.other = second;
+        if (typeof third === "string" && !("key" in each)) each.key = third;
+      }
+      delete each.args;
+      mended.push(fill(t.list_in_args, { id, op: each.compute }));
+    }
+  });
+  const ends = steps.some((each) => is_record(each) && ("answer" in each || "plan" in each));
+  if (!ends && steps.length > 0) {
+    const ids = new Set(steps.flatMap((each) => (is_record(each) && typeof each.id === "string" ? [each.id] : [])));
+    let id = "reply";
+    for (let n = 2; ids.has(id); n++) id = `reply_${n}`;
+    const from = steps.flatMap((each) => (is_record(each) && typeof each.id === "string" && kind_keys_of_outputs.some((key) => key in each) ? [each.id] : []));
+    steps.push({ id, answer: t.answer_text, ...(from.length > 0 ? { from } : {}) });
+    mended.push(fill(t.answer, { id }));
+  }
+  return { plan: { ...given, steps }, mended };
 }
 
 // ── Sizes ────────────────────────────────────────────────────────────────────

@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   check_plan,
   deepest_plan,
+  mend_plan,
   most_plan_steps,
   plan_waves,
   planner_example,
@@ -13,6 +14,7 @@ import {
   set_plan_tool,
   shape_schema,
   step_tokens,
+  yes_no_of,
   type Plan,
   type PlanOffer,
 } from "../../../src/shared/conversations/plan.ts";
@@ -258,7 +260,7 @@ describe("how a plan ends and how large it is", () => {
     expect(problems_of({ steps: [] })).toEqual([expect.stringMatching(/at least one step/)]);
     expect(problems_of(long)).toEqual([expect.stringMatching(/at most 40 steps/)]);
     expect(problems_of({ steps: [{ id: "reply", answer: "x" }] }, { ...offer, depth: deepest_plan + 1 })).toEqual([expect.stringMatching(/4 plans deep/)]);
-    expect(problems_of({ steps: ["read the note"] })).toEqual([expect.stringMatching(/Step 1 is not an object/), expect.stringMatching(/A plan ends with/)]);
+    expect(problems_of({ steps: ["read the note"] })).toEqual([expect.stringMatching(/Step 1 is not an object/)]);
   });
 
   it("refuses a step whose fresh call would not fit before any values go in", () => {
@@ -428,5 +430,107 @@ describe("the planner's instructions", () => {
   it("offers set_plan with only a list of steps, which check_plan reads", () => {
     expect(set_plan_tool.parameters.required).toEqual(["steps"]);
     expect(set_plan_tool.parameters.properties.steps.maxItems).toBe(most_plan_steps);
+  });
+});
+
+// ── Mending ──────────────────────────────────────────────────────────────────
+
+describe("the slips a plan is mended of before it is checked", () => {
+  it("adds an answer reading every step's output when a plan has none, as Bonsai's lookup plans did", () => {
+    const bonsai_lookup = { steps: [{ id: "x_tasks", agent: "x_tasks", task: "List tasks due today in X-Tasks.", gives: { tasks: [{ title: "text", due_date: "date" }] } }] };
+    const checked = check_plan(bonsai_lookup, offer);
+
+    expect(checked.problems).toEqual([]);
+    expect(checked.plan!.steps.at(-1)).toMatchObject({ id: "reply", kind: "answer", from: ["x_tasks"], depends_on: ["x_tasks"] });
+    expect(checked.mended).toEqual([expect.stringMatching(/no answer step, so reply was added/)]);
+  });
+
+  it("names the added answer so it takes no id already used, and adds none to a plan that ends", () => {
+    const mended = mend_plan({ steps: [{ id: "reply", think: "x", gives: { a: "text" } }, { id: "reply_2", think: "y", gives: { b: "text" } }] });
+
+    expect((mended.plan as { steps: { id: string }[] }).steps.at(-1)!.id).toBe("reply_3");
+    expect(mend_plan(trilium_plan).mended).toEqual([]);
+  });
+
+  it("reads a specialist called ask_user as a question, drops its gives and points later steps at its answer, as in Bonsai's which_book plan", () => {
+    const bonsai_which_book = {
+      steps: [
+        { id: "ask_book", agent: "ask_user", task: "Which book would you like me to add to your reading list?", gives: { book_title: "text" } },
+        { id: "add_book", agent: "x_media_tracker", task: "Add the book {{ask_book.book_title}} to the reading list.", when: { field: "ask_book.book_title", op: "not_empty" }, gives: { id: "text" } },
+        { id: "reply", answer: "Say whether the book was added to the reading list.", from: ["ask_book", "add_book.id"] },
+      ],
+    };
+    const checked = check_plan(bonsai_which_book, { ...offer, agents: [...offer.agents, "x_media_tracker"] });
+
+    expect(checked.problems).toEqual([]);
+    expect(checked.plan!.steps[0]).toMatchObject({ kind: "ask_user", text: "Which book would you like me to add to your reading list?", output: { fields: { answer: "text" } } });
+    expect(checked.plan!.steps[1]).toMatchObject({ text: "Add the book {{ask_book.answer}} to the reading list.", when: { field: "ask_book.answer", op: "not_empty" } });
+    expect(checked.mended).toEqual([expect.stringMatching(/Step ask_book was written as a specialist/), expect.stringMatching(/Step ask_book is a question/)]);
+  });
+
+  it("accepts yes and no for a yes/no value and keeps them as true and false, as in Bonsai's if_overspent plan", () => {
+    const bonsai_if_overspent = {
+      steps: [
+        { id: "budget", agent: "x_budget", task: "Find the total spending on eating out for this month in X-Budget.", gives: { eating_out_spending: "number" } },
+        { id: "check", think: "Check if the eating out spending is more than 300.", from: ["budget.eating_out_spending"], gives: { over_300: "yes/no" } },
+        { id: "add_task", agent: "x_tasks", task: "Add a task to review the budget.", when: { field: "check.over_300", op: "eq", value: "yes" }, gives: { task_id: "text" } },
+        { id: "reply", answer: "Tell the user whether the task was added." },
+      ],
+    };
+    const checked = check_plan(bonsai_if_overspent, { ...offer, agents: [...offer.agents, "x_budget"] });
+
+    expect(checked.problems).toEqual([]);
+    expect(checked.plan!.steps[2]!.when).toEqual({ field: "check.over_300", op: "eq", value: true });
+    expect([yes_no_of("No"), yes_no_of("TRUE"), yes_no_of(false), yes_no_of("maybe"), yes_no_of(1)]).toEqual([false, true, false, undefined, undefined]);
+  });
+
+  it("accepts yes and no in a filter's condition too", () => {
+    const flags = { id: "flags", agent: "finances", task: "List the bills.", gives: { bills: [{ name: "text", paid: "yes/no" }] } };
+    const plan = kept(ending(flags, { id: "unpaid", compute: "filter", list: "flags.bills", where: { field: "paid", op: "eq", value: "no" }, gives: { bills: [{ name: "text", paid: "yes/no" }] } }));
+
+    expect(plan.steps[1]!.compute!.where).toEqual({ field: "paid", op: "eq", value: false });
+  });
+
+  it("reads a list op's parts from args, as Inkling's sums were written", () => {
+    const bills = { id: "bills", agent: "finances", task: "List this month's bills.", gives: { bills: [{ name: "text", amount: "number" }] } };
+    const paid = { id: "paid", agent: "finances", task: "List the bills paid.", gives: { bills: [{ name: "text" }] } };
+    const checked = check_plan(
+      ending(
+        bills,
+        paid,
+        { id: "total", compute: "sum", args: ["bills.bills", "amount"], gives: { total: "number" } },
+        { id: "n", compute: "count", args: ["bills.bills"], gives: { n: "number" } },
+        { id: "big", compute: "filter", args: ["bills.bills", { field: "amount", op: "gt", value: 100 }], gives: { bills: [{ name: "text", amount: "number" }] } },
+        { id: "unpaid", compute: "difference", args: ["bills.bills", "paid.bills", "name"], gives: { bills: [{ name: "text", amount: "number" }] } },
+      ),
+      offer,
+    );
+
+    expect(checked.problems).toEqual([]);
+    expect(checked.plan!.steps.slice(2, 6).map((step) => [step.compute!.list, step.compute!.field, step.compute!.other, step.compute!.key])).toEqual([
+      ["bills.bills", "amount", null, null],
+      ["bills.bills", null, null, null],
+      ["bills.bills", null, null, null],
+      ["bills.bills", null, "paid.bills", "name"],
+    ]);
+    expect(checked.mended).toHaveLength(4);
+  });
+
+  it("gives back what is not a plan as it came, and never changes the plan it was given", () => {
+    const given = { steps: [{ id: "q", agent: "ask_user", task: "Which?" }] };
+    const before = structuredClone(given);
+
+    expect(mend_plan("not a plan")).toEqual({ plan: "not a plan", mended: [] });
+    mend_plan(given);
+    expect(given).toEqual(before);
+  });
+
+  it("tells the planner what the measured slips were about", () => {
+    const text = planner_instructions([]);
+
+    expect(text).toContain('ask_user is a kind of step, written "ask_user": "the question", never a specialist');
+    expect(text).toContain("read it whole, as the step's id alone, never as step.field");
+    expect(text).toContain("a yes/no value is written true or false");
+    expect(text).toContain("the user's reply is read as step.answer");
   });
 });
