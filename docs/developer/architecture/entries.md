@@ -1,0 +1,152 @@
+# Entries
+
+[How CODEX is put together](../architecture.md)
+
+An entry is something CODEX itself knows or does: short, typed and linked to other entries. The tasks, notes, files and
+emails it is about stay in their own apps; an entry references them by id and never copies them. Entries are the
+store of [long term memory](../../5-long-term-memory.md), step 1 of its order of work.
+
+**Code:** `src/shared/entries/` (`schema.ts`, `types.ts`, `records.ts`, `reading.ts`, `writing.ts`, `history.ts`,
+`store.ts`), `src/shared/policy/policy.ts`, `summaries.ts`, `undo.ts`, `src/shared/privacy/results.ts`. Built
+2026-11-30. No page shows entries yet.
+
+The feature sits in the second layer, beside contexts (`tests/shared/layers.test.ts`), so every feature that registers
+a type can import it. Its own code imports only `src/shared/` helpers and other features' `model.ts` and `schema.ts`.
+
+## The tables
+
+Four synced tables (`schema.ts`).
+
+| Table                | Holds                                                                                                                                                       |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `entries`          | An entry's type, title (at most 200 characters), a Markdown body (at most `longest_entry_body`, 2,000 characters), the common columns, `retired_at` and `is_fixed` |
+| `entry_attributes` | One of an entry's attributes: its key and its value as JSON, under the id `<entry id>:<key>`                                                             |
+| `entry_links`      | A typed link between two entries (`about`, `related_to`, `part_of`, `depends_on`, `same_as`), an optional label, the common columns, `valid_from` and `valid_until` |
+| `entry_references` | An entry, an item id such as `x-tasks:<id>`, a few words (at most 200 characters) on what the item is to the entry, `found` and `checked_at`           |
+
+- **Attributes are rows**, not a JSON column. Sync merges a row column by column, so a JSON object would lose one
+  device's change when two devices changed different attributes of one entry. The id `<entry id>:<key>` makes two
+  devices setting the same attribute write the same row.
+- **The body cap** is enforced on every write, so an entry says what items are for and never grows into a copy of them.
+- **A reference** does not need the item to be in `items` or in any context. `found` stays empty until the reference
+  check (step 3) looks.
+- **A link** that stops being true is closed by setting `valid_until`, never deleted, as the graph's are.
+- **A fixed entry** (`is_fixed`) is one CODEX makes under an id every device gives alike (`ensure_fixed_entry`), such as
+  the user's own entity later. It cannot be removed, and it is never proposed, so never rejected.
+
+### The common columns
+
+Entries and links carry the graph's columns.
+
+| Column                                | Meaning                                                                                       |
+| ------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `status`                            | `proposed`, `accepted` or `rejected`                                                    |
+| `made_by`                           | `user`, `rule`, `engine` or `program`, with the `rule`, or the `engine` and `model` |
+| `evidence_ref`, `evidence_excerpt` | An `item:<id>` or `message:<id>` and a short excerpt                                      |
+| `sources`                           | The collector ids whose content it carries, as JSON                                           |
+| `created_at`, `changed_at`, `recorded_at`, `decided_at` | When it was made, changed and accepted or rejected                       |
+
+## Types
+
+A feature registers each type with `register_entry_type` (`types.ts`): a name, what the type is for, and the shape of
+its attributes as a [Zod](https://zod.dev) schema. Adding a type never edits this feature.
+
+- `add_entry` and `change_entry` check the attributes against the shape. An unknown type or attributes that do not
+  fit are refused in plain words.
+- `change_entry` sets attributes key by key, a key given as `null` removed, and checks what results as a whole.
+- `list_entry_types` gives each type's shape as JSON Schema (`z.toJSONSchema`).
+- Step 1 registers `memory`, with no attributes of its own. Later steps register `context`, `entity`, `guidance`,
+  `blueprint`, `interest`, `job` and `summary` from their own features.
+
+## Who decides
+
+The caller (`src/shared/caller.ts`) decides, as in [the knowledge graph](the-knowledge-graph.md#who-decides).
+
+| Caller                                      | What it writes                                                                                                      |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| The user at the page                        | Accepted at once, made by `user`. One of that type and title, or that link, waiting or once rejected, is accepted instead |
+| An engine, through the action policy        | Accepted, made by `engine` with its engine and model, carrying the sources its run had read                         |
+| A program (a token, or either MCP endpoint) | Proposed, made by `program`. One already waiting is given back; one the user rejected is refused                    |
+
+- A program changes, retires, removes, links from or references only what it proposed while that still waits.
+- A rejected proposal stays as a rejected row, so the same entry or link is never made again by an engine or a program.
+- `accept_entry_proposals` and `reject_entry_proposals` are page-only. Accepting a link accepts the proposed entries at
+  its ends; rejecting an entry rejects the links proposed to it.
+- An entry of a type and title already in use is refused; the caller changes that one instead.
+
+## Calls
+
+| Call                                                   | What it does                                                                                              |
+| ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
+| `list_entry_types()`                                 | The types, each with its attributes' shape                                                                |
+| `list_entries(filter?, limit?)`                      | By type and status; rejected and retired left out unless asked                                            |
+| `get_entry(id)`                                      | One entry with its links, of any status, open or closed, and its references                               |
+| `search_entries(query, type?, limit?)`               | Every word in the title or body, in any case, by plain SQL; the search index covers entries in a later step |
+| `list_entry_proposals(type?, limit?, after?)`        | What waits, entries then links, a page at a time                                                          |
+| `add_entry(type, title, body?, attributes?, evidence?)` | Adds one                                                                                               |
+| `change_entry(id, changes)`                          | Title, body, attributes                                                                                   |
+| `retire_entry(id)`, `restore_entry(id)`            | Takes one out of use, kept with its links and references, and back                                        |
+| `remove_entry(id)`                                   | Removes one with its attributes, links and references                                                     |
+| `link_entries(from, to, type, label?, valid_from?, evidence?)` | Links two                                                                                     |
+| `unlink_entries(id, until?)`                         | Closes a link                                                                                             |
+| `add_entry_reference(entry_id, item_id, note?)`      | References an item; adding one already there changes its words                                            |
+| `remove_entry_reference(id)`                         | Removes a reference                                                                                       |
+| `accept_entry_proposals(ids)`, `reject_entry_proposals(ids)` | Page-only                                                                                       |
+
+After every write, attributes, links and references whose entry is gone (such as one removed on another device) go too.
+
+## Engines
+
+Every call but the two page-only ones is offered to engines, through the graph's specialist (`ask_graph`, whose
+guidance gains `own_guidance.memory` in `prompts.json`). A specialist of its own would not fit the orchestrator's size
+budget (`orchestrator_size.test.ts`), and the graph moves onto entries in step 2.
+
+### The action policy
+
+Each change has a level per entry type, kept in `action_policy` under `<call>:<type>`, such as `add_entry:memory`
+(`typed_calls` and `level_of` in `policy.ts`).
+
+- The type comes from the call's arguments: the type given to `add_entry`, or the type of the entry the call names.
+- Every level starts at `proposal`, the policy's default, `memory` included.
+- Settings lists one row per call and registered type, such as "Add entry (memory)".
+- Each change has a plain-words summary naming the entries (`summaries.ts`).
+- A run that read outside content, or a background run, still waits whatever the level.
+
+`add_entry`, `change_entry`, `link_entries` and `add_entry_reference` are `sourced_calls`. A run passes them the
+engine, the model and the sources it had read, as it passes the proposing calls theirs, and what they write carries
+those sources.
+
+### Undo
+
+An entries change made at `auto` or approved can be undone from the conversation, as a context's can
+([Tools and the action policy](tools-and-the-action-policy.md#undo)). `undo.ts` notes the entry versions History made
+beside the context versions, with `kind: "entry"` on each step.
+
+- Undoing restores each entry's version before, or removes an entry the change made.
+- A link is kept in both its entries' versions, so undoing it restores both.
+- A version with the same rows counts as unchanged, such as one an undo of a later change restored.
+
+### Screening for a hosted engine
+
+`list_entries`, `search_entries`, `get_entry` and `list_entry_proposals` count as outside content. Their results are
+screened by `sources` (`privacy/results.ts`):
+
+- an entry carrying a source not marked "May be sent to a hosted engine" is withheld whole;
+- a link is withheld on its own sources and those of the entry at either end;
+- an entry with no sources is the user's own and never taints a run.
+
+`list_entry_types` gives back only CODEX's own words.
+
+An evidence excerpt is kept as given. The graph keeps one only when its sources may reach a hosted engine. Entries sit
+below the privacy feature, so they rely on the entry being withheld whole from a hosted engine instead.
+
+## History
+
+Entries are one History kind, `entry` (`entries/history.ts`). A version holds the entry's row, its attributes, every
+link touching it and its references. So a removed entry comes back with all of them, each link only while the entry
+at its other end exists.
+
+## Sync
+
+The four tables sync as rows like the rest. Two devices changing different attributes of one entry both keep their
+change. A removal on one device takes the entry's attributes, links and references along on the other.

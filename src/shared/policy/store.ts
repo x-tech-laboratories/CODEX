@@ -12,6 +12,7 @@ import { untrusted_block } from "@x-tech-laboratories/x-app/untrusted_text";
 
 import { id_of, text } from "../api_schemas.ts";
 import { contexts_feature } from "../contexts/store.ts";
+import { entries_feature } from "../entries/store.ts";
 import { assistant_host } from "../host.ts";
 import { add_message, call_at, list_messages, message_of, update_tool_call, type NewMessage } from "../conversations/messages.ts";
 import { has_conversation } from "../conversations/records.ts";
@@ -22,19 +23,25 @@ import { find_plugin_tool, run_tool } from "../collectors/tool_plugins.ts";
 import { write_setting } from "../settings.ts";
 import { migrations } from "./migrations/index.ts";
 import { default_level, is_policy_level, policy_levels, type PolicyEntry, type PolicyLevel, type Proposal, type ProposalStatus } from "./model.ts";
-import { leveled_calls, level_of, maintenance_api, policy_setting, proposable_spec, stored_levels } from "./policy.ts";
+import { leveled_calls, level_of_key, maintenance_api, policy_setting, proposable_spec, split_key, stored_levels } from "./policy.ts";
 import { list_proposals_of, proposal_of, settle_proposal } from "./proposals.ts";
 import { mark_before_change, undo_of_change, undo_state, undo_states, undo_steps, type ChangeUndoState } from "./undo.ts";
 import { policy_tables } from "./schema.ts";
 
 // ── Levels ───────────────────────────────────────────────────────────────────
 
-// A change only background maintenance makes is said as such.
+// A change only background maintenance makes is said as such, and an entries change names the type its level is for.
 function get_action_policy(database: SqlDatabase): PolicyEntry[] {
-  return leveled_calls().map((method) => {
+  return leveled_calls().map((key) => {
+    const { method, type } = split_key(key);
     const spec = proposable_spec(method)!;
-    const description = method in maintenance_api ? `Background maintenance: ${spec.description} It ends a link the user, a program or the assistant made once the item at its end is gone from its app.` : spec.description;
-    return { method, description, level: level_of(database, method), destructive: spec.destructive === true };
+    const description =
+      method in maintenance_api
+        ? `Background maintenance: ${spec.description} It ends a link the user, a program or the assistant made once the item at its end is gone from its app.`
+        : type !== null
+          ? `For ${type} entries: ${spec.description}`
+          : spec.description;
+    return { method: key, description, level: level_of_key(database, key), destructive: spec.destructive === true };
   });
 }
 
@@ -138,7 +145,7 @@ function undo_change(database: SqlDatabase, message_id: string, call_id: string)
   const { state, reason } = undo_state(database, call);
   if (state === "undone") throw new Error("That change was already undone.");
   if (state === "impossible") throw new Error(reason);
-  undo_steps(database, call.undo!, (id) => contexts_feature.methods.remove_context(database, id));
+  undo_steps(database, call.undo!, (kind, id) => (kind === "entry" ? entries_feature.methods.remove_entry(database, id) : contexts_feature.methods.remove_context(database, id)));
   if (has_conversation(database, message.conversation_id)) {
     update_tool_call(database, message_id, call_id, (each) => ({ ...each, undo: { ...each.undo!, undone_at: new Date().toISOString() } }));
     add_message(database, { conversation_id: message.conversation_id, role: "event", text: `Undone by you: ${call.undo!.summary}`, sources: [] });
@@ -168,7 +175,7 @@ export const policy_feature = define_feature({
       page_only: true,
       description: "Sets how freely the assistant may make one kind of change. Only the user at CODEX's own page can call this; tokens and MCP clients are refused.",
       params: [
-        { name: "method", schema: { type: "string", description: "The call, such as rename_context, from get_action_policy." } },
+        { name: "method", schema: { type: "string", description: "The call, such as rename_context, or for a change to entries the call and the entry type, such as add_entry:memory, from get_action_policy." } },
         { name: "level", schema: level_schema },
       ],
     },
@@ -187,7 +194,7 @@ export const policy_feature = define_feature({
     undo_change: {
       page_only: true,
       description:
-        "Undoes one change the assistant applied, through History: the contexts it touched go back to how they were before it, and the undo is recorded in the conversation. Refused once those contexts have changed since. Only the user at CODEX's own page can call this; tokens and MCP clients are refused.",
+        "Undoes one change the assistant applied, through History: the contexts and entries it touched go back to how they were before it, and the undo is recorded in the conversation. Refused once those have changed since. Only the user at CODEX's own page can call this; tokens and MCP clients are refused.",
       params: [
         { name: "message_id", schema: id_of("message") },
         { name: "call_id", schema: text("The tool call's id on that message, or for a specialist's call its ask's id and its own joined by /, from list_change_undos.") },

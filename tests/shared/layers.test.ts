@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 // The features in layers, lowest first: a feature's code imports only from its own layer and those below.
 const layers = [
   ["prompts"],
-  ["contexts", "declared", "collectors", "embedders", "engines"],
+  ["contexts", "declared", "collectors", "embedders", "engines", "entries"],
   ["privacy", "search", "blueprints", "interests", "mcp", "sources", "guidance"],
   ["policy", "conversations", "mood", "jobs", "tools", "graph", "history"],
   ["maintenance", "inbox", "items"],

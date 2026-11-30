@@ -10,10 +10,12 @@ import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 import { contexts, items } from "../contexts/schema.ts";
 import { conversation_collector } from "../conversations/model.ts";
 import { context_or_global } from "../contexts/model.ts";
+import { entries, entry_links, entry_references } from "../entries/schema.ts";
 import { drizzle_of } from "../feature.ts";
 import { parse_target } from "../guidance/model.ts";
 import { job_schedule_limits } from "../jobs/model.ts";
 import { jobs } from "../jobs/schema.ts";
+import { parse_sources } from "../entries/records.ts";
 import { offered_api } from "./policy.ts";
 
 // ── Names ────────────────────────────────────────────────────────────────────
@@ -85,6 +87,26 @@ const summaries: Record<string, (database: SqlDatabase, args: Args) => string> =
   add_job: (database, args) => job_words(database, "Add the job", (args.fields ?? {}) as Args),
   change_job: (database, args) => job_words(database, `Change the job ${job_name(database, args.id)}:`, (args.fields ?? {}) as Args),
   remove_job: (database, args) => `Remove the job ${job_name(database, args.id)}; its runs and conversation stay.`,
+  add_entry: (_database, args) => `Add the ${String(args.type)} entry ${quote(args.title)}${typeof args.body === "string" && args.body.trim() ? `: ${quote(args.body)}` : ""}.`,
+  change_entry: (database, args) => {
+    const changes = (args.changes ?? {}) as Args;
+    const parts = [
+      ...(changes.title !== undefined ? [`its title to ${quote(changes.title)}`] : []),
+      ...(changes.body !== undefined ? [`its body to ${quote(changes.body)}`] : []),
+      ...(changes.attributes !== undefined ? [`its attributes to ${JSON.stringify(changes.attributes)}`] : []),
+    ];
+    return `Change ${entry_name(database, args.id)}: ${parts.join(", ") || "nothing"}.`;
+  },
+  retire_entry: (database, args) => `Retire ${entry_name(database, args.id)}, keeping it out of use.`,
+  restore_entry: (database, args) => `Bring ${entry_name(database, args.id)} back into use.`,
+  remove_entry: (database, args) => `Remove ${entry_name(database, args.id)} with its links and references.`,
+  link_entries: (database, args) => `Link ${entry_name(database, args.from)} to ${entry_name(database, args.to)} as ${String(args.type).replace("_", " ")}${args.label ? ` (${quote(args.label)})` : ""}.`,
+  unlink_entries: (database, args) => `End the link ${link_words(database, args.id)}, keeping it as what was once so.`,
+  add_entry_reference: (database, args) => `Note on ${entry_name(database, args.entry_id)} the item ${String(args.item_id)}${args.note ? ` as ${quote(args.note)}` : ""}.`,
+  remove_entry_reference: (database, args) => {
+    const row = typeof args.id === "string" ? drizzle_of(database).select().from(entry_references).where(eq(entry_references.id, args.id)).get() : undefined;
+    return row ? `Take the item ${row.item_id} off ${entry_name(database, row.entry_id)}.` : `Remove a reference that does not exist (${String(args.id)}).`;
+  },
   set_guidance: (database, args) => {
     const said = String(args.guidance ?? "").trim();
     const why = typeof args.reason === "string" && args.reason.trim() ? ` Why: ${quote(args.reason)}` : "";
@@ -100,6 +122,16 @@ function guidance_name(database: SqlDatabase, target: unknown): string {
   if (parsed.kind === "linking") return "the guidance on how information is linked together and used";
   if (parsed.kind === "context") return `the notes of ${context_name(database, parsed.id)}`;
   return `the guidance for ${parsed.id}`;
+}
+
+function entry_name(database: SqlDatabase, id: unknown): string {
+  const row = typeof id === "string" ? drizzle_of(database).select({ type: entries.type, title: entries.title }).from(entries).where(eq(entries.id, id)).get() : undefined;
+  return row ? `the ${row.type} entry ${quote(row.title)}` : `an entry that does not exist (${String(id)})`;
+}
+
+function link_words(database: SqlDatabase, id: unknown): string {
+  const row = typeof id === "string" ? drizzle_of(database).select().from(entry_links).where(eq(entry_links.id, id)).get() : undefined;
+  return row ? `from ${entry_name(database, row.from_id)} to ${entry_name(database, row.to_id)} (${row.type.replace("_", " ")})` : `that does not exist (${String(id)})`;
 }
 
 function job_name(database: SqlDatabase, id: unknown): string {
@@ -134,13 +166,18 @@ export function summarize_call(database: SqlDatabase, method: string, args: Args
 }
 
 // The sources whose content a summary may carry: the collector a call names, such as the one an added item or a feed
-// comes from, and the collector of an item it names by id, whose title the summary quotes.
+// comes from, the collector of an item it names by id, whose title the summary quotes, and what an entry it names
+// carries.
 export function sources_named(database: SqlDatabase, args: Args): string[] {
   const found = new Set<string>();
   if (typeof args.collector === "string" && args.collector) found.add(args.collector);
   if (typeof args.item_id === "string") {
     const row = drizzle_of(database).select({ collector: items.collector }).from(items).where(eq(items.id, args.item_id)).get();
     if (row) found.add(row.collector);
+  }
+  const entry_ids = [args.id, args.entry_id, args.from, args.to].filter((id): id is string => typeof id === "string" && id !== "");
+  if (entry_ids.length > 0) {
+    for (const row of drizzle_of(database).select({ sources: entries.sources }).from(entries).where(inArray(entries.id, entry_ids)).all()) for (const source of parse_sources(row.sources)) found.add(source);
   }
   return [...found];
 }

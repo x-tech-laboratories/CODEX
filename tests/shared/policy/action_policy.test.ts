@@ -11,7 +11,7 @@ import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
 import { max_result_chars } from "../../../src/shared/conversations/results.ts";
 import { engine_tools, type ToolContext } from "../../../src/shared/conversations/tools.ts";
 import { record_history } from "../../../src/shared/history/store.ts";
-import { brings_outside_content, changing_calls, decide } from "../../../src/shared/policy/policy.ts";
+import { brings_outside_content, changing_calls, decide, leveled_calls, split_key } from "../../../src/shared/policy/policy.ts";
 import { summarize_call } from "../../../src/shared/policy/summaries.ts";
 import { open_plugin_tools } from "../../../src/shared/collectors/tool_plugins.ts";
 import type { ChatMessage } from "../../../src/shared/engines/direct.ts";
@@ -48,9 +48,10 @@ describe("the levels", () => {
     const fixture = start_fixture();
     const policy = fixture.calls.get_action_policy();
 
-    // The calls an engine is offered, then the one only background maintenance makes.
-    expect(policy.map((entry) => entry.method)).toEqual([...changing_calls(), "close_graph_link"]);
-    expect(policy.at(-1)!.description).toMatch(/^Background maintenance: /);
+    // The calls an engine is offered, the entries' once per entry type, then the one only background maintenance makes.
+    expect(policy.map((entry) => entry.method)).toEqual(leveled_calls());
+    expect(policy.filter((entry) => split_key(entry.method).type === "memory").map((entry) => entry.method)).toContain("add_entry:memory");
+    expect(policy.at(-1)).toMatchObject({ method: "close_graph_link", description: expect.stringMatching(/^Background maintenance: /) });
     expect(new Set(policy.map((entry) => entry.level))).toEqual(new Set(["proposal"]));
     expect(policy.find((entry) => entry.method === "remove_context")).toMatchObject({ destructive: true, description: expect.stringContaining("Deletes a context") });
     expect(policy.some((entry) => entry.method.startsWith("get_") || entry.method.startsWith("list_"))).toBe(false);
@@ -95,23 +96,31 @@ const allowed_tools = [
   "add_context",
   "add_contexts_from_feed_group",
   "add_contexts_from_feeds",
+  "add_entry",
+  "add_entry_reference",
   "add_item",
   "add_item_to_contexts",
   "add_job",
   "add_manual_item",
+  "change_entry",
   "change_job",
   "follow_feed",
   "get_blueprint",
   "get_context",
+  "get_entry",
   "get_guidance",
   "get_item",
   "get_node_links",
   "get_source_content",
   "get_source_item",
+  "link_entries",
   "list_blueprints",
   "list_collector_feeds",
   "list_collectors",
   "list_contexts",
+  "list_entries",
+  "list_entry_proposals",
+  "list_entry_types",
   "list_feed_group_news",
   "list_graph_proposals",
   "list_guidance",
@@ -129,10 +138,15 @@ const allowed_tools = [
   "refresh_items",
   "reject_graph_proposals",
   "remove_context",
+  "remove_entry",
+  "remove_entry_reference",
   "remove_item",
   "remove_job",
   "rename_context",
+  "restore_entry",
+  "retire_entry",
   "search_collector",
+  "search_entries",
   "search_index",
   "search_kept_items",
   "set_context_archived",
@@ -142,6 +156,7 @@ const allowed_tools = [
   "set_mood",
   "stop_feed_group_news",
   "unfollow_feed",
+  "unlink_entries",
 ];
 
 // The core set a model with a small context is offered, written out the same way.

@@ -17,6 +17,7 @@ import { item_sources_plugin } from "./sources/collector.ts";
 import { contexts_feature } from "./contexts/store.ts";
 import { declared_feature } from "./declared/store.ts";
 import { engines_feature } from "./engines/store.ts";
+import { entries_feature } from "./entries/store.ts";
 import type { AssistantHost } from "./conversations/host.ts";
 import { assistant_host } from "./host.ts";
 import { use_host } from "./host.ts";
@@ -69,7 +70,7 @@ export const app = define_app({
   settings: common_settings,
   settings_descriptions,
   setting_key_example: "refresh_minutes",
-  features: [contexts_feature, history_feature, conversations_feature, policy_feature, privacy_feature, search_feature, graph_feature, items_feature, sources_feature, blueprints_feature, jobs_feature, maintenance_feature, inbox_feature, tools_feature, mcp_feature, mood_feature, interests_feature, declared_feature, guidance_feature, engines_feature],
+  features: [contexts_feature, entries_feature, history_feature, conversations_feature, policy_feature, privacy_feature, search_feature, graph_feature, items_feature, sources_feature, blueprints_feature, jobs_feature, maintenance_feature, inbox_feature, tools_feature, mcp_feature, mood_feature, interests_feature, declared_feature, guidance_feature, engines_feature],
 });
 
 // The apps read through the item calls, the MCP servers' tools and the conversations', blueprints' and findings' own

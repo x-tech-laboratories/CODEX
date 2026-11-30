@@ -10,6 +10,7 @@ import type { Blueprint, BlueprintSummary } from "../blueprints/model.ts";
 import type { Interest } from "../interests/model.ts";
 import type { ContextDetail, KeptItem, RefreshReport } from "../contexts/model.ts";
 import { contexts_feature } from "../contexts/store.ts";
+import type { Entry, EntryDetail, EntryProposals } from "../entries/model.ts";
 import type { GraphProposals, NodeLinks } from "../graph/model.ts";
 import type { SearchHit } from "../search/model.ts";
 import { conversation_collector } from "../conversations/model.ts";
@@ -133,6 +134,29 @@ function screen_interests(_database: SqlDatabase, screen: Screen, _args: unknown
   return screen_sourced(screen, value as Interest[], (each) => each.sources, (each) => `interest:${each.id}`, () => "interest");
 }
 
+// Entries, each withheld whole when a source it carries may not be sent; one with none is the user's own.
+function screen_entry_list(_database: SqlDatabase, screen: Screen, _args: unknown[], value: unknown): Screened<unknown> {
+  return screen_sourced(screen, value as Entry[], (entry) => entry.sources, (entry) => `entry:${entry.id}`, () => "entry");
+}
+
+// One entry, or a note in its place, and each link when it or the entry at its other end carries a source that may not
+// be sent; its references are part of it.
+function screen_entry(_database: SqlDatabase, screen: Screen, _args: unknown[], value: unknown): Screened<unknown> {
+  const { entry, links, references } = value as EntryDetail;
+  const own = screen_sourced(screen, [entry], (each) => each.sources, (each) => `entry:${each.id}`, () => "entry");
+  if (own.value.length === 0) return { value: { entry: { id: entry.id, withheld: true }, links: [], references: [] }, sources: own.sources, ...merge_withheld([own]) };
+  const kept = screen_sourced(screen, links, (link) => [...link.sources, ...link.other.sources], (link) => `entry_link:${link.id}`, () => "link");
+  return { value: { entry, links: kept.value, references }, sources: new Set([...own.sources, ...kept.sources]), ...merge_withheld([own, kept]) };
+}
+
+// What waits among the entries: each entry on its own sources, each link on its own and its two ends'.
+function screen_entry_proposals(_database: SqlDatabase, screen: Screen, _args: unknown[], value: unknown): Screened<unknown> {
+  const { entries, links, left } = value as EntryProposals;
+  const kept_entries = screen_sourced(screen, entries, (entry) => entry.sources, (entry) => `entry:${entry.id}`, () => "entry");
+  const kept_links = screen_sourced(screen, links, (link) => [...link.sources, ...link.from_entry.sources, ...link.to_entry.sources], (link) => `entry_link:${link.id}`, () => "link");
+  return { value: { entries: kept_entries.value, links: kept_links.value, left }, sources: new Set([...kept_entries.sources, ...kept_links.sources]), ...merge_withheld([kept_entries, kept_links]) };
+}
+
 // Every offered call that can answer with other apps' text; a test holds this to the calls the policy says bring it.
 export const result_screeners: Record<string, Screener> = {
   get_context: screen_context,
@@ -151,6 +175,10 @@ export const result_screeners: Record<string, Screener> = {
   list_blueprints: screen_blueprints,
   get_blueprint: screen_blueprint,
   list_interests: screen_interests,
+  list_entries: screen_entry_list,
+  search_entries: screen_entry_list,
+  get_entry: screen_entry,
+  list_entry_proposals: screen_entry_proposals,
 };
 
 // The answer as the engine may read it. A call with no screener is held back whole from a hosted engine unless every

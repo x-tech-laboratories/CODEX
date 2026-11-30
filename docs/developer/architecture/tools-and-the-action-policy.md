@@ -36,6 +36,9 @@ another:
 | `auto`       | run, recorded on the call as made by the engine at auto                                                          |
 | `background` | as auto; the only level a background job with nobody present may act on                                          |
 
+A change to entries has a level per entry type, kept under the call and the type, such as `add_entry:memory`
+([Entries](entries.md#the-action-policy)).
+
 Two rules override the level:
 
 - Once a run has read outside content, every change it asks for becomes a proposal, whatever its level.
@@ -100,17 +103,18 @@ The card folds it under "Why, and from what". Its "From" line names only `seen`,
 
 ## Undo
 
-Every applied change, approved or made at auto, keeps an `undo` on its tool call (`policy/undo.ts`): the contexts
-History recorded it touching, each by the version it made and the version before (none for a context it made), with
-its summary.
+Every applied change, approved or made at auto, keeps an `undo` on its tool call (`policy/undo.ts`): the contexts and
+entries History recorded it touching, each by the version it made and the version before (none for one it made), with
+its summary. An entry's step says `kind: "entry"`.
 
 | Call                                   | What it does                                                                                                                                 | Notes                                              |
 | -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
 | `list_change_undos(conversation_id)` | says for each change whether it can still be undone                                                                                          | read                                               |
-| `undo_change(message_id, call_id)`   | restores each version before, parent contexts first, or removes a context the change made; marks the call undone and adds an event saying so | page-only like `resolve_proposal`; never offered |
+| `undo_change(message_id, call_id)`   | restores each version before, parent contexts first, or removes a context or entry the change made; marks the call undone and adds an event saying so | page-only like `resolve_proposal`; never offered |
 
 A change cannot be undone:
 
-- once a context it touched has changed since (its own rows; a link to it does not count);
+- once a context or entry it touched has changed since (its own rows; a graph link to a context does not count, and a
+  version with the same rows, such as one an undo of a later change restored, counts as unchanged);
 - once History has pruned a version it needs;
 - when it touched nothing History keeps, such as a refresh, which the row says instead of offering Undo.

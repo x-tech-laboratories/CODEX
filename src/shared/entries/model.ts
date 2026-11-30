@@ -1,0 +1,190 @@
+// The shapes the entries hand the page and other programs: what CODEX itself knows or does, as short typed entries
+// linked to each other and referencing the items they are about. The page imports only these types and constants.
+
+// ── Kinds ────────────────────────────────────────────────────────────────────
+
+export const entry_statuses = ["proposed", "accepted", "rejected"] as const;
+export type EntryStatus = (typeof entry_statuses)[number];
+
+// Who made an entry or link: the user, a rule on an exact key, an engine under the action policy, or a program through
+// a token or MCP.
+export const entry_makers = ["user", "rule", "engine", "program"] as const;
+export type EntryMaker = (typeof entry_makers)[number];
+
+export const entry_link_types = ["about", "related_to", "part_of", "depends_on", "same_as"] as const;
+export type EntryLinkType = (typeof entry_link_types)[number];
+
+// Links that read the same either way round.
+export const symmetric_entry_link_types: ReadonlySet<EntryLinkType> = new Set(["related_to", "same_as"]);
+
+// The type every entry about a group of items starts as, with no attributes of its own.
+export const memory_type = "memory";
+
+// ── Caps ─────────────────────────────────────────────────────────────────────
+
+// The most characters an entry's body holds, so it says what items are for and never grows into a copy of them.
+export const longest_entry_body = 2000;
+
+export const longest_entry_title = 200;
+
+// The most characters of the few words saying what a referenced item is to its entry.
+export const longest_reference_note = 200;
+
+// ── Calls ────────────────────────────────────────────────────────────────────
+
+// The calls that change entries, each with a level per entry type under the action policy.
+export const entry_write_calls = [
+  "add_entry",
+  "change_entry",
+  "retire_entry",
+  "restore_entry",
+  "remove_entry",
+  "link_entries",
+  "unlink_entries",
+  "add_entry_reference",
+  "remove_entry_reference",
+] as const;
+export type EntryWriteCall = (typeof entry_write_calls)[number];
+
+// ── Entries ──────────────────────────────────────────────────────────────────
+
+export interface EntryEvidence {
+  // The item or message it came from, as "item:<id>" or "message:<id>"; empty for none.
+  ref: string;
+  excerpt: string;
+}
+
+export interface Entry {
+  id: string;
+  type: string;
+  title: string;
+  // Short Markdown, at most longest_entry_body characters.
+  body: string;
+  // The type's own attributes, as the type registered their shape.
+  attributes: Record<string, unknown>;
+  status: EntryStatus;
+  made_by: EntryMaker;
+  rule: string;
+  engine: string;
+  model: string;
+  evidence: EntryEvidence;
+  // The sources whose content it carries, by collector id, so hosted engines are screened from it.
+  sources: string[];
+  created_at: string;
+  changed_at: string;
+  // When the user accepted or rejected it; empty for one made accepted or still waiting.
+  decided_at: string;
+  // When it was retired, kept but no longer in use; empty while in use.
+  retired_at: string;
+  // One CODEX made with a fixed id, such as the user's own entity, which cannot be removed or rejected.
+  is_fixed: boolean;
+}
+
+export interface EntryLink {
+  id: string;
+  from: string;
+  to: string;
+  type: EntryLinkType;
+  label: string;
+  status: EntryStatus;
+  made_by: EntryMaker;
+  rule: string;
+  engine: string;
+  model: string;
+  evidence: EntryEvidence;
+  sources: string[];
+  // When it was true, as ISO timestamps; empty from for always, empty until for still true. A link that stops being
+  // true is closed by setting until, never deleted.
+  valid_from: string;
+  valid_until: string;
+  recorded_at: string;
+  decided_at: string;
+}
+
+// The other end of a link as an entry's links show it.
+export interface EntryEnd {
+  id: string;
+  type: string;
+  title: string;
+  status: EntryStatus;
+  sources: string[];
+}
+
+export interface EntryLinkSeen extends EntryLink {
+  direction: "out" | "in" | "both";
+  other: EntryEnd;
+}
+
+export interface EntryReference {
+  id: string;
+  entry_id: string;
+  // An item's id in CODEX, such as "x-tasks:<id>"; the item need not be kept in any context.
+  item_id: string;
+  // A few words on what the item is to the entry.
+  note: string;
+  // Whether the item was found when it was last checked: null until it is checked.
+  found: boolean | null;
+  checked_at: string;
+  created_at: string;
+}
+
+export interface EntryDetail {
+  entry: Entry;
+  links: EntryLinkSeen[];
+  references: EntryReference[];
+}
+
+export interface EntryFilter {
+  type?: string;
+  status?: EntryStatus;
+  // Retired entries too.
+  include_retired?: boolean;
+}
+
+// What change_entry changes: only what is given; attributes key by key, a key given as null removed.
+export interface EntryChanges {
+  title?: string;
+  body?: string;
+  attributes?: Record<string, unknown>;
+}
+
+export interface ProposedEntryLink extends EntryLink {
+  from_entry: EntryEnd;
+  to_entry: EntryEnd;
+}
+
+export interface EntryProposals {
+  entries: Entry[];
+  links: ProposedEntryLink[];
+  // How many more wait after this page, entries then links; 0 when nothing was left out.
+  left: number;
+}
+
+// What deciding several proposals did.
+export interface EntryDecisionReport {
+  accepted: number;
+  rejected: number;
+  // Ids that were not waiting, or not found.
+  skipped: string[];
+}
+
+// A registered type as other programs read it: its name, what it is for, and its attributes as JSON Schema.
+export interface EntryTypeInfo {
+  name: string;
+  description: string;
+  attributes: Record<string, unknown>;
+}
+
+// Where an engine or a program says an entry or link came from.
+export interface EntryEvidenceInput {
+  item_id?: string;
+  message_id?: string;
+  excerpt?: string;
+}
+
+// The engine and model that made a change under the action policy, and the sources its run had read.
+export interface EntryMakerInput {
+  engine: string;
+  model: string;
+  sources: string[];
+}

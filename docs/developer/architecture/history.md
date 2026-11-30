@@ -14,7 +14,8 @@ After every write, through X-App `create_history`, `src/shared/history/store.ts`
 
 - a context: its row, its memberships, its feeds and the graph's links to it;
 - each entity of the graph;
-- each link of the graph.
+- each link of the graph;
+- each entry, with its attributes, the links touching it and its references ([Entries](entries.md#history)).
 
 ## Restoring
 

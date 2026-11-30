@@ -8,6 +8,10 @@ import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { blueprints_feature } from "../blueprints/store.ts";
 import { contexts_feature } from "../contexts/store.ts";
+import { entry_write_calls } from "../entries/model.ts";
+import { entries_feature } from "../entries/store.ts";
+import { entry_types } from "../entries/types.ts";
+import { type_of_write } from "../entries/writing.ts";
 import { jobs_feature } from "../jobs/store.ts";
 import { graph_feature } from "../graph/store.ts";
 import { guidance_feature } from "../guidance/store.ts";
@@ -38,8 +42,8 @@ export const approval_only_calls: ReadonlySet<string> = new Set(["reject_graph_p
 export const engine_page_sizes: Readonly<Record<string, { param: string; size: number }>> = { list_graph_proposals: { param: "limit", size: 1 } };
 
 // Only the contexts, items, collectors and feeds calls, the search, what a node is linked to and what waits in the graph,
-// the blueprints' reads, the six proposing calls, rejecting the graph's proposals as a proposal, listing the interests, listing, adding, changing and removing the assistant's own jobs, and reading and changing the user's guidance under this policy; never accounts, settings, plugins, sync, backups, History, the conversations, this policy,
-// any other change to the graph or to a blueprint.
+// the blueprints' reads, the six proposing calls, rejecting the graph's proposals as a proposal, listing the interests, listing, adding, changing and removing the assistant's own jobs, reading and changing the user's guidance, and reading and writing the entries under this policy; never accounts, settings, plugins, sync, backups, History, the conversations, this policy,
+// any other change to the graph or to a blueprint, or deciding the entries' proposals.
 export const offered_api: Record<string, MethodSpec> = {
   ...Object.fromEntries(Object.entries(contexts_feature.api as Record<string, MethodSpec>).filter(([name]) => !not_offered.has(name))),
   search_index: search_feature.api.search_index as MethodSpec,
@@ -62,6 +66,8 @@ export const offered_api: Record<string, MethodSpec> = {
   list_guidance: guidance_feature.api.list_guidance as MethodSpec,
   get_guidance: guidance_feature.api.get_guidance as MethodSpec,
   set_guidance: guidance_feature.api.set_guidance as MethodSpec,
+  // Every entries call but deciding proposals, which only the user at the page does.
+  ...Object.fromEntries(Object.entries(entries_feature.api as Record<string, MethodSpec>).filter(([name]) => name !== "accept_entry_proposals" && name !== "reject_entry_proposals")),
 };
 
 // Changes background maintenance makes or proposes, never offered to an engine, under the same levels: ending a link
@@ -116,14 +122,35 @@ export function changing_calls(): string[] {
   return Object.keys(offered_api).filter((method) => !is_read_only(method) && !proposing_calls.has(method) && !approval_only_calls.has(method));
 }
 
-// Every call with a level: those an engine is offered, then those only background maintenance makes.
+// The entries' changes, each with a level per entry type rather than one of its own.
+export const typed_calls: ReadonlySet<string> = new Set(entry_write_calls);
+
+// Changes an engine's run passes its maker to, as the proposing calls get theirs: the engine, the model and the sources
+// the run had read, which what it writes carries.
+export const sourced_calls: ReadonlySet<string> = new Set(["add_entry", "change_entry", "link_entries", "add_entry_reference"]);
+
+// The key a level is kept under: the call's name, or for an entries change the call and the entry type, such as
+// "add_entry:memory".
+export function typed_key(method: string, type: string): string {
+  return `${method}:${type}`;
+}
+
+// Every call with a level: those an engine is offered, an entries change once per registered type, then those only
+// background maintenance makes.
 export function leveled_calls(): string[] {
-  return [...changing_calls(), ...Object.keys(maintenance_api)];
+  const types = entry_types().map((type) => type.name);
+  return [...changing_calls().flatMap((method) => (typed_calls.has(method) ? types.map((type) => typed_key(method, type)) : [method])), ...Object.keys(maintenance_api)];
+}
+
+// The call a level's key is for, and the entry type for an entries change.
+export function split_key(key: string): { method: string; type: string | null } {
+  const at = key.indexOf(":");
+  return at < 0 ? { method: key, type: null } : { method: key.slice(0, at), type: key.slice(at + 1) };
 }
 
 // Reads that give back only what the user wrote in CODEX, its jobs and guidance included; every other offered read carries text from
 // other apps, such as a collector's search, an item's title or a feed.
-const own_reads = new Set(["list_contexts", "list_collectors", "list_jobs", "list_guidance", "get_guidance"]);
+const own_reads = new Set(["list_contexts", "list_collectors", "list_jobs", "list_guidance", "get_guidance", "list_entry_types"]);
 
 // Changes whose answer carries text from other apps: what a refresh found, or the items a feed brought.
 const changes_with_outside_content = new Set(["refresh_items", "follow_feed"]);
@@ -140,8 +167,17 @@ export function stored_levels(database: SqlDatabase): Record<string, PolicyLevel
   return Object.fromEntries(Object.entries(saved as Record<string, unknown>).filter((entry): entry is [string, PolicyLevel] => is_policy_level(entry[1])));
 }
 
-export function level_of(database: SqlDatabase, method: string): PolicyLevel {
-  return stored_levels(database)[method] ?? default_level;
+// The level kept under a key, the default until the user sets one.
+export function level_of_key(database: SqlDatabase, key: string): PolicyLevel {
+  return stored_levels(database)[key] ?? default_level;
+}
+
+// The level of a call made with these arguments by name: an entries change at the level of the entry's type, or the
+// default when the entry it names is not found.
+export function level_of(database: SqlDatabase, method: string, args: Record<string, unknown> = {}): PolicyLevel {
+  if (!typed_calls.has(method)) return level_of_key(database, method);
+  const type = type_of_write(database, method, args ?? {});
+  return type === null ? default_level : level_of_key(database, typed_key(method, type));
 }
 
 // Who is there when a change is asked for: a conversation has the user in it; a background job has nobody.
