@@ -73,7 +73,7 @@ In a run offered every call (no `only`), `engine_tools` also groups the offered 
 `EngineRequest`). The engine uses it when it chooses the specialists view (`chosen_request` in `direct.ts`, used by the
 direct loop and SmartHarness).
 
-- **Keeps:** who CODEX is, the rules, the date, Global's and the open context's notes and items, the source apps by id,
+- **Keeps:** who CODEX is, the rules, the date, the guidance given everywhere and in the open context, its items, the source apps by id,
   recalled blueprints and the mood.
 - **Adds:** once, that each `ask_` tool hands one request to a specialist that sees only the user's latest message and
   the request. The `ask_` descriptions no longer repeat it.
@@ -145,7 +145,7 @@ Each group carries a `Guidance`: what the plugin or app says of how it works, th
 | The author's         | `guidance` on a `ToolPlugin` or `Collector`; the author's own words when `own_words`, else fenced       | in the plugin                                                                                                                                             |
 | An MCP server's      | its `instructions` from its initialize answer, fenced like its descriptions                                   | on its record (`instructions`, capped at 2,000 characters) when its tools are listed                                                                    |
 | The bundled plugins' | X-Tasks, Trilium and Web give guidance of their own, written from what their code does                          | in the plugin                                                                                                                                             |
-| The user's           | Markdown in each tool plugin's and source app's dialog under Plugins (`GuidanceField`, an X-App `RichText`) | by source in the synced, user-only setting `plugin_guidance` (`set_plugin_guidance`, page-only, at most 4,000 characters); holds where the two differ |
+| The user's           | Markdown in each tool plugin's and source app's dialog under Plugins (`GuidanceField`, an X-App `RichText`) | as `guidance` entries with the target `plugin:<source>` (`set_guidance` or `set_plugin_guidance`, page-only, at most 4,000 characters), those that apply in the open context, conventions after ([Guidance](guidance.md)); holds where the two differ |
 
 Where it goes:
 

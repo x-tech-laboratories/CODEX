@@ -94,13 +94,14 @@ describe("contexts", () => {
     expect(() => store.add_context(" ", null)).toThrow("name");
   });
 
-  it("are renamed, given notes, archived out of the list and deleted with every context inside them", () => {
+  it("are renamed, given guidance, archived out of the list and deleted with every context inside them", async () => {
     const store = open_methods();
     const garden = store.add_context("Garden", null);
     const beds = store.add_context("Beds", garden);
     store.rename_context(garden, "Allotment");
     store.set_context_notes(garden, "Plot 14");
-    expect(store.get_context(garden)).toMatchObject({ name: "Allotment", notes: "Plot 14" });
+    expect(store.get_context(garden)).toMatchObject({ name: "Allotment" });
+    expect((await store.get_guidance(`context:${garden}`)).text).toBe("Plot 14");
 
     store.set_context_archived(garden, true);
     expect(store.list_contexts(false).map((context) => context.id)).toEqual([beds, "global"]);
@@ -408,7 +409,7 @@ describe("contexts from a feed group", () => {
 });
 
 describe("Global", () => {
-  it("is the root every context sits under, renamed and given notes but never moved, archived or deleted", () => {
+  it("is the root every context sits under, renamed and given guidance but never moved, archived or deleted", async () => {
     const store = open_methods();
     expect(store.list_contexts(false)).toEqual([{ id: "global", parent_id: null, name: "Global", position: 0, is_archived: false, item_count: 0 }]);
     const garden = store.add_context("Garden");
@@ -419,7 +420,8 @@ describe("Global", () => {
 
     store.rename_context("global", "Everything");
     store.set_context_notes("global", "Answer in British English.");
-    expect(store.get_context("global")).toMatchObject({ name: "Everything", notes: "Answer in British English.", parent_id: null });
+    expect(store.get_context("global")).toMatchObject({ name: "Everything", parent_id: null });
+    expect((await store.get_guidance("global")).text).toBe("Answer in British English.");
     expect(() => store.remove_context("global")).toThrow("cannot be moved, archived or deleted");
     expect(() => store.move_context("global", garden)).toThrow("cannot be moved");
     expect(() => store.set_context_archived("global", true)).toThrow("cannot be moved");

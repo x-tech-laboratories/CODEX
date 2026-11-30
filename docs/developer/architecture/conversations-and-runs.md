@@ -118,8 +118,9 @@ open. Opening the store, and every write after, adopts any messages or proposals
 
 1. Who the engine is. Today's date goes with the user's message instead, so the instructions stay the same from
    message to message.
-2. In any context but Global: Global's notes, as the user's standing guidance for every conversation.
-3. The context the pane is open on: its name, its place in the tree and its notes.
+2. In any context but Global: the guidance that applies everywhere, as the user's standing guidance for every
+   conversation ([Guidance](guidance.md#in-a-run)).
+3. The context the pane is open on: its name, its place in the tree and the guidance it and the contexts above it add.
 4. The contexts inside it: at most 20, in 1,000 characters.
 5. Its items: at most 30, in 3,000 characters.
 6. Its other conversations, by title alone, as CODEX's own items.
@@ -130,12 +131,14 @@ go inside an `<untrusted-data>` fence (X-App's `untrusted_text`, which also blan
 **Global:** with no context named, the context is Global, described as the root from which search and the tools cover
 everything.
 
-**Notes:** Global's notes and the open context's notes are the user's text, so they go outside the fence.
+**Guidance:** the guidance entries are the user's text, so they go outside the fence. Each place's conventions follow
+its instructions.
 
-- Global's notes past 1,500 characters (`longest_global_notes`) are cut, with a line saying `get_context` with id
-  `global` gives the rest. This holds in Global itself as well, so long notes still fit.
-- The open context's own notes go in the same way (`context_notes_of`): whole up to 1,500 characters, otherwise cut
-  with a line naming `get_context` and its id. This holds since 2026-11-30; before, they went in whole however long.
+- The guidance given everywhere past 1,500 characters (`longest_global_notes`) is cut, with a line saying `get_guidance`
+  with target `global` gives the rest. This holds in Global itself as well, so long guidance still fits.
+- The open context's goes in the same way (`context_notes_of`): whole up to 1,500 characters, otherwise cut with a
+  line naming `get_guidance` and its target.
+- Recall leaves out the guidance entries that apply in the open context, since the instructions hold them.
 
 **Conversation items:** a run never sees a conversation item's latest exchange. The screened reads give it the title
 and notes only, and the `conversation` collector counts as sendable and trusted.

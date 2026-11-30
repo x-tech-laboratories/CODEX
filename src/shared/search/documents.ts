@@ -1,4 +1,4 @@
-// What the index holds, read from the store: every context (its name and notes), every item some context keeps (its
+// What the index holds, read from the store: every context (its name), every item some context keeps (its
 // title, snippet and the user's notes on it; a conversation's title and notes alone), every message of the user
 // and the assistant, placed in the contexts holding its conversation, every entry in use and not rejected (its title,
 // type and body), placed in the contexts it is part of, and every blueprint. An item's text from its
@@ -37,7 +37,7 @@ export interface SourceDocument {
   collector: string;
   source_id: string;
   title: string;
-  // What the store says of it: an item's snippet and notes, a context's notes, a message's text.
+  // What the store says of it: an item's snippet and notes, a message's text; empty for a context.
   body: string;
   context_ids: string[];
   // The sources whose content it carries: an item's collector, or what an answer's run had read; none for what the
@@ -52,7 +52,7 @@ export function read_documents(database: SqlDatabase): SourceDocument[] {
   const db = drizzle_of(database);
   const documents: SourceDocument[] = [];
   for (const context of db.select().from(contexts).all()) {
-    documents.push({ key: `context:${context.id}`, kind: "context", ref_id: context.id, collector: "", source_id: "", title: context.name, body: context.notes, context_ids: [context.id], sources: [], source_hash: "" });
+    documents.push({ key: `context:${context.id}`, kind: "context", ref_id: context.id, collector: "", source_id: "", title: context.name, body: "", context_ids: [context.id], sources: [], source_hash: "" });
   }
   const memberships = db.select({ item_id: context_items.item_id, context_id: context_items.context_id, note: context_items.note }).from(context_items).all();
   const held = new Map<string, { context_ids: string[]; notes: string[] }>();

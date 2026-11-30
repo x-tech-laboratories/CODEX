@@ -7,7 +7,7 @@ import { type JsonSchema } from "@x-tech-laboratories/x-app/api_spec";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { open_plugin_host } from "../collectors/host.ts";
-import { stored_guidance } from "../guidance/store.ts";
+import { plugin_guidance_by_source } from "../guidance/store.ts";
 import type { EngineTools } from "../engines/engine.ts";
 import { type Presence } from "../policy/policy.ts";
 import type { ProposalRead } from "../policy/model.ts";
@@ -34,6 +34,8 @@ export interface ToolContext {
   database: () => SqlDatabase;
   call: AssistantHost["call"];
   conversation_id: string;
+  // The open context, whose guidance its specialists are given; Global when left out.
+  context_id?: string | null;
   presence: Presence;
   // Set once the run read text from a source not marked trusted; from then on every change asks first.
   has_outside_content: boolean;
@@ -118,12 +120,12 @@ export function engine_tools(context: ToolContext): EngineTools {
 
 // ── Sources ──────────────────────────────────────────────────────────────────
 
-// The source apps running that a run may read, each with its plugin's description and the guidance for its specialist;
-// CODEX's own conversations, blueprints and findings are not source apps.
-export async function open_collector_sources(database: SqlDatabase): Promise<CollectorSource[]> {
+// The source apps running that a run may read, each with its plugin's description and the guidance for its specialist
+// that applies in the open context; CODEX's own conversations, blueprints and findings are not source apps.
+export async function open_collector_sources(database: SqlDatabase, context_id: string | null = null): Promise<CollectorSource[]> {
   const host = await open_plugin_host(database);
   const descriptions = new Map(host.list().map((status) => [status.manifest.id, status.manifest.description ?? ""]));
-  const guidance = stored_guidance(database);
+  const guidance = plugin_guidance_by_source(database, context_id);
   // The MCP server the configuration links to each collector, by the server's collector field alone.
   const linked = new Map(declarations().mcp_servers.flatMap((server) => (server.collector ? [[server.collector, mcp_key_of(server.id)] as const] : [])));
   return host

@@ -154,7 +154,7 @@ function Found({ query }: { query: string }) {
       <Loaded resource={found}>
         {(hits) =>
           hits.length === 0 ? (
-            <Empty title="Nothing matches" hint="Items in your contexts, their text from their apps, your contexts' notes and the conversations are searched; add new items from a context's page." />
+            <Empty title="Nothing matches" hint="Items in your contexts, their text from their apps, your entries and the conversations are searched; add new items from a context's page." />
           ) : (
             <ul className="item-list">
               {group_hits(hits).map((entry) => ("hit" in entry ? <Hit key={`${entry.hit.kind}:${entry.hit.id}`} hit={entry.hit} /> : <ConversationHit key={`conversation:${entry.conversation.id}`} entry={entry} />))}

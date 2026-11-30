@@ -2,8 +2,8 @@
 
 [How CODEX is put together](../architecture.md)
 
-History keeps every version of a context, an entry (entities among them), a blueprint, a job and the guidance kept in
-settings, so any of them can be restored.
+History keeps every version of a context, an entry (entities and guidance among them), a blueprint and a job, so any
+of them can be restored.
 
 **Code:** `src/shared/history/store.ts`, `src/shared/entries/history.ts`
 
@@ -15,8 +15,11 @@ After every write, through X-App `create_history`, `src/shared/history/store.ts`
 
 - a context: its entry and the attributes History keeps, its memberships, its feeds and the entries' links to it;
 - each entry, with its attributes, the links touching it and its references ([Entries](entries.md#history)); an
-  entity is an entry like the rest;
-- each blueprint, each job, and the guidance kept in settings.
+  entity and a guidance entry are entries like the rest;
+- each blueprint and each job.
+
+Versions of the kind `guidance`, which kept the two guidance settings before guidance was entries, stay in the
+database unread.
 
 ## Restoring
 

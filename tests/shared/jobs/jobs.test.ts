@@ -165,7 +165,8 @@ describe("background runs", () => {
     turn_on(fixture);
     const kitchen = fixture.calls.add_context("Kitchen");
     fixture.calls.set_action_level("rename_context", "auto");
-    fixture.calls.set_action_level("set_context_notes", "background");
+    fixture.calls.set_action_level("add_entry:guidance", "background");
+    fixture.calls.set_action_level("link_entries:guidance", "background");
     fixture.set_script(async function* (request) {
       await request.tools.call("rename_context", { id: kitchen, name: "Cooking" });
       await request.tools.call("set_context_notes", { id: kitchen, notes: "Checked." });
@@ -179,7 +180,8 @@ describe("background runs", () => {
     const job = fixture.calls.get_job(id);
     expect(job.runs[0]).toMatchObject({ outcome: "done", device: "Test laptop", engine: "Fake", model: "fake-model", rounds: 1, input_tokens: 300, output_tokens: 50, proposed: ["Rename the context “Kitchen” to “Cooking”."] });
     expect(job.runs[0]!.applied).toHaveLength(1);
-    expect(fixture.calls.get_context(kitchen)).toMatchObject({ name: "Kitchen", notes: "Checked." });
+    expect(fixture.calls.get_context(kitchen)).toMatchObject({ name: "Kitchen" });
+    expect((await fixture.calls.get_guidance(`context:${kitchen}`)).text).toBe("Checked.");
     const conversation = fixture.calls.get_conversation(job.conversation_id);
     expect(conversation).toMatchObject({ title: "Tidy the kitchen", contexts: [{ id: kitchen, name: "Kitchen" }] });
     expect(conversation.messages[0]!.text).toBe("Rename the kitchen to Cooking.");

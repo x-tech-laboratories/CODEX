@@ -151,13 +151,14 @@ describe("the Inbox", () => {
     await waitFor(() => expect(fixture.calls.list_blueprints()[0]!.status).toBe("active"));
 
     fireEvent.click(screen.getByRole("checkbox", { name: "Pick Rename the context “Kitchen” to “Cooking”." }));
-    fireEvent.click(screen.getByRole("checkbox", { name: /Pick Replace the notes/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /Pick Replace the guidance/ }));
     fireEvent.click(screen.getByRole("button", { name: "Approve or set aside the ticked" }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText(/approve or accept 2 proposals/)).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Yes, all of them" }));
     await waitFor(() => expect(fixture.calls.get_inbox_count()).toBe(0));
-    expect(fixture.calls.get_context(kitchen)).toMatchObject({ name: "Cooking", notes: "Clean." });
+    expect(fixture.calls.get_context(kitchen)).toMatchObject({ name: "Cooking" });
+    expect((await fixture.calls.get_guidance(`context:${kitchen}`)).text).toBe("Clean.");
   });
 
   it("rejects several at once and sets runs aside, through each feature's own calls", async () => {

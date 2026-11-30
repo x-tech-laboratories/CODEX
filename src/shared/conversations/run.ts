@@ -14,7 +14,7 @@ import { recall_blueprints, recalled_part } from "../blueprints/recall.ts";
 import { record_uses } from "../blueprints/records.ts";
 import { recall_entries, recalled_entries_part } from "./recall.ts";
 import { new_id } from "../feature.ts";
-import { linking_guidance_of } from "../guidance/store.ts";
+import { linking_guidance_of, with_user_guidance } from "../guidance/store.ts";
 import type { Presence } from "../policy/policy.ts";
 import { mood_part, set_mood_tool, settle_reply_mood } from "../mood/mood.ts";
 import { counts_of, local_screen, may_send, open_screen, taints, type Screen, type Screened } from "../privacy/screen.ts";
@@ -181,7 +181,7 @@ export async function start_run(database: SqlDatabase, context_id: string | null
   if (!found.running || !found.engine) throw new Error(found.problem);
   const screen = await open_screen(database, is_hosted(found.running));
   // A hosted engine is told of no plugin tool it is not offered, one whose results would be withheld from it.
-  const plugin_tools = (await open_plugin_tools(database)).filter((tool) => tool.enabled && (!options.tools || options.tools.includes(tool.name)) && may_send(screen, tool_source_of(tool.key)));
+  const plugin_tools = with_user_guidance(database, await open_plugin_tools(database), context_id).filter((tool) => tool.enabled && (!options.tools || options.tools.includes(tool.name)) && may_send(screen, tool_source_of(tool.key)));
   if (chosen !== undefined && (runs.has(chosen) || !has_conversation(database, chosen))) throw new Error(runs.has(chosen) ? "A reply is still being written here; stop it or wait for it first." : `There is no conversation ${chosen}.`);
   const conversation_id = chosen ?? add_conversation_record(database, context_id);
   const isolated = options.isolated === true;
@@ -200,8 +200,8 @@ export async function start_run(database: SqlDatabase, context_id: string | null
   for (const source of remembered.sources) instructions.sources.add(source);
   const plugin_part = plugin_tools_part(plugin_tools, true);
   // A hosted engine is told of no source app it may not be sent.
-  const collectors = (await open_collector_sources(database)).filter((source) => may_send(screen, source.id));
-  const linking = isolated ? "" : linking_guidance_of(database);
+  const collectors = (await open_collector_sources(database, context_id)).filter((source) => may_send(screen, source.id));
+  const linking = isolated ? "" : linking_guidance_of(database, context_id);
   const guidance = run_guidance_part(plugin_tools, isolated ? [] : collectors, linking);
   // The mood colours tone only; its reason carries the sources of the reply that set it.
   const mood = !isolated && (!options.tools || options.tools.includes(set_mood_tool.name)) ? mood_part(database, screen, Date.now()) : null;
@@ -239,6 +239,7 @@ export async function start_run(database: SqlDatabase, context_id: string | null
       database: host.database,
       call: host.call,
       conversation_id,
+      context_id,
       presence,
       has_outside_content,
       screen,
@@ -299,8 +300,9 @@ export async function start_run(database: SqlDatabase, context_id: string | null
   return { conversation_id, run_id: state.run_id };
 }
 
-// Tools the summariser may use: proposing a blueprint, and changing Global's notes under the user's level for it.
-const promotion_tools = ["propose_blueprint", "set_context_notes"];
+// Tools the summariser may use: proposing a blueprint, and changing the guidance given everywhere under the user's
+// levels for guidance entries.
+const promotion_tools = ["propose_blueprint", "set_guidance"];
 
 // The run's history with its oldest turns folded into the summary when they pass the high mark; whatever goes wrong,
 // the whole conversation as screened, for the engine's own fitting to cut.
@@ -344,9 +346,9 @@ async function compacted_history(run: Run, host: AssistantHost, engine: Engine, 
       },
     });
     const proposed = promoted.filter((each) => each.endsWith(":proposed") || each.startsWith("propose_")).length;
-    const kept = promoted.filter((each) => each === "set_context_notes:ran").length;
+    const kept = promoted.filter((each) => each === "set_guidance:ran").length;
     if (proposed > 0) notice(`While summarising, the assistant proposed keeping ${proposed === 1 ? "one lasting note" : `${proposed} lasting notes`}; ${proposed === 1 ? "it waits" : "they wait"} for your approval.`, true);
-    if (kept > 0) notice("While summarising, the assistant added a lasting note to Global's notes, as your action policy allows.", true);
+    if (kept > 0) notice("While summarising, the assistant added a lasting note to the guidance given everywhere, as your action policy allows.", true);
     return history;
   } catch (error) {
     notice(`Summarising earlier messages failed (${error instanceof Error ? error.message : String(error)}), so the model reads the conversation shortened to fit its context, as before.`, true);

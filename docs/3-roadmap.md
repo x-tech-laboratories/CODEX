@@ -22,7 +22,7 @@ Each step is a pull request that leaves the app working.
 | 2    | `context` as an entry, so every later type can belong to one                                                               | built 2026-11-30      |
 | 3    | `entity` and links on entries; the graph views read entries; item nodes, rule and similarity links and Suggest links removed | built 2026-11-30      |
 | 4    | `memory` with references, the reference and restatement checks, and recall widened to entries                              | built 2026-11-30      |
-| 5    | `guidance` as entries                                                                                                      | not started           |
+| 5    | `guidance` as entries                                                                                                      | built 2026-11-30      |
 | 6    | `blueprint` as entries, no longer items                                                                                    | not started           |
 | 7    | `interest` as entries                                                                                                      | not started           |
 | 8    | `job` as entries, then event triggers                                                                                      | not started           |

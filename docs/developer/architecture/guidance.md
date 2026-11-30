@@ -2,105 +2,148 @@
 
 [How CODEX is put together](../architecture.md) › [The assistant](assistant.md)
 
-Everything the user writes about how the assistant should work, read and written in one place. Each piece is kept
-where it takes effect; the Guidance page, a context's page and Plugins are portals into one store, never copies.
+What the user wants the assistant to follow, kept in [long term memory](long-term-memory.md) as entries of type
+`guidance` and read and written in one place. The Guidance page, a context's page and Plugins are views over the same
+entries, never copies.
 
-**Code:** `src/shared/guidance/` (`model.ts`, `history.ts`), `src/shared/policy/policy.ts`, `summaries.ts`,
-`src/shared/prompts/prompts.json`, `src/web/guidance/GuidancePage.tsx`. Built 2026-11-30.
+**Code:** `src/shared/guidance/` (`entry.ts`, `model.ts`, `store.ts`), `src/shared/policy/policy.ts`, `summaries.ts`,
+`src/shared/prompts/prompts.json`, `src/web/guidance/GuidancePage.tsx`, `GuidanceField.tsx`. Built 2026-11-30; guidance
+became entries the same day, step 5 of [the roadmap](../../3-roadmap.md#long-term-memory).
 
 ![Guidance](../../diagrams/architecture/guidance-1.png)
 
-## Targets
+## The entry type
 
-A target names each piece (`parse_target` in `model.ts`).
+`entry.ts` registers `guidance` with the entries ([Entries](entries.md#types)).
 
-| Target              | Kept in                                                                                 | Reaches                                                                                                                                                 |
-| ------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `global`          | Global's `notes`                                                                      | every conversation's instructions, cut past 1,500 characters                                                                                            |
-| `context:<id>`    | that context's `notes`                                                                | its conversations' instructions, cut the same way                                                                                                       |
-| `linking`         | the synced, user-only setting `linking_guidance` (Markdown, at most 4,000 characters) | the graph's specialist whole; a run's own instructions shortened to 300 characters, as plugin guidance is |
-| `plugin:<source>` | `plugin_guidance` by source (a collector's id, or `tool:` and a tool plugin's key)  | that app's or plugin's specialist whole, the run shortened ([Specialists](specialists.md))                                                                 |
+| Attribute | Values                                                                                                                         |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `kind`    | `instruction` (how the assistant should work; the default) or `convention` (how things are named, formatted and organised, which the user follows too) |
+| `target`  | `general` (the default), `linking`, or `plugin:` and a source: a collector's id, or `tool:` and a tool plugin's key              |
 
-- Linking guidance is a setting of its own rather than a reserved key in `plugin_guidance`. That setting is keyed by
-  source, and every reader of it (the specialists, the run's guidance part, the dialogs under Plugins) would have to
-  skip the key.
+- Which context a guidance entry applies in is its accepted, open `part_of` link, never an attribute. It applies in
+  that context and those beneath it. One part_of Global, or of no context, applies everywhere.
+- Its body is the text, at most the entries' body cap of 2,000 characters.
+- An instruction and a convention apply and load the same way; only the kind tells them apart.
+- Removing a context removes the guidance entries part_of it and of no other context, since guidance part_of no
+  context would apply everywhere (`remove_context` in `contexts/records.ts`). History keeps each.
+
+## Places
+
+A place is a target and a kind. The page and the calls name the target as before (`parse_target` in `model.ts`).
+
+| Target            | Its entries                                                                 | Reaches                                                                                                     |
+| ----------------- | --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `global`          | target `general`, part_of Global or of none                                 | every conversation's instructions, cut past 1,500 characters                                                |
+| `context:<id>`    | target `general`, part_of that context                                      | the instructions of conversations in it and the contexts beneath it, cut the same way                      |
+| `linking`         | target `linking`, part_of Global or of none                                 | the graph's specialist whole; a run's own instructions shortened to 300 characters, as plugin guidance is |
+| `plugin:<source>` | target `plugin:<source>`, part_of Global or of none                         | that app's or plugin's specialist whole, the run shortened ([Specialists](specialists.md))                  |
+
+- A place's text is the bodies of its accepted entries in use, oldest first, joined by a blank line.
+- A place holds at most 4,000 characters (`longest_guidance`). `set_guidance` keeps it in as many entries as the body
+  cap needs, split between paragraphs where it can (`guidance_parts`).
+- Linking and plugin guidance part_of a context other than Global applies in runs there, but the page lists only the
+  places above.
 - Blueprints stay blueprints ([Blueprints](blueprints.md)); the Guidance page lists them as the workflows.
 
 ## Calls
 
-| Call                                        | What it does                                                                                                                                                                                                                                                      | Notes                                                                                                                                |
-| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `list_guidance()`                         | every piece: Global; the contexts in tree order with their depth; linking; every source app that can be read and every tool plugin running (those with none yet included); any source no longer running that still has some; the blueprints that are not proposed | read; the user's own text, taints nothing (`own_reads`)                                                                            |
-| `get_guidance(target)`                    | one piece, whole                                                                                                                                                                                                                                                  | read; taints nothing (`own_reads`)                                                                                                 |
-| `set_guidance(target, guidance, reason?)` | replaces one, writing the same field (`set_context_notes` for notes, the settings for the rest); empty text takes it away                                                                                                                                       | `page_only`, so tokens and MCP clients are refused, like `set_plugin_guidance`; the assistant reaches it under the action policy |
+| Call                                                | What it does                                                                                                                                                                                                                  | Notes                                                                                                                         |
+| --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `list_guidance()`                                   | every place: everywhere; the contexts in tree order with their depth; linking; every source app that can be read and every tool plugin running (those with none yet included); any source no longer running that still has some; the conventions everywhere and of every place that has some; the blueprints that are not proposed | read; the user's own text, taints nothing (`own_reads`)                                                                       |
+| `get_guidance(target, kind?)`                       | one place whole, with the ids of the entries holding it                                                                                                                                                                       | read; taints nothing (`own_reads`)                                                                                            |
+| `set_guidance(target, guidance, reason?, kind?)`    | replaces one place's text: its entries take the parts in order, new ones are added part_of the place's context (Global for every target but a context), and those left over are removed; empty text takes it away | `page_only`, so tokens and MCP clients are refused; the assistant reaches it under the action policy                          |
+| `set_context_notes(id, notes)`                      | a context's instructions, as `set_guidance` with `context:<id>`, kept under the name the page and the model used before                                                                                                       | `page_only`; under the action policy as `set_guidance`                                                                        |
+| `set_plugin_guidance(source, guidance)`             | one source's instructions, whether it is running or not                                                                                                                                                                       | `page_only`; not offered to engines                                                                                           |
 
-`set_guidance` refuses text that changes nothing, a context that does not exist, and a source neither running nor with
-guidance.
+- Every write goes through the entries' own calls (`add_entry`, `change_entry`, `link_entries`, `remove_entry`) as the
+  caller in hand, so the user's are made by `user` and the assistant's by `engine`, carrying the run's sources.
+- `set_guidance` refuses text that changes nothing, a context that does not exist, and a source neither running nor
+  with guidance.
+- The entries' generic calls take guidance entries too, so the assistant may also add one with `add_entry` and link it
+  part_of a context; it then shows in that context's place.
 
 ## The assistant
 
-- The three calls are offered to engines (`offered_api` in `policy.ts`).
-- `set_guidance` is a change with a level, at `proposal` until the user sets one. So it is not one of the
-  `proposing_calls`, which have no level and always wait.
+- `list_guidance`, `get_guidance`, `set_guidance` and `set_context_notes` are offered to engines (`offered_api` in
+  `policy.ts`).
+- `set_guidance` and `set_context_notes` have no level of their own (`guidance_calls`). Each takes the strictest of the
+  entries' levels for guidance (`<call>:guidance`) over the changes it would make (`guidance_writes` in `store.ts`):
+  `add_entry` and `link_entries` for a new entry, `change_entry` for a changed one, `remove_entry` for one left over.
+  Every one starts at `proposal`.
+- They are `sourced_calls`, so a run passes them its engine, model and the sources it had read.
 
 | Situation                                                | `set_guidance`                                                                  |
-| -------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| level `proposal`                                       | waits in the Inbox; applied when approved, the event recorded in its conversation |
-| level `auto`, user present                             | applied at once, with an undo                                                     |
-| in the background, or after the run read outside content | waits, whatever the level                                                         |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| a level `proposal`                                       | waits in the Inbox; applied when approved, the event recorded in its conversation |
+| every level `auto` or above, user present                | applied at once, with an undo                                                   |
+| in the background, or after the run read outside content | waits, whatever the level                                                       |
 
-- Its summary names the guidance in words (`summaries.ts`).
-- `set_guidance` is in the small models' core set.
+- Its summary names the place in words (`summaries.ts`).
+- `set_guidance` and `set_context_notes` are in the small models' core set.
+
+## In a run
+
+- The instructions give the general guidance that applies in the open context: what applies everywhere as the
+  standing guidance, then what the open context and those above it under Global add, the furthest first
+  (`general_guidance_in`). In Global the first alone. Each place's conventions follow its instructions under a line
+  saying what they are (`guidance.conventions` in `prompts.json`).
+- Linking and plugin guidance that applies in the open context goes to their specialists whole and to the run shortened
+  (`linking_guidance_of`, `plugin_guidance_by_source`, `with_user_guidance`).
+- Recall never brings in a guidance entry that applies in the open context, since the instructions hold it
+  (`applying_guidance_ids`, used by `recall.ts`). One that applies elsewhere is recalled like any entry.
 
 ## With specialists
 
 - The calls are `ask_guidance`'s, together with the blueprints' four, so one specialist picks among every place a rule
   can go.
-- It is told (`specialists.own_guidance.guidance` in `prompts.json`) to read a target first, keep what is there, add
-  only what the user said, pick the narrowest place, leave a step-by-step workflow to a blueprint, and change nothing
-  but name the choices when the place is unclear.
-- The run's own instructions (`conversation.own_calls` and `with_specialists`) tell it to save a standing rule or
-  preference, or a clarifying answer that will hold next time, to the right place, and to ask the user where when
-  unsure.
+- It is told (`specialists.own_guidance.guidance` in `prompts.json`) to read a place first, keep what is there, add
+  only what the user said, pick the narrowest place and the kind, leave a step-by-step workflow to a blueprint, and
+  change nothing but name the choices when the place is unclear.
+- The run's own instructions (`conversation.own_calls` and `with_specialists`) tell it to save a standing rule,
+  preference or convention, or a clarifying answer that will hold next time, to the right place, and to ask the user
+  where when unsure.
 
 ## History
 
-- Context notes are versioned with their contexts.
-- The two guidance settings are versioned as History kind `guidance` (`guidance/history.ts`), watching only those two
-  rows of `settings` by key. So any change, from the page, an approval or the assistant, can be restored from History.
-- An auto change to a context's notes can be undone from its conversation; one to a setting is restored from History.
+- Guidance entries are versioned as History kind `entry`, each with its links ([Entries](entries.md#history)). Any
+  change, from the page, an approval or the assistant, can be restored from History.
+- An auto change can be undone from its conversation, as any entries change can.
 
 ## In the Inbox
 
-- A waiting `set_guidance` proposal carries `guidance` on its entry: the target, its label, the text as it reads now
-  and as it would, and why.
+- A waiting `set_guidance` proposal carries `guidance` on its entry: the target, the kind, its label, the text as it
+  reads now and as it would, and why.
 - The Inbox shows the lines kept, added and taken away (`BodyDiff`, as for a blueprint change), with a link to the
-  entry on the Guidance page.
+  place on the Guidance page.
 
 ## The page
 
-**Guidance** in the sidebar (`src/web/guidance/GuidancePage.tsx`, route `#/guidance/<target>`) has these sections:
+**Guidance** in the sidebar (`src/web/guidance/GuidancePage.tsx`, route `#/guidance/<target>`, or
+`#/guidance/convention/<target>` for a place's conventions) has these sections:
 
-| Section          | Shows                                                                      |
-| ---------------- | -------------------------------------------------------------------------- |
-| Global           | Global's notes                                                             |
-| The contexts     | indented by depth; an empty one says "No guidance yet." with **Add** |
-| Linking          | the linking guidance                                                       |
-| Apps and plugins | each app's and plugin's guidance                                           |
-| Workflows        | each blueprint by title and when it applies, opening its page              |
+| Section          | Shows                                                                                   |
+| ---------------- | --------------------------------------------------------------------------------------- |
+| Global           | the instructions given everywhere                                                       |
+| Contexts         | each context's, indented by depth; an empty one says "No guidance yet." with **Add**   |
+| Linking          | the linking guidance                                                                    |
+| Apps and plugins | each app's and plugin's guidance                                                        |
+| Conventions      | the conventions everywhere, then each place that has some                               |
+| Workflows        | each blueprint by title and when it applies, opening its page                           |
 
-- Each entry is an X-App `RichText`, saved through `set_guidance` a moment after typing stops and when left.
+- Each place is an X-App `RichText` (`GuidanceEditor`), saved through `set_guidance` a moment after typing stops and
+  when left.
 - Each links back to its context, the graph or Plugins.
-- A route naming a target scrolls to that entry and marks it.
-- A context's Notes section and each guidance field under Plugins link to their entry with **Open in Guidance**.
+- A route naming a place scrolls to it and marks it.
+- A context's page has a Guidance section (`PlaceGuidance`) and each source under Plugins a guidance field
+  (`GuidanceField`), each editing the same place and linking to it with **Open in Guidance**.
+- Adding a convention to a context or a source that has none is done by the assistant or the entries' calls; the page
+  lists a place's conventions once it has some.
 
-## In long term memory
+## Upgrading
 
-How this part sits in [long term memory](long-term-memory.md). Until [the roadmap](../../3-roadmap.md)'s step for it is built, the rest of this page describes the code that still runs.
-
-- Each piece of guidance is an entry of type `guidance`.
-- Which context it applies in is its `part_of` link to that context, as for every entry type: it applies there and in the contexts beneath, and linked to Global it applies everywhere. No attribute holds a context.
-- Its target attribute says only what a link cannot: general, linking, or a named plugin.
-- Its kind is instruction (how the assistant should work) or convention (how things are named, formatted and organised, which the user follows too). Both apply and load the same way.
-- The Guidance page is a view over those entries, with conventions in a section of their own.
-- The assistant's change to guidance is a write under the action policy like any other entry's, starting at proposal.
+Guidance was kept outside the entries before: a context's notes in its attribute `notes` (and before that the old
+`contexts` table), each source's in the setting `plugin_guidance`, and the linking guidance in the setting
+`linking_guidance`. These are left in the database, unused, and the History kind `guidance` that versioned the two
+settings is gone. The owner copies them into entries once with a script kept outside the repository; the source holds
+no migration code for them.

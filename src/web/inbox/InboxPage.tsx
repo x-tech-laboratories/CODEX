@@ -154,7 +154,7 @@ function EntryRow({ entry, picked, on_pick }: { entry: InboxEntry; picked: boole
                 <Markdown text={entry.guidance.after} />
               </div>
             )}
-            <a className="small" href={guidance_route(entry.guidance.target)}>
+            <a className="small" href={guidance_route(entry.guidance.target, entry.guidance.guidance_kind)}>
               Open in Guidance
             </a>
           </FormGroup>

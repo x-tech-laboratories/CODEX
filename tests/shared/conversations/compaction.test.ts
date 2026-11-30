@@ -173,7 +173,7 @@ describe("a long conversation", () => {
     expect(asked.conversation).toHaveLength(1);
     expect(asked.conversation[0]!.text).toContain(prompts.compaction.no_previous);
     expect(asked.conversation[0]!.text).toContain("The user: Begin");
-    expect(asked.tools.definitions.map((tool) => tool.name).sort()).toEqual(["propose_blueprint", "read_tool_result", "set_context_notes"]);
+    expect(asked.tools.definitions.map((tool) => tool.name).sort()).toEqual(["propose_blueprint", "read_tool_result", "set_guidance"]);
     expect(state.summaries[1]!.conversation[0]!.text).toContain("The summary so far:\n\n## The user's goals\nSummary 1.");
 
     const reply = state.replies.at(-1)!;
@@ -286,7 +286,7 @@ describe("a long conversation", () => {
     state.summarise = async function* (request) {
       if (keeps) {
         keeps = false;
-        await request.tools.call("set_context_notes", { id: "global", notes: "Always answer in metric." });
+        await request.tools.call("set_guidance", { target: "global", guidance: "Always answer in metric." });
         await request.tools.call("propose_blueprint", { title: "Sort the seeds", applies_when: "When sorting seed packets.", body: "1. By month." });
       }
       yield { type: "done", text: "## The user's goals\nSorted." };
@@ -296,19 +296,21 @@ describe("a long conversation", () => {
     await say(state, "Go on", id);
 
     // At the default level the note waits for the user, and the blueprint is a proposal anyway.
-    expect(state.fixture.calls.get_context("global").notes).toBe("");
+    expect((await state.fixture.calls.get_guidance("global")).text).toBe("");
     const conversation = state.fixture.calls.get_conversation(id);
-    expect(conversation.proposals.map((proposal) => [proposal.method, proposal.status])).toEqual([["set_context_notes", "waiting"]]);
+    expect(conversation.proposals.map((proposal) => [proposal.method, proposal.status])).toEqual([["set_guidance", "waiting"]]);
     expect(state.fixture.calls.list_blueprint_proposals(id).map((proposal) => proposal.title)).toEqual(["Sort the seeds"]);
     expect(conversation.messages.at(-1)!.notices.some((notice) => notice.includes("proposed keeping 2 lasting notes"))).toBe(true);
 
     // Allowed while the user is in the conversation, the note is kept at once.
-    state.fixture.calls.set_action_level("set_context_notes", "auto");
+    // Its levels are those of adding guidance entries and linking them to Global.
+    state.fixture.calls.set_action_level("add_entry:guidance", "auto");
+    state.fixture.calls.set_action_level("link_entries:guidance", "auto");
     keeps = true;
     exchanges(state.fixture, id, 8);
     await say(state, "More", id);
-    expect(state.fixture.calls.get_context("global").notes).toBe("Always answer in metric.");
-    expect(state.fixture.calls.get_conversation(id).messages.at(-1)!.notices.some((notice) => notice.includes("added a lasting note to Global's notes"))).toBe(true);
+    expect((await state.fixture.calls.get_guidance("global")).text).toBe("Always answer in metric.");
+    expect(state.fixture.calls.get_conversation(id).messages.at(-1)!.notices.some((notice) => notice.includes("added a lasting note to the guidance given everywhere"))).toBe(true);
   });
 
   it("falls back to the engine's own fitting when summarising fails, and says so", async () => {

@@ -19,6 +19,8 @@ import { define_feature, drizzle_of } from "../feature.ts";
 import { parse_attributes } from "../entries/records.ts";
 import { entries } from "../entries/schema.ts";
 import { entity_type } from "../graph/model.ts";
+import { notes_target, parse_target } from "../guidance/model.ts";
+import { current_guidance } from "../guidance/store.ts";
 import { history_of, type Snapshot } from "../history/store.ts";
 import { link_scheme } from "../links.ts";
 import { migrations } from "./migrations/index.ts";
@@ -53,15 +55,21 @@ const link_of = (kind: OwnKind, id: string) => `${link_scheme}://${kind}/${encod
 
 type ContextRow = typeof contexts.$inferSelect;
 
-function context_fields(row: Record<string, unknown>, item_count: number): Omit<ItemFields, "id" | "kind" | "changed_at"> {
+// A context as an item, its snippet its guidance; a version History kept before guidance was entries gives its notes.
+function context_fields(row: Record<string, unknown>, item_count: number, guidance = String(row.notes ?? "")): Omit<ItemFields, "id" | "kind" | "changed_at"> {
   const id = String(row.id);
   return {
     title: String(row.name ?? ""),
-    snippet: String(row.notes ?? ""),
+    snippet: guidance,
     link: link_of("context", id),
     status: Number(row.is_archived) === 1 ? "archived" : "",
     detail: { ...(row.parent_id ? { parent: own_item_id("context", String(row.parent_id)) } : {}), items: String(item_count) },
   };
+}
+
+// A context's guidance, as a context's page shows it.
+function guidance_of_context(database: SqlDatabase, id: string): string {
+  return current_guidance(database, parse_target(notes_target(id))!).text;
 }
 
 // When a version of it was last kept, or when it was made.
@@ -86,7 +94,7 @@ function contexts_as_items(database: SqlDatabase, rows: ContextRow[]): ItemField
     id: own_item_id("context", row.id),
     kind: "context",
     changed_at: latest_version_at(database, "context", row.id, row.created_at),
-    ...context_fields(row, counts.get(row.id) ?? 0),
+    ...context_fields(row, counts.get(row.id) ?? 0, guidance_of_context(database, row.id)),
   }));
 }
 
@@ -237,7 +245,11 @@ function search(database: SqlDatabase, query: string, limit: number): ItemFields
   const words = words_of(query);
   const db = drizzle_of(database);
   const text_holds = (columns: Parameters<typeof like>[0][]) => and(...words.map((word) => or(...columns.map((column) => like(column, `%${word}%`)))));
-  const found_contexts = db.select().from(contexts).where(text_holds([contexts.name, contexts.notes])).all();
+  const found_contexts = db
+    .select()
+    .from(contexts)
+    .all()
+    .filter((row) => contains_all(words, `${row.name} ${guidance_of_context(database, row.id)}`));
   // An entity is found by its title and other names, never its kind or body.
   const found_entities = db
     .select()
@@ -284,7 +296,7 @@ function get(database: SqlDatabase, item_ids: string[]): ItemFields[] {
 
 // ── Texts ────────────────────────────────────────────────────────────────────
 
-// A context's notes and a blueprint's body as Markdown, each dated as get_items dates it; empty ones left out.
+// A context's guidance and a blueprint's body as Markdown, each dated as get_items dates it; empty ones left out.
 function texts(database: SqlDatabase, item_ids: string[]): ItemTextFields[] {
   const wanted = { context: [] as string[], blueprint: [] as string[] };
   for (const item_id of item_ids) {
@@ -295,7 +307,7 @@ function texts(database: SqlDatabase, item_ids: string[]): ItemTextFields[] {
   const found_contexts = wanted.context.length ? db.select().from(contexts).where(inArray(contexts.id, wanted.context)).all() : [];
   const found_blueprints = wanted.blueprint.length ? db.select().from(blueprints).where(inArray(blueprints.id, wanted.blueprint)).all() : [];
   return [
-    ...found_contexts.map((row) => ({ id: own_item_id("context", row.id), text: row.notes, format: "markdown" as const, changed_at: latest_version_at(database, "context", row.id, row.created_at) })),
+    ...found_contexts.map((row) => ({ id: own_item_id("context", row.id), text: guidance_of_context(database, row.id), format: "markdown" as const, changed_at: latest_version_at(database, "context", row.id, row.created_at) })),
     ...found_blueprints.map((row) => ({ id: own_item_id("blueprint", row.id), text: row.body, format: "markdown" as const, changed_at: latest_version_at(database, "blueprint", row.id, row.updated_at) })),
   ].filter((each) => each.text.trim() !== "");
 }

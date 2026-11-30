@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { define_plugin } from "@x-tech-laboratories/x-app/plugins";
 
-import { bind_methods, settings_store } from "../../fixtures/store.ts";
+import { bind_methods } from "../../fixtures/store.ts";
 import type { ContextPlugin, ContextPluginApi } from "../../../src/shared/collectors/host.ts";
 
 import { give_up_line } from "../../../src/shared/conversations/instructions.ts";
@@ -19,7 +19,8 @@ import { shortened_guidance, specialist_limits, stream_throttle, type StreamPiec
 import { small_context, with_specialists } from "../../../src/shared/engines/direct.ts";
 import type { EngineEvent, EngineRequest, EngineTools } from "../../../src/shared/engines/engine.ts";
 import { tools_chars } from "../../../src/shared/engines/fitting.ts";
-import { guidance_setting, longest_guidance } from "../../../src/shared/guidance/model.ts";
+import { longest_guidance } from "../../../src/shared/guidance/model.ts";
+import { plugin_guidance_by_source, with_user_guidance } from "../../../src/shared/guidance/store.ts";
 import { page_only_methods } from "../../fixtures/store.ts";
 import { is_offered, offered_api } from "../../../src/shared/policy/policy.ts";
 import { tool_source_of } from "../../../src/shared/tools/model.ts";
@@ -599,16 +600,17 @@ describe("a source app's ask_ tool", () => {
 // ── Guidance ─────────────────────────────────────────────────────────────────
 
 describe("guidance per plugin and source app", () => {
-  it("is the user's to set at the page, kept until emptied, and capped", () => {
+  it("is the user's to set at the page, kept as a guidance entry until emptied, and capped", () => {
     const { fixture } = with_notes();
     fixture.calls.set_plugin_guidance("notes", "  Rooms are named in **bold**.  ");
-    expect(fixture.calls.get_settings().plugin_guidance).toEqual({ notes: "Rooms are named in **bold**." });
+    expect(plugin_guidance_by_source(fixture.database)).toEqual({ notes: "Rooms are named in **bold**." });
+    expect(fixture.calls.list_entries({ type: "guidance" }).map((entry) => [entry.body, entry.attributes])).toEqual([["Rooms are named in **bold**.", { kind: "instruction", target: "plugin:notes" }]]);
     expect(() => fixture.calls.set_plugin_guidance("notes", "x".repeat(longest_guidance + 1))).toThrow("at most");
     expect(() => fixture.calls.set_plugin_guidance(" ", "x")).toThrow("Name the source");
     fixture.calls.set_plugin_guidance("notes", "");
-    expect(fixture.calls.get_settings().plugin_guidance).toEqual({});
+    expect(plugin_guidance_by_source(fixture.database)).toEqual({});
+    expect(fixture.calls.list_entries({ type: "guidance" })).toEqual([]);
     expect(page_only_methods.has("set_plugin_guidance")).toBe(true);
-    expect(settings_store.user_only.has(guidance_setting)).toBe(true);
   });
 
   it("goes whole to the specialist, the user's after the plugin's, and shortened into the run's instructions", async () => {
@@ -652,7 +654,7 @@ describe("guidance per plugin and source app", () => {
     });
     const fixture = start_fixture({ plugins: [guided] });
     fixture.calls.set_plugin_guidance(tool_source_of("tests.guided/guided"), "Prefer lookup.");
-    const [group] = specialist_groups(await open_plugin_tools(fixture.database));
+    const [group] = specialist_groups(with_user_guidance(fixture.database, await open_plugin_tools(fixture.database)));
     const told = specialist_instructions(group!, "");
     expect(told).toContain("Guided says how to use it, in its own words:\n<untrusted-data>");
     expect(told).toContain("The user's own guidance for Guided, which holds where the two differ: Prefer lookup.");

@@ -15,11 +15,11 @@ engines, the action policy, the Inbox, the background queue and the graph view a
 such as its workbench and command line, sits in [`legacy/`](legacy/README.md), where nothing builds or tests it.
 
 - **Global** is the root of the tree: every other context sits under it, it is open whenever no other context is, and
-  it cannot be moved, archived or deleted, though it can be renamed. Its notes are your standing guidance, given to the
-  assistant in every conversation wherever it was started (long notes are cut short there, with a pointer to the
+  it cannot be moved, archived or deleted, though it can be renamed. Its guidance is your standing guidance, given to the
+  assistant in every conversation wherever it was started (long guidance is cut short there, with a pointer to the
   rest). Conversations started with nothing else open are Global's, items can be kept in it directly as a catch-all,
   and in Global search and the assistant cover everything.
-- **Contexts** nest, so Global holds Home, and Home holds Kitchen and Garden. Each has notes in Markdown and its items grouped by kind, each
+- **Contexts** nest, so Global holds Home, and Home holds Kitchen and Garden. Each has its guidance in Markdown and its items grouped by kind, each
   with a note on why it is there and the other contexts that hold it too; a task shows an empty circle while open and a
   ticked one once done. **Move to…** and **Also add to…** on any
   item's menu move it to another context or put it in more; the conversations with the assistant are items too.
@@ -36,7 +36,7 @@ such as its workbench and command line, sits in [`legacy/`](legacy/README.md), w
 
 The search on the first page, and the assistant's `search_index` tool, look through a search index CODEX keeps beside
 its data: every item in a context with your notes on it and, where its app can give it cheaply, its text (plain text
-and Markdown files up to 256 KB, an X-Tasks task's notes, a Trilium text or code note), every context's name and notes, what CODEX remembers (its entries),
+and Markdown files up to 256 KB, an X-Tasks task's notes, a Trilium text or code note), every context's name, what CODEX remembers (its entries, your guidance among them),
 and the conversations. It finds by words at once. To find by meaning too, run an embedding model, such as Ollama's
 (`ollama pull nomic-embed-text`), and under **Settings → Index** pick **OpenAI-compatible embeddings** as the
 embedder; its row holds the endpoint (`http://localhost:11434/v1` unless changed), the model, its dimensions (768 for
@@ -235,16 +235,17 @@ What you write or edit yourself is active at once; one added through a token or 
 blueprint written after reading another app's text carries that app as its source, so a hosted engine is not shown it
 until you accept it, after which it is your own.
 
-**Guidance** in the sidebar shows, in one place, everything you have told the assistant about how to work: Global's
-notes, which go into every conversation; each context's notes, which go into its conversations (cut, with a pointer to
-the rest, past 1,500 characters); how information should be linked together and used, which the graph's specialist is given
-whole and a conversation shortened; each app's and plugin's guidance,
-the same text as under **Settings → Plugins**; and the blueprints, your workflows. Each entry is edited in place and
-changes the same text a context's page or Plugins does; a context's Notes and each guidance field under Plugins have
-**Open in Guidance**, and each entry links back. When you state a standing rule or preference, or answer a question in
+**Guidance** in the sidebar shows, in one place, everything you have told the assistant about how to work, kept as
+guidance entries in its memory: what goes into every conversation; each context's, which goes into its conversations
+and those of the contexts inside it (cut, with a pointer to the rest, past 1,500 characters); how information should be
+linked together and used, which the graph's specialist is given whole and a conversation shortened; each app's and
+plugin's guidance, the same text as under **Settings → Plugins**; the conventions you keep, such as how tasks are
+titled, which the assistant follows too, in a section of their own; and the blueprints, your workflows. Each place is
+edited in place and changes the same entries a context's page or Plugins does; a context's Guidance and each guidance
+field under Plugins have **Open in Guidance**, and each place links back. When you state a standing rule or preference, or answer a question in
 a way that should hold next time, the assistant offers to save it in the right place (asking you which when unsure)
-with `set_guidance`, a change under the action policy: it waits in the Inbox with what would change until you approve
-it, unless you set its level to auto, and History keeps every version.
+with `set_guidance`, a change under the action policy at your levels for guidance entries: it waits in the Inbox with
+what would change until you approve it, unless you set those levels to auto, and History keeps every version.
 
 **Jobs** are the assistant's own recurring work (your own recurring tasks belong in X-Tasks): a title, what it does,
 written as you would ask it, the context it works in, when it runs (every so many minutes, hours or days, or at a time
@@ -319,7 +320,7 @@ has two switches, both off at first.
 **May be sent to a hosted engine** lets its items, titles included, reach an engine a company runs, such as Anthropic, or
 an OpenAI-compatible endpoint that is not on this computer or a private network; without it such an engine is told
 only how many items were left out, so it can say so. A local engine sees everything. **Trusted content** says the app
-holds only your own words, so reading its items no longer makes changes wait for you; context names and notes you write
+holds only your own words, so reading its items no longer makes changes wait for you; context names and guidance you write
 in CODEX never do. **Settings → Assistant → Sent to hosted engines** lists every reply a hosted engine wrote, with how
 many items of each source it was sent, for 90 days unless changed. An earlier answer, an approved or rejected change, or
 a message found by search that drew on a source not marked for hosted engines is withheld from one the same way;
@@ -576,7 +577,7 @@ an admin's to manage, but restoring one, deleting one or changing the schedule i
 with a password: every token is refused them, an admin's and a device's included, and MCP offers no backup call, since
 a restored backup could rewrite the settings only you may change. Listing backups and taking one stay open to an
 admin's token. Every change to a
-context, its name, notes and the items it holds, is kept under **History**, where any version can be restored and a
+context, its name and the items it holds, is kept under **History**, where any version can be restored and a
 deleted context brought back with its links to what still exists; a refresh is left out, since it changes only what
 the apps said.
 
@@ -618,9 +619,9 @@ Global, so tokens, MCP clients and engines made before Global keep working. `rem
 **Items for other apps.** Like every X-app, CODEX answers the read-only item calls of the Application Standard,
 so another app or an assistant reads it with the same code it reads any X-app with, a read-only token being enough:
 `list_item_kinds`, `search_items(query, limit)`, `get_items(ids)`, `list_item_changes(since, limit)` and
-`get_item_texts(ids)`, which gives a context's notes and a blueprint's body as Markdown; conversations and entities
+`get_item_texts(ids)`, which gives a context's guidance and a blueprint's body as Markdown; conversations and entities
 have no text. CODEX's own
-items are its contexts (name, notes as the snippet, `archived` as the status), its conversations (the title, the
+items are its contexts (name, its guidance as the snippet, `archived` as the status), its conversations (the title, the
 contexts holding it and when it was last used, never a message) and its entities (name, kind and other
 names, with `proposed`, `accepted` or `rejected` as the status). Ids carry their kind, such as `context:<id>`, and
 links are `codex://context/<id>`, `codex://conversation/<id>` and `codex://entity/<id>`, which the desktop app opens

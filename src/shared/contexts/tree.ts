@@ -14,8 +14,6 @@ export const contexts = sqliteTable("context_tree", {
   id: text().primaryKey(),
   parent_id: text(),
   name: text().notNull(),
-  // What the context is about, in Markdown, until guidance holds it.
-  notes: text().notNull(),
   position: real().notNull(),
   is_archived: integer().notNull(),
   created_at: text().notNull(),
