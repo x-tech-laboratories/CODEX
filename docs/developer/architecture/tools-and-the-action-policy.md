@@ -36,7 +36,7 @@ another:
 | `auto`       | run, recorded on the call as made by the engine at auto                                                          |
 | `background` | as auto; the only level at which a background run, with nobody present, makes the change by itself; at any lower level its change waits as a proposal |
 
-A change to entries has a level per entry type, kept under the call and the type, such as `add_entry:memory` or
+A change to entries has a level per entry type, kept under the call and the type, such as `add_entry:note` or
 `link_entries:entity` ([Entries](entries.md#the-action-policy)). An entity and its links are written this way too
 ([The knowledge graph](the-knowledge-graph.md#who-decides)); the blueprints' and the interests' proposing calls
 (`proposing_calls`) are the only changes that run without a level, since what they make waits for the user anyway.

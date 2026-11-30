@@ -61,8 +61,8 @@ its attributes as a [Zod](https://zod.dev) schema. Adding a type never edits thi
   fit are refused in plain words.
 - `change_entry` sets attributes key by key, a key given as `null` removed, and checks what results as a whole.
 - `list_entry_types` gives each type's shape as JSON Schema (`z.toJSONSchema`).
-- Step 1 registers `memory`, with no attributes beyond the common ones; step 4 gives it its checks, its recall and the
-  Memory page (below). Step 2 registers `context` from the contexts feature
+- Step 1 registers `note`, with no attributes beyond the common ones; step 4 gives it its checks, its recall and the
+  Notes page (below). Step 2 registers `context` from the contexts feature
   ([Contexts and items](contexts-and-items.md)). Step 3 registers `entity` from the graph feature
   ([The knowledge graph](the-knowledge-graph.md#entities)). Step 5 registers `guidance` from the guidance feature
   ([Guidance](guidance.md)). Later steps register `blueprint`, `interest`, `job` and `summary` from their own features.
@@ -127,12 +127,12 @@ through the graph's specialist (`ask_graph`, whose guidance is `own_guidance.mem
 
 ### The action policy
 
-Each change has a level per entry type, kept in `action_policy` under `<call>:<type>`, such as `add_entry:memory`
+Each change has a level per entry type, kept in `action_policy` under `<call>:<type>`, such as `add_entry:note`
 (`typed_calls` and `level_of` in `policy.ts`).
 
 - The type comes from the call's arguments: the type given to `add_entry`, or the type of the entry the call names.
-- Every level starts at `proposal`, the policy's default, `memory` included.
-- Settings lists one row per call and registered type that call takes, such as "Add entry (memory)".
+- Every level starts at `proposal`, the policy's default, `note` included.
+- Settings lists one row per call and registered type that call takes, such as "Add entry (note)".
 - Each change has a plain-words summary naming the entries (`summaries.ts`).
 - A run that read outside content, or a background run, still waits whatever the level.
 
@@ -188,9 +188,20 @@ decisions; the old graph's own decisions are dropped with its tables ([History](
 `reference_restates` adds the column `restates` to `entry_references`; sync's triggers are made again for it when the
 store opens.
 
-## Memory
+The general type was named `memory` until 2026-11-30. The entries' step after `reference_restates`
+(`rename_entry_types` in `renames.ts`) renames each `memory` entry, and each version History kept of one, to `note`;
+the policy's step after `evidence` (`policy/renames.ts`) moves each level kept under `<call>:memory` to `<call>:note`,
+unless that has one of its own, and names `note` in each proposed entries change that named `memory`. Both run while
+sync's triggers are off, so each device renames its own rows when it updates and sends nothing for it. A device not yet
+updated still writes `memory`: an entry of it that sync brings is renamed when the store next opens or is written
+(`rename_stray_entry_types`), a change sync sends on; a level under the old key is read under the new one
+(`stored_levels`), and a call naming the old type reaches `note` (`renamed_entry_types` in `model.ts`). That device then
+sees `note`, a type it does not know, until it updates. The search index's documents follow the entries on its next pass.
+This is tested in `tests/shared/entries/note_rename.test.ts`.
 
-A `memory` entry says what a group of items is for, where each is found and how they relate, and references them. It
+## Note
+
+A `note` entry says what a group of items is for, where each is found and how they relate, and references them. It
 holds nothing of what an item says, its state or a date its app holds ([Long term memory](long-term-memory.md)).
 
 - **Its checks.** The maintenance jobs `references` and `restatements` mark each reference whose item is gone from its
@@ -201,7 +212,7 @@ holds nothing of what an item says, its state or a date its app holds ([Long ter
 - **The boundary** is stated once, `memory.boundary` in `prompts.json`, and filled into every prompt that writes
   entries: the conversation's own calls, the graph specialist's guidance (`own_guidance.memory`) and the recalled
   entries.
-- **The Memory page** (`src/web/memory/MemoryPage.tsx`) lists the memories, retired ones when asked, beside the Graph
-  page's side panel (`NodePanel.tsx`). For a memory the panel adds Change (title and body), Retire or Bring back, and
+- **The Notes page** (`src/web/notes/NotesPage.tsx`, at `#/notes`, which `#/memory` still opens) lists the notes,
+  retired ones when asked, beside the Graph page's side panel (`NodePanel.tsx`). For a note the panel adds Change (title and body), Retire or Bring back, and
   Remove, and under its references, each with Missing, Not checked or Restates and what it repeats, Remove and a form
   to reference an item by its id, found through the search index or typed.

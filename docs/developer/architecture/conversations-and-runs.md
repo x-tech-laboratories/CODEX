@@ -170,6 +170,6 @@ How this part sits in [long term memory](long-term-memory.md). Until [the roadma
 
 - A conversation is an item. A maintenance job distils an action conversation that has ended or gone quiet, and each sitting of the global conversation (a stretch of talk between idle gaps), into an entry of type `summary`, which references it, and proposes new or changed `memory` and `entity` entries from it.
 - There is one global conversation, which is open conversation mode; each context's conversations are action mode, one for one piece of work ([Modes and the loop](modes.md)).
-- The global conversation, or an action's goal, plan and results, is short term memory.
+- The global conversation, or an action's goal, plan and results, is working memory.
 - A run's instructions start with the standing knowledge (what CODEX is for, the `codex` and `user` entries, the context tree with each purpose, the guidance for the open context), then the open context's entries matched to the message by words and by meaning, within a budget.
 - To act on an item the assistant takes its reference from an entry and reads it through that app's specialist.

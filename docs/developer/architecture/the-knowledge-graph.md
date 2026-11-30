@@ -175,8 +175,8 @@ The selected entry shows beside the drawing:
   and restatement checks ([Self-maintenance](self-maintenance.md#the-built-in-jobs));
 - a link to another entry, picked through `search_index`;
 - for an entity: Rename (its name and other names), Remove, Join with another and Undo join;
-- for a memory: Change (title and body), Retire or Bring back, Remove, and Remove on each reference with a form to
-  reference an item; the Memory page shows the same panel beside its list ([Entries](entries.md#memory)).
+- for a note: Change (title and body), Retire or Bring back, Remove, and Remove on each reference with a form to
+  reference an item; the Notes page shows the same panel beside its list ([Entries](entries.md#note)).
 
 A selected link shows its two ends with the same buttons. Activating a context's node opens its page; any other entry
 shows in the panel.
