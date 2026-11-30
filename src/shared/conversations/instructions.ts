@@ -29,8 +29,6 @@ export const listing_caps = {
   items: { most: 30, chars: 3000 },
   children: { most: 20, chars: 1000 },
   conversations: { most: 10, chars: 600 },
-  entities: { most: 30, chars: 1500 },
-  links: { most: 30, chars: 2500 },
 };
 
 const longest_snippet = 120;

@@ -39,7 +39,7 @@ export interface ToolContext {
   has_outside_content: boolean;
   // What the engine may be sent of each source, and what it was; left out, a local engine with no source marked.
   screen?: Screen;
-  // The engine and model answering, which the graph's proposals record as their maker.
+  // The engine and model answering, which what it writes or proposes records as its maker.
   maker?: { engine: string; model: string };
   // The user's message the run answers and the run's id, which its proposals carry as evidence.
   asked_by?: string;

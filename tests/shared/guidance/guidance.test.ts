@@ -8,7 +8,6 @@ import { add_conversation_record, has_conversation } from "../../../src/shared/c
 import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
 import { own_groups, specialist_instructions } from "../../../src/shared/conversations/specialist_groups.ts";
 import type { SpecialistHost } from "../../../src/shared/conversations/specialists.ts";
-import { graph_part } from "../../../src/shared/conversations/suggest_links.ts";
 import { offer_tools } from "../../../src/shared/conversations/tool_offer.ts";
 import { engine_tools, run_guidance_part, type ToolContext } from "../../../src/shared/conversations/tools.ts";
 import { notes_target, parse_target, plugin_target } from "../../../src/shared/guidance/model.ts";
@@ -16,7 +15,6 @@ import { linking_guidance_of } from "../../../src/shared/guidance/store.ts";
 import { record_history } from "../../../src/shared/history/store.ts";
 import { is_offered, proposing_calls } from "../../../src/shared/policy/policy.ts";
 import { summarize_call } from "../../../src/shared/policy/summaries.ts";
-import { local_screen } from "../../../src/shared/privacy/screen.ts";
 import { use_host } from "../../../src/shared/host.ts";
 import { start_fixture, type Fixture } from "../../fixtures/assistant_fixture.ts";
 
@@ -260,7 +258,7 @@ describe("where guidance reaches", () => {
     expect(told.length).toBeLessThan(longest_global_notes * 4);
   });
 
-  it("gives the linking guidance whole to the graph's specialist and to Suggest links, and shortened to a run", async () => {
+  it("gives the linking guidance whole to the graph's specialist, and shortened to a run", async () => {
     const fixture = start_fixture();
     const linking = `Link each task to its project's note. ${"More detail. ".repeat(60)}LAST WORDS`;
     await fixture.calls.set_guidance("linking", linking);
@@ -277,9 +275,6 @@ describe("where guidance reaches", () => {
     expect(offer.asks.get("ask_graph")!.guidance.user).toBe(linking.trim());
     expect([...offer.asks.keys()]).toContain("ask_guidance");
     expect(offer.asks.get("ask_guidance")!.own!.calls).toEqual(["list_blueprints", "get_blueprint", "propose_blueprint", "propose_blueprint_change", "list_guidance", "get_guidance", "set_guidance"]);
-
-    const suggest = graph_part(fixture.database, "global", local_screen());
-    expect(suggest.value).toContain("LAST WORDS");
 
     const short = run_guidance_part([], [], linking);
     expect(short).toContain("get_guidance with target linking gives it whole");

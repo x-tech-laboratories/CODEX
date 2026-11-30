@@ -130,8 +130,8 @@ describe("server", () => {
     expect(Object.keys(document.paths)).toHaveLength(method_names.length);
     // The calls only the user at the page may make are marked so.
     expect(document.paths["/api/call/resolve_proposal"]!.post).toMatchObject({ "x-page-only": true });
-    expect(document.paths["/api/call/accept_graph_proposals"]!.post).toMatchObject({ "x-page-only": true });
-    expect(document.paths["/api/call/reject_graph_proposals"]!.post).toMatchObject({ "x-page-only": true });
+    expect(document.paths["/api/call/accept_entry_proposals"]!.post).toMatchObject({ "x-page-only": true });
+    expect(document.paths["/api/call/reject_entry_proposals"]!.post).toMatchObject({ "x-page-only": true });
     expect(document.paths["/api/call/set_guidance"]!.post).toMatchObject({ "x-page-only": true });
     expect(document.paths["/api/call/add_item"]!.post).not.toHaveProperty("x-page-only");
   });
@@ -142,7 +142,7 @@ describe("server", () => {
     const tools = listed.tools as { name: string; annotations: { readOnlyHint: boolean } }[];
     // Approving a change and setting a level are the user's alone, so no MCP client is offered them.
     expect(tools.map((tool) => tool.name).sort()).toEqual(
-      method_names.filter((name) => !["resolve_proposal", "undo_change", "set_action_level", "set_source_mark", "accept_graph_proposals", "reject_graph_proposals", "accept_entry_proposals", "reject_entry_proposals", "add_item_source", "change_item_source", "remove_item_source", "accept_blueprint_proposals", "reject_blueprint_proposals", "restore_blueprint", "place_blueprint", "set_job_on", "run_job_now", "set_background_device", "set_maintenance_job", "set_tool_plugin_mark", "set_plugin_tool_offer", "set_plugin_tool_level", "set_plugin_guidance", "set_guidance", "add_mcp_server", "change_mcp_server", "refresh_mcp_server", "move_mcp_server_here", "remove_mcp_server", "set_mood_dates", "add_interest", "accept_interest", "set_interest_state", "set_max_interests", "get_declared_config", "refresh_declared_mcp_server", "set_engine_model"].includes(name)).sort(),
+      method_names.filter((name) => !["resolve_proposal", "undo_change", "set_action_level", "set_source_mark", "accept_entry_proposals", "reject_entry_proposals", "add_item_source", "change_item_source", "remove_item_source", "accept_blueprint_proposals", "reject_blueprint_proposals", "restore_blueprint", "place_blueprint", "set_job_on", "run_job_now", "set_background_device", "set_maintenance_job", "set_tool_plugin_mark", "set_plugin_tool_offer", "set_plugin_tool_level", "set_plugin_guidance", "set_guidance", "add_mcp_server", "change_mcp_server", "refresh_mcp_server", "move_mcp_server_here", "remove_mcp_server", "set_mood_dates", "add_interest", "accept_interest", "set_interest_state", "set_max_interests", "get_declared_config", "refresh_declared_mcp_server", "set_engine_model"].includes(name)).sort(),
     );
     expect(tools.some((tool) => tool.name === "get_action_policy" || tool.name === "list_proposals")).toBe(true);
     expect(tools.find((tool) => tool.name === "list_contexts")!.annotations.readOnlyHint).toBe(true);
@@ -272,20 +272,20 @@ describe("server", () => {
     ]);
   });
 
-  it("records a link or entity added through a token or MCP as a program's proposal, and the page's as the user's", async () => {
+  it("records an entity added through a token or MCP as a program's proposal, and the page's as the user's", async () => {
     await start();
     const call = (method: string, payload: unknown[], as_browser = false) => (as_browser ? as_page : signed)({ method: "POST", url: `/api/call/${method}`, payload });
-    const by_token = (await call("add_entity", ["person", "Alex Gardener"])).json() as string;
-    await mcp("tools/call", { name: "add_entity", arguments: { kind: "topic", name: "Seeds" } });
-    const by_page = (await call("add_entity", ["place", "Allotment"], true)).json() as string;
+    const by_token = (await call("add_entry", ["entity", "Alex Gardener", "", { kind: "person" }])).json() as string;
+    await mcp("tools/call", { name: "add_entry", arguments: { type: "entity", title: "Seeds", attributes: { kind: "topic" } } });
+    const by_page = (await call("add_entry", ["entity", "Allotment", "", { kind: "place" }], true)).json() as string;
 
-    const proposals = (await call("list_graph_proposals", [])).json() as { entities: { id: string; name: string; made_by: string; status: string }[] };
-    expect(proposals.entities.map((each) => [each.name, each.made_by, each.status]).sort()).toEqual([
+    const proposals = (await call("list_entry_proposals", [])).json() as { entries: { id: string; title: string; made_by: string; status: string }[] };
+    expect(proposals.entries.map((each) => [each.title, each.made_by, each.status]).sort()).toEqual([
       ["Alex Gardener", "program", "proposed"],
       ["Seeds", "program", "proposed"],
     ]);
-    expect(proposals.entities.some((each) => each.id === by_token)).toBe(true);
-    const own = (await call("get_node_links", [`entity:${by_page}`])).json() as { node: { status: string } };
+    expect(proposals.entries.some((each) => each.id === by_token)).toBe(true);
+    const own = (await call("get_node_links", [by_page])).json() as { node: { status: string } };
     expect(own.node.status).toBe("accepted");
   });
 

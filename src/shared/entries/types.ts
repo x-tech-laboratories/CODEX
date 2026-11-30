@@ -19,6 +19,17 @@ export interface EntryType {
   // For a type whose feature keeps rules of its own, such as the context tree's: the calls that write it, named in
   // the refusal the generic calls give (entry_calls_kept_by_type); links to and from it are still made generically.
   own_calls?: string;
+  // For a type whose entries are known by more than their title, such as an entity by its kind and other names: the
+  // group an entry is compared within and the names it goes by. Two entries of one group sharing a name are the same
+  // thing, so adding a second gives back the first to an engine or a program. Without it, the group is the type and
+  // the only name the title.
+  identity?: (entry: { title: string; attributes: Record<string, unknown> }) => { group: string; names: string[] };
+}
+
+// The group an entry is compared within and its names, folded as titles are compared.
+export function identity_of(type: EntryType, entry: { title: string; attributes: Record<string, unknown> }): { group: string; names: string[] } {
+  const found = type.identity?.(entry) ?? { group: "", names: [entry.title] };
+  return { group: found.group, names: [...new Set(found.names.map((name) => name.replace(/\s+/g, " ").trim().toLowerCase()).filter(Boolean))] };
 }
 
 const registered = new Map<string, EntryType>();
@@ -59,8 +70,9 @@ export function checked_attributes(type: EntryType, given: unknown): Record<stri
   throw new Error(`The attributes do not fit a ${type.name} entry: ${problems.join("; ")}.`);
 }
 
+// The shape as a caller gives it, so an attribute with a default is not required.
 export function type_info(type: EntryType): EntryTypeInfo {
-  return { name: type.name, description: type.description, attributes: z.toJSONSchema(type.attributes, { unrepresentable: "any" }) as Record<string, unknown> };
+  return { name: type.name, description: type.description, attributes: z.toJSONSchema(type.attributes, { unrepresentable: "any", io: "input" }) as Record<string, unknown> };
 }
 
 // ── Memory ───────────────────────────────────────────────────────────────────

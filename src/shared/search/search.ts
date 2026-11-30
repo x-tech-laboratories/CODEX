@@ -11,7 +11,7 @@ import { scope_of } from "../contexts/model.ts";
 import { items } from "../contexts/schema.ts";
 import { conversation_messages } from "../conversations/schema.ts";
 import { drizzle_of } from "../feature.ts";
-import { graph_entities } from "../graph/schema.ts";
+import { entries } from "../entries/schema.ts";
 import { parse_sources } from "../privacy/sources.ts";
 import { context_tree, subtree } from "./documents.ts";
 import { find_embedder } from "./embedding.ts";
@@ -82,6 +82,15 @@ export function meaning_floor(scores: number[]): number | null {
   const spread = upper - quantile(ascending, 0.25);
   if (best <= upper || best - upper < stand_out_spreads * spread) return null;
   return upper + share_above_upper * (best - upper);
+}
+
+// The others that stand clearly above what one thing scores against everything else, nearest first, judged as a
+// query's hits are, so the same rule holds whatever scale an embedder's scores have. Kept to group similar items for
+// the background questions that fill long term memory.
+export function standing_out<Other>(scored: { other: Other; score: number }[]): { other: Other; score: number }[] {
+  const floor = meaning_floor(scored.map((each) => each.score));
+  if (floor === null) return [];
+  return scored.filter((each) => each.score >= floor).sort((first, second) => second.score - first.score);
 }
 
 // ── Words ────────────────────────────────────────────────────────────────────
@@ -191,8 +200,8 @@ export async function search(database: SqlDatabase, index: SqlDatabase, query: s
   // Each conversation as its item keeps it: its title and where it opens, written whenever it changes.
   const conversation_ids = [...new Set(conversation_of.values())].map(conversation_item_id);
   const conversations = new Map(conversation_ids.length > 0 ? drizzle_of(database).select({ id: items.source_id, title: items.title, uri: items.uri }).from(items).where(inArray(items.id, conversation_ids)).all().map((row) => [row.id, row]) : []);
-  const entity_ids = [...rows.values()].filter((row) => row.kind === "entity").map((row) => row.ref_id);
-  const entity_kinds = new Map(entity_ids.length > 0 ? drizzle_of(database).select({ id: graph_entities.id, kind: graph_entities.kind }).from(graph_entities).where(inArray(graph_entities.id, entity_ids)).all().map((row) => [row.id, row.kind]) : []);
+  const entry_ids = [...rows.values()].filter((row) => row.kind === "entry").map((row) => row.ref_id);
+  const entry_types = new Map(entry_ids.length > 0 ? drizzle_of(database).select({ id: entries.id, type: entries.type }).from(entries).where(inArray(entries.id, entry_ids)).all().map((row) => [row.id, row.type]) : []);
   const place = (id: string): HitPlace => ({ id, name: tree.get(id)?.name ?? id });
   return keys.flatMap((key): SearchHit[] => {
     const row = rows.get(key);
@@ -206,7 +215,7 @@ export async function search(database: SqlDatabase, index: SqlDatabase, query: s
     const item = item_rows.get(row.ref_id);
     const found_in = conversations.get(conversation_of.get(row.ref_id) ?? "");
     const conversation = found_in ? { id: found_in.id, title: found_in.title } : null;
-    const item_kind = row.kind === "entity" ? (entity_kinds.get(row.ref_id) ?? "") : (item?.kind ?? "");
+    const item_kind = row.kind === "entry" ? (entry_types.get(row.ref_id) ?? "") : (item?.kind ?? "");
     return [{ kind: row.kind, id: row.ref_id, title: row.title, excerpt, collector: row.collector, item_kind, uri: item?.uri ?? found_in?.uri ?? "", where, conversation, sources: parse_sources(row.sources), matched_by, score: scores.get(key)! }];
   });
 }

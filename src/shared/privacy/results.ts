@@ -11,7 +11,6 @@ import type { Interest } from "../interests/model.ts";
 import type { ContextDetail, KeptItem, RefreshReport } from "../contexts/model.ts";
 import { contexts_feature } from "../contexts/store.ts";
 import type { Entry, EntryDetail, EntryProposals } from "../entries/model.ts";
-import type { GraphProposals, NodeLinks } from "../graph/model.ts";
 import type { SearchHit } from "../search/model.ts";
 import { conversation_collector } from "../conversations/model.ts";
 import { item_sources, merge_withheld, may_send, screen_entries, screen_sourced, type Screen, type Screened } from "./screen.ts";
@@ -95,25 +94,6 @@ function screen_hits(_database: SqlDatabase, screen: Screen, _args: unknown[], v
   return screen_sourced(screen, value as SearchHit[], (hit) => hit.sources, (hit) => (hit.kind === "item" ? hit.id : `${hit.kind}:${hit.id}`), (hit) => hit.kind);
 }
 
-// A node's links: the node itself withheld whole when its sources may not be sent, and each link when it or the node at
-// its other end carries a source that may not.
-function screen_node_links(_database: SqlDatabase, screen: Screen, _args: unknown[], value: unknown): Screened<unknown> {
-  const { node, links } = value as NodeLinks;
-  const own = screen_sourced(screen, [node], (each) => each.sources, (each) => `node:${each.key}`, () => "node");
-  if (own.value.length === 0) return { value: { node: { key: node.key, withheld: true }, links: [] }, sources: own.sources, ...merge_withheld([own]) };
-  const kept = screen_sourced(screen, links, (link) => [...link.sources, ...link.other.sources], (link) => `link:${link.id}`, () => "link");
-  return { value: { node, links: kept.value }, sources: new Set([...own.sources, ...kept.sources]), ...merge_withheld([own, kept]) };
-}
-
-// What waits in the graph: each proposed link withheld when it or a node at either end carries a source that may not
-// be sent, and each proposed entity on its own sources.
-function screen_graph_proposals(_database: SqlDatabase, screen: Screen, _args: unknown[], value: unknown): Screened<unknown> {
-  const { links, entities, left } = value as GraphProposals;
-  const kept_links = screen_sourced(screen, links, (link) => [...link.sources, ...link.from_node.sources, ...link.to_node.sources], (link) => `link:${link.id}`, () => "link");
-  const kept_entities = screen_sourced(screen, entities, (entity) => entity.sources, (entity) => `entity:${entity.id}`, () => "entity");
-  return { value: { links: kept_links.value, entities: kept_entities.value, left }, sources: new Set([...kept_links.sources, ...kept_entities.sources]), ...merge_withheld([kept_links, kept_entities]) };
-}
-
 // A blueprint written during a run carries what that run had read until the user makes it theirs; an active one is
 // the user's own and carries nothing.
 function screen_blueprints(_database: SqlDatabase, screen: Screen, _args: unknown[], value: unknown): Screened<unknown> {
@@ -170,8 +150,6 @@ export const result_screeners: Record<string, Screener> = {
   refresh_items: screen_report,
   follow_feed: screen_report,
   search_index: screen_hits,
-  get_node_links: screen_node_links,
-  list_graph_proposals: screen_graph_proposals,
   list_blueprints: screen_blueprints,
   get_blueprint: screen_blueprint,
   list_interests: screen_interests,

@@ -33,6 +33,8 @@ const schema: MigrationStep[] = [
   [`ALTER TABLE docs ADD COLUMN sources TEXT NOT NULL DEFAULT '["*"]'`, `UPDATE docs SET sources = json_array(collector) WHERE collector != ''`, `UPDATE docs SET sources = '[]' WHERE kind = 'context'`],
   // The documents written or embedded since a maintenance job last looked, by job: "rules" and "similarity".
   [`CREATE TABLE changed (job TEXT NOT NULL, key TEXT NOT NULL, PRIMARY KEY (job, key))`],
+  // The jobs that read what changed, links from rules and similar items, are gone, and the table with them.
+  [`DROP TABLE changed`],
 ];
 
 // Brings an index file up to date; run once each time it opens.
@@ -40,30 +42,7 @@ export function open_index(index: SqlDatabase): void {
   migrate(index, schema, { owner: "index" });
 }
 
-// ── Changed documents ────────────────────────────────────────────────────────
-
-// The maintenance jobs that work from what an index pass changed: the rules from what was written, similarity from
-// what was given new vectors.
-export type ChangedFor = "rules" | "similarity";
-
-export function note_changed(index: SqlDatabase, job: ChangedFor, keys: Iterable<string>): void {
-  const insert = index.prepare("INSERT OR IGNORE INTO changed (job, key) VALUES (?, ?)");
-  for (const key of keys) insert.run(job, key);
-}
-
-export function count_changed(index: SqlDatabase, job: ChangedFor): number {
-  return (index.prepare("SELECT COUNT(*) AS total FROM changed WHERE job = ?").get(job) as { total: number }).total;
-}
-
-// The oldest keys waiting for a job, at most so many, in a steady order.
-export function peek_changed(index: SqlDatabase, job: ChangedFor, limit: number): string[] {
-  return (index.prepare("SELECT key FROM changed WHERE job = ? ORDER BY key LIMIT ?").all(job, Math.max(0, limit)) as { key: string }[]).map((row) => row.key);
-}
-
-export function drop_changed(index: SqlDatabase, job: ChangedFor, keys: string[]): void {
-  const remove = index.prepare("DELETE FROM changed WHERE job = ? AND key = ?");
-  for (const key of keys) remove.run(job, key);
-}
+// ── Host ─────────────────────────────────────────────────────────────────────
 
 export function index_host(): IndexHost {
   return host_part("index", "The search index runs");

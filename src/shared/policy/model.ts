@@ -33,7 +33,7 @@ export type ProposalStatus = "waiting" | "approved" | "rejected" | "failed";
 export type ProposalReason = "level" | "outside content" | "drop";
 
 // One read the run made before proposing, by its tool call, with a short excerpt of what came back only when every
-// source it carried may leave this computer (marked for hosted engines), as graph evidence is kept.
+// source it carried may leave this computer (marked for hosted engines).
 export interface ProposalRead {
   // The tool call's id in the answer that holds it; empty when not known.
   call_id: string;

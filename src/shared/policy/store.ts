@@ -23,24 +23,19 @@ import { find_plugin_tool, run_tool } from "../collectors/tool_plugins.ts";
 import { write_setting } from "../settings.ts";
 import { migrations } from "./migrations/index.ts";
 import { default_level, is_policy_level, policy_levels, type PolicyEntry, type PolicyLevel, type Proposal, type ProposalStatus } from "./model.ts";
-import { leveled_calls, level_of_key, maintenance_api, policy_setting, proposable_spec, split_key, stored_levels } from "./policy.ts";
+import { leveled_calls, level_of_key, policy_setting, proposable_spec, split_key, stored_levels } from "./policy.ts";
 import { list_proposals_of, proposal_of, settle_proposal } from "./proposals.ts";
 import { mark_before_change, undo_of_change, undo_state, undo_states, undo_steps, type ChangeUndoState } from "./undo.ts";
 import { policy_tables } from "./schema.ts";
 
 // ── Levels ───────────────────────────────────────────────────────────────────
 
-// A change only background maintenance makes is said as such, and an entries change names the type its level is for.
+// An entries change names the type its level is for.
 function get_action_policy(database: SqlDatabase): PolicyEntry[] {
   return leveled_calls().map((key) => {
     const { method, type } = split_key(key);
     const spec = proposable_spec(method)!;
-    const description =
-      method in maintenance_api
-        ? `Background maintenance: ${spec.description} It ends a link the user, a program or the assistant made once the item at its end is gone from its app.`
-        : type !== null
-          ? `For ${type} entries: ${spec.description}`
-          : spec.description;
+    const description = type !== null ? `For ${type} entries: ${spec.description}` : spec.description;
     return { method: key, description, level: level_of_key(database, key), destructive: spec.destructive === true };
   });
 }

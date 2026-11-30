@@ -138,7 +138,7 @@ export function GuidancePage({ focus = null }: { focus?: string | null }) {
               )}
             </Section>
             <Section title="Linking">
-              <p className="muted small">How information is linked together and used: given whole to the graph's specialist and to Suggest links, in the background too, and shortened to the conversation.</p>
+              <p className="muted small">How information is linked together and used: given whole to the graph's specialist and shortened to the conversation.</p>
               <Entry entry={all.linking} focused={focus === all.linking.target} />
             </Section>
             <Section title={`Apps and plugins · ${all.plugins.length}`}>

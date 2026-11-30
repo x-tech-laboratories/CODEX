@@ -141,7 +141,7 @@ descriptions left out:
 - the four reads `list_contexts`, `get_context`, `get_item`, `search_index`;
 - the source reads `search_collector` and `get_source_item`;
 - `add_item` and seven other changes;
-- the graph's reads `get_node_links` and `list_graph_proposals`, and its three proposing calls;
+- the entries' `search_entries`, `get_entry`, `add_entry`, `link_entries` and `unlink_entries`;
 - `get_blueprint` and the blueprints' two proposing calls;
 - `propose_interest` and `set_mood`.
 

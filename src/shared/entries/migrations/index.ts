@@ -28,5 +28,11 @@ export const migrations: DrizzleMigration[] = [
       "DROP INDEX `entry_attributes_by_entry`;",
       "DROP TABLE `entry_attributes`;"
     ]
+  },
+  {
+    "name": "20261130192126_entry_decisions",
+    "statements": [
+      "CREATE TABLE `entry_decisions` (\n\t`id` text PRIMARY KEY,\n\t`target` text NOT NULL,\n\t`target_id` text NOT NULL,\n\t`made_by` text NOT NULL,\n\t`rule` text DEFAULT '' NOT NULL,\n\t`engine` text DEFAULT '' NOT NULL,\n\t`model` text DEFAULT '' NOT NULL,\n\t`decision` text NOT NULL,\n\t`decided_at` text NOT NULL\n);"
+    ]
   }
 ];

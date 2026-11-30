@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { fewest_for_spread, meaning_floor } from "../../../src/shared/search/search.ts";
+import { fewest_for_spread, meaning_floor, standing_out } from "../../../src/shared/search/search.ts";
 
 // ── Fixtures ─────────────────────────────────────────────────────────────────
 
@@ -70,5 +70,23 @@ describe("the meaning rule", () => {
     expect(meaning_floor([0.9])).toBeNull();
     expect(kept([0.9, 0.1, 0.12, 0.05])).toEqual([0.9]);
     expect(fewest_for_spread).toBeGreaterThan(4);
+  });
+});
+
+describe("what stands out among things compared with one", () => {
+  // Two embedders' scales: one whose related things score 0.65 to 0.75 over the rest at 0.3 to 0.5, one whose related
+  // things score near 0.86 over the rest at 0.6 to 0.75.
+  const scales = {
+    "low-scoring": { related: [0.74, 0.72, 0.7, 0.68], unrelated: spread(30, 0.3, 0.5) },
+    "high-scoring": { related: [0.89, 0.875, 0.86, 0.85], unrelated: spread(30, 0.6, 0.75) },
+  };
+
+  it("keeps those clearly above the rest, nearest first, on any embedder's scale, and nothing when none stands out", () => {
+    for (const scale of Object.values(scales)) {
+      const scored = [...scale.unrelated, ...[...scale.related].reverse()].map((score, at) => ({ other: `o${at}`, score }));
+      expect(standing_out(scored).map((each) => each.score)).toEqual(scale.related);
+    }
+    expect(standing_out(spread(30, 0.3, 0.5).map((score, at) => ({ other: `o${at}`, score })))).toEqual([]);
+    expect(standing_out([{ other: "only", score: 0.9 }])).toEqual([]);
   });
 });

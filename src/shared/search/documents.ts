@@ -1,7 +1,7 @@
 // What the index holds, read from the store: every context (its name and notes), every item some context keeps (its
 // title, snippet and the user's notes on it; a conversation's title and notes alone), every message of the user
-// and the assistant, placed in the contexts holding its conversation, every entity of the graph not rejected (its
-// name, kind and other names), placed in the contexts it is linked to, and every blueprint. An item's text from its
+// and the assistant, placed in the contexts holding its conversation, every entry in use and not rejected (its title,
+// type and body), placed in the contexts it is part of, and every blueprint. An item's text from its
 // app is read by the indexer, through its collector, and held only in the index; for an app read through the item
 // calls, again once the item's changed_at in that app moved.
 
@@ -9,17 +9,17 @@
 
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
-import { inArray, ne } from "@x-tech-laboratories/x-app/drizzle";
+import { and, eq, inArray, ne } from "@x-tech-laboratories/x-app/drizzle";
 import { text_hash } from "@x-tech-laboratories/x-app/text_index";
 import { blueprint_collector, blueprint_item_id } from "../blueprints/model.ts";
 import { blueprints } from "../blueprints/schema.ts";
-import { global_context_id } from "../contexts/model.ts";
+import { context_type, global_context_id } from "../contexts/model.ts";
 import { context_items, items } from "../contexts/schema.ts";
 import { contexts } from "../contexts/tree.ts";
 import { conversation_messages } from "../conversations/schema.ts";
 import { conversation_collector, conversation_item_id } from "../conversations/model.ts";
 import { drizzle_of } from "../feature.ts";
-import { graph_entities, graph_links } from "../graph/schema.ts";
+import { entries, entry_links } from "../entries/schema.ts";
 import { finding_collector } from "../interests/model.ts";
 import { item_sources } from "../privacy/screen.ts";
 import { parse_sources } from "../privacy/sources.ts";
@@ -29,7 +29,7 @@ import type { HitKind } from "./model.ts";
 // ── Documents ────────────────────────────────────────────────────────────────
 
 export interface SourceDocument {
-  // "item:<id>", "context:<id>", "message:<id>" or "entity:<id>".
+  // "item:<id>", "context:<id>", "message:<id>" or "entry:<id>".
   key: string;
   kind: HitKind;
   ref_id: string;
@@ -93,37 +93,38 @@ export function read_documents(database: SqlDatabase): SourceDocument[] {
     const context_ids = [...(held.get(conversation_item_id(message.conversation_id))?.context_ids ?? [])].sort();
     documents.push({ key: `message:${message.id}`, kind: "message", ref_id: message.id, collector: "", source_id: "", title: message.role === "user" ? "You" : "Assistant", body: message.text, context_ids, sources: message.role === "user" ? [] : parse_sources(message.sources), source_hash: "" });
   }
-  documents.push(...entity_documents(database, held));
+  documents.push(...entry_documents(database));
   documents.push(...blueprint_documents(database, held));
   return documents;
 }
 
-// Each entity not rejected, placed in the contexts it is linked to, directly or through an item they hold.
-function entity_documents(database: SqlDatabase, held: Map<string, { context_ids: string[] }>): SourceDocument[] {
+// Each entry in use and not rejected but the contexts, which are documents of their own: its title, its body and its
+// type, placed in the contexts it has an accepted, open part_of link to, carrying its sources.
+function entry_documents(database: SqlDatabase): SourceDocument[] {
   const db = drizzle_of(database);
-  const entities = db.select().from(graph_entities).where(ne(graph_entities.status, "rejected")).all();
-  if (entities.length === 0) return [];
+  const rows = db
+    .select()
+    .from(entries)
+    .where(and(ne(entries.status, "rejected"), ne(entries.type, context_type), eq(entries.retired_at, "")))
+    .all();
+  if (rows.length === 0) return [];
+  const context_ids = new Set(db.select({ id: contexts.id }).from(contexts).all().map((row) => row.id));
+  const at = new Date().toISOString();
   const places = new Map<string, Set<string>>();
-  const place = (entity_id: string, kind: string, id: string) => {
-    const found = places.get(entity_id) ?? new Set<string>();
-    if (kind === "context") found.add(id);
-    else if (kind === "item") for (const context_id of held.get(id)?.context_ids ?? []) found.add(context_id);
-    places.set(entity_id, found);
-  };
-  for (const link of db.select().from(graph_links).where(ne(graph_links.status, "rejected")).all()) {
-    if (link.from_kind === "entity") place(link.from_id, link.to_kind, link.to_id);
-    if (link.to_kind === "entity") place(link.to_id, link.from_kind, link.from_id);
+  for (const link of db.select().from(entry_links).where(and(eq(entry_links.type, "part_of"), eq(entry_links.status, "accepted"))).all()) {
+    if (!context_ids.has(link.to_id) || (link.valid_until !== "" && link.valid_until <= at)) continue;
+    places.set(link.from_id, (places.get(link.from_id) ?? new Set<string>()).add(link.to_id));
   }
-  return entities.map((entity) => ({
-    key: `entity:${entity.id}`,
-    kind: "entity",
-    ref_id: entity.id,
+  return rows.map((row) => ({
+    key: `entry:${row.id}`,
+    kind: "entry",
+    ref_id: row.id,
     collector: "",
-    source_id: entity.kind,
-    title: entity.name,
-    body: [entity.kind, ...parse_names(entity.alt_names)].join("\n"),
-    context_ids: [...(places.get(entity.id) ?? [])].sort(),
-    sources: parse_sources(entity.sources),
+    source_id: row.type,
+    title: row.title,
+    body: [row.type, ...other_names_of(row.attributes), row.body].filter((part) => part.trim()).join("\n"),
+    context_ids: [...(places.get(row.id) ?? [])].sort(),
+    sources: parse_sources(row.sources),
     source_hash: "",
   }));
 }
@@ -163,10 +164,12 @@ function detail_of(json: string): Record<string, string> {
   }
 }
 
-function parse_names(json: string): string[] {
+// An entity's other names, kept among its attributes; none for any other entry.
+function other_names_of(json: string): string[] {
   try {
     const value: unknown = JSON.parse(json);
-    return Array.isArray(value) ? value.map(String) : [];
+    const names = value && typeof value === "object" ? (value as Record<string, unknown>).other_names : undefined;
+    return Array.isArray(names) ? names.map(String) : [];
   } catch {
     return [];
   }

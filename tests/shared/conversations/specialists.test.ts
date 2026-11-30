@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { define_plugin } from "@x-tech-laboratories/x-app/plugins";
 
-import { settings_store } from "../../fixtures/store.ts";
+import { bind_methods, settings_store } from "../../fixtures/store.ts";
 import type { ContextPlugin, ContextPluginApi } from "../../../src/shared/collectors/host.ts";
 
 import { give_up_line } from "../../../src/shared/conversations/instructions.ts";
@@ -691,15 +691,15 @@ describe("CODEX's own specialists", () => {
 
     const tools = await tools_of(fixture, { collectors: await open_collector_sources(fixture.database) });
     for (const view of [tools.specialists!.definitions, tools.specialists!.core!]) expect(view.map((each) => each.name).filter((name) => !name.startsWith("ask_"))).toEqual(["set_mood", "read_tool_result"]);
-    expect(tools.specialists!.delegated.map((each) => each.name)).toEqual(expect.arrayContaining(["add_item", "propose_entity", "fake__lookup"]));
+    expect(tools.specialists!.delegated.map((each) => each.name)).toEqual(expect.arrayContaining(["add_item", "add_entry", "fake__lookup"]));
     const graph = tools.specialists!.definitions.find((each) => each.name === "ask_graph")!;
-    expect(graph.description).toContain("get_node_links, list_graph_proposals, propose_entity, propose_link, propose_link_drop, reject_graph_proposals, list_entry_types,");
+    expect(graph.description).toContain("list_entry_types, list_entries, get_entry, search_entries, list_entry_proposals, add_entry,");
     expect(graph.description).toContain("add_entry_reference, remove_entry_reference.");
     expect(graph.parameters).toMatchObject({ required: ["request"] });
 
     // A run offered few calls keeps them as they are.
-    const few = await tools_of(fixture, { only: new Set(["get_node_links", "propose_link"]) });
-    expect(few.definitions.map((each) => each.name)).toEqual(["get_node_links", "propose_link", "read_tool_result"]);
+    const few = await tools_of(fixture, { only: new Set(["get_entry", "link_entries"]) });
+    expect(few.definitions.map((each) => each.name)).toEqual(["get_entry", "link_entries", "read_tool_result"]);
     expect(few.specialists).toBeUndefined();
   });
 
@@ -709,7 +709,7 @@ describe("CODEX's own specialists", () => {
     fixture.calls.set_action_level("rename_context", "auto");
     const seen: string[] = [];
     const results = asks_own(fixture, "ask_contexts", async function* (request) {
-      for (const name of ["propose_entity", "set_mood", "fake__lookup", "ask_graph", "ask_contexts"]) yield* call_tool(request, `s-${name}`, name, { name: "x", request: "x", q: "x" }, seen);
+      for (const name of ["add_entry", "set_mood", "fake__lookup", "ask_graph", "ask_contexts"]) yield* call_tool(request, `s-${name}`, name, { name: "x", request: "x", q: "x" }, seen);
       yield* call_tool(request, "s-rename", "rename_context", { id: kitchen, name: "Cooking" }, seen);
       yield* call_tool(request, "s-add", "add_context", { name: "Garden", parent_id: null }, seen);
       yield { type: "done", text: "Renamed Kitchen to Cooking; proposed Garden." };
@@ -723,7 +723,7 @@ describe("CODEX's own specialists", () => {
     expect(inner.conversation[0]!.text).toContain("Rename Kitchen to Cooking and add Garden");
     const names = inner.tools.definitions.map((each) => each.name);
     expect(names).toEqual(expect.arrayContaining(["rename_context", "add_item", "search_index"]));
-    for (const absent of ["search_collector", "propose_entity", "set_mood", "fake__lookup"]) expect(names).not.toContain(absent);
+    for (const absent of ["search_collector", "add_entry", "set_mood", "fake__lookup"]) expect(names).not.toContain(absent);
     expect(inner.tools.specialists).toBeUndefined();
     expect(seen.slice(0, 5).every((result) => result.startsWith("There is no tool named"))).toBe(true);
     expect(calls).toEqual([]);
@@ -732,7 +732,7 @@ describe("CODEX's own specialists", () => {
 
     const answer = fixture.calls.get_conversation(conversation_id).messages[1]!;
     expect(answer.tool_calls[0]!.calls!.map((call) => `${call.name}:${call.outcome}`)).toEqual([
-      "propose_entity:refused",
+      "add_entry:refused",
       "set_mood:refused",
       "fake__lookup:refused",
       "ask_graph:refused",
@@ -787,43 +787,43 @@ describe("CODEX's own specialists", () => {
     const request = fixture.requests[0]!;
     const told = request.instructions_with_specialists!;
     for (const kept of ["Always answer in French.", "Tiles are blue.", "Your tools are specialists", "Ask an app's specialist to look things up there"]) expect(told).toContain(kept);
-    for (const moved of ["propose_entity", "propose_blueprint", "propose_interest", "search_collector", "Tools whose names hold", "Fake records are kept by day."]) expect(told).not.toContain(moved);
+    for (const moved of ["link_entries", "propose_blueprint", "propose_interest", "search_collector", "Tools whose names hold", "Fake records are kept by day."]) expect(told).not.toContain(moved);
     expect(told.length).toBeLessThan(request.instructions.length);
-    expect(request.instructions).toContain("propose_entity");
+    expect(request.instructions).toContain("link_entries");
 
     // A run offered few calls has no such instructions.
     const { start_run } = await import("../../../src/shared/conversations/run.ts");
-    await start_run(fixture.database, null, "Suggest links", null, { tools: ["get_node_links"] });
+    await start_run(fixture.database, null, "Look it up", null, { tools: ["get_entry"] });
     await wait_for_runs();
     expect(fixture.requests.at(-1)!.instructions_with_specialists).toBeUndefined();
   });
 
-  it("keeps the conversation's task list in a specialist, which reads waiting proposals one at a time", async () => {
+  it("keeps the conversation's task list in a specialist, which reads waiting proposals a page at a time", async () => {
     const { fixture } = two_plugins();
+    const program = bind_methods(() => fixture.database, () => undefined, "program");
+    program.add_entry("entity", "Ada", "", { kind: "person" });
+    program.add_entry("entity", "Bob", "", { kind: "person" });
     const seen: string[] = [];
     asks_own(fixture, "ask_graph", async function* (request) {
-      yield* call_tool(request, "s1", "propose_entity", { kind: "person", name: "Ada" }, seen);
-      yield* call_tool(request, "s2", "propose_entity", { kind: "person", name: "Bob" }, seen);
-      yield* call_tool(request, "s3", "list_graph_proposals", {}, seen);
-      yield* call_tool(request, "s4", "set_task_list", { steps: [{ step: "Decide on Ada", status: "done", note: "kept" }, { step: "Decide on Bob" }] }, seen);
-      yield* call_tool(request, "s5", "list_graph_proposals", { limit: 5 }, seen);
-      yield { type: "done", text: "Kept Ada." };
+      yield* call_tool(request, "s1", "list_entry_proposals", { limit: 1 }, seen);
+      yield* call_tool(request, "s2", "set_task_list", { steps: [{ step: "Look at Ada", status: "done", note: "kept" }, { step: "Look at Bob" }] }, seen);
+      yield* call_tool(request, "s3", "list_entry_proposals", {}, seen);
+      yield { type: "done", text: "Ada and Bob wait for you." };
     });
-    const { conversation_id } = await fixture.calls.send_message(null, "Review the proposed links");
+    const { conversation_id } = await fixture.calls.send_message(null, "What waits?");
     await wait_for_runs();
 
     const inner = fixture.requests.find(is_specialist)!;
     expect(inner.tools.definitions.map((each) => each.name)).toContain("set_task_list");
     expect(inner.instructions).toContain("Work one step at a time: for a job of several steps, list them with set_task_list");
-    // An engine naming no limit is given one proposal and how many are left; a limit it names is kept.
-    const first = JSON.parse(seen[2]!.split("\n[")[0]!) as { entities: { name: string }[]; left: number };
-    expect(first.entities.map((each) => each.name)).toEqual(["Ada"]);
+    const first = JSON.parse(seen[0]!.split("\n[")[0]!) as { entries: { title: string }[]; left: number };
+    expect(first.entries.map((each) => each.title)).toEqual(["Ada"]);
     expect(first.left).toBe(1);
-    expect(seen[4]).toMatch(/\n\[Task list: 1 of 2 steps closed; now step 2: “Decide on Bob”\./);
-    expect((JSON.parse(seen[4]!.split("\n[")[0]!) as { entities: unknown[] }).entities).toHaveLength(2);
+    expect(seen[2]).toMatch(/\n\[Task list: 1 of 2 steps closed; now step 2: “Look at Bob”\./);
+    expect((JSON.parse(seen[2]!.split("\n[")[0]!) as { entries: unknown[] }).entries).toHaveLength(2);
     expect(fixture.calls.get_conversation(conversation_id).task_list).toEqual([
-      { step: "Decide on Ada", status: "done", note: "kept" },
-      { step: "Decide on Bob", status: "todo", note: "" },
+      { step: "Look at Ada", status: "done", note: "kept" },
+      { step: "Look at Bob", status: "todo", note: "" },
     ]);
   });
 });

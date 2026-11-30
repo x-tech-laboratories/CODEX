@@ -42,7 +42,7 @@ One record in the synced setting `mood.current`:
 | a reply's `set_mood(mood, reason)` tool                                                        | any                                         | 1            | writes an `engine` record with the conversation, run and the sources read so far |
 | a listed date                                                                                    | celebrating, or sad for a `remember` date | 0.9, all day | `date_mood`                                                                      |
 | a maintenance run failing                                                                        | concerned                                   | 0.4          | `note_event_mood`, from the maintenance loop                                     |
-| Links from rules, Similar items, Tidy the graph or Suggest links applying or proposing something | curious                                     | 0.4          | `note_event_mood`, from the maintenance loop                                     |
+| Tidy the graph applying or proposing something                                                   | curious                                     | 0.4          | `note_event_mood`, from the maintenance loop                                     |
 | a job's run ending in an error                                                                   | concerned                                   | 0.4          | `note_event_mood`, from the jobs' runner                                         |
 | a research run saving a finding                                                                  | curious                                     | mild         | `note_finding_mood`, from the maintenance loop ([Curiosity](curiosity.md))          |
 

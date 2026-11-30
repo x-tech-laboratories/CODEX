@@ -1,8 +1,6 @@
-// The eight maintenance jobs, each a cheap check that says how much work there is without calling a model or any app,
-// and a run that does at most its budget's worth. Changes go through the action policy: a rule's links and the ending
-// of links CODEX itself made are its own derived data, rebuilt from the items; ending a link the user, a program or an
-// engine made is applied only at its `background` level and otherwise proposed; similar items, entities that look
-// like one and what Suggest links finds are proposals by nature. No job writes to another app.
+// The six maintenance jobs, each a cheap check that says how much work there is without calling a model or any app,
+// and a run that does at most its budget's worth. Entities that look like one are only proposed to be joined, and
+// research writes what it found under the action policy. No job writes to another app.
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
@@ -16,8 +14,7 @@ import { common_setting_defaults, read_setting } from "../settings.ts";
 import { research_job } from "./research.ts";
 import type { MaintenanceKey } from "./model.ts";
 import { type MaintenanceJob, count_words, done } from "./work.ts";
-import { rules_job, similarity_job, tidy_job } from "./graph_jobs.ts";
-import { suggest_job } from "./suggest_job.ts";
+import { tidy_job } from "./tidy_job.ts";
 import { digest_job } from "./digest.ts";
 
 // ── 0. Refresh ───────────────────────────────────────────────────────────────
@@ -72,10 +69,7 @@ export const job_work: Record<MaintenanceKey, MaintenanceJob> = {
   refresh: refresh_job,
   index: index_job,
   embed: embed_job,
-  rules: rules_job,
-  similarity: similarity_job,
   tidy: tidy_job,
-  suggest: suggest_job,
   research: research_job,
   digest: digest_job,
 };

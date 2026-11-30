@@ -335,7 +335,7 @@ describe("the Inbox", () => {
     await wait_for_runs();
     const maker = { engine: "fake", model: "fake-model", sources: [] };
     fixture.calls.propose_blueprint("Sort the mail", "When sorting mail.", "1. Read.", null, maker);
-    await fixture.calls.propose_entity("person", "Ada", [], null, maker);
+    bind_methods(() => fixture.database, () => undefined, "program").add_entry("entity", "Ada", "", { kind: "person" });
     const id = fixture.calls.add_job(job_of(kitchen));
     fixture.set_script(async function* () {
       yield { type: "error", message: "The engine could not answer." };
@@ -345,13 +345,13 @@ describe("the Inbox", () => {
     await wait_for_job();
 
     const inbox = fixture.calls.list_inbox();
-    expect(inbox.map((entry) => entry.kind).sort()).toEqual(["blueprint", "change", "entity", "job_run"]);
+    expect(inbox.map((entry) => entry.kind).sort()).toEqual(["blueprint", "change", "entry", "job_run"]);
     expect(fixture.calls.get_inbox_count()).toBe(4);
     const change = inbox.find((entry) => entry.kind === "change")!;
     expect(change).toMatchObject({ title: "Rename the context “Kitchen” to “Cooking”.", conversation_id, conversation_title: "Rename it", route: `#/conversation/${conversation_id}` });
     expect(change.proposal!.evidence.asked_by).not.toBe("");
     expect(inbox.find((entry) => entry.kind === "job_run")).toMatchObject({ title: "Failed: Tidy the kitchen", detail: "The engine could not answer.", job_title: "Tidy the kitchen", route: `#/jobs/${id}` });
-    expect(inbox.find((entry) => entry.kind === "entity")).toMatchObject({ title: "New person: Ada", made_by: "the assistant, fake · fake-model" });
+    expect(inbox.find((entry) => entry.kind === "entry")).toMatchObject({ title: "New person: Ada", made_by: "a program" });
     expect(inbox[0]!.kind).toBe("job_run");
 
     const run = inbox.find((entry) => entry.kind === "job_run")!;
@@ -364,10 +364,10 @@ describe("the Inbox", () => {
     const fixture = with_jobs();
     turn_on(fixture);
     const garden = fixture.calls.add_context("Garden");
-    const seeds = fixture.calls.add_item([garden], "links", { source_id: "https://example.org/seeds", kind: "link", title: "Seeds" });
     const program = bind_methods(() => fixture.database, () => undefined, "program");
-    program.add_graph_link(`context:${garden}`, `item:${seeds}`, "about");
-    program.add_entity("topic", "Sowing");
+    const seeds = fixture.calls.add_entry("memory", "Seeds", "Where the seed packets are noted.");
+    program.link_entries(seeds, garden, "part_of");
+    program.add_entry("entity", "Sowing", "", { kind: "topic" });
     const blueprint = fixture.calls.add_blueprint("Sow", "When sowing.", "1. Sow.");
     fixture.calls.propose_blueprint_change(blueprint, "1. Sow thinly.", "Thinner.", undefined, undefined, { engine: "fake", model: "fake-model", sources: [] });
     const id = fixture.calls.add_job(job_of(null, { limits: { max_rounds: 4, max_tokens: 1000, max_runs_per_day: 6 } }));
@@ -380,8 +380,8 @@ describe("the Inbox", () => {
     await wait_for_job();
 
     const inbox = fixture.calls.list_inbox();
-    expect(inbox.find((entry) => entry.kind === "link")).toMatchObject({ made_by: "a program", route: `#/graph/${encodeURIComponent(`context:${garden}`)}` });
-    expect(inbox.find((entry) => entry.kind === "entity")).toMatchObject({ title: "New topic: Sowing", made_by: "a program" });
+    expect(inbox.find((entry) => entry.kind === "link")).toMatchObject({ made_by: "a program", route: `#/graph/${seeds}` });
+    expect(inbox.find((entry) => entry.kind === "entry")).toMatchObject({ title: "New topic: Sowing", made_by: "a program", route: "#/graph/" + inbox.find((entry) => entry.kind === "entry")!.id });
     expect(inbox.find((entry) => entry.kind === "blueprint_change")).toMatchObject({ title: "Change to the blueprint “Sow”", detail: "Thinner.", route: `#/blueprint/${blueprint}` });
     expect(inbox.find((entry) => entry.kind === "job_run")).toMatchObject({ title: "Stopped at a limit: Tidy the kitchen" });
   });

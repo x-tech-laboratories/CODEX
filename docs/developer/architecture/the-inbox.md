@@ -6,8 +6,6 @@ One list of everything waiting for the user's decision, gathered from the other 
 
 **Code:** `src/shared/inbox/`, `src/web/inbox/`.
 
-![The Inbox](../../diagrams/architecture/the-inbox-1.png)
-
 ## What it lists
 
 `list_inbox()` gives these, newest first. `get_inbox_count()` counts them.
@@ -15,7 +13,7 @@ One list of everything waiting for the user's decision, gathered from the other 
 | Entry                                                          | Comes from                                            |
 | -------------------------------------------------------------- | ----------------------------------------------------- |
 | a waiting proposal of the policy                               | the action policy, with its evidence and conversation |
-| a proposed graph link or entity                                | the knowledge graph                                   |
+| an entry or a link between entries a program or a rule proposed (kinds `entry` and `link`), such as a proposed entity or a join the tidy job proposed; opening it opens the Graph page on it | the entries (`list_entry_proposals`)                  |
 | a proposed blueprint or blueprint change                       | blueprints                                            |
 | a proposed interest (kind `interest`, carrying the interest) | curiosity                                             |
 | a job run that ended in an error or at a limit, not set aside  | jobs and maintenance                                  |
@@ -32,7 +30,7 @@ The **Inbox** page decides in place through the features' own page-only calls:
 | Call                                                           | Decides                            |
 | -------------------------------------------------------------- | ---------------------------------- |
 | `resolve_proposal`                                           | a policy proposal                  |
-| `accept_graph_proposals`, `reject_graph_proposals`         | graph links and entities           |
+| `accept_entry_proposals`, `reject_entry_proposals`         | proposed entries and links         |
 | `accept_blueprint_proposals`, `reject_blueprint_proposals` | blueprints and their changes       |
 | `set_interest_state`                                         | an interest (Drop sets it dropped) |
 | `dismiss_job_runs`                                           | a run or digest set aside          |

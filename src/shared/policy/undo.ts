@@ -82,7 +82,7 @@ function snapshot_of(database: SqlDatabase, item_kind: UndoKind, uid: string): {
   return row ? { item_id: row.item_id, kind: row.kind, snapshot: JSON.parse(row.snapshot) as Snapshot } : null;
 }
 
-// An item's own rows: a context's without its links, which rules, the user and other entries may change without
+// An item's own rows: a context's without its links (an older version's of the old graph too), which the user and other entries may change without
 // touching the context, and which restoring it leaves in place; an entry's with its links, which restore with it.
 function own_rows(kind: UndoKind, snapshot: Snapshot): string {
   if (kind === "entry") return JSON.stringify(snapshot);

@@ -2,7 +2,7 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { createContext, useContext, useState } from "react";
+import { useState } from "react";
 import { Badge, Chip, Chips } from "@x-tech-laboratories/x-app/web/react/badges";
 import { Dialog, open_dialog } from "@x-tech-laboratories/x-app/web/react/dialog";
 import { ExternalLinkIcon, Icon, MoreIcon } from "@x-tech-laboratories/x-app/web/react/icons";
@@ -17,7 +17,6 @@ import { blueprint_collector, blueprint_route } from "../../shared/blueprints/mo
 import { conversation_collector, conversation_route } from "../../shared/conversations/model.ts";
 import { open_conversation } from "../assistant/selection.ts";
 import { calls, succeeds } from "../api.ts";
-import { graph_href } from "../graph/GraphPage.tsx";
 import { context_href } from "./actions.tsx";
 import { add_to_contexts, move_to_context, remove_from_context, rename_conversation } from "./item_actions.tsx";
 import { look_of, row_icon } from "./kinds.tsx";
@@ -122,20 +121,6 @@ function ItemTitle({ context_id, item }: { context_id: string; item: ContextItem
   );
 }
 
-// How many links each item of the open context has, by node key.
-export const LinkCounts = createContext<Record<string, number>>({});
-
-// A small count of an item's links, opening the graph on it.
-function LinkCount({ item }: { item: ContextItem }) {
-  const count = useContext(LinkCounts)[`item:${item.id}`] ?? 0;
-  if (count === 0) return null;
-  return (
-    <a className="muted small" href={graph_href(`item:${item.id}`)} title="Open the graph on it">
-      {count} {count === 1 ? "link" : "links"}
-    </a>
-  );
-}
-
 // What a row and a card both show of an item: its title opening it, its state, a line of it, the note and where else it is.
 function ItemText({ context_id, item }: { context_id: string; item: ContextItem }) {
   return (
@@ -143,7 +128,6 @@ function ItemText({ context_id, item }: { context_id: string; item: ContextItem 
       <div className="item-title">
         <ItemTitle context_id={context_id} item={item} />
         {status_badge(item.status)}
-        <LinkCount item={item} />
       </div>
       {item.snippet && <span className="muted item-snippet">{item.snippet}</span>}
       {is_conversation(item) && item.detail.last_used_at && (

@@ -1,5 +1,4 @@
-// Every change to a context, its name, notes and the items it holds, to the graph's entities and links, to the
-// entries with their links and references, to the blueprints, to the jobs and to the guidance kept in settings, kept
+// Every change to a context, its name, notes and the items it holds, to the entries with their links and references, to the blueprints, to the jobs and to the guidance kept in settings, kept
 // as versions through X-App history: any version can be restored, and a deleted item brought back. The versions sync.
 
 // ── Imports ──────────────────────────────────────────────────────────────────
@@ -14,7 +13,6 @@ import { blueprint_history } from "../blueprints/history.ts";
 import { context_type, global_context_id } from "../contexts/model.ts";
 import { entry_history, with_kept_attributes } from "../entries/history.ts";
 import { attributes_json, parse_attributes } from "../entries/records.ts";
-import { entity_history, link_ends_exist, link_history } from "../graph/history.ts";
 import { guidance_history } from "../guidance/history.ts";
 import { insert_row } from "../rows.ts";
 
@@ -68,11 +66,10 @@ function apply_snapshot(database: SqlDatabase, levels: Level[], item_id: string,
 
 // ── Contexts ─────────────────────────────────────────────────────────────────
 
-// A context's versions hold its entry and the attributes History keeps, its memberships and feeds, the links to it,
-// entries' and the graph's, and its row as the tree reads it (`contexts`), which readers of History show. Its view and
+// A context's versions hold its entry and the attributes History keeps, its memberships and feeds, the entries' links
+// to it, and its row as the tree reads it (`contexts`), which readers of History show. Its view and
 // card places are left out, so moving a card leaves no version.
 const unversioned = ["view", "card_places"];
-const context_links = "SELECT * FROM graph_links WHERE (from_kind = 'context' AND from_id = ?) OR (to_kind = 'context' AND to_id = ?) ORDER BY id";
 
 function rows_of(database: SqlDatabase, sql: string, ...values: string[]): Record<string, unknown>[] {
   return (database.prepare(sql).all(...values) as Record<string, unknown>[]).map((row) => ({ ...row }));
@@ -96,7 +93,6 @@ function read_context(database: SqlDatabase, id: string): Snapshot | null {
     context_items: rows_of(database, "SELECT * FROM context_items WHERE context_id = ? ORDER BY rowid", id),
     context_feeds: rows_of(database, "SELECT * FROM context_feeds WHERE context_id = ? ORDER BY rowid", id),
     entry_links: rows_of(database, "SELECT * FROM entry_links WHERE from_id = ? OR to_id = ? ORDER BY id", id, id),
-    graph_links: rows_of(database, context_links, id, id),
   };
 }
 
@@ -114,7 +110,7 @@ function context_entry_rows(snapshot: Snapshot): Record<string, unknown>[] {
 
 // Puts a context's entry, attributes, memberships and feeds back, its view and card places as they are now, and each
 // of its links that is gone while both its ends exist; a link still there, as the user may have decided it since, is
-// left as it is.
+// left as it is. The old graph's links, which a version made before the graph moved onto the entries may hold, are not put back.
 function apply_context(database: SqlDatabase, id: string, snapshot: Snapshot): void {
   const now_left_out = split_attributes((database.prepare("SELECT attributes FROM entries WHERE id = ?").get(id) as { attributes: string } | undefined)?.attributes).left_out;
   database.prepare("DELETE FROM context_items WHERE context_id = ?").run(id);
@@ -128,15 +124,11 @@ function apply_context(database: SqlDatabase, id: string, snapshot: Snapshot): v
     if (database.prepare("SELECT 1 FROM entry_links WHERE id = ?").get(String(row.id))) continue;
     if (entry_exists(row.from_id) && entry_exists(row.to_id)) insert_row(database, "entry_links", row);
   }
-  for (const row of snapshot.graph_links ?? []) {
-    if (database.prepare("SELECT 1 FROM graph_links WHERE id = ?").get(String(row.id))) continue;
-    if (link_ends_exist(database, row)) insert_row(database, "graph_links", row);
-  }
 }
 
 // ── Items ────────────────────────────────────────────────────────────────────
 
-// An item kept by levels of tables, or read and put back by its own functions, as the graph's are.
+// An item kept by levels of tables, or read and put back by its own functions, as the entries' are.
 interface ItemKind {
   kind: string;
   label: string;
@@ -171,13 +163,10 @@ export const item_kinds: ItemKind[] = [
       { table: "context_items", item_columns: ["context_id"] },
       { table: "context_feeds", item_columns: ["context_id"] },
       { table: "entry_links", item_columns: ["from_id", "to_id"] },
-      { table: "graph_links", item_columns: ["from_id", "to_id"] },
     ],
     name_of: (snapshot) => String(first(snapshot, "contexts")?.name ?? "Context"),
     summary: (snapshot) => count(snapshot, "context_items", "item"),
   },
-  entity_history,
-  link_history,
   entry_history,
   blueprint_history,
   guidance_history,
@@ -332,7 +321,7 @@ export const history_feature = define_feature({
       description: "Lists one item's versions, newest first: when each was made, whether it was created, edited, deleted or restored, and on this device or another.",
       params: [
         { name: "kind", schema: { type: "string", enum: kinds, description: "What the item is." } },
-        { name: "item_id", schema: { ...id_of("item"), description: "The context's, entity's, link's, entry's, blueprint's or job's id, or for guidance the setting's key: plugin_guidance or linking_guidance." } },
+        { name: "item_id", schema: { ...id_of("item"), description: "The context's, entry's, blueprint's or job's id, or for guidance the setting's key: plugin_guidance or linking_guidance." } },
       ],
     },
     list_recent_changes: {

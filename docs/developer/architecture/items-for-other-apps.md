@@ -18,7 +18,7 @@ CODEX's own things alone.
 | ---------------- | --------------------- | ----------------------------------------------------------------------------------- | ------------------------- |
 | `context`      | `context:<id>`      | Its name and notes                                                                  | Its notes, as Markdown    |
 | `conversation` | `conversation:<id>` | Its title (its first message clipped, until named) and the notes on its memberships | None                      |
-| `entity`       | `entity:<id>`       | Its name and other names                                                            | None                      |
+| `entity`       | `entity:<id>`       | Its title and other names: an entry of type `entity`, never its body               | None                      |
 
 - Each id is the kind and CODEX's id, since a conversation kept from before conversations were items has its context's
   id.
@@ -31,7 +31,7 @@ CODEX's own things alone.
 | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `search_items`      | Matches every word of the query; titles that hold the query come first                                                                                                     |
 | `get_items`         | Reads the rows as they are now                                                                                                                                             |
-| `list_item_changes` | Contexts and entities from their History versions (`history_item_changes`), a context's version changing with its memberships; conversations from `item_marks` (below) |
+| `list_item_changes` | Contexts, and entities from the `entry` History versions of an entity (`history_item_changes`), a context's version changing with its memberships; conversations from `item_marks` (below) |
 | `get_item_texts`    | As in the table above                                                                                                                                                      |
 | `list_item_kinds`   | The kinds, with `has_text`                                                                                                                                               |
 

@@ -13,7 +13,7 @@ import { is_hosted } from "../engines/engine.ts";
 import { may_send, open_screen } from "../privacy/screen.ts";
 import { read_setting } from "../settings.ts";
 import type { IndexedEmbedder, IndexState } from "./model.ts";
-import { meta_of, note_changed } from "./index_tables.ts";
+import { meta_of } from "./index_tables.ts";
 import { is_indexing } from "./indexer.ts";
 
 // ── Embedding ────────────────────────────────────────────────────────────────
@@ -71,8 +71,7 @@ async function yield_to_replies(signal: AbortSignal, wait_ms: number): Promise<v
 
 // Embeds every piece that has no vector from the embedder in use, in batches; vectors from any other embedder or
 // model are let go first, so changing either embeds everything again. Gives back how many pieces were embedded.
-// At most `most` pieces are embedded in one go; the rest wait for a later pass. Each item given vectors is noted for
-// the similarity job.
+// At most `most` pieces are embedded in one go; the rest wait for a later pass.
 export async function embed_pending(database: SqlDatabase, index: SqlDatabase, signal: AbortSignal, wait_ms = 250, embedded_keys: Set<string> = new Set(), on_batch?: () => void, most = Infinity): Promise<number> {
   const { found } = await find_embedder(database);
   if (!found) return 0;
@@ -95,7 +94,6 @@ export async function embed_pending(database: SqlDatabase, index: SqlDatabase, s
       insert.run(piece.key, piece.seq, id, model, to_blob(unit(vectors[at]!)));
       embedded_keys.add(piece.key);
     });
-    note_changed(index, "similarity", batch.map((piece) => piece.key).filter((key) => key.startsWith("item:")));
     embedded += batch.length;
     on_batch?.();
   }

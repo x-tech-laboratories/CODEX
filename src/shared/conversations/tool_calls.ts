@@ -9,8 +9,8 @@ import { offered_tools } from "../engines/direct.ts";
 import type { ToolOutcome } from "../engines/engine.ts";
 import { tools_chars } from "../engines/fitting.ts";
 import { is_read_only } from "../page_api.ts";
-import { approval_only_calls, brings_outside_content, decide, engine_page_sizes, level_of, offered_api, proposing_calls, sourced_calls, type Decision } from "../policy/policy.ts";
-import { clip_excerpt } from "../graph/writing.ts";
+import { brings_outside_content, decide, level_of, offered_api, proposing_calls, sourced_calls, type Decision } from "../policy/policy.ts";
+import { clip_excerpt } from "../entries/records.ts";
 import { engine_set_mood, set_mood_tool } from "../mood/mood.ts";
 import type { ProposalRead } from "../policy/model.ts";
 import { add_proposal } from "../policy/proposals.ts";
@@ -94,7 +94,7 @@ function decided(state: ToolRun, name: string, record: Pick<ToolCallRecord, "out
   return outcome;
 }
 
-// A read's excerpt is kept only when every source it carried may leave this computer, as graph evidence is.
+// A read's excerpt is kept only when every source it carried may leave this computer.
 async function note_read(state: ToolRun, name: string, given: Record<string, unknown>, sources: Set<string>, text: string) {
   const { context } = state;
   const hosted = (state.hosted_screen ??= await open_screen(context.database(), true));
@@ -346,13 +346,6 @@ async function call_tool(state: ToolRun, id: string, name: string, given: Record
     // A source app's specialist state.reads its own collector, whichever it named.
     const named = state.bound !== undefined && collector_read_calls.has(name) && given && typeof given === "object" ? { ...given, collector: state.bound } : given;
     args = positional_args(offered_api[name]!, named);
-    // A list read a page at a time gives an engine a small page when it names no limit.
-    const page = engine_page_sizes[name];
-    const limit_at = page ? offered_api[name]!.params.findIndex((param) => param.name === page.param) : -1;
-    if (page && limit_at >= 0 && typeof args[limit_at] !== "number") {
-      while (args.length < limit_at) args.push(undefined);
-      args[limit_at] = page.size;
-    }
   } catch (error) {
     return decided(state, name, { outcome: "failed" }, { result: fill(prompts.tool_results.error, { message: (error as Error).message }), is_error: true });
   }
@@ -370,15 +363,14 @@ async function call_tool(state: ToolRun, id: string, name: string, given: Record
       await note_read(state, name, given, read.sources, read.plain);
       return decided(state, name, { outcome: "ran" }, { result: read.text, is_error: false });
     }
-    // A proposal to the graph or a blueprint waits for the user anyway, so it runs at once, carrying what the run has read.
+    // A proposal of a blueprint or an interest waits for the user anyway, so it runs at once, carrying what the run has read.
     if (proposing_calls.has(name)) {
       const padded = [...args, ...Array.from({ length: Math.max(0, offered_api[name]!.params.length - args.length) }, () => undefined)];
       const maker = { engine: context.maker?.engine ?? "", model: context.maker?.model ?? "", sources: read_sources(state.screen), conversation_id: context.conversation_id, run_id: context.run_id ?? "" };
       return decided(state, name, { outcome: "ran" }, { result: (await run_call(state, id, name, [...padded, maker])).text, is_error: false });
     }
     const database = context.database();
-    // A call state.only the user may make is always a proposal, whatever its level would say.
-    const decision: Decision = approval_only_calls.has(name) ? { action: "propose", reason: "level" } : decide(level_of(database, name, given), context.presence, context.has_outside_content);
+    const decision: Decision = decide(level_of(database, name, given), context.presence, context.has_outside_content);
     if (decision.action === "refuse") return decided(state, name, { outcome: "refused" }, { result: fill(prompts.tool_results.not_permitted, { name }), is_error: true });
     if (decision.action === "propose") {
       const sources = [...new Set([...read_sources(state.screen), ...sources_named(database, given)])].sort();

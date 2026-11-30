@@ -26,7 +26,10 @@ a cache: never synced, never backed up, and rebuilt whenever it is lost.
 - every item some context holds: title, snippet, the user's notes on it. A conversation gives its title and notes
   alone, carrying no source;
 - every user and assistant message, placed in the contexts holding its conversation;
-- every entity of the graph (see [The views](the-knowledge-graph.md#the-views)).
+- every entry in use and not rejected but contexts, which have documents of their own: its title, its type, an entity's
+  other names and its body, placed in the contexts it has an accepted, open `part_of` link to and carrying the entry's
+  sources (`entry:<id>`; see [Entries in search](the-knowledge-graph.md#entries-in-search)). A hit for one is of kind
+  `entry`, its `item_kind` the entry's type.
 
 ### Text from the items' apps
 
@@ -48,9 +51,9 @@ through the item calls, its `changed_at`.
 1. writes only documents whose hash changed: an FTS5 row, and overlapping pieces of 1200 characters with 200 of
    overlap, with no vectors;
 2. updates where an unchanged one sits;
-3. removes documents gone;
-4. notes the documents it wrote or removed, and each embedding the items given vectors, in the index's own `changed`
-   table, for the rules and similarity jobs.
+3. removes documents gone.
+
+The index's step after `changed` drops that table, which noted what passes wrote for jobs that are gone.
 
 When passes run:
 
@@ -110,16 +113,19 @@ A vector hit is judged against every document's score for the same query, so no 
 | A hit counts                        | It must reach a quarter of the way from the upper quartile to the best          |
 | Under eight documents               | A hit must reach three quarters of the way from the lowest                      |
 
+`standing_out` (in `search.ts`) applies the same rule to the scores of other things compared with one, nearest first.
+Nothing calls it yet: it is kept for grouping similar items for the background questions that fill long term memory.
+
 ### Ranking and scope
 
-- A message's fused score counts 0.85 of an item's, context's or entity's.
+- A message's fused score counts 0.85 of an item's, context's or entry's.
 - A context given scopes the search to that context and every context inside it.
 
 ## Calls
 
 | Call                                         | What it does                                                                                                                                                                                                      |
 | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `search_index(query, context_id?, limit?)` | Gives items, contexts and messages with an excerpt and where each is. A message comes with the conversation it is in (its id and title) and that conversation's `codex://conversation/<id>` link as its `uri` |
+| `search_index(query, context_id?, limit?)` | Gives items, contexts, entries and messages with an excerpt and where each is. A message comes with the conversation it is in (its id and title) and that conversation's `codex://conversation/<id>` link as its `uri` |
 | `get_index_state`                          | The counts, pending and withheld pieces, the embedder and the last problem                                                                                                                                        |
 | `rebuild_index`                            | Starts again from nothing                                                                                                                                                                                         |
 
@@ -141,7 +147,7 @@ A vector hit is judged against every document's score for the same query, so no 
 
 ## In long term memory
 
-How this part sits in [long term memory](long-term-memory.md). Until [the roadmap](../../3-roadmap.md)'s step for it is built, the rest of this page describes the code that still runs.
+How this part sits in [long term memory](long-term-memory.md).
 
 - The index is a cache outside long term memory. It covers item text, so items can be found and grouped, and holds a document for each entry.
 - The graph never draws it.

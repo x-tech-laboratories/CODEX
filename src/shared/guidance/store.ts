@@ -1,8 +1,8 @@
 // Guidance: what the user writes about how the assistant should work, kept where it takes effect and read here in one
 // place. Global's notes and each context's notes stay on their contexts; each tool plugin's or source app's guidance,
 // which its specialist is given whole and the run asking it shortened, stays in the plugin_guidance setting; how
-// information is linked together and used is the linking_guidance setting, which the graph's specialist and Suggest
-// links are given whole and the run shortened; blueprints stay blueprints. set_guidance writes the same fields, so the
+// information is linked together and used is the linking_guidance setting, which the graph's specialist is given
+// whole and the run shortened; blueprints stay blueprints. set_guidance writes the same fields, so the
 // Guidance page, a context's page and Plugins are portals into one store, and the assistant changes any of them as a
 // change under the action policy.
 
@@ -192,7 +192,7 @@ async function set_guidance(database: SqlDatabase, target: string, guidance: str
 // ── Feature ──────────────────────────────────────────────────────────────────
 
 const target_schema = text(
-  "Where the guidance is kept: global (Global's notes, given in every conversation), context:<id> (a context's notes, given in its conversations), linking (how information is linked together and used, given to the graph and Suggest links) or plugin:<source> (how one source app or tool plugin works and is to be used, given to its specialist), from list_guidance.",
+  "Where the guidance is kept: global (Global's notes, given in every conversation), context:<id> (a context's notes, given in its conversations), linking (how information is linked together and used, given to the graph's specialist) or plugin:<source> (how one source app or tool plugin works and is to be used, given to its specialist), from list_guidance.",
 );
 
 export const guidance_feature = define_feature({

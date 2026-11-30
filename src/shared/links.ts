@@ -19,5 +19,5 @@ export function app_link(route: string): string {
 export function route_of_link(text: string): string | null {
   const route = route_in(link_scheme, text);
   const entity = route && /^#\/entity\/([^/]+)$/i.exec(route)?.[1];
-  return entity ? `#/graph/${encodeURIComponent(`entity:${entity}`)}` : route;
+  return entity ? `#/graph/${encodeURIComponent(entity)}` : route;
 }

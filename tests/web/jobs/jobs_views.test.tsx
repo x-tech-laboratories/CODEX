@@ -11,7 +11,7 @@ import { Toasts } from "@x-tech-laboratories/x-app/web/react/toasts";
 import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
 import { wait_for_job } from "../../../src/shared/jobs/runner.ts";
 import { register_device } from "../../../src/shared/jobs/records.ts";
-import type { ContextMethods } from "../../fixtures/store.ts";
+import { bind_methods, type ContextMethods } from "../../fixtures/store.ts";
 import { set_page_api } from "../../../src/web/api.ts";
 import { InboxPage } from "../../../src/web/inbox/InboxPage.tsx";
 import { assistant_jobs_section, background_section, maintenance_section, run_words } from "../../../src/web/jobs/BackgroundSettings.tsx";
@@ -167,7 +167,7 @@ describe("the Inbox", () => {
     fixture.calls.propose_blueprint("Sort the mail", "When sorting mail.", "1. Read.", null, maker);
     const kept = fixture.calls.add_blueprint("Sow", "When sowing.", "1. Sow.");
     fixture.calls.propose_blueprint_change(kept, "1. Sow thinly.", "Thinner.", undefined, undefined, maker);
-    await fixture.calls.propose_entity("person", "Ada", [], null, maker);
+    bind_methods(() => fixture.database, () => undefined, "program").add_entry("entity", "Ada", "", { kind: "person" });
     const id = fixture.calls.add_job({ title: "Tidy", instruction: "Tidy.", context_id: null, schedule: every_day, only_when_changed: false, limits: { max_rounds: 4, max_tokens: 10_000, max_runs_per_day: 6 } });
     fixture.set_script(async function* () {
       yield { type: "error", message: "The engine could not answer." };
@@ -249,14 +249,14 @@ describe("Settings → Background work's maintenance jobs", () => {
     expect(document.body.textContent).toMatch(/Last looked .+: Nothing changed, so there was nothing to do\./);
     expect(screen.getAllByText(/Every device runs it for its own index\./)).toHaveLength(2);
 
-    fireEvent.click(screen.getByRole("button", { name: "Open Suggest links" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open Research interests" }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText(/Off until you turn it on, since it calls a model/)).toBeTruthy();
-    fireEvent.click(within(dialog).getByRole("switch", { name: "Suggest links on" }));
-    await waitFor(() => expect(fixture.calls.list_maintenance_jobs().find((job) => job.key === "suggest")!.on).toBe(true));
-    fireEvent.change(within(dialog).getByLabelText("Suggest links: Tokens a day"), { target: { value: "20000" } });
-    fireEvent.blur(within(dialog).getByLabelText("Suggest links: Tokens a day"));
-    await waitFor(() => expect(fixture.calls.list_maintenance_jobs().find((job) => job.key === "suggest")!.budget.tokens_per_day).toBe(20_000));
+    fireEvent.click(within(dialog).getByRole("switch", { name: "Research interests on" }));
+    await waitFor(() => expect(fixture.calls.list_maintenance_jobs().find((job) => job.key === "research")!.on).toBe(true));
+    fireEvent.change(within(dialog).getByLabelText("Research interests: Tokens a day"), { target: { value: "20000" } });
+    fireEvent.blur(within(dialog).getByLabelText("Research interests: Tokens a day"));
+    await waitFor(() => expect(fixture.calls.list_maintenance_jobs().find((job) => job.key === "research")!.budget.tokens_per_day).toBe(20_000));
 
     fireEvent.change(screen.getByLabelText("Look for work every"), { target: { value: "60" } });
     fireEvent.blur(screen.getByLabelText("Look for work every"));

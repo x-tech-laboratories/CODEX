@@ -88,7 +88,23 @@ export const entry_references = sqliteTable(
   (table) => [index("entry_references_by_entry").on(table.entry_id), index("entry_references_by_item").on(table.item_id)],
 );
 
-export const entries_tables = [entries, entry_links, entry_references];
+// Each accept or reject the user made of a proposed entry or link, by who made it, kept when the entry or link goes:
+// a log outside memory, the signal later work learns from.
+export const entry_decisions = sqliteTable("entry_decisions", {
+  id: text().primaryKey(),
+  // "entry" or "link", and its id.
+  target: text().notNull(),
+  target_id: text().notNull(),
+  made_by: text().notNull(),
+  rule: text().notNull().default(""),
+  engine: text().notNull().default(""),
+  model: text().notNull().default(""),
+  // "accepted" or "rejected".
+  decision: text().notNull(),
+  decided_at: text().notNull(),
+});
+
+export const entries_tables = [entries, entry_links, entry_references, entry_decisions];
 
 // The columns sync merges key by key rather than as one value.
 export const entries_map_columns = { entries: ["attributes"] };

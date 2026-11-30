@@ -20,7 +20,7 @@ import { keep_maintaining, run_maintenance_job, settle_maintenance, tick, type M
 import { maintenance_jobs } from "../../../src/shared/maintenance/model.ts";
 import { mood_state } from "../../../src/shared/mood/mood.ts";
 import { page_only_methods } from "../../fixtures/store.ts";
-import { count_changed, open_index } from "../../../src/shared/search/index_tables.ts";
+import { open_index } from "../../../src/shared/search/index_tables.ts";
 import { settle_index } from "../../../src/shared/search/indexer.ts";
 import { page_only, settings_store } from "../../fixtures/store.ts";
 import { start_fixture, type Fixture } from "../../fixtures/assistant_fixture.ts";
@@ -176,9 +176,9 @@ describe("a tick", () => {
     const setup = set_up({ embedder: true });
     setup.calls.add_context("Garden");
     const first = await tick();
-    expect(first.jobs.filter((each) => each.ran).map((each) => each.key)).toEqual(["index", "embed", "rules", "digest"]);
-    // Suggest links is off until turned on, so it is not looked at.
-    expect(first.jobs.some((each) => each.key === "suggest")).toBe(false);
+    expect(first.jobs.filter((each) => each.ran).map((each) => each.key)).toEqual(["index", "embed", "digest"]);
+    // Research is off until turned on, so it is not looked at.
+    expect(first.jobs.some((each) => each.key === "research")).toBe(false);
     const runs = setup.calls.list_job_runs("maintenance:index");
     // Global and the garden.
     expect(runs).toMatchObject([{ outcome: "done", device: "Test laptop", items: 2, applied: ["Brought 2 documents of the index up to date."] }]);
@@ -330,162 +330,25 @@ describe("embedding", () => {
   });
 });
 
-describe("similar items", () => {
-  it("compare the items given new vectors, and empty their queue", async () => {
-    const setup = set_up({ embedder: true });
-    only(setup, "index", "embed", "similarity");
-    const garden = setup.calls.add_context("Garden");
-    for (const id of ["a", "b"]) setup.calls.add_item([garden], "notes", { source_id: id, kind: "note", title: `Note ${id}` });
-    await tick();
-    expect(setup.calls.list_job_runs("maintenance:similarity")).toMatchObject([{ items: 2, outcome: "done" }]);
-    expect(count_changed(setup.index, "similarity")).toBe(0);
-  });
-});
-
 describe("tidying the graph", () => {
-  function gone_item(setup: Setup): { garden: string; seeds: string; shop: string } {
-    const garden = setup.calls.add_context("Garden");
-    const seeds = setup.calls.add_item([garden], "x-tasks", { source_id: "t1", kind: "task", title: "Order seeds" });
-    const shop = setup.calls.add_item([garden], "links", { source_id: "https://example.org/seeds", kind: "link", title: "Seed shop", uri: "https://example.org/seeds" });
-    setup.database.prepare("UPDATE items SET status = 'missing' WHERE id = ?").run(seeds);
-    return { garden, seeds, shop };
-  }
-
-  it("proposes ending a link the user made to an item gone from its app, ends it once approved, and never deletes it", async () => {
-    const setup = set_up();
-    only(setup, "tidy");
-    const { seeds, shop } = gone_item(setup);
-    const link = setup.calls.add_graph_link(shop, seeds, "related_to", "for");
-    await tick();
-    const [proposal] = setup.calls.list_proposals(null, "waiting");
-    expect(proposal).toMatchObject({ method: "close_graph_link", arguments: { id: link }, summary: "End the link “Seed shop related to (for) Order seeds”, since Order seeds is gone from its app.", conversation_id: "maintenance" });
-    expect(setup.calls.list_inbox().find((entry) => entry.kind === "change")).toMatchObject({ made_by: "background maintenance", conversation_title: "Background maintenance" });
-    // Its conversation is a background job's, never the pane's default.
-    expect(setup.calls.list_conversations(null).find((each) => each.id === "maintenance")!.job).toEqual({ title: "Tidy the graph" });
-    expect(setup.calls.get_node_links(shop).links[0]!.valid_until).toBe("");
-    // Asked once, it is not asked again.
-    setup.clock.now += day;
-    expect((await tick()).jobs).toMatchObject([{ key: "tidy", ran: false }]);
-
-    await setup.calls.resolve_proposal(proposal!.id, "approve");
-    const [ended] = setup.calls.get_node_links(shop).links;
-    expect(ended!.id).toBe(link);
-    expect(ended!.valid_until).not.toBe("");
-    expect(setup.calls.get_conversation("maintenance").messages.at(-1)!.text).toContain("Approved and done: End the link");
-  });
-
-  it("ends such a link at once at the background level, and refuses nothing it may not", async () => {
-    const setup = set_up();
-    only(setup, "tidy");
-    const { seeds, shop } = gone_item(setup);
-    setup.calls.set_action_level("close_graph_link", "background");
-    setup.calls.add_graph_link(shop, seeds, "related_to");
-    await tick();
-    expect(setup.calls.list_proposals(null, "waiting")).toEqual([]);
-    expect(setup.calls.get_node_links(shop).links[0]!.valid_until).not.toBe("");
-    expect(setup.calls.list_job_runs("maintenance:tidy")[0]!.applied[0]).toContain("Ended the link “Seed shop related to Order seeds”");
-    expect(setup.changes.count).toBe(1);
-
-    setup.calls.set_action_level("close_graph_link", "restricted");
-    const other = setup.calls.add_item([setup.calls.list_contexts()[0]!.id], "links", { source_id: "https://example.org/b", kind: "link", title: "B" });
-    setup.calls.add_graph_link(other, seeds, "mentions");
-    setup.clock.now += day;
-    await tick();
-    expect(setup.calls.list_proposals(null, "waiting")).toEqual([]);
-    expect(setup.calls.list_job_runs("maintenance:tidy")[0]!.note).toContain("since ending links is restricted");
-  });
-
   it("proposes joining entities of one kind that share a name, once", async () => {
     const setup = set_up();
     only(setup, "tidy");
-    const first = setup.calls.add_entity("person", "Ada Lovelace");
-    const second = setup.calls.add_entity("person", "Ada King", ["ada  lovelace"]);
-    setup.calls.add_entity("topic", "Ada Lovelace");
+    const first = setup.calls.add_entry("entity", "Ada Lovelace", "", { kind: "person" });
+    const second = setup.calls.add_entry("entity", "Ada King", "", { kind: "person" });
+    // Two of one name can be made apart, such as on two devices, or by giving one another name later.
+    setup.calls.change_entry(second, { attributes: { other_names: ["ada  lovelace"] } });
+    setup.calls.add_entry("entity", "Ada Lovelace", "", { kind: "topic" });
     await tick();
-    const proposed = setup.calls.list_graph_proposals().links;
+    const proposed = setup.calls.list_entry_proposals().links;
     expect(proposed).toMatchObject([{ type: "same_as", made_by: "rule", rule: "same_name", status: "proposed" }]);
     // Finding something new leaves the assistant mildly curious.
     expect(mood_state(setup.database, setup.clock.now)).toMatchObject({ mood: "curious", reason: "Tidy the graph found something new.", strength: 0.4 });
-    expect([proposed[0]!.from, proposed[0]!.to].sort()).toEqual([`entity:${first}`, `entity:${second}`].sort());
-    setup.calls.reject_graph_proposals([proposed[0]!.id]);
+    expect([proposed[0]!.from, proposed[0]!.to].sort()).toEqual([first, second].sort());
+    expect(setup.calls.list_inbox().find((entry) => entry.kind === "link")).toMatchObject({ made_by: "the rule same_name" });
+    setup.calls.reject_entry_proposals([proposed[0]!.id]);
     setup.clock.now += day;
     expect((await tick()).jobs).toMatchObject([{ key: "tidy", ran: false, reason: "Nothing changed, so there was nothing to do." }]);
-  });
-});
-
-describe("Suggest links in the background", () => {
-  // The scripted engine proposes one entity each time it is asked.
-  function proposing(setup: Setup): void {
-    setup.set_script(async function* (request) {
-      yield { type: "tool_call", id: "t1", name: "propose_entity", arguments: { kind: "topic", name: "Seeds" } };
-      const outcome = await request.tools.call("propose_entity", { kind: "topic", name: "Seeds" });
-      yield { type: "tool_result", id: "t1", ...outcome };
-      yield { type: "usage", input_tokens: 1000, output_tokens: 200 };
-      yield { type: "done", text: "Proposed Seeds." };
-    });
-  }
-
-  it("is off until turned on, and runs for a context whose items changed, offered only its tools, with nobody present", async () => {
-    const setup = set_up();
-    only(setup);
-    expect((await run_maintenance_job(setup.host, "suggest"))).toMatchObject({ ran: false, reason: "It is turned off." });
-    only(setup, "suggest");
-    const garden = setup.calls.add_context("Garden");
-    setup.calls.add_item([garden], "links", { source_id: "https://example.org/seeds", kind: "link", title: "Seed shop" });
-    proposing(setup);
-    await tick();
-    const [run] = setup.calls.list_job_runs("maintenance:suggest");
-    expect(run).toMatchObject({ outcome: "done", items: 1, engine: "Fake", rounds: 1, input_tokens: 1000, output_tokens: 200 });
-    expect(run!.proposed[0]).toContain("Garden: Suggest links proposed 1 entity and 0 links");
-    expect(setup.requests[0]!.tools.definitions.map((tool) => tool.name).sort()).toEqual(["get_item", "list_graph_proposals", "propose_entity", "propose_link", "propose_link_drop", "read_tool_result", "search_index"]);
-    expect(setup.calls.list_graph_proposals().entities).toMatchObject([{ name: "Seeds", made_by: "engine" }]);
-    expect(setup.calls.get_conversation(run!.conversation_id).title).toBe("Suggest links (background)");
-
-    // Nothing changed since, so no model call.
-    setup.clock.now += 60 * 60_000;
-    expect((await tick()).jobs).toMatchObject([{ key: "suggest", ran: false, reason: "Nothing changed, so there was nothing to do." }]);
-    expect(setup.requests).toHaveLength(1);
-
-    // A change runs it again, in the same conversation.
-    setup.calls.add_item([garden], "links", { source_id: "https://example.org/tools", kind: "link", title: "Tool shop" });
-    await tick();
-    expect(setup.calls.list_job_runs("maintenance:suggest")[0]!.conversation_id).toBe(run!.conversation_id);
-  });
-
-  it("stops for the day once its tokens are used", async () => {
-    const setup = set_up();
-    only(setup, "suggest");
-    setup.calls.set_maintenance_job("suggest", { budget: { tokens_per_day: 1000 } });
-    const garden = setup.calls.add_context("Garden");
-    setup.calls.add_item([garden], "links", { source_id: "https://example.org/seeds", kind: "link", title: "Seed shop" });
-    proposing(setup);
-    await tick();
-    expect(job(setup, "suggest").used_up).toBe("It used today's 1,000 tokens; it runs again tomorrow.");
-    setup.calls.add_item([garden], "links", { source_id: "https://example.org/tools", kind: "link", title: "Tool shop" });
-    expect((await tick()).jobs).toMatchObject([{ key: "suggest", ran: false, reason: "It used today's 1,000 tokens; it runs again tomorrow." }]);
-    expect(setup.requests).toHaveLength(1);
-  });
-
-  it("uses a hosted engine only when the user allows it, and says why it waits otherwise", async () => {
-    const setup = set_up({ hosted: true });
-    only(setup, "suggest");
-    const garden = setup.calls.add_context("Garden");
-    setup.calls.add_item([garden], "links", { source_id: "https://example.org/seeds", kind: "link", title: "Seed shop" });
-    proposing(setup);
-    expect((await tick()).jobs).toMatchObject([{ key: "suggest", ran: false, reason: expect.stringContaining("is hosted, and background work uses only an engine on this computer or your own network") }]);
-    expect(job(setup, "suggest").skip_reason).toContain("unless you allow a hosted one");
-    expect(setup.requests).toEqual([]);
-
-    setup.calls.set_setting("background.hosted", true);
-    await tick();
-    expect(setup.requests).toHaveLength(1);
-    // The source marks still hold: the unmarked link is withheld, and the hosted log has the run.
-    expect(JSON.stringify(setup.requests[0])).not.toContain("Seed shop");
-    expect(setup.calls.list_hosted_sends()[0]).toMatchObject({ kind: "reply", engine: "Fake" });
-
-    setup.calls.set_setting("engine", "");
-    setup.calls.add_item([garden], "links", { source_id: "https://example.org/b", kind: "link", title: "B" });
-    expect((await tick()).jobs).toMatchObject([{ key: "suggest", ran: false, reason: expect.stringContaining("No engine is set up") }]);
   });
 });
 
@@ -496,12 +359,11 @@ describe("the digest", () => {
     expect(digest_lines(setup.database, setup.clock.now)).toEqual([]);
     expect((await tick()).jobs).toMatchObject([{ key: "digest", ran: false, reason: "Nothing changed, so there was nothing to do." }]);
 
-    only(setup, "index", "rules", "tidy", "digest");
-    const garden = setup.calls.add_context("Garden");
-    setup.calls.add_entity("person", "Ada");
-    setup.calls.add_entity("person", "Ada Byron", ["Ada"]);
-    setup.calls.add_item([garden], "x-tasks", { source_id: "t1", kind: "task", title: "Order seeds", uri: "x-tasks://task/t1" });
-    setup.calls.add_item([garden], "links", { source_id: "https://example.org/a", kind: "link", title: "Shop", snippet: "For x-tasks://task/t1." });
+    only(setup, "index", "tidy", "digest");
+    setup.calls.add_context("Garden");
+    setup.calls.add_entry("entity", "Ada", "", { kind: "person" });
+    const byron = setup.calls.add_entry("entity", "Ada Byron", "", { kind: "person" });
+    setup.calls.change_entry(byron, { attributes: { other_names: ["Ada"] } });
     setup.calls.set_maintenance_job("index", { budget: { runs_per_day: 1 } });
     await tick();
     setup.calls.add_context("Shed");
@@ -512,7 +374,6 @@ describe("the digest", () => {
     expect(digest.run!.applied).toEqual(
       expect.arrayContaining([
         expect.stringMatching(/^Refresh the index: Brought \d+ documents of the index up to date\./),
-        "Links from rules: The rules made 1 link.",
         "Tidy the graph: Proposed joining 1 pair of entities that share a name.",
         expect.stringMatching(/^Refresh the index stopped for the day on Test laptop: It used today's 1 run/),
         "Waiting for you in the Inbox: 1.",

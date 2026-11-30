@@ -1,0 +1,10 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "id": "0defe7b0-c205-4353-840c-8210aebbf33d",
+  "prevIds": [
+    "0fb337b4-cbb0-4251-b785-ba3a19a32b5f"
+  ],
+  "ddl": [],
+  "renames": []
+}
