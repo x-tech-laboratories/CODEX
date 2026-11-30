@@ -20,6 +20,7 @@ An assistant that notices, prepares and asks, and acts alone only where the user
 - **Entities and commitments** (as structured facts in the world model, see "Fact and rule engine"), then idle jobs driven by them: pre-research for tomorrow's meetings, stale-commitment sweeps, entity profiles from episodes, daily digest.
 - Other connectors: calendar, tasks/to-dos, bookmarks, notes, file watchers, timers, webhooks.
 - Mailbox coalescing / backlog policy; rolling thread summaries; idle-work budget.
+- Since the merge, still open ([first assistant chat review](done/research-first-assistant-chat.md)): runs woken by a change rather than only by the clock; an optional small triage engine before a background run; a running summary of turns dropped from a long conversation instead of losing them.
 
 ## What is the unit of improvement?
 
