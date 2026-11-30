@@ -29,6 +29,7 @@ import { declarations } from "../declared/current.ts";
 import { add_message, list_messages } from "./messages.ts";
 import { add_thinking, keep_thinking_setting, plan_first_setting, type ConversationMessage, type AssistantStatus, type EngineSummary, type RunState, type ThinkingPiece, type ToolCallRecord } from "./model.ts";
 import { plan_engine } from "./plan_run.ts";
+import { read_plan_state, write_plan_state } from "./plan_state.ts";
 import { specialist_limits, stream_throttle, type Nest } from "./specialists.ts";
 import { fill, prompts } from "../prompts/prompts.ts";
 import { add_conversation_record, conversation_ids_in, conversation_row, has_conversation, summaries_of } from "./records.ts";
@@ -294,6 +295,10 @@ export async function start_run(database: SqlDatabase, context_id: string | null
         today,
         answer_instructions: answer_instructions(today, mood?.value ?? ""),
         show: (steps) => void Promise.resolve(host.call("set_conversation_task_list", [conversation_id, steps], "engine")).catch(() => undefined),
+        load_waiting: () => (has_conversation(database, conversation_id) ? read_plan_state(database, conversation_id) : null),
+        save_waiting: (state) => {
+          if (has_conversation(database, conversation_id)) write_plan_state(database, conversation_id, state);
+        },
       })
     : found.running;
   run.done = drive(run, engine.run(request, run.abort.signal), host);

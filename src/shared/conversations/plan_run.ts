@@ -10,10 +10,12 @@
 import type { JsonSchema } from "@x-tech-laboratories/x-app/api_spec";
 import { untrusted_block } from "@x-tech-laboratories/x-app/untrusted_text";
 
+import { count_tokens, default_chars_per_token } from "../engines/fitting.ts";
 import type { Engine, EngineEvent, EngineRequest, EngineTools, EngineTurn, ToolDefinition, ToolOutcome } from "../engines/engine.ts";
 import { fill, prompts } from "../prompts/prompts.ts";
 import { check_plan, deepest_plan, planner_instructions, refused_plan_text, set_plan_tool, shape_schema, yes_no_of, type CompareOp, type Condition, type Plan, type PlannerAgent, type PlanStep, type Shape } from "./plan.ts";
-import type { TaskStep } from "./task_list.ts";
+import type { PlanState } from "./plan_state.ts";
+import type { TaskStep, TaskStatus } from "./task_list.ts";
 
 // ── Host ─────────────────────────────────────────────────────────────────────
 
@@ -26,27 +28,10 @@ export interface PlanHost {
   answer_instructions: string;
   // Shows the plan's steps as the conversation's task list.
   show(steps: TaskStep[]): void;
-}
-
-// A plan stopped on a question to the user, carried on by the user's next message in that conversation.
-interface Waiting {
-  plan: Plan;
-  values: Map<string, unknown>;
-  // The question's step, whose answer the next message is.
-  at: number;
-  statuses: Map<string, string>;
-}
-
-const waiting = new Map<string, Waiting>();
-
-// Whether a plan in this conversation waits for the user's answer to its question.
-export function is_waiting(conversation_id: string): boolean {
-  return waiting.has(conversation_id);
-}
-
-export function forget_waiting(conversation_id?: string): void {
-  if (conversation_id === undefined) waiting.clear();
-  else waiting.delete(conversation_id);
+  // The plan stopped on a question in this conversation, if one waits, and keeping or clearing it, so the user's answer
+  // carries it on even after a restart.
+  load_waiting(): PlanState | null;
+  save_waiting(state: PlanState | null): void;
 }
 
 // ── Values ───────────────────────────────────────────────────────────────────
@@ -109,9 +94,19 @@ function value_text(value: unknown): string {
   return typeof value === "string" ? value : value === undefined ? "" : JSON.stringify(value);
 }
 
+// The most tokens of values one step's call is given, which the 6,144-token window of a small model leaves room for
+// beside its instructions; a value longer than its share is cut, and the step's reference noted in `cuts`.
+export const value_budget_tokens = 1500;
+
+// A text cut to at most this many characters, with a line saying how much was left out.
+function cut_to(text: string, most: number): string {
+  if (text.length <= most) return text;
+  return `${text.slice(0, most - 1)}… (${text.length - most + 1} more characters left out to fit)`;
+}
+
 // A step's text with each reference named instead of filled in, and the values it named, from `from` too, fenced below
-// it as other apps' text; the user's own words go in as they are.
-export function rendered(text: string, refs: readonly string[], values: ReadonlyMap<string, unknown>, user_message: string, item?: unknown): string {
+// it as other apps' text, each cut to its share of the call's budget; the user's own words go in as they are.
+export function rendered(text: string, refs: readonly string[], values: ReadonlyMap<string, unknown>, user_message: string, item?: unknown, cuts?: string[]): string {
   const named: string[] = [];
   const body = text.replace(/\{\{\s*([^{}]*?)\s*\}\}/g, (_whole, ref: string) => {
     if (ref === "request") return user_message;
@@ -120,7 +115,12 @@ export function rendered(text: string, refs: readonly string[], values: Readonly
   });
   for (const ref of refs) if (ref !== "request" && !named.includes(ref)) named.push(ref);
   if (named.length === 0) return body;
-  const lines = named.map((ref) => `${ref}: ${value_text(resolve(ref, values, user_message, item))}`);
+  const share = Math.max(200, Math.floor((value_budget_tokens * default_chars_per_token) / named.length));
+  const lines = named.map((ref) => {
+    const whole = value_text(resolve(ref, values, user_message, item));
+    if (count_tokens(whole) * named.length > value_budget_tokens && whole.length > share) cuts?.push(ref);
+    return `${ref}: ${cut_to(whole, share)}`;
+  });
   return `${body}\n\n${prompts.plan_run.values_heading}\n${untrusted_block(lines.join("\n"))}`;
 }
 
@@ -233,7 +233,8 @@ class PlanRun {
   // Each specialist's ask_ tool by the label the planner names it with.
   readonly asks = new Map<string, string>();
   statuses = new Map<string, string>();
-  shown: Plan | null = null;
+  // The references whose values were cut to fit, noted to the user once the step has been built.
+  cuts: string[] = [];
   replanned = false;
   calls = 0;
 
@@ -321,7 +322,8 @@ class PlanRun {
   // the brief alone, its answer read as the step's shape, or read out of the answer by a fresh call when it is not.
   async *agent(step: PlanStep, values: Map<string, unknown>, id: string, item?: unknown): AsyncGenerator<EngineEvent, StepResult> {
     const name = this.asks.get(step.agent ?? "")!;
-    const brief = `${rendered(step.text, step.from, values, this.host.user_message, item)}\n\n${fill(prompts.plan_run.give_line, { example: JSON.stringify(shape_example(step.gives!)) })}`;
+    const brief = `${rendered(step.text, step.from, values, this.host.user_message, item, this.cuts)}\n\n${fill(prompts.plan_run.give_line, { example: JSON.stringify(shape_example(step.gives!)) })}`;
+    yield* this.cut_notices();
     yield { type: "tool_call", id, name, arguments: { request: brief } };
     const outcome = await this.request.tools.call(name, { request: brief, plan_step: true }, id);
     yield { type: "tool_result", id, result: outcome.result, is_error: outcome.is_error };
@@ -332,22 +334,46 @@ class PlanRun {
     return extracted === null ? { ok: false, why: prompts.plan_run.failed_answer } : { ok: true, value: extracted };
   }
 
-  // One step run once, or once per item of its list, giving its output.
+  // Notices for the values cut to fit since the last call was built.
+  async *cut_notices(): AsyncGenerator<EngineEvent, void> {
+    if (this.cuts.length === 0) return;
+    const refs = [...new Set(this.cuts)].join(", ");
+    this.cuts = [];
+    yield { type: "notice", text: fill(prompts.plan_run.cut, { refs }) };
+  }
+
+  // How many calls may run at once on the engine: one unless it says more.
+  get width(): number {
+    return Math.max(1, this.inner.concurrent_calls?.() ?? 1);
+  }
+
+  // One run of a step, on the item when it goes through a list, giving its output.
+  async *one(step: PlanStep, values: Map<string, unknown>, id: string, item?: unknown): AsyncGenerator<EngineEvent, StepResult> {
+    if (this.signal.aborted) return { ok: false, why: "stopped" };
+    if (step.kind === "agent") return yield* this.agent(step, values, id, item);
+    if (step.kind === "think") {
+      const prompt = rendered(step.text, step.from, values, this.host.user_message, item, this.cuts);
+      yield* this.cut_notices();
+      const value = yield* this.give(id, prompt, step.gives!);
+      return value === null ? { ok: false, why: prompts.plan_run.failed_think } : { ok: true, value };
+    }
+    if (step.kind === "compute") return { ok: true, value: computed(step, values, this.host.user_message, item) };
+    return { ok: false, why: prompts.plan_run.failed_call };
+  }
+
+  // One step run once, or once per item of its list, a few items at once when the plan says how many and the engine
+  // allows it, giving its output.
   async *step(step: PlanStep, values: Map<string, unknown>): AsyncGenerator<EngineEvent, StepResult> {
     const items = step.for_each === null ? [undefined] : ((resolve(step.for_each, values, this.host.user_message) as unknown[] | undefined) ?? []);
+    const at_once = step.for_each === null ? 1 : Math.min(step.parallel ?? 1, this.width);
     const outputs: unknown[] = [];
-    for (const [at, item] of items.entries()) {
-      if (this.signal.aborted) return { ok: false, why: "stopped" };
-      const id = step.for_each === null ? step.id : `${step.id}.${at + 1}`;
-      let result: StepResult;
-      if (step.kind === "agent") result = yield* this.agent(step, values, id, item);
-      else if (step.kind === "think") {
-        const value = yield* this.give(id, rendered(step.text, step.from, values, this.host.user_message, item), step.gives!);
-        result = value === null ? { ok: false, why: prompts.plan_run.failed_think } : { ok: true, value };
-      } else if (step.kind === "compute") result = { ok: true, value: computed(step, values, this.host.user_message, item) };
-      else result = { ok: false, why: prompts.plan_run.failed_call };
-      if (!result.ok) return result;
-      outputs.push(result.value);
+    for (let from = 0; from < items.length; from += at_once) {
+      const runs = items.slice(from, from + at_once).map((item, offset) => this.one(step, values, step.for_each === null ? step.id : `${step.id}.${from + offset + 1}`, item));
+      const results = runs.length === 1 ? [yield* runs[0]!] : yield* interleaved(runs);
+      for (const result of results) {
+        if (!result.ok) return result;
+        outputs.push(result.value);
+      }
     }
     return { ok: true, value: step.for_each === null ? outputs[0] : outputs };
   }
@@ -360,18 +386,23 @@ class PlanRun {
       .join("\n");
   }
 
-  show(plan: Plan, doing?: string): void {
-    this.shown = plan;
+  // The plan's steps as the task list: those being run now are doing, the question being asked is waiting, and once
+  // the plan has ended every step it did not run is skipped.
+  show(plan: Plan, doing: readonly string[] = [], waiting = "", ended = false): void {
     const words = prompts.plan_run;
     this.host.show(
       plan.steps.map((step) => {
-        const status = this.statuses.get(step.id);
+        const said = this.statuses.get(step.id);
         const text = step.text || (step.compute ? `${step.compute.op} ${step.compute.list ?? step.compute.args.join(", ")}` : step.id);
-        return {
-          step: text,
-          status: step.id === doing ? "doing" : status === undefined ? "todo" : status === words.status_done ? "done" : "skipped",
-          note: status === undefined || status === words.status_done ? "" : status,
-        };
+        let status: TaskStatus;
+        if (step.id === waiting) status = "waiting";
+        else if (ended && step.kind === "answer") status = "done";
+        else if (doing.includes(step.id)) status = "doing";
+        else if (said === undefined || said === words.status_not_run) status = ended ? "skipped" : "todo";
+        else if (said === words.status_done || said.startsWith("stopped")) status = "done";
+        else status = said.startsWith("failed") ? "failed" : "skipped";
+        const note = status === "doing" || status === "waiting" || said === words.status_done || (status === "done" && step.kind === "answer") ? "" : (said ?? (ended ? words.status_not_run : ""));
+        return { step: text, status, note };
       }),
     );
   }
@@ -379,12 +410,53 @@ class PlanRun {
   // The answer to the user from a fresh call: the user's message, what each step came to and the values it reads.
   async *answer(plan: Plan, instruction: string, from: readonly string[], values: Map<string, unknown>): AsyncGenerator<EngineEvent, void> {
     const reads = from.length > 0 ? from : plan.steps.filter((step) => step.output !== null && values.has(step.id)).map((step) => step.id);
-    const prompt = rendered(fill(prompts.plan_run.answer_prompt, { request: this.host.user_message, steps: this.status_lines(plan), instruction }), reads, values, this.host.user_message);
+    const prompt = rendered(fill(prompts.plan_run.answer_prompt, { request: this.host.user_message, steps: this.status_lines(plan), instruction }), reads, values, this.host.user_message, undefined, this.cuts);
+    yield* this.cut_notices();
     const tools: EngineTools = { definitions: [], call: async () => ({ result: "", is_error: true }) };
     for await (const event of this.inner.run({ instructions: this.host.answer_instructions, conversation: [{ role: "user", text: prompt }], tools }, this.signal)) {
       yield event;
       if (event.type === "done" || event.type === "error") return;
     }
+  }
+
+  // What became of a step that ran, kept as its value and its status: ok, stopped (the plan ends here, as the field it
+  // was to stop on is empty) or failed.
+  record(step: PlanStep, result: StepResult, values: Map<string, unknown>): "ok" | "stopped" | "failed" {
+    const words = prompts.plan_run;
+    if (!result.ok) {
+      this.statuses.set(step.id, fill(words.status_failed, { why: result.why }));
+      return "failed";
+    }
+    values.set(step.id, result.value);
+    if (step.stop_if_empty !== null && is_empty((result.value as Record<string, unknown> | undefined)?.[step.stop_if_empty])) {
+      this.statuses.set(step.id, fill(words.status_stopped, { field: step.stop_if_empty }));
+      return "stopped";
+    }
+    this.statuses.set(step.id, words.status_done);
+    return "ok";
+  }
+
+  // The steps from `at` that may run together: those after it in the plan with the same wave, so none reads another's
+  // output, that run a model or code, ask a different specialist each (changes to one app go one at a time) and whose
+  // condition holds, as many as the engine takes at once. Steps whose condition does not hold are skipped as they are
+  // passed over. Gives the steps and where the plan goes on.
+  group_from(plan: Plan, at: number, values: Map<string, unknown>): { steps: PlanStep[]; next: number } {
+    const words = prompts.plan_run;
+    const first = plan.steps[at]!;
+    const steps = [first];
+    const agents = new Set(first.agent ? [first.agent] : []);
+    let next = at + 1;
+    for (; next < plan.steps.length && steps.length < this.width; next++) {
+      const step = plan.steps[next]!;
+      if (step.wave !== first.wave || !["agent", "think", "compute"].includes(step.kind) || (step.agent !== null && agents.has(step.agent))) break;
+      if (step.when !== null && !holds(step.when, values, this.host.user_message)) {
+        this.statuses.set(step.id, words.status_skipped);
+        continue;
+      }
+      steps.push(step);
+      if (step.agent !== null) agents.add(step.agent);
+    }
+    return { steps, next };
   }
 
   // The plan's steps from `start` on, ending with its answer, a question to the user, or a later plan run in its place.
@@ -395,13 +467,14 @@ class PlanRun {
       const step = plan.steps[at]!;
       if (this.signal.aborted) return;
       if (step.kind === "answer") {
-        this.show(plan);
+        this.show(plan, [], "", true);
         yield* this.answer(plan, step.text, step.from, values);
         return;
       }
       if (step.kind === "plan") {
         if (depth + 1 > deepest_plan) break;
-        const goal = fill(words.later_plan, { goal: rendered(step.text, step.from, values, this.host.user_message) });
+        const goal = fill(words.later_plan, { goal: rendered(step.text, step.from, values, this.host.user_message, undefined, this.cuts) });
+        yield* this.cut_notices();
         const later = yield* this.make_plan(goal, depth + 1);
         if (!later) break;
         this.statuses = new Map();
@@ -414,45 +487,68 @@ class PlanRun {
         continue;
       }
       if (step.kind === "ask_user") {
-        const question = rendered(step.text, step.from, values, this.host.user_message);
+        const question = rendered(step.text, step.from, values, this.host.user_message, undefined, this.cuts);
+        yield* this.cut_notices();
         this.statuses.set(step.id, words.status_not_run);
-        this.show(plan, step.id);
-        waiting.set(this.host.conversation_id, { plan, values, at, statuses: this.statuses });
+        this.show(plan, [], step.id);
+        this.host.save_waiting({ plan, values: [...values], at, statuses: [...this.statuses] });
         yield { type: "text", text: question };
         yield { type: "done", text: question };
         return;
       }
-      this.show(plan, step.id);
-      const result = yield* this.step(step, values);
-      if (result.ok) {
-        values.set(step.id, result.value);
-        if (step.stop_if_empty !== null && is_empty((result.value as Record<string, unknown> | undefined)?.[step.stop_if_empty])) {
-          this.statuses.set(step.id, fill(words.status_stopped, { field: step.stop_if_empty }));
+      const group = this.group_from(plan, at, values);
+      this.show(plan, group.steps.map((each) => each.id));
+      const runs = group.steps.map((each) => this.step(each, values));
+      const results = runs.length === 1 ? [yield* runs[0]!] : yield* interleaved(runs);
+      const outcomes = group.steps.map((each, k) => this.record(each, results[k]!, values));
+      at = group.next - 1;
+      let stopped = false;
+      for (const [k, outcome] of outcomes.entries()) {
+        if (outcome === "ok") continue;
+        if (outcome === "stopped") {
+          stopped = true;
           break;
         }
-        this.statuses.set(step.id, words.status_done);
-        continue;
-      }
-      this.statuses.set(step.id, fill(words.status_failed, { why: result.why }));
-      if (step.on_fail === "skip") continue;
-      if (step.on_fail === "replan" && !this.replanned) {
-        this.replanned = true;
-        const again = yield* this.make_plan(fill(words.replan, { request: this.host.user_message, steps: this.status_lines(plan) }), depth);
-        if (again) {
-          this.statuses = new Map();
-          this.show(again);
-          yield* this.execute(again, new Map(), 0, depth);
-          return;
+        const failed = group.steps[k]!;
+        if (failed.on_fail === "skip") continue;
+        if (failed.on_fail === "replan" && !this.replanned) {
+          this.replanned = true;
+          const again = yield* this.make_plan(fill(words.replan, { request: this.host.user_message, steps: this.status_lines(plan) }), depth);
+          if (again) {
+            this.statuses = new Map();
+            this.show(again);
+            yield* this.execute(again, new Map(), 0, depth);
+            return;
+          }
         }
+        this.show(plan, [], "", true);
+        yield* this.answer(plan, failed.on_fail === "ask_user" ? words.asked_how : end.kind === "answer" ? end.text : words.answer_default, [], values);
+        return;
       }
-      this.show(plan);
-      yield* this.answer(plan, step.on_fail === "ask_user" ? words.asked_how : end.kind === "answer" ? end.text : words.answer_default, [], values);
-      return;
+      if (stopped) break;
     }
     // Stopped early, or a later plan could not be made: answer from what was found.
-    this.show(plan);
+    this.show(plan, [], "", true);
     yield* this.answer(plan, end.kind === "answer" ? end.text : words.answer_default, [], values);
   }
+}
+
+// Runs the generators at once, passing on each event as it comes, and gives every one's result in the order given.
+export async function* interleaved<Result>(runs: AsyncGenerator<EngineEvent, Result>[]): AsyncGenerator<EngineEvent, Result[]> {
+  const results: Result[] = [];
+  const pending = new Map<number, Promise<{ at: number; step: IteratorResult<EngineEvent, Result> }>>();
+  const pull = (at: number) => pending.set(at, runs[at]!.next().then((step) => ({ at, step })));
+  runs.forEach((_run, at) => pull(at));
+  while (pending.size > 0) {
+    const { at, step } = await Promise.race(pending.values());
+    pending.delete(at);
+    if (step.done) results[at] = step.value;
+    else {
+      yield step.value;
+      pull(at);
+    }
+  }
+  return results;
 }
 
 // The run of one message: carry on a plan waiting for this answer, or plan anew, falling back to the engine's own loop
@@ -464,15 +560,16 @@ async function* run_planned(inner: Engine, host: PlanHost, request: EngineReques
     return;
   }
   const run = new PlanRun(inner, host, request, signal, asks);
-  const resumed = waiting.get(host.conversation_id);
+  const resumed = host.load_waiting();
   if (resumed) {
-    waiting.delete(host.conversation_id);
+    host.save_waiting(null);
     const question = resumed.plan.steps[resumed.at]!;
-    resumed.values.set(question.id, { answer: host.user_message });
-    run.statuses = resumed.statuses;
+    const values = new Map<string, unknown>(resumed.values);
+    values.set(question.id, { answer: host.user_message });
+    run.statuses = new Map(resumed.statuses);
     run.statuses.set(question.id, prompts.plan_run.status_done);
     yield { type: "notice", text: prompts.plan_run.resumed };
-    yield* run.execute(resumed.plan, resumed.values, resumed.at + 1, 0);
+    yield* run.execute(resumed.plan, values, resumed.at + 1, 0);
     return;
   }
   const plan = yield* run.make_plan(host.user_message, 0);
@@ -491,6 +588,7 @@ export function plan_engine(inner: Engine, host: PlanHost): Engine {
     label: inner.label,
     model: () => inner.model(),
     ...(inner.is_local ? { is_local: () => inner.is_local!() } : {}),
+    ...(inner.concurrent_calls ? { concurrent_calls: () => inner.concurrent_calls!() } : {}),
     run: (request, signal) => run_planned(inner, host, request, signal),
   };
 }

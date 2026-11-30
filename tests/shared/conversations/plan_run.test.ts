@@ -5,7 +5,8 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { plan_first_setting } from "../../../src/shared/conversations/model.ts";
 import { check_plan, type Shape } from "../../../src/shared/conversations/plan.ts";
-import { computed, conform, forget_waiting, holds, is_waiting, last_json, rendered, resolve, shape_example } from "../../../src/shared/conversations/plan_run.ts";
+import { computed, conform, holds, interleaved, last_json, rendered, resolve, shape_example, value_budget_tokens } from "../../../src/shared/conversations/plan_run.ts";
+import { is_waiting, parse_plan_state } from "../../../src/shared/conversations/plan_state.ts";
 import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
 import { user_request_label } from "../../../src/shared/conversations/specialist_groups.ts";
 import type { EngineEvent, EngineRequest } from "../../../src/shared/engines/engine.ts";
@@ -15,7 +16,6 @@ import { start_fixture, type Fixture } from "../../fixtures/assistant_fixture.ts
 
 afterEach(async () => {
   await wait_for_runs();
-  forget_waiting();
   use_host({ assistant: null });
 });
 
@@ -40,6 +40,8 @@ interface Script {
   // What a think step or a read-out gives, from its prompt; undefined gives nothing.
   give?: (prompt: string) => unknown;
   answer?: string;
+  // Awaited by a specialist before it answers, to hold several at once.
+  before_specialist?: (brief: string) => Promise<void>;
 }
 
 // The scripted engine playing every part of a plan-first run, and the requests it saw by role.
@@ -68,6 +70,7 @@ function scripted(fixture: Fixture, script: Script): Record<Role, EngineRequest[
       }
       yield { type: "done", text: "Given." };
     } else if (role === "specialist") {
+      await script.before_specialist?.(text);
       yield { type: "done", text: script.specialist?.(text) ?? "Nothing found." };
     } else if (role === "answer") {
       yield { type: "text", text: script.answer ?? "Here is what I found." };
@@ -79,14 +82,19 @@ function scripted(fixture: Fixture, script: Script): Record<Role, EngineRequest[
   return seen;
 }
 
-function plan_first(): Fixture {
-  return start_fixture({ plan_first: true });
+function plan_first(concurrent_calls?: number): Fixture {
+  return start_fixture({ plan_first: true, ...(concurrent_calls ? { concurrent_calls } : {}) });
 }
 
 async function send(fixture: Fixture, text: string, conversation_id?: string): Promise<string> {
   const sent = await fixture.calls.send_message(null, text, conversation_id);
   await wait_for_runs();
   return sent.conversation_id;
+}
+
+// The only conversation a test started.
+function reply_conversation(fixture: Fixture): string {
+  return fixture.calls.list_conversations(null)[0]!.id;
 }
 
 function reply_of(fixture: Fixture, conversation_id: string) {
@@ -151,7 +159,7 @@ describe("a plan-first reply", () => {
     expect(reply.notices).toContain("Planned 2 steps.");
     expect(fixture.calls.get_conversation(conversation_id).task_list).toEqual([
       { step: "List the user's contexts by name.", status: "done", note: "" },
-      { step: "List the contexts.", status: "todo", note: "" },
+      { step: "List the contexts.", status: "done", note: "" },
     ]);
   });
 
@@ -263,6 +271,11 @@ describe("a plan-first reply", () => {
     const prompt = seen.answer[0]!.conversation[0]!.text;
     expect(prompt).toContain("- found (agent contexts): stopped the plan, as names was empty");
     expect(prompt).toContain("- each (agent contexts): not run");
+    expect(fixture.calls.get_conversation(reply_conversation(fixture)).task_list.map((each) => [each.status, each.note])).toEqual([
+      ["done", "stopped the plan, as names was empty"],
+      ["skipped", "not run"],
+      ["done", ""],
+    ]);
   });
 
   it("answers with what failed when a step fails and the plan says stop", async () => {
@@ -274,6 +287,7 @@ describe("a plan-first reply", () => {
     await send(fixture, "Pick a context.");
 
     expect(seen.answer[0]!.conversation[0]!.text).toContain(`- judge (think): failed: ${prompts.plan_run.failed_think}`);
+    expect(fixture.calls.get_conversation(reply_conversation(fixture)).task_list[0]).toMatchObject({ status: "failed", note: `failed: ${prompts.plan_run.failed_think}` });
   });
 
   it("pauses on a question and carries on with the user's answer in the same conversation", async () => {
@@ -286,11 +300,14 @@ describe("a plan-first reply", () => {
     const conversation_id = await send(fixture, "Rename a context to Food.");
 
     expect(reply_of(fixture, conversation_id).text).toBe("Which context should I rename?");
-    expect(is_waiting(conversation_id)).toBe(true);
+    // The plan waits in the conversation's own row, so a restart does not lose it, and the pane shows it waiting.
+    expect(is_waiting(fixture.database, conversation_id)).toBe(true);
+    expect(parse_plan_state((fixture.database.prepare("select plan_state from conversations where id = ?").get(conversation_id) as { plan_state: string }).plan_state)!.at).toBe(0);
+    expect(fixture.calls.get_conversation(conversation_id).task_list.map((each) => each.status)).toEqual(["waiting", "todo", "todo"]);
     expect(seen.specialist).toHaveLength(0);
 
     await send(fixture, "Kitchen", conversation_id);
-    expect(is_waiting(conversation_id)).toBe(false);
+    expect(is_waiting(fixture.database, conversation_id)).toBe(false);
     expect(seen.planner).toHaveLength(1);
     expect(seen.specialist[0]!.conversation[0]!.text).toContain("which.answer: Kitchen");
     const reply = reply_of(fixture, conversation_id);
@@ -310,6 +327,126 @@ describe("a plan-first reply", () => {
     expect(seen.planner).toHaveLength(2);
     expect(seen.planner[1]!.conversation[0]!.text).toContain('found.names: ["Kitchen"]');
     expect(reply_of(fixture, conversation_id).text).toBe("Kitchen holds tiles.");
+  });
+});
+
+// ── Size and concurrency ─────────────────────────────────────────────────────
+
+describe("what a call is given and what runs at once", () => {
+  const big = "x".repeat(value_budget_tokens * 4);
+
+  it("cuts a value too long for one call to its share, saying so in the call and to the user", async () => {
+    const fixture = plan_first();
+    const seen = scripted(fixture, {
+      plans: [{ steps: [list_contexts, { id: "reply", answer: "Say what was found.", from: ["found.names"] }] }],
+      specialist: () => JSON.stringify({ names: [big] }),
+    });
+    const conversation_id = await send(fixture, "Which contexts do I have?");
+
+    const prompt = seen.answer[0]!.conversation[0]!.text;
+    expect(prompt).toContain("more characters left out to fit");
+    expect(prompt.length).toBeLessThan(value_budget_tokens * 4);
+    expect(reply_of(fixture, conversation_id).notices.some((notice) => notice.includes("found.names") && notice.includes("longer than one call holds"))).toBe(true);
+  });
+
+  it("leaves values that fit as they are, and gives each of several their share", () => {
+    const values = new Map<string, unknown>([["a", "short"], ["b", "y".repeat(value_budget_tokens * 4)]]);
+    const cuts: string[] = [];
+    const text = rendered("Use {{a}} and {{b}}.", [], values, "me", undefined, cuts);
+
+    expect(cuts).toEqual(["b"]);
+    expect(text).toContain("a: short");
+    expect(text).toContain("b: yyy");
+    expect(text).toContain("characters left out to fit");
+  });
+
+  it("runs the independent steps of a wave at once when the engine takes several calls, and one at a time when it does not", async () => {
+    for (const calls of [4, undefined]) {
+      const fixture = plan_first(calls);
+      let running = 0;
+      let overlapped = false;
+      let release: () => void = () => undefined;
+      const both = new Promise<void>((resolve_both) => (release = resolve_both));
+      scripted(fixture, {
+        plans: [{ steps: [list_contexts, { id: "links", agent: "graph", task: "List the links.", gives: { links: ["text"] } }, { id: "reply", answer: "Say both.", from: ["found.names", "links.links"] }] }],
+        specialist: (brief) => (brief.startsWith("List the links") ? '{"links": ["a"]}' : '{"names": ["Kitchen"]}'),
+        before_specialist: async () => {
+          running += 1;
+          if (running === 2) {
+            overlapped = true;
+            release();
+          }
+          await Promise.race([both, new Promise((resolve_wait) => setTimeout(resolve_wait, 300))]);
+          running -= 1;
+        },
+      });
+      await send(fixture, "Contexts and links?");
+
+      expect(overlapped).toBe(calls !== undefined);
+    }
+  });
+
+  it("never runs two steps for one specialist at once, whatever the engine takes", async () => {
+    const fixture = plan_first(4);
+    let running = 0;
+    let most = 0;
+    scripted(fixture, {
+      plans: [{ steps: [list_contexts, { id: "second", agent: "contexts", task: "List the archived contexts.", gives: { names: ["text"] } }, { id: "reply", answer: "Say both.", from: ["found.names", "second.names"] }] }],
+      specialist: () => '{"names": ["Kitchen"]}',
+      before_specialist: async () => {
+        running += 1;
+        most = Math.max(most, running);
+        await new Promise((resolve_wait) => setTimeout(resolve_wait, 20));
+        running -= 1;
+      },
+    });
+    await send(fixture, "Both lists?");
+
+    expect(most).toBe(1);
+  });
+
+  it("goes through a list a few items at a time only when the plan says how many", async () => {
+    const outcomes: number[] = [];
+    for (const parallel of [undefined, 2]) {
+      const fixture = plan_first(4);
+      let running = 0;
+      let most = 0;
+      scripted(fixture, {
+        plans: [{ steps: [list_contexts, { id: "each", agent: "contexts", for_each: "found.names", task: "Open {{item}}.", gives: { ok: "yes/no" }, ...(parallel ? { parallel } : {}) }, { id: "reply", answer: "Say what opened.", from: ["each"] }] }],
+        specialist: (brief) => (brief.startsWith("List") ? '{"names": ["A", "B", "C"]}' : '{"ok": true}'),
+        before_specialist: async (brief) => {
+          if (brief.startsWith("List")) return;
+          running += 1;
+          most = Math.max(most, running);
+          await new Promise((resolve_wait) => setTimeout(resolve_wait, 20));
+          running -= 1;
+        },
+      });
+      await send(fixture, "Open them all.");
+      outcomes.push(most);
+    }
+
+    expect(outcomes).toEqual([1, 2]);
+  });
+
+  it("interleaves generators, passing events on as they come and giving each result in the order given", async () => {
+    async function* count(name: string, steps: number, wait: number): AsyncGenerator<{ type: "notice"; text: string }, string> {
+      for (let at = 0; at < steps; at++) {
+        await new Promise((resolve_wait) => setTimeout(resolve_wait, wait));
+        yield { type: "notice", text: `${name}${at}` };
+      }
+      return name;
+    }
+    const seen: string[] = [];
+    const run = interleaved([count("slow", 2, 30), count("fast", 2, 5)]);
+    let next = await run.next();
+    while (!next.done) {
+      seen.push((next.value as { text: string }).text);
+      next = await run.next();
+    }
+
+    expect(next.value).toEqual(["slow", "fast"]);
+    expect(seen).toEqual(["fast0", "fast1", "slow0", "slow1"]);
   });
 });
 

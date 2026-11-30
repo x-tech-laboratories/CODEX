@@ -14,7 +14,7 @@ import { conversations } from "./schema.ts";
 
 // ── Steps ────────────────────────────────────────────────────────────────────
 
-export const task_statuses = ["todo", "doing", "done", "skipped"] as const;
+export const task_statuses = ["todo", "doing", "waiting", "done", "failed", "skipped"] as const;
 
 export type TaskStatus = (typeof task_statuses)[number];
 
@@ -85,8 +85,9 @@ export function write_task_list(database: SqlDatabase, conversation_id: string, 
 
 // ── Words ────────────────────────────────────────────────────────────────────
 
+// Open means still to be worked on: to do, being done, or waiting for the user's answer; failed and skipped are closed.
 export function is_open(step: TaskStep): boolean {
-  return step.status === "todo" || step.status === "doing";
+  return step.status === "todo" || step.status === "doing" || step.status === "waiting";
 }
 
 // The list as numbered lines, each with its status and note.
@@ -96,7 +97,7 @@ export function task_list_text(steps: TaskStep[]): string {
 
 // The step being worked on: the first marked doing, or else the first still to do; null when every step is closed.
 export function current_step(steps: TaskStep[]): { at: number; step: TaskStep } | null {
-  const doing = steps.findIndex((each) => each.status === "doing");
+  const doing = steps.findIndex((each) => each.status === "doing" || each.status === "waiting");
   const at = doing >= 0 ? doing : steps.findIndex((each) => each.status === "todo");
   return at >= 0 ? { at, step: steps[at]! } : null;
 }

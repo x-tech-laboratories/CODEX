@@ -303,7 +303,8 @@
     "failed_answer": "the specialist's answer did not hold the values asked for",
     "failed_think": "no value came back in the shape asked for",
     "failed_call": "direct calls are not run by plans yet",
-    "failed_deep": "the plan went deeper than {most} plans"
+    "failed_deep": "the plan went deeper than {most} plans",
+    "cut": "The values of {refs} were longer than one call holds, so their ends were left out of what a step was given."
   },
   "guidance": {
     "linking_whole": "The user's guidance on how information should be linked together and used, which holds over your own judgement:\n{guidance}",

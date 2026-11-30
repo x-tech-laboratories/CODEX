@@ -27,7 +27,7 @@ export interface Fixture {
 
 // A scripted engine plugin, provided as "fake", answering with whatever the test's script yields.
 // The engine is local unless asked to be hosted, so only the privacy tests see items withheld.
-export function start_fixture(options: { choose_engine?: boolean; hosted?: boolean; plan_first?: boolean | "default"; plugins?: ContextPlugin[]; on_event?: (event: ConversationEvent) => void; on_announce?: () => void } = {}): Fixture {
+export function start_fixture(options: { choose_engine?: boolean; hosted?: boolean; concurrent_calls?: number; plan_first?: boolean | "default"; plugins?: ContextPlugin[]; on_event?: (event: ConversationEvent) => void; on_announce?: () => void } = {}): Fixture {
   const database = new DatabaseSync(":memory:");
   open_store(database);
   const events: ConversationEvent[] = [];
@@ -46,6 +46,7 @@ export function start_fixture(options: { choose_engine?: boolean; hosted?: boole
         label: "Fake",
         model: () => "fake-model",
         is_local: () => !hosted,
+        ...(options.concurrent_calls ? { concurrent_calls: () => options.concurrent_calls! } : {}),
         run: (request, signal) => {
           requests.push(request);
           return script(request, signal);

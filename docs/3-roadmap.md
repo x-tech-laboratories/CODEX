@@ -61,8 +61,9 @@ the planner's instructions for `set_plan`. In order:
    instructions): Bonsai then kept 15 / 24 at once and 22 after repair, 2 refused. A step with no `gives` and
    `"agent": "think"` are mended too since (2026-11-30); not measured again yet.
 4. ~~Executor~~ (built 2026-11-30: `for_each`, `when`, `compute`, `stop_if_empty`, `on_fail`, questions that pause the
-   plan, later plans; doc 1, "Plan-first runs"). Left: steps of one wave at once on an engine that allows it, a waiting
-   plan kept across restarts, `waiting` and `failed` in the task list, sizing each call before it runs.
+   plan, later plans; doc 1, "Plan-first runs"). Built since (2026-11-30): steps of one wave at once on an engine that
+   allows it, a waiting plan kept across restarts, `waiting` and `failed` in the task list, values cut to fit a call.
+   Left: count a call's fixed part in its size, direct `call` steps, a record of what ran.
 5. **Plan-first runs behind a setting** (built 2026-11-30, **Plan first**, on by default). Left: compare it with the
    orchestrator loop on the same requests, live, on Inkling-2-Mini and a small model.
 
