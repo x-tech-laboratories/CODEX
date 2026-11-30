@@ -8,10 +8,10 @@ X-Context was a separate application whose code became CODEX's skeleton on 2026-
 
 ## Background runs: from the first assistant chat
 
-Three ideas from the first design chat that the merged store does not have yet (2026-11-30, [first assistant chat review](done/research-first-assistant-chat.md)). They build on the jobs runner (doc 1, "Jobs and background runs"). Not started.
+Three ideas from the first design chat that the merged store does not have yet (2026-11-30, [first assistant chat review](done/research-first-assistant-chat.md)). They build on the jobs runner (doc 1, "Jobs and background runs"). Item 2 is built; 1 and 3 are not started.
 
 1. **Runs woken by a change:** a job schedule of kind `on_change`. A change reported in the job's context (by a collector, or in the index's `changed` table) makes the job due after a short debounce, under the same daily caps and the same `only_when_changed` mark. **Validation:** a change to an item in a watched context starts one run within the debounce, not at the next half-hour slot; a burst of changes starts one run; the caps still hold.
-2. **Summary of dropped turns:** before whole turns are dropped from a conversation that does not fit, fold them into a running summary kept with the conversation. Rebuild the summary only when more turns drop, and show it as a notice like the other shortenings. Job conversations come first, since they grow run after run. **Validation:** on a long job conversation, the answer still uses a fact that appears only in dropped turns, and the token cost per run stays flat.
+2. **Summary of dropped turns (built 2026-11-30, as rolling compaction; doc 1, "Rolling compaction"):** before whole turns are dropped from a conversation that does not fit, fold them into a running summary kept with the conversation. Rebuild the summary only when more turns drop, and show it as a notice like the other shortenings. Job conversations come first, since they grow run after run. **Validation:** on a long job conversation, the answer still uses a fact that appears only in dropped turns, and the token cost per run stays flat.
 3. **Triage engine (measure first):** an optional small engine that answers a grammar-forced yes or no ("does this change need a run?") before a background run starts. Build it only if run records show many runs after a changed mark that ended with nothing applied or proposed. **Validation:** the share of empty runs falls, and no run the user later approves is skipped.
 
 ## Planning

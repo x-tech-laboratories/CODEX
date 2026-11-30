@@ -26,14 +26,36 @@ function tool_input(text: string): Record<string, unknown> {
   }
 }
 
-// System messages become the system prompt; tool results answer the call before them, grouped in one user turn.
-export function anthropic_messages(messages: ChatMessage[]): { system: string; messages: Anthropic.MessageParam[] } {
-  const system: string[] = [];
+// A cache breakpoint: the prompt up to it is kept by the API for a few minutes, so the next request sharing it reads it
+// from the cache.
+const cached: Anthropic.CacheControlEphemeral = { type: "ephemeral" };
+
+// The message with a cache breakpoint on its last block, its text turned into a block when it is plain text.
+function with_breakpoint(message: Anthropic.MessageParam): Anthropic.MessageParam {
+  if (typeof message.content === "string") return { ...message, content: [{ type: "text", text: message.content, cache_control: cached }] };
+  const blocks = [...message.content];
+  const last = blocks.at(-1);
+  if (!last || last.type === "thinking" || last.type === "redacted_thinking") return message;
+  blocks[blocks.length - 1] = { ...last, cache_control: cached } as Anthropic.ContentBlockParam;
+  return { ...message, content: blocks } as Anthropic.MessageParam;
+}
+
+// System messages become the system prompt, one block each; tool results answer the call before them, grouped in one
+// user turn. Cache breakpoints go after the first system block (the instructions, with the tools before them), after
+// the last (the summary, when there is one), before the user's newest message and on the last message, so each round
+// and each later turn reads what it shares with the one before from the cache: four, the most the API takes.
+export function anthropic_messages(messages: ChatMessage[]): { system: Anthropic.TextBlockParam[]; messages: Anthropic.MessageParam[] } {
+  const system: Anthropic.TextBlockParam[] = [];
   const converted: Anthropic.MessageParam[] = [];
+  // Where the user's newest message of their own, not a tool result, sits among the converted messages.
+  let newest_user = -1;
   for (const message of messages) {
-    if (message.role === "system") system.push(message.content);
-    else if (message.role === "user") converted.push({ role: "user", content: message.content });
-    else if (message.role === "assistant") {
+    if (message.role === "system") {
+      if (message.content) system.push({ type: "text", text: message.content });
+    } else if (message.role === "user") {
+      newest_user = converted.length;
+      converted.push({ role: "user", content: message.content });
+    } else if (message.role === "assistant") {
       const content: Anthropic.ContentBlockParam[] = [];
       if (message.content) content.push({ type: "text", text: message.content });
       for (const call of message.tool_calls ?? []) content.push({ type: "tool_use", id: call.id, name: call.name, input: tool_input(call.arguments) });
@@ -46,19 +68,27 @@ export function anthropic_messages(messages: ChatMessage[]): { system: string; m
       else converted.push({ role: "user", content: [result] });
     }
   }
-  return { system: system.filter(Boolean).join("\n\n"), messages: converted };
+  for (const at of new Set([0, system.length - 1])) if (system[at]) system[at] = { ...system[at], cache_control: cached };
+  for (const at of new Set([newest_user - 1, converted.length - 1])) if (at >= 0 && converted[at]) converted[at] = with_breakpoint(converted[at]);
+  return { system, messages: converted };
 }
 
 // The request body; never a temperature, which the newer models refuse.
 export function anthropic_request(model: string, request: ChatRequest): Anthropic.MessageStreamParams {
   const { system, messages } = anthropic_messages(request.messages);
   const body: Anthropic.MessageStreamParams = { model, max_tokens: request.max_tokens, messages };
-  if (system) body.system = system;
+  if (system.length > 0) body.system = system;
   if (request.tools?.length) {
     body.tools = request.tools.map((tool) => ({ name: tool.name, description: tool.description, input_schema: { ...tool.parameters, type: "object" } }));
     body.tool_choice = { type: "auto" };
   }
   return body;
+}
+
+// The prompt's whole size in tokens: what was read fresh, written to the cache and read from it, since a request that
+// read most of its prompt from the cache reports only the rest as its input.
+export function prompt_tokens(usage: Pick<Anthropic.Usage, "input_tokens"> & Partial<Pick<Anthropic.Usage, "cache_creation_input_tokens" | "cache_read_input_tokens">>): number {
+  return usage.input_tokens + (usage.cache_creation_input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0);
 }
 
 // ── Model ────────────────────────────────────────────────────────────────────
@@ -111,7 +141,7 @@ export class AnthropicModel implements ChatModel {
       content: text,
       tool_calls,
       finish_reason: message.stop_reason === "max_tokens" ? "length" : tool_calls.length > 0 ? "tool_calls" : "stop",
-      ...(message.usage ? { usage: { input_tokens: message.usage.input_tokens, output_tokens: message.usage.output_tokens } } : {}),
+      ...(message.usage ? { usage: { input_tokens: prompt_tokens(message.usage), output_tokens: message.usage.output_tokens } } : {}),
     };
   }
 }

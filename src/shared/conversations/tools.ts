@@ -19,6 +19,7 @@ import { own_collectors } from "./instructions.ts";
 import { declarations } from "../declared/current.ts";
 import { mcp_key_of } from "../mcp/model.ts";
 import type { ToolCallRecord } from "./model.ts";
+import type { Boundary } from "./replay.ts";
 import { guidance_part, specialist_groups, type CollectorSource } from "./specialist_groups.ts";
 import { type SpecialistHost } from "./specialists.ts";
 import { type KeptResults } from "./results.ts";
@@ -81,6 +82,9 @@ export interface ToolContext {
   // Set for a run that keeps the conversation's task list, offered set_task_list and reminded of the list
   // after each call; a specialist's leaves it out.
   task_list?: boolean;
+  // Set for a run whose conversation's oldest messages were folded into the summary it reads: the last message folded,
+  // which list_earlier_messages reads up to, through the run's screen; a specialist's leaves it out.
+  earlier?: Boundary;
 }
 
 // A tool of a run's own: what the engine is shown, and what it does, answering in words.

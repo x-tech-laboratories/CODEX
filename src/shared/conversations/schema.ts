@@ -51,4 +51,33 @@ export const conversation_messages = sqliteTable(
   (table) => [index("conversation_messages_by_conversation").on(table.conversation_id, table.created_at)],
 );
 
-export const conversation_tables = [conversations, conversation_messages];
+// One fold of a conversation's oldest turns into its rolling summary: the summary as it stood after the fold, the last
+// message it covers, and the sources of everything it was written from. The messages stay as they were.
+export const conversation_compactions = sqliteTable(
+  "conversation_compactions",
+  {
+    id: text().primaryKey(),
+    // The conversation's id.
+    conversation_id: text().notNull(),
+    // The summary in Markdown, in its fixed sections, covering every message up to and including `through_id`.
+    summary: text().notNull(),
+    // The last message folded into it, by id and by when it was kept.
+    through_id: text().notNull(),
+    through_at: text().notNull(),
+    // The compaction it built on, empty for the first.
+    previous_id: text().notNull().default(""),
+    // How many messages this fold took in.
+    folded: integer().notNull().default(0),
+    // The sources of the turns it folded and of the summary it built on, as a JSON list of collector ids.
+    sources: text().notNull().default('["*"]'),
+    // The engine and model that wrote it, and what writing it took.
+    engine: text().notNull().default(""),
+    model: text().notNull().default(""),
+    input_tokens: integer().notNull().default(0),
+    output_tokens: integer().notNull().default(0),
+    created_at: text().notNull(),
+  },
+  (table) => [index("conversation_compactions_by_conversation").on(table.conversation_id, table.through_at)],
+);
+
+export const conversation_tables = [conversations, conversation_messages, conversation_compactions];

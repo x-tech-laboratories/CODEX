@@ -17,10 +17,10 @@ import { use_now } from "@x-tech-laboratories/x-app/web/react/time";
 import { toast } from "@x-tech-laboratories/x-app/web/react/toasts";
 import { use_watch } from "@x-tech-laboratories/x-app/web/react/watch";
 import { ArrowDown, Send, Square } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 
 import { global_context_id } from "../../shared/contexts/model.ts";
-import { conversation_item_id, reply_parts, type AssistantStatus, type ConversationMessage, type ConversationSummary } from "../../shared/conversations/model.ts";
+import { conversation_item_id, reply_parts, type AssistantStatus, type ConversationCompaction, type ConversationMessage, type ConversationSummary } from "../../shared/conversations/model.ts";
 import type { Proposal } from "../../shared/policy/model.ts";
 import type { ChangeUndoState } from "../../shared/policy/undo.ts";
 import { attempt, calls, on_conversation, succeeds, use_data } from "../api.ts";
@@ -96,6 +96,20 @@ function Message({ message, decided, undos }: { message: ConversationMessage; de
       )}
       {message.error && <ReplyError error={message.error} detail={message.error_detail} />}
       {message.engine && <p className="muted small">{[message.engine, message.model].filter(Boolean).join(" · ")}</p>}
+    </div>
+  );
+}
+
+// Where the conversation's oldest messages were folded into the summary the model reads in their place, with the
+// summary as it stood then; the messages above stay as they were.
+function Folded({ compaction }: { compaction: ConversationCompaction }) {
+  const count = `${compaction.folded} message${compaction.folded === 1 ? "" : "s"}`;
+  return (
+    <div className="chat-message chat-folded" role="note">
+      <hr />
+      <FormGroup summary={<span className="muted small">Earlier messages summarised: the model reads this summary in place of everything above ({count} folded this time, by {[compaction.engine, compaction.model].filter(Boolean).join(" · ")})</span>}>
+        <Markdown text={compaction.summary} />
+      </FormGroup>
     </div>
   );
 }
@@ -406,6 +420,8 @@ export function AssistantPane({ context_id }: { context_id: string | null }) {
   const collectors = use_data((api) => api.list_collectors());
   const blueprint_proposals = use_data((api) => (shown_id ? api.list_blueprint_proposals(shown_id) : Promise.resolve([])), [shown_id]);
   const label_of = (source: string) => collectors.data?.find((each) => each.id === source)?.label ?? source;
+  // Each fold by the last message it took in; a later fold at the same message stands for it.
+  const folds = new Map((data?.compactions ?? []).map((compaction) => [compaction.through_id, compaction]));
   const asked_text = (id: string) => data?.messages.find((message) => message.id === id)?.text ?? null;
   // The messages follow what is new only while the reader is at their bottom; another conversation starts at its end.
   const content = useMemo(() => ({}), [data, run, blueprint_proposals.data]);
@@ -435,7 +451,10 @@ export function AssistantPane({ context_id }: { context_id: string | null }) {
               <p className="muted small">{context_id === global_context_id ? "A new conversation in Global: ask about anything you keep, or ask CODEX to change it." : "A new conversation about this context: ask about it, or ask CODEX to change it."}</p>
             )}
             {data?.messages.map((message) => (
-              <Message key={message.id} message={message} decided={decided} undos={undos} />
+              <Fragment key={message.id}>
+                <Message message={message} decided={decided} undos={undos} />
+                {folds.get(message.id) && <Folded compaction={folds.get(message.id)!} />}
+              </Fragment>
             ))}
             {run && <Reply run={run} />}
             {waiting.map((proposal) => (

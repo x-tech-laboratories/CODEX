@@ -12,7 +12,7 @@ import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
 import type { ChatCompletion, ChatModel, ChatRequest } from "../../../src/shared/engines/direct.ts";
 import type { Engine, EngineEvent, EngineRequest, EngineTools, ToolOutcome } from "../../../src/shared/engines/engine.ts";
 import { smartharness_manifest } from "../../../src/shared/engines/manifests.ts";
-import { bridge_name, harness_engine, harness_input, harness_limits, harness_model, longest_earlier_turn, no_builtin_tool, no_builtin_toolbox, smartharness_plugin, type HarnessEngineOptions } from "../../../src/server/engines/smartharness.ts";
+import { bridge_name, harness_engine, harness_history_room, harness_input, harness_limits, harness_model, longest_earlier_turn, no_builtin_tool, no_builtin_toolbox, smartharness_plugin, type HarnessEngineOptions } from "../../../src/server/engines/smartharness.ts";
 import { open_tool_bridge } from "../../../src/server/engines/tool_bridge.ts";
 import { bundled_plugins } from "../../../src/server/collectors/index.ts";
 import { start_fixture } from "../../fixtures/assistant_fixture.ts";
@@ -207,6 +207,14 @@ describe("the SmartHarness engine's knowledge", () => {
     expect(tight).toMatchObject({ fits: true, left_out: 2 });
     expect(harness_input({ instructions: "y".repeat(9000), conversation }, 4096)).toMatchObject({ fits: false, message: expect.stringContaining("Raise the SmartHarness engine's context size") });
     expect(harness_input({ instructions: "", conversation: [] }, 4096)).toMatchObject({ fits: false });
+
+    // A summary goes after the instructions and before the turns, and what holds for this message alone at the end.
+    const summed = harness_input({ instructions: "Rules.", conversation, summary: "Sowed in March.", volatile: "Today is 2026-11-30." }, 16384);
+    if (!summed.fits) throw new Error("It should fit.");
+    const order = ["Rules.", "Sowed in March.", "The conversation so far", "Today is 2026-11-30."].map((part) => summed.instructions.indexOf(part));
+    expect(order.every((at) => at >= 0)).toBe(true);
+    expect(order).toEqual([...order].sort((first, second) => first - second));
+    expect(harness_history_room({ instructions: "Rules." }, 4096)).toBeGreaterThan(harness_history_room({ instructions: "Rules.", volatile: "v".repeat(500) }, 4096) + 490);
   });
 });
 

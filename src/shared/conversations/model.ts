@@ -83,6 +83,12 @@ export const keep_thinking_setting = "keep_thinking";
 // Whether a conversation's reply plans the message first and runs the plan's steps as fresh calls; off unless true.
 export const plan_first_setting = "plan_first";
 
+// How full the replayed history may get, as a percentage of the room an engine has for it, before its oldest turns are
+// folded into the conversation's summary, and how far down a fold takes it.
+export const fold_at_setting = "fold_at_percent";
+export const fold_to_setting = "fold_to_percent";
+export const fold_defaults = { at: 70, to: 40 };
+
 // What joins an ask's call id and its specialist's call's into the id path that names the latter, such as o1/specialist_2.
 export const call_path_mark = "/";
 
@@ -158,8 +164,28 @@ export interface ConversationSummary {
   job: { title: string } | null;
 }
 
+// One fold of a conversation's oldest turns into its rolling summary; every message up to `through_id` is covered by it,
+// and stays in the conversation as it was.
+export interface ConversationCompaction {
+  id: string;
+  conversation_id: string;
+  summary: string;
+  through_id: string;
+  through_at: string;
+  previous_id: string;
+  folded: number;
+  sources: string[];
+  engine: string;
+  model: string;
+  input_tokens: number;
+  output_tokens: number;
+  created_at: string;
+}
+
 export interface Conversation extends ConversationSummary {
   messages: ConversationMessage[];
+  // The folds of its history into its summary, oldest first.
+  compactions: ConversationCompaction[];
   proposals: Proposal[];
   run: RunState | null;
   // The assistant's task list for the job in hand: its steps in order, each with its status and note.

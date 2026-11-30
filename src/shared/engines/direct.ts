@@ -5,8 +5,8 @@
 
 import { ContextOverflow, PlainFailure, type PlainError } from "@x-tech-laboratories/x-app/endpoints";
 
-import type { EngineEvent, EngineRequest, EngineTools, SpecialistSet, ToolDefinition, ToolSet } from "./engine.ts";
-import { calibrate, chars_per_token, default_chars_per_token, fit_request, least_ratio, refused, tools_chars, type Fit } from "./fitting.ts";
+import { message_with_volatile, summary_text, turns_with_volatile, type EngineEvent, type EngineRequest, type EngineTools, type SpecialistSet, type ToolDefinition, type ToolSet } from "./engine.ts";
+import { calibrate, chars_per_token, default_chars_per_token, fit_request, framing_chars, least_ratio, refused, room_chars, tools_chars, type Fit } from "./fitting.ts";
 
 // ── Chat models ──────────────────────────────────────────────────────────────
 
@@ -100,6 +100,27 @@ export function chosen_request(request: Pick<EngineRequest, "tools" | "instructi
   const tools = with_specialists(request.tools, specialists, context_size, request.instructions, ratio);
   const instructions = tools !== request.tools && request.instructions_with_specialists ? request.instructions_with_specialists : request.instructions;
   return { tools, instructions };
+}
+
+// The messages a request starts with: the instructions, the summary as a system message of its own after them, so the
+// instructions stay the same when the summary changes, and the turns, the volatile part with the newest message.
+export function request_messages(request: Pick<EngineRequest, "summary" | "conversation" | "volatile">, instructions: string): ChatMessage[] {
+  const summary = summary_text(request.summary);
+  return [
+    { role: "system", content: instructions },
+    ...(summary ? [{ role: "system" as const, content: summary }] : []),
+    ...turns_with_volatile(request.conversation, request.volatile).map((turn): ChatMessage => (turn.role === "user" ? { role: "user", content: turn.text } : { role: "assistant", content: turn.text })),
+  ];
+}
+
+// The characters the summary and the turns may take on the direct loop: the context less the margin, the reply's
+// reserve, the instructions and the tools it would offer, and the volatile part sent with the newest message.
+export function history_room(request: Pick<EngineRequest, "tools" | "instructions" | "instructions_with_specialists" | "volatile">, options: DirectOptions = direct_defaults): number {
+  const ratio = chars_per_token(options.calibration_key ?? "");
+  const { tools: chosen, instructions } = chosen_request(request, options.specialists, options.context_size, ratio);
+  const offered = offered_tools(chosen, options.tool_set, options.context_size, instructions, ratio);
+  const volatile = message_with_volatile("", request.volatile).length;
+  return room_chars({ context_size: options.context_size, max_tokens: options.max_tokens, chars_per_token: ratio }, instructions.length + framing_chars + volatile + tools_chars(offered));
 }
 
 // ── Arguments ────────────────────────────────────────────────────────────────
@@ -197,7 +218,7 @@ export async function* run_direct(model: ChatModel, request: EngineRequest, sign
   const key = options.calibration_key ?? "";
   let ratio = chars_per_token(key);
   const { tools: chosen, instructions } = chosen_request(request, options.specialists, options.context_size, ratio);
-  const messages: ChatMessage[] = [{ role: "system", content: instructions }, ...request.conversation.map((turn): ChatMessage => (turn.role === "user" ? { role: "user", content: turn.text } : { role: "assistant", content: turn.text }))];
+  const messages = request_messages(request, instructions);
   const tools = offered_tools(chosen, options.tool_set, options.context_size, instructions, ratio);
   const could_use_core = chosen.core !== undefined && tools !== chosen.core;
   const told = new Set<string>();

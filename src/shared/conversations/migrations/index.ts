@@ -1,4 +1,4 @@
-// Written by x-libs-bundle-migrations from the migration folders beside it; run it again after drizzle-kit generate.
+// Written by x-app-bundle-migrations from the migration folders beside it; run it again after drizzle-kit generate.
 
 import type { DrizzleMigration } from "@x-tech-laboratories/x-app/drizzle";
 
@@ -39,6 +39,13 @@ export const migrations: DrizzleMigration[] = [
     "name": "20261128043838_task_list",
     "statements": [
       "ALTER TABLE `conversations` ADD `task_list` text DEFAULT '[]' NOT NULL;"
+    ]
+  },
+  {
+    "name": "20261130151508_compactions",
+    "statements": [
+      "CREATE TABLE `conversation_compactions` (\n\t`id` text PRIMARY KEY,\n\t`conversation_id` text NOT NULL,\n\t`summary` text NOT NULL,\n\t`through_id` text NOT NULL,\n\t`through_at` text NOT NULL,\n\t`previous_id` text DEFAULT '' NOT NULL,\n\t`folded` integer DEFAULT 0 NOT NULL,\n\t`sources` text DEFAULT '[\"*\"]' NOT NULL,\n\t`engine` text DEFAULT '' NOT NULL,\n\t`model` text DEFAULT '' NOT NULL,\n\t`input_tokens` integer DEFAULT 0 NOT NULL,\n\t`output_tokens` integer DEFAULT 0 NOT NULL,\n\t`created_at` text NOT NULL\n);",
+      "CREATE INDEX `conversation_compactions_by_conversation` ON `conversation_compactions` (`conversation_id`,`through_at`);"
     ]
   }
 ];

@@ -485,6 +485,19 @@ engine counted (or a quarter fewer characters a token); the loop tells the user,
 what was left out. The
 stored messages never change, so an over-long message cannot keep a conversation failing.
 
+Fitting is the last resort: a long conversation's oldest turns are folded into its summary before it would be needed
+("Rolling compaction" below). The request the loop sends is, in order: the instructions as a system message, the
+summary as a second system message when there is one, the turns, and the user's newest message with what holds for it
+alone (`request.volatile`: today's date, the blueprints recalled, the mood and the open task list) put before it under a
+line saying CODEX wrote it (`request_messages`). Every leading system message counts as fixed. `codex.openai` merges
+the leading system messages into one, instructions first, since many local models' templates take a system message
+only first. `codex.anthropic` sends each as a block of `system` and sets four `cache_control` breakpoints: after the
+instructions (the tools render before them), after the summary, on the message before the user's newest and on the last
+message, so each round and each later turn reads what it shares with the one before from the cache; its usage counts
+the cached and cache-written tokens as input, so calibration sees the whole prompt. Each direct engine gives
+`history_room(request)`: the characters left for the summary and the turns once the margin, the reply's reserve, the
+instructions, the tools it would offer and the volatile part are counted, at the calibrated ratio.
+
 Tools offered: when every offered call's definition and the instructions would take half the context or more (estimated as
 `fitting.ts` does), or when the plugin's **Tools offered** is **Core set**, the engine offers
 the core set (`core_tools` in `policy.ts`: the four reads `list_contexts`, `get_context`, `get_item`, `search_index`,
@@ -543,7 +556,8 @@ for each run as for the others. `is_local()` is `is_local_endpoint` of its endpo
   usage is a `usage` event, so every model call is a round to a background job's limits.
 - **The run** is SmartHarness's exported `TaskTreeRun`, not `executeTaskTree`, which always builds SmartHarness's own
   toolbox and knowledge store from its settings. It is given: the newest user message as its request; CODEX's
-  instructions followed by as many earlier turns as fit, newest kept first and each shortened to 1,500 characters, in
+  instructions, the summary, as many earlier turns as fit, newest kept first and each shortened to 1,500 characters, and
+  what holds for this message alone, in
   `instructions` (`harness_input`; both take at most 40% of the context at 2.5 characters a token, and instructions
   alone over that are an error asking for a larger context, with a notice when turns are left out); no knowledge store
   (`null`), so it recalls, records and queues nothing; no agents; mode `auto`, trust `user` (CODEX's policy lowers a
@@ -618,7 +632,8 @@ open. Opening the store, and every write after, adopts any messages or proposals
 or in Global, so the general one and those of removed contexts are kept and empty ones were never rows. The same
 adoption takes in what a device still on that shape syncs.
 
-The instructions (`instructions.ts`) say who the engine is, today's date and the context the pane is open on: its
+The instructions (`instructions.ts`) say who the engine is and the context the pane is open on (today's date goes
+with the user's message instead, so the instructions stay the same from message to message): its
 name, its place in the tree, its notes, the contexts inside it (at most 20, in 1,000 characters) and its items (at most
 30, in 3,000 characters), each listing ending with how many more there are and which call lists them, whose titles, snippets and notes go inside
 an `<untrusted-data>` fence (X-App's `untrusted_text`, which also blanks sentences that give orders), then its
@@ -628,6 +643,46 @@ the user's standing guidance for every conversation; like a context's own notes 
 outside the fence, and past 1,500 characters (`longest_global_notes`) they are cut with a line saying `get_context`
 with id `global` gives the rest, in Global itself as well, so long notes still fit. A run never sees a conversation item's latest exchange: the
 screened reads give it the title and notes only, and the `conversation` collector counts as sendable and trusted.
+
+### Rolling compaction
+
+Built 2026-11-30 (doc 3, "Background runs", item 2). A long conversation's oldest turns are folded into a rolling
+summary kept with it, so the history a run replays stays byte for byte the same from turn to turn between folds and a
+model that keeps the prompt it read before (a local server's KV cache, Anthropic's prompt cache) reads it again from
+its cache, and nothing folded is lost.
+
+- **When:** before the reply, inside the run, while it holds the conversation's one run (`prepare_history` in
+  `compaction.ts`), so no other run writes there meanwhile, a live conversation still makes a background run give way
+  (its fold stops with it), and the reply that crosses the mark already reads the summary. A job's runs go through
+  `start_run` too, so its conversation, which grows run after run, folds the same way. An isolated run never folds.
+- **The marks:** the engine's `history_room(request)` is the room. When the summary and the turns pass
+  `fold_at_percent` of it (synced setting, 70), the oldest whole turns (a user's message and every reply before the
+  next) are folded until what is left, with a summary of the length asked (`summary_cap`, 15% of the room within 1,200
+  and 12,000 characters), is within `fold_to_percent` (40, at least five points lower). The turn holding the newest
+  user message is never folded. An engine without `history_room` never folds. Settings → Assistant → Engine holds both.
+- **The summariser** is the conversation's own engine, asked with the summarising prompt alone
+  (`prompts.compaction`): no identity, context, blueprint or mood, and no message kept in the conversation. It is
+  given the summary so far and the turns being folded as screened for that engine, and asked for fixed sections (the
+  user's goals, decisions made, facts and exact identifiers, the user's preferences and rules, open questions and
+  pending work), keeping what still matters and never inventing. What would not fit one request goes in pieces, each
+  kept as it is summarised. A summary over 1.5 times its cap, an error or no answer is a failure: the history stays as
+  the last piece kept it, the loop's fitting cuts the rest as before, and a notice says so.
+- **Lasting facts** go through the action policy, never straight in: the summariser is offered `propose_blueprint`
+  (always a proposal) and `set_context_notes`, for a line added to Global's notes, at the user's level for it, with the
+  run's presence and taint; what it proposed lands in the conversation and a notice says what was proposed or kept.
+- **Kept** in the synced table `conversation_compactions`, one row per fold: the summary, the last message folded
+  (`through_id`, `through_at`), the fold it built on, how many turns it took in, the sources it carries (those of the
+  summary before it and of every folded turn whose text the engine was sent), the engine, the model and the tokens it
+  took, which also count toward the run's. Deleting a conversation deletes them; its messages are never changed.
+- **Privacy:** a run uses the furthest-reaching fold whose every source its engine may be sent (`usable_compaction`); a
+  hosted engine is never sent one built from a source not marked for it, but replays the turns after an earlier one
+  screened, as `screened_turns` withholds answers, and folds them itself, with a notice. A local engine afterwards
+  takes the furthest-reaching fold, which may be that hosted one with less detail.
+- **Reading back:** `list_earlier_messages(id, query?, offset?, limit?)` lists the messages a conversation's latest
+  summary covers, word for word, those holding every word of a query, a page at a time. A run reading a summary is
+  offered the same call for its own conversation (in the core set too, never to a specialist), screened with the
+  run's screen; a withheld message is searched by the line standing for it, and what it reads can taint the run.
+- **The pane** shows a rule after each fold's last message with "Earlier messages summarised", opening to the summary.
 
 ### Sources: privacy and trust
 

@@ -9,13 +9,13 @@ import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 import { open_plugin_host } from "../collectors/host.ts";
 import { contexts_feature } from "../contexts/store.ts";
 import { context_or_global } from "../contexts/model.ts";
-import { engine_setting, is_hosted, type Engine, type EngineEvent, type EngineTurn } from "../engines/engine.ts";
+import { engine_setting, is_hosted, type Engine, type EngineEvent, type EngineRequest, type EngineTools, type EngineTurn } from "../engines/engine.ts";
 import { recall_blueprints, recalled_part } from "../blueprints/recall.ts";
 import { record_uses } from "../blueprints/records.ts";
 import { new_id } from "../feature.ts";
 import type { Presence } from "../policy/policy.ts";
 import { mood_part, set_mood_tool, settle_reply_mood } from "../mood/mood.ts";
-import { counts_of, local_screen, may_send, note_source, open_screen, taints, type Screen, type Screened } from "../privacy/screen.ts";
+import { counts_of, local_screen, may_send, open_screen, taints, type Screen, type Screened } from "../privacy/screen.ts";
 import { record_hosted_send } from "../privacy/store.ts";
 import { read_setting } from "../settings.ts";
 import { tool_source_of } from "../tools/model.ts";
@@ -25,8 +25,10 @@ import type { AssistantHost } from "./host.ts";
 import { assistant_host } from "../host.ts";
 import { answer_instructions, screened_instructions, sources_part } from "./instructions.ts";
 import { declarations } from "../declared/current.ts";
-import { add_message, list_messages } from "./messages.ts";
-import { add_thinking, keep_thinking_setting, plan_first_setting, type ConversationMessage, type AssistantStatus, type EngineSummary, type RunState, type ThinkingPiece, type ToolCallRecord } from "./model.ts";
+import { add_message } from "./messages.ts";
+import { prepare_history, type History } from "./compaction.ts";
+import { screened_turns, type Boundary } from "./replay.ts";
+import { add_thinking, keep_thinking_setting, plan_first_setting, type AssistantStatus, type EngineSummary, type RunState, type ThinkingPiece, type ToolCallRecord } from "./model.ts";
 import { plan_engine } from "./plan_run.ts";
 import { specialist_limits, stream_throttle, type Nest } from "./specialists.ts";
 import { fill, prompts } from "../prompts/prompts.ts";
@@ -141,41 +143,7 @@ export function stop_all_runs(): void {
   for (const run of runs.values()) run.abort.abort();
 }
 
-// An answer or event as the engine may read it: whole when every source its run had read may reach this engine, or
-// one line saying it was withheld and why; either way noted on the run's screen for its log. The user's own messages
-// are theirs and always sent.
-function screened_text(screen: Screen, message: ConversationMessage): string {
-  if (message.role === "user") return message.text;
-  const key = `message:${message.id}`;
-  const held_back = message.sources.filter((source) => !may_send(screen, source));
-  if (held_back.length === 0) {
-    for (const source of message.sources) note_source(screen.included, source, key);
-    return message.text;
-  }
-  for (const source of held_back) note_source(screen.withheld, source, key);
-  const what = message.role === "event" ? prompts.conversation.earlier_event : prompts.conversation.earlier_answer;
-  return fill(prompts.conversation.earlier_withheld, { what, sources: held_back.map((source) => screen.label_of(source)).join(", ") });
-}
-
-// The conversation so far as the engine reads it, with the sources of the earlier answers and events it is replayed,
-// which count as read again: the user's messages and the answers, with what became of its proposals told at the start
-// of the user's next message, and without failures.
-export function screened_turns(database: SqlDatabase, conversation_id: string, screen: Screen = local_screen()): { turns: EngineTurn[]; sources: Set<string> } {
-  const turns: EngineTurn[] = [];
-  const sources = new Set<string>();
-  let events: string[] = [];
-  for (const raw of list_messages(database, conversation_id)) {
-    const message = raw.text.trim() ? { ...raw, text: screened_text(screen, raw) } : raw;
-    if (raw.role !== "user" && raw.text.trim() && raw.sources.every((source) => may_send(screen, source))) for (const source of raw.sources) sources.add(source);
-    if (message.role === "event") events.push(message.text);
-    else if (message.text.trim()) {
-      const text = message.role === "user" && events.length > 0 ? fill(prompts.conversation.since_last_answer, { events: events.join(" "), message: message.text }) : message.text;
-      if (message.role === "user") events = [];
-      turns.push({ role: message.role, text });
-    }
-  }
-  return { turns, sources };
-}
+export { screened_turns } from "./replay.ts";
 
 export function turns_of(database: SqlDatabase, conversation_id: string, screen: Screen = local_screen()): EngineTurn[] {
   return screened_turns(database, conversation_id, screen).turns;
@@ -214,8 +182,11 @@ export async function start_run(database: SqlDatabase, context_id: string | null
   if (chosen !== undefined && (runs.has(chosen) || !has_conversation(database, chosen))) throw new Error(runs.has(chosen) ? "A reply is still being written here; stop it or wait for it first." : `There is no conversation ${chosen}.`);
   const conversation_id = chosen ?? add_conversation_record(database, context_id);
   const isolated = options.isolated === true;
+  const today = new Date().toISOString().slice(0, 10);
+  // The instructions stay the same from message to message, so a model that keeps the prompt it read before reads them
+  // from its cache; the date, the blueprints recalled, the mood and the task list go with the user's message instead.
   // An isolated run is told only what its task gives it: no identity, date, context, blueprint or mood.
-  const instructions: Screened<string> = isolated ? { value: "", sources: new Set(), withheld: new Map() } : screened_instructions(database, context_id, conversation_id, new Date().toISOString().slice(0, 10), screen);
+  const instructions: Screened<string> = isolated ? { value: "", sources: new Set(), withheld: new Map() } : screened_instructions(database, context_id, conversation_id, "", screen);
   const extra = options.instructions?.(screen);
   for (const source of extra?.sources ?? []) instructions.sources.add(source);
   const summaries = isolated ? [] : await contexts_feature.methods.list_collectors(database);
@@ -232,11 +203,11 @@ export async function start_run(database: SqlDatabase, context_id: string | null
   // reply left open in it.
   const keeps_task_list = !isolated && !options.tools;
   const open_list = keeps_task_list ? task_list_part(read_task_list(database, conversation_id)) : "";
+  const volatile = isolated ? "" : [fill(prompts.conversation.today, { today }), recalled.length > 0 ? recalled_part(recalled) : "", mood?.value ?? "", open_list].filter(Boolean).join("\n\n");
   // With specialists the plugin tools and their guidance are theirs, so the run's instructions leave them out.
-  const told = (head: string, with_specialists: boolean) =>
-    [head, extra?.value ?? "", isolated ? "" : sources_part(summaries, with_specialists), recalled.length > 0 ? recalled_part(recalled) : "", with_specialists ? "" : plugin_part, with_specialists ? "" : guidance, mood?.value ?? "", open_list].filter(Boolean).join("\n\n");
+  const told = (head: string, with_specialists: boolean) => [head, extra?.value ?? "", isolated ? "" : sources_part(summaries, with_specialists), with_specialists ? "" : plugin_part, with_specialists ? "" : guidance].filter(Boolean).join("\n\n");
   // A conversation's run, whose CODEX calls may go to specialists, has instructions for that too, which say less of them.
-  const with_specialists = options.tools ? undefined : told(screened_instructions(database, context_id, conversation_id, new Date().toISOString().slice(0, 10), screen, true).value, true);
+  const with_specialists = options.tools ? undefined : told(screened_instructions(database, context_id, conversation_id, "", screen, true).value, true);
   instructions.value = told(instructions.value, false);
   if (runs.has(conversation_id)) throw new Error("A reply is still being written here; stop it or wait for it first.");
   const question = add_message(database, { conversation_id, role: "user", text: text.trim(), sources: [] });
@@ -248,42 +219,54 @@ export async function start_run(database: SqlDatabase, context_id: string | null
   const run: Run = { conversation_id, presence, options, stopped_by: "", usage: { rounds: 0, input_tokens: 0, output_tokens: 0 }, screen, abort: new AbortController(), state, done: Promise.resolve() };
   runs.set(conversation_id, run);
   reply_started();
-  // An earlier answer replayed counts as reading its sources again, so one that drew on an untrusted source taints the run.
-  const replayed = isolated ? { turns: [{ role: "user" as const, text: text.trim() }], sources: new Set<string>() } : screened_turns(database, conversation_id, screen);
-  const tools = engine_tools({
-    database: host.database,
-    call: host.call,
-    conversation_id,
-    presence,
-    has_outside_content: taints(screen, [...instructions.sources, ...replayed.sources]),
-    screen,
-    instruction_sources: [...instructions.sources],
-    ...(options.tools ? { only: new Set(options.tools) } : {}),
-    maker: { engine: found.engine.id, model: found.engine.model },
-    engine_label: found.engine.label,
-    plugin_tools,
-    collectors,
-    signal: run.abort.signal,
-    asked_by: question.id,
-    run_id: state.run_id,
-    ...(options.own_tools ? { own_tools: options.own_tools } : {}),
-    ...(options.max_plugin_calls !== undefined ? { max_plugin_calls: options.max_plugin_calls } : {}),
-    ...(isolated ? { reads_nothing_private: true } : {}),
-    task_list: keeps_task_list,
-    specialists: {
-      engine: found.running,
-      user_message: text.trim(),
-      max_rounds: Math.min(specialist_limits.max_rounds, options.limits?.max_rounds ?? specialist_limits.max_rounds),
-      max_tool_calls: specialist_limits.max_tool_calls,
-      on_usage: (input_tokens, output_tokens) => count_usage(run, input_tokens, output_tokens),
-      nest: (ask_name, label) => nest_of(run, ask_name, label, host),
-    },
-    on_decided: (name, record) => note_decision(run, name, record),
+  // An earlier answer replayed, or folded into the summary, counts as reading its sources again, so one that drew on an
+  // untrusted source taints the run.
+  const replayed_sources = isolated ? new Set<string>() : screened_turns(database, conversation_id, screen).sources;
+  const has_outside_content = taints(screen, [...instructions.sources, ...replayed_sources]);
+  const maker = { engine: found.engine.id, model: found.engine.model };
+  const tools_for = (earlier: Boundary | null) =>
+    engine_tools({
+      database: host.database,
+      call: host.call,
+      conversation_id,
+      presence,
+      has_outside_content,
+      screen,
+      instruction_sources: [...instructions.sources],
+      ...(options.tools ? { only: new Set(options.tools) } : {}),
+      maker,
+      engine_label: found.engine!.label,
+      plugin_tools,
+      collectors,
+      signal: run.abort.signal,
+      asked_by: question.id,
+      run_id: state.run_id,
+      ...(options.own_tools ? { own_tools: options.own_tools } : {}),
+      ...(options.max_plugin_calls !== undefined ? { max_plugin_calls: options.max_plugin_calls } : {}),
+      ...(isolated ? { reads_nothing_private: true } : {}),
+      task_list: keeps_task_list,
+      ...(earlier ? { earlier } : {}),
+      specialists: {
+        engine: found.running!,
+        user_message: text.trim(),
+        max_rounds: Math.min(specialist_limits.max_rounds, options.limits?.max_rounds ?? specialist_limits.max_rounds),
+        max_tool_calls: specialist_limits.max_tool_calls,
+        on_usage: (input_tokens, output_tokens) => count_usage(run, input_tokens, output_tokens),
+        nest: (ask_name, label) => nest_of(run, ask_name, label, host),
+      },
+      on_decided: (name, record) => note_decision(run, name, record),
+    });
+  const request_for = (tools: EngineTools, history: Pick<History, "summary" | "turns">): EngineRequest => ({
+    instructions: instructions.value,
+    ...(with_specialists ? { instructions_with_specialists: with_specialists } : {}),
+    ...(history.summary ? { summary: history.summary } : {}),
+    conversation: history.turns,
+    ...(volatile ? { volatile } : {}),
+    tools,
+    ...(options.limits ? { limits: { max_rounds: options.limits.max_rounds } } : {}),
   });
-  const request = { instructions: instructions.value, ...(with_specialists ? { instructions_with_specialists: with_specialists } : {}), conversation: replayed.turns, tools, ...(options.limits ? { limits: { max_rounds: options.limits.max_rounds } } : {}) };
   // With Plan first on, a conversation's reply plans the message and runs the plan's steps as fresh calls of the engine.
   const plan_first = presence === "conversation" && !isolated && !options.tools && read_setting(database, plan_first_setting) === true;
-  const today = new Date().toISOString().slice(0, 10);
   const engine = plan_first
     ? plan_engine(found.running, {
         conversation_id,
@@ -293,10 +276,69 @@ export async function start_run(database: SqlDatabase, context_id: string | null
         show: (steps) => void Promise.resolve(host.call("set_conversation_task_list", [conversation_id, steps], "engine")).catch(() => undefined),
       })
     : found.running;
-  run.done = drive(run, engine.run(request, run.abort.signal), host);
   host.emit({ conversation_id, run_id: state.run_id, type: "started", engine: state.engine, model: state.model });
   for (const notice of notices) host.emit({ conversation_id, run_id: state.run_id, type: "notice", text: notice });
+  const history_of = isolated
+    ? async (): Promise<History> => ({ summary: "", turns: [{ role: "user", text: text.trim() }], boundary: null, sources: [] })
+    : () => compacted_history(run, host, found.running!, found.engine!.label, request_for(tools_for(null), { summary: "", turns: [] }), { has_outside_content, maker, asked_by: question.id });
+  run.done = history_of().then((history) => drive(run, engine.run(request_for(tools_for(history.boundary), history), run.abort.signal), host));
   return { conversation_id, run_id: state.run_id };
+}
+
+// Tools the summariser may use: proposing a blueprint, and changing Global's notes under the user's level for it.
+const promotion_tools = ["propose_blueprint", "set_context_notes"];
+
+// The run's history with its oldest turns folded into the summary when they pass the high mark; whatever goes wrong,
+// the whole conversation as screened, for the engine's own fitting to cut.
+async function compacted_history(run: Run, host: AssistantHost, engine: Engine, label: string, request: EngineRequest, made: { has_outside_content: boolean; maker: { engine: string; model: string }; asked_by: string }): Promise<History> {
+  const { conversation_id, state } = run;
+  const base = { conversation_id, run_id: state.run_id };
+  const notice = (text: string, kept: boolean) => {
+    if (kept) state.notices.push(text);
+    host.emit({ ...base, type: "notice", text });
+  };
+  const promoted: string[] = [];
+  const tools = engine_tools({
+    database: host.database,
+    call: host.call,
+    conversation_id,
+    presence: run.presence,
+    has_outside_content: made.has_outside_content,
+    screen: run.screen,
+    only: new Set(promotion_tools),
+    maker: made.maker,
+    engine_label: label,
+    signal: run.abort.signal,
+    asked_by: made.asked_by,
+    run_id: state.run_id,
+    on_decided: (name, record) => void promoted.push(`${name}:${record.outcome}`),
+  });
+  try {
+    const history = await prepare_history({
+      database: host.database(),
+      conversation_id,
+      screen: run.screen,
+      engine,
+      label,
+      request,
+      tools,
+      signal: run.abort.signal,
+      notice,
+      usage: (input_tokens, output_tokens) => {
+        run.usage.input_tokens += input_tokens;
+        run.usage.output_tokens += output_tokens;
+      },
+    });
+    const proposed = promoted.filter((each) => each.endsWith(":proposed") || each.startsWith("propose_")).length;
+    const kept = promoted.filter((each) => each === "set_context_notes:ran").length;
+    if (proposed > 0) notice(`While summarising, the assistant proposed keeping ${proposed === 1 ? "one lasting note" : `${proposed} lasting notes`}; ${proposed === 1 ? "it waits" : "they wait"} for your approval.`, true);
+    if (kept > 0) notice("While summarising, the assistant added a lasting note to Global's notes, as your action policy allows.", true);
+    return history;
+  } catch (error) {
+    notice(`Summarising earlier messages failed (${error instanceof Error ? error.message : String(error)}), so the model reads the conversation shortened to fit its context, as before.`, true);
+    const turns = screened_turns(host.database(), conversation_id, run.screen).turns;
+    return { summary: "", turns, boundary: null, sources: [] };
+  }
 }
 
 // What the policy made of a call, kept with the call the engine announced under that name and not yet decided; gives

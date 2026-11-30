@@ -317,6 +317,12 @@
   overflow-x: auto;
 }
 
+/* A fold of the oldest messages into the summary: a rule across the pane, the summary folded under it. */
+.chat-folded > hr {
+  width: 100%;
+  margin: 0;
+}
+
 .chat-message > .banner {
   margin: 0;
 }
