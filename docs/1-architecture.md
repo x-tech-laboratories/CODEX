@@ -676,7 +676,7 @@ schedule stay open to an admin's token. No backup call is in the api spec, so ne
 the desktop daemon serves its backups only over its socket to the window.
 
 A conversation keeps the assistant's task list for the job in hand (`conversations/task_list.ts`, the `task_list`
-column): its steps in order, each with its status (`todo`, `doing`, `done` or `skipped`) and a short note of what was
+column): its steps in order, each with its status (`todo`, `doing`, `waiting` for the user's answer, `done`, `failed` or `skipped`) and a short note of what was
 decided. A run neither isolated nor kept to a few named tools is offered `set_task_list`, which replaces the list
 through `set_conversation_task_list` and gives it back; a specialist it asks keeps the same list, told in its
 instructions how to work through it and what it holds so far. A run starts with any list an earlier
@@ -713,12 +713,22 @@ every specialist call still goes through the run's tools and the action policy.
   user's message, one line per step on what it came to, and the values it reads. `stop_if_empty` and a failed step
   (`on_fail` `stop`, the default) end the plan there and answer from what was found; `skip` reads the step as empty;
   `ask_user` answers asking how to go on; `replan` plans once more from the steps' statuses. A `plan` step plans the
-  rest from its values, at most three plans deep. An `ask_user` step ends the reply with its question; the plan waits
-  in memory for that conversation, and the user's next message there is its answer and carries the plan on.
+  rest from its values, at most three plans deep. An `ask_user` step ends the reply with its question and keeps the
+  plan, the values found, where it stopped and each step's status in the conversation's `plan_state` column
+  (`conversations/plan_state.ts`, synced with the conversation and cleared when the user answers), so the user's next
+  message there is the answer and carries the plan on, even after a restart.
+- **Size.** The values a step reads go below its text, each cut to its share of 1,500 tokens (`value_budget_tokens`),
+  with a line in the call saying how much was left out and a notice to the user naming the references cut.
+- **At once.** An engine may say how many calls it takes at once (`concurrent_calls`): hosted direct engines say 4, an
+  engine on this computer or the user's network says nothing and is asked one at a time. Steps next to each other in a
+  plan with the same wave, so none reads another's output, run together up to that number, never two for one
+  specialist (changes to one app go one at a time); a `for_each` step runs its items a few at a time only when the plan
+  gives `parallel`. Their events interleave in the reply as they come.
+- **Task list.** The pane shows the plan's steps as `doing` while they run, `waiting` for the question asked, `done`,
+  `failed` with why in the note, and `skipped` for a step whose condition did not hold or that the plan ended before.
 
-Not yet: steps in one wave run one after another, never at once; a waiting plan is lost when the store restarts; the
-plan keeps no record beyond the task list; a step's call is not sized before it runs; a `call` step fails, since the
-planner is offered no direct tools; the task list shows a failed or waiting step as skipped, with why in its note.
+Not yet: a `call` step fails, since the planner is offered no direct tools; a call's fixed part (instructions and
+tools) is not counted in its size, only the values; the plan keeps no record of what ran beyond the task list.
 
 ### Tools and the action policy
 

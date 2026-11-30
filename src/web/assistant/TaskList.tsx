@@ -10,9 +10,9 @@ import { attempt, calls } from "../api.ts";
 
 // ── Task list ────────────────────────────────────────────────────────────────
 
-const status_words: Record<TaskStatus, string> = { todo: "to do", doing: "doing", done: "done", skipped: "skipped" };
+const status_words: Record<TaskStatus, string> = { todo: "to do", doing: "doing", waiting: "waiting", done: "done", failed: "failed", skipped: "skipped" };
 
-const status_tones: Record<TaskStatus, string> = { todo: "none", doing: "warn", done: "good", skipped: "none" };
+const status_tones: Record<TaskStatus, string> = { todo: "none", doing: "warn", waiting: "warn", done: "good", failed: "bad", skipped: "none" };
 
 export function task_list_summary(steps: TaskStep[]): string {
   const closed = steps.filter((each) => !is_open(each)).length;

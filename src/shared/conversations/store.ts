@@ -126,7 +126,7 @@ export const conversations_feature = define_feature({
     },
     set_conversation_task_list: {
       description:
-        "Replaces the assistant's task list in a conversation, the steps it keeps for the job in hand, and gives back what was kept; an empty list clears it. Each step has its text, a status (todo, doing, done or skipped) and a short note.",
+        "Replaces the assistant's task list in a conversation, the steps it keeps for the job in hand, and gives back what was kept; an empty list clears it. Each step has its text, a status (todo, doing, waiting, done, failed or skipped) and a short note.",
       params: [conversation_param, { name: "steps", schema: set_task_list_tool.parameters.properties.steps }],
     },
   },
