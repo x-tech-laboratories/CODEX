@@ -8,6 +8,8 @@ the same loop of thinking, acting and reviewing, with the steps a mode has no us
 **Code:** not built as modes yet. [The roadmap](../../3-roadmap.md) says what exists; the parts that do
 (conversations, plan-first runs, jobs, the action policy) are on their own pages.
 
+![Modes and the loop](../../diagrams/architecture/modes-1.png)
+
 ## The three modes
 
 | Mode                  | When                                                                    | Memory it works with                                                    | What it does                                                                                                           |

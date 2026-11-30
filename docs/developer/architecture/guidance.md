@@ -10,6 +10,8 @@ entries, never copies.
 `src/shared/prompts/prompts.json`, `src/web/guidance/GuidancePage.tsx`, `GuidanceField.tsx`. Built 2026-11-30; guidance
 became entries the same day, step 5 of [the roadmap](../../3-roadmap.md#long-term-memory).
 
+![Guidance](../../diagrams/architecture/guidance-1.png)
+
 ## The entry type
 
 `entry.ts` registers `guidance` with the entries ([Entries](entries.md#types)).

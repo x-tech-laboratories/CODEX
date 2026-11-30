@@ -10,6 +10,8 @@ and reads entries for drawing; every write is an entries call.
 **Code:** `src/shared/graph/` (`entity.ts`, `records.ts`, `reading.ts`, `store.ts`), `src/shared/entries/`,
 `src/shared/policy/policy.ts`, `src/shared/maintenance/tidy_job.ts`, `src/web/graph/`
 
+![The knowledge graph](../../diagrams/architecture/the-knowledge-graph-1.png)
+
 Built 2026-11-26 on [doc 4](../../4-merge-with-x-context.md)'s "Knowledge graph", and moved onto the entries on
 2026-11-30, step 3 of [the long term memory plan](../../3-roadmap.md#long-term-memory).
 

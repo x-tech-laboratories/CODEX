@@ -8,6 +8,8 @@ heavy, stay outside it as items that entries point to. The graph is a drawing of
 **Code:** `src/shared/entries/` ([Entries](entries.md)), with each type's behaviour in its own feature. [The roadmap](../../3-roadmap.md) says
 which parts are built; until a part is, the page for that part describes the code that still runs.
 
+![Long term memory](../../diagrams/architecture/long-term-memory-1.png)
+
 Memory has two halves:
 
 - **Short term memory** is what a mode holds while it works: the global conversation, or an action's goal, plan and
