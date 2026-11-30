@@ -18,7 +18,7 @@ Each step is a pull request that leaves the app working.
 
 | Step | What                                                                                                                         | Status                |
 | ---- | ---------------------------------------------------------------------------------------------------------------------------- | --------------------- |
-| 1    | The `entries` feature: the four tables, the type registry, the calls, History, sync, the policy levels                     | being built           |
+| 1    | The `entries` feature: the four tables, the type registry, the calls, History, sync, the policy levels                     | built 2026-11-30      |
 | 2    | `context` as an entry, so every later type can belong to one                                                               | not started           |
 | 3    | `entity` and links on entries; the graph views read entries; item nodes, rule and similarity links and Suggest links removed | not started           |
 | 4    | `memory` with references, the reference and restatement checks, and recall widened to entries                              | not started           |
