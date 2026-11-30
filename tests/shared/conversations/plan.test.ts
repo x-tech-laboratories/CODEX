@@ -2,7 +2,20 @@
 // references resolved through each step's declared output, and each step's fresh call sized before it runs.
 import { describe, expect, it } from "vitest";
 
-import { check_plan, deepest_plan, most_plan_steps, plan_waves, refused_plan_text, shape_schema, step_tokens, type Plan, type PlanOffer } from "../../../src/shared/conversations/plan.ts";
+import {
+  check_plan,
+  deepest_plan,
+  most_plan_steps,
+  plan_waves,
+  planner_example,
+  planner_instructions,
+  refused_plan_text,
+  set_plan_tool,
+  shape_schema,
+  step_tokens,
+  type Plan,
+  type PlanOffer,
+} from "../../../src/shared/conversations/plan.ts";
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -386,5 +399,34 @@ describe("sizes, schemas and the words a refused plan goes back with", () => {
 
   it("lists every problem under one line saying to send the whole plan again", () => {
     expect(refused_plan_text(["One.", "Two."])).toBe("The plan was not kept. Fix every one of these, then send the whole plan again:\n- One.\n- Two.");
+  });
+});
+
+// ── Planner ──────────────────────────────────────────────────────────────────
+
+describe("the planner's instructions", () => {
+  it("shows a worked example the checker itself keeps", () => {
+    expect(check_plan(planner_example, { agents: ["mail", "calendar"], calls: [] }).problems).toEqual([]);
+  });
+
+  it("names each offered specialist with its use, puts the references' braces back and holds the example", () => {
+    const text = planner_instructions([
+      { label: "x_tasks", use: "the user's tasks in X-Tasks" },
+      { label: "trilium", use: "notes in Trilium" },
+    ]);
+
+    expect(text).toContain("- x_tasks: the user's tasks in X-Tasks\n- trilium: notes in Trilium");
+    expect(text).toContain("{{step.field}}");
+    expect(text).toContain(JSON.stringify(planner_example));
+    expect(text).not.toMatch(/\{(agents|open|close|example)\}/);
+  });
+
+  it("says none when no specialist is offered", () => {
+    expect(planner_instructions([])).toContain("by label:\n- none\n");
+  });
+
+  it("offers set_plan with only a list of steps, which check_plan reads", () => {
+    expect(set_plan_tool.parameters.required).toEqual(["steps"]);
+    expect(set_plan_tool.parameters.properties.steps.maxItems).toBe(most_plan_steps);
   });
 });
