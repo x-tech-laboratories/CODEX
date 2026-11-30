@@ -14,8 +14,8 @@ What [doc 4](../../4-merge-with-x-context.md) and [doc 5](../../5-long-term-memo
 ## Long term memory
 
 [Doc 5](../../5-long-term-memory.md), decided 2026-11-30, comes before what is left of doc 4. Everything CODEX keeps
-becomes a typed, linked entry; items stay pointers outside memory and off the graph. Each page it changes carries a
-"Planned: long term memory" section.
+becomes a typed, linked entry; items stay pointers outside memory and off the graph. [Long term memory](long-term-memory.md) holds the whole design, and each page it changes carries a "Planned: long term
+memory" section.
 
 | Step | Still to do                                                                                   | Page                                                    |
 | ---- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
