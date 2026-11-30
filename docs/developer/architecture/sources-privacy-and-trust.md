@@ -20,8 +20,11 @@ page.
 | `send_to_hosted` | its items may reach a hosted engine                                    |
 | `trusted`        | reading its items does not mark the run as having read outside content |
 
-- They are kept by plugin id in the synced `source_marks` setting. Each app read through the item calls is kept by its
-  own key, `codex.items/app.<id>` (see [Apps answering the item calls](collectors.md#apps-answering-the-item-calls)).
+- They are kept by plugin id in the synced `source_marks` setting. The items of each connection that answers the item
+  calls are kept by their own key, `codex.items/app.<id>` (see [Connections' items](collectors.md#connections-items)),
+  apart from its tools' marks under `codex.mcp/mcp_<id>` ([Tool plugins](tool-plugins.md#connections)); a connection
+  reached off this computer counts as sending its tools' arguments outside. Removing a connection removes its items'
+  marks.
 - They are set with `set_source_mark`, which answers only the page.
 
 ## Local or hosted
@@ -74,7 +77,9 @@ How the column is used:
 ## Settings only the user may change
 
 The settings that keep the user in charge are `user_only_settings` in `page_api.ts`: `action_policy`, `source_marks`,
-`engine`, `embedder`, `hosted_log.keep_days`, `plugins` and `item_sources`. They are written only from the page.
+`engine`, `embedder`, `hosted_log.keep_days`, `plugins`, `mcp_servers` (the connections) and `item_sources` (the apps
+read over REST before connections, taken into `mcp_servers` when that is next written), among others. They are written
+only from the page.
 
 | Path        | How it is held                                                                                                                                                                                                                        |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

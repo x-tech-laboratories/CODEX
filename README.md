@@ -372,8 +372,10 @@ reading only and sending outside:
   `GET <address>/search?q=<query>&format=json`, with no cookies or key, and gives the assistant the first eight
   results' titles, addresses and snippets. With no endpoint set the tool is not offered.
 
-**MCP servers** give the assistant the tools of any MCP server, through the bundled **MCP servers** plugin. Under
-**Settings → Plugins**, choose **Add an MCP server…**, give it a name, and either:
+**Connections** connect an app once, by its MCP server: the assistant gets its tools, and when the app answers the
+X-Tech item calls, as every X-app does, CODEX reads its items too (see [Connections' items](#collectors) below). So
+adding X-Fitness, X-Budget or any X-app is giving its MCP address. Under **Settings → Plugins**, choose
+**Add a connection…**, give it a name, and either:
 
 - **A command on this computer (stdio):** the program that starts the server, by its full path or a name on the
   `PATH`, its arguments one a line, and the names of any variables of CODEX's own it needs, such as `GITHUB_TOKEN`. It
@@ -384,18 +386,21 @@ reading only and sending outside:
   device…** in its dialog shows the program, its arguments and the variables passed, and runs it here instead once you
   confirm. A server that exits or stops answering gives a plain error, with the last of what it wrote, and never
   stops CODEX; one left unused for two minutes is stopped and started again when next needed.
-- **An address (streamable HTTP):** where it answers MCP, such as `https://mcp.example.org/mcp`, and a bearer token if
-  it needs one, kept like a plugin's key: never shown again, and kept when you save without typing a new one.
+- **An address (streamable HTTP):** where it answers MCP (an X-app answers at `/api/mcp`, such as
+  `https://tasks.example.org/api/mcp`), and a bearer token if it needs one, such as one made on an X-app's account page,
+  kept like a plugin's key: never shown again, and kept when you save without typing a new one. A read-only token gives
+  the app's items and its read-only tools alone.
 
-CODEX lists the server's tools as you add it (and on **Refresh**), so a server that does not answer is not added. A
+CODEX lists the server's tools as you add it (and on **Refresh**), so a server that does not answer is not added. The
+item calls among them are not offered as tools: they are how CODEX reads the app's items. A
 tool the server marks read-only runs at once; every other tool counts as changing something and asks you first until
 you set another level under **Action policy**. A command's tools, and those of a server on a loopback address, stay on
 this computer; any other server's tools send what they are given outside. Each server is a tool plugin of its own with
 its own **May be sent to a hosted engine**, **Trusted content** and **May be used after reading private sources**, can be turned off whole with its **On**
 switch, and each of its tools on its own. Its tools are named after it, such as `mcp_files__read_file`, so a server
 cannot take the place of CODEX's own calls, and what it says of its tools and what they give back reach the model fenced
-as outside data, its descriptions clipped. Adding, changing, refreshing and removing a server, above all the command it
-runs, are yours alone: only CODEX's own page can do them, and the servers sync only between your own devices.
+as outside data, its descriptions clipped. Adding, changing, refreshing and removing a connection, above all the command
+it runs, are yours alone: only CODEX's own page can do them, and the connections sync only between your own devices.
 
 A tool plugin of your own is a folder plugin, like a collector, providing `tools`: a label and a list of tools, each a
 name, a plain-words description, a JSON Schema for its arguments, `changes` and `sends_outside`, answered by
@@ -404,9 +409,9 @@ outside; descriptions are shown to the engine fenced as outside data unless the 
 `description` says what the plugin as a whole is for, which its specialist's `ask_` tool shows.
 
 The assistant's settings, the marks, the engine and embedder in use, every plugin's settings, the tool plugins' marks,
-which of their tools are offered and at what level, and the apps read through the item calls can be changed only on
-CODEX's own page; a token or an MCP client can read them, with keys hidden, but not change them. The same holds for the
-MCP servers, their addresses, tokens and commands.
+which of their tools are offered and at what level can be changed only on CODEX's own page; a token or an MCP client
+can read them, with keys hidden, but not change them. The same holds for the connections, their addresses, tokens and
+commands.
 
 ## Collectors
 
@@ -418,31 +423,31 @@ MCP servers, their addresses, tokens and commands.
 | Firefox bookmarks | bookmarks found by title or address, and each bookmark folder to follow | the Firefox profile folder, or nothing for Firefox's default profile |
 | Web links | web pages typed in by address and title | nothing |
 | Email     | emails sent from Thunderbird with the X-Mail add-on, as `mid:` links keyed by their Message-ID | nothing here; the add-on has its own options |
-| Apps answering the item calls | the items of any app that answers the X-Tech item calls, such as another X-app, opening by the app's own links | each app under **Apps**: a name, its address and a read-only token |
+| Connections' items | the items of any connection that answers the X-Tech item calls, such as any X-app, opening by the app's own links | each app under **Connections**: its MCP address and a token |
 
 Files reads the disk of the machine its server or daemon runs on, so on a server it finds the server's files. Firefox
 bookmarks runs in the desktop app alone: it reads a copy of the profile's `places.sqlite`, since Firefox keeps the file
 locked, and what it brings syncs to the server and other devices like anything else.
 
-**Apps answering the item calls.** Every X-app answers the same four read-only calls about its items
-(`list_item_kinds`, `search_items`, `get_items`, `list_item_changes`), and an app whose items hold longer text a fifth
-(`get_item_texts`), so any of them, and any other app that answers
-them, becomes a source with no plugin of its own: under **Settings → Plugins**, **Add an app…** takes a name, the app's
-address (such as `https://tasks.example.org`) and a read-only token made on that app's account page, and saves it only
-once the app answers. Each app is then a collector of its own, named as you named it, with the kinds the app gave,
-its own row to change its address or token, see whether it answers now, or remove it, and its own **May be sent to a
-hosted engine** and **Trusted content** switches. CODEX only ever reads it, calling those calls and nothing else:
-it searches with `search_items`, and a refresh asks `list_item_changes` for what changed since the last refresh, so
-only changed items are read again; an item the app deleted is marked missing. The token is kept like a plugin's key:
-never shown to the page, the API, MCP or a settings export, and never in a message. The index gets each item's full
-text where the app answers the optional fifth call, `get_item_texts`, for a kind that says `has_text`, read again only
-once the item's `changed_at` moved, and otherwise its snippet; the text stays in this device's index and never reaches
-the synced store. Removing an app leaves the items it brought in their contexts as last seen.
+**Connections' items.** Every X-app answers the same four read-only calls about its items (`list_item_kinds`,
+`search_items`, `get_items`, `list_item_changes`), and an app whose items hold longer text a fifth (`get_item_texts`),
+over its MCP server like every other call. So a connection whose tools include them, any X-app or any other app that
+answers them, is a source of items with no plugin of its own: a collector named as you named the connection, with the
+kinds the app gave, shown in the connection's row with the items' own **May be sent to a hosted engine** and **Trusted
+content** switches (apart from its tools' marks). CODEX reads its items through those calls and nothing else: it
+searches with `search_items`, and a refresh asks `list_item_changes` for what changed since the last refresh, so only
+changed items are read again; an item the app deleted is marked missing. The index gets each item's full text where the
+app answers `get_item_texts` for a kind that says `has_text`, read again only once the item's `changed_at` moved, and
+otherwise its snippet; the text stays in this device's index and never reaches the synced store. Removing a connection
+leaves the items it brought in their contexts as last seen. An app added for its items alone before connections (the
+older **Apps** rows) shows as a connection at its address with `/api/mcp` added, keeping its items and marks; press
+**Refresh** in its row to list its other tools.
 
 **X-Tasks, both ways.** X-Tasks answers the item calls too, so it can be read either way. The **X-Tasks** collector
-above knows X-Tasks: it offers tags and tasks with subtasks to follow, and indexes a
-task's whole notes. Use it for X-Tasks. Use **Add an app…** for any X-app with no collector of its own; an X-Tasks
-added that way searches and refreshes tasks and indexes their whole notes, but follows nothing. The two keep their items apart (`x-tasks:<id>` and `app.<name>:<id>`), so nothing moves from one to the other.
+above knows more than the item calls say: it offers tags and tasks with subtasks to follow, gives a task's tags by
+path and links a task to its parent. Use it for X-Tasks' items. An X-Tasks connection gives the assistant its tools,
+and searches, refreshes and reads tasks, but follows nothing. The two keep their items apart (`x-tasks:<id>` and
+`app.<name>:<id>`), so nothing moves from one to the other.
 
 A collector of your own is a plugin in a subfolder of the plugins folder (`plugins_folder` in the server's config, or
 `plugins/` in the desktop app's profile) whose `package.json` names its built server entry under

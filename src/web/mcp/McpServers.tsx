@@ -121,15 +121,17 @@ function AddServerDialog({ on_close }: { on_close: () => void }) {
 
 const item_calls = new Set(["list_item_kinds", "search_items", "get_items", "list_item_changes", "get_item_texts"]);
 
-// What it brings as a source of items: its kinds, their own marks and the guidance for its specialist.
+// What it brings as a source of items: its kinds and their own marks, and the guidance for its specialist when it has no
+// other tools, whose own guidance field reaches the same specialist.
 function ServerItems({ server, items }: { server: McpServerSummary; items: NonNullable<McpServerSummary["items"]> }) {
+  const other_tools = server.tools.filter((tool) => !item_calls.has(tool.name)).length;
   return (
     <>
       <SettingRow label="Items" hint={`It answers the X-Tech item calls, so its items can be found, kept in contexts and checked. ${server.runs_here ? "" : "They are read only where it runs. "}CODEX keeps only pointers to them.`}>
         <span>{items.kinds.length ? items.kinds.map((each) => each.label).join(", ") : "No kinds of item"}</span>
       </SettingRow>
       <SourceMarks plugin_id={items.mark_key} />
-      <GuidanceField source={items.collector} />
+      {other_tools === 0 || !server.enabled || !server.runs_here ? <GuidanceField source={items.collector} /> : null}
     </>
   );
 }
@@ -215,7 +217,7 @@ function ServerDialogBody({ server }: { server: McpServerSummary }) {
     });
   return (
     <>
-      <SettingRow label="On" hint="Off, the assistant is offered none of its tools." as_label>
+      <SettingRow label="On" hint={server.items ? "Off, the assistant is offered none of its tools and its items are not read." : "Off, the assistant is offered none of its tools."} as_label>
         <Switch label={`${server.name} on`} checked={server.enabled} on_change={set_on} />
       </SettingRow>
       {server.runs_here ? null : <MoveHere server={server} />}

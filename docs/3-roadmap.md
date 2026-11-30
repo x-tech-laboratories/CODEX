@@ -46,8 +46,11 @@ Gaps found in the design on 2026-11-30, for the owner to action. Each keeps its 
 the architecture: D1 to D4, D6, D7, D10 to D13 and D17; D16 was settled by moving the plan here; D5, D8 and D9 were
 settled by the modes, below. Remove a row when it is settled and write the outcome into the architecture.
 
-Decided but not built: references to apps that answer the item calls without a collector (D6) and refresh of every
-referenced item (D7) come with step 8; the limits on summaries (D13) with step 9; the limits on background questions
+Built: references to apps that answer the item calls without a kept item (D6), on 2026-11-30, when collectors and MCP
+servers became connections: the reference check asks a connection's `get_items`
+([Self-maintenance](developer/architecture/self-maintenance.md#the-built-in-jobs)).
+
+Decided but not built: refresh of every referenced item (D7) comes with step 8; the limits on summaries (D13) with step 9; the limits on background questions
 and their switch (D10) with step 10; the hosted switch for the `user` entry, research permissions and the budgets
 (D11, D12) with step 11.
 

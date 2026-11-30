@@ -86,9 +86,9 @@ only from its own layer and those below (`tests/shared/layers.test.ts` enforces 
 | | `mood/` | The face's mood, fading hourly; never an input to policy or privacy |
 | | `interests/` | The assistant's own web-research topics and findings, kept away from private data |
 | **Plugins** | `collectors/` | The collector contract and host; bundled collectors (X-Tasks, Trilium, links, email) |
-| | `sources/` | One collector per app answering the item calls |
+| | `sources/` | One collector per connection answering the item calls, read as MCP tools |
 | | `embedders/` | The embedder contract |
-| | `tools/`, `mcp/` | Tool plugins and the MCP-server connector, with per-tool levels and marks |
+| | `tools/`, `mcp/` | Tool plugins and the connections (one MCP server per app) with their connector, per-tool levels and marks |
 
 ## Plugins
 
@@ -97,10 +97,10 @@ the plugins folder (`plugins_folder` on the server, `plugins/` in the desktop pr
 
 | Kind | Contract | Bundled | Node-only code |
 | ---- | -------- | ------- | -------------- |
-| Collector | `src/shared/collectors/collector.ts` — search, resolve, read, content, feeds | X-Tasks, Trilium, Web links, Email, Files, Firefox bookmarks, apps answering item calls, plus CODEX's own conversations, blueprints and findings | `src/server/collectors/` (Files, bookmarks) |
+| Collector | `src/shared/collectors/collector.ts` — search, resolve, read, content, feeds | X-Tasks, Trilium, Web links, Email, Files, Firefox bookmarks, connections' items, plus CODEX's own conversations, blueprints and findings | `src/server/collectors/` (Files, bookmarks) |
 | Engine | `src/shared/engines/engine.ts` | Anthropic, OpenAI-compatible, SmartHarness (experimental) | `src/server/engines/` |
 | Embedder | `src/shared/embedders/embedder.ts` | OpenAI-compatible embeddings | `src/server/embedders/` |
-| Tool plugin | `tools`: name, description, schema, `changes`, `sends_outside`, `call()` | Web (`web_fetch`, `web_search`), MCP servers | `src/server/tools/` |
+| Tool plugin | `tools`: name, description, schema, `changes`, `sends_outside`, `call()` | Web (`web_fetch`, `web_search`), connections | `src/server/tools/` |
 
 ## How a reply runs
 
@@ -117,12 +117,12 @@ asks for waits, whatever its level. With many tools, the run offers a core set o
 | --------- | ----------- | --- |
 | CODEX reads | X-Tasks | Bundled collector over its API; follows tags and tasks with subtasks |
 | | Trilium | Bundled collector over ETAPI |
-| | Any X-app | The item calls (`list_item_kinds`, `search_items`, `get_items`, `list_item_changes`, `get_item_texts`) with a read-only token |
+| | Any X-app | A connection to its MCP server: the item calls (`list_item_kinds`, `search_items`, `get_items`, `list_item_changes`, `get_item_texts`) as tools for its items, its other tools for the assistant |
 | | Files, Firefox bookmarks | Local disk; a copy of `places.sqlite` on the desktop |
 | | Email | Pushed in by the X-Mail Thunderbird add-on, keyed by Message-ID |
 | CODEX calls | Anthropic, OpenAI-compatible (Ollama, llama.cpp), SmartHarness | Engines; API keys from a command or a declared file, never stored |
 | | Embedding endpoint | OpenAI-compatible embeddings for search and blueprint recall |
-| | MCP servers (stdio or streamable HTTP) | Tool plugins, per-tool action levels and marks |
+| | Connections: MCP servers (stdio or streamable HTTP) | Tool plugins, per-tool action levels and marks; items when they answer the item calls |
 | | SearXNG, public web | The Web tool plugin, with SSRF guards on every hop |
 | Others call CODEX | REST, OpenAPI | `POST /api/call/<method>`, `GET /api/openapi.json`, bearer tokens |
 | | MCP | `/api/mcp` on the server; `http://127.0.0.1:3922/mcp` from the desktop daemon |
@@ -131,7 +131,7 @@ asks for waits, whatever its level. With many tools, the run offers a core set o
 | Ops | NixOS | `services.codex` (server), `programs.codex` (desktop and declared config), built by X-App's Nix lib from `nix/` |
 | | Sync, backups, accounts | X-App base app: paired peers, daily backups (last 14), passwords, 2FA, tokens |
 
-Settings, marks, engines, plugins, MCP servers and backups restore are **page-only**: tokens and MCP clients can read
+Settings, marks, engines, plugins, connections and backups restore are **page-only**: tokens and MCP clients can read
 them (keys hidden) but never change them, and changes they propose wait for the user.
 
 ## Source layout
