@@ -65,6 +65,11 @@ const identity = fill_each(prompts.conversation.identity, { give_up: give_up_lin
 
 // What the engine is told of CODEX's own calls when it has them itself, or instead the specialists' lines, whose own
 // instructions say how each part works.
+// Who answers the user and how, today and the mood, for a plan's answer step, which is told nothing of tools.
+export function answer_instructions(today: string, mood = ""): string {
+  return [identity.join("\n"), fill(prompts.plan_run.today, { today }), mood].filter(Boolean).join("\n\n");
+}
+
 function identity_of(with_specialists: boolean): string {
   return [...identity, ...(with_specialists ? prompts.conversation.with_specialists : prompts.conversation.own_calls)].join("\n");
 }

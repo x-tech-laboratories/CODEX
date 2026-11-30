@@ -145,11 +145,12 @@ export async function run_specialist(host: SpecialistHost, request: EngineReques
 
 // The request a specialist's engine is given: its instructions, with how to keep the conversation's task list when it
 // keeps one, the brief, and only its plugin's tools or app's calls.
-export function specialist_request(group: SpecialistGroup, host: SpecialistHost, request: string, tools: EngineTools, tools_part: string, list_part = ""): EngineRequest {
+export function specialist_request(group: SpecialistGroup, host: SpecialistHost, request: string, tools: EngineTools, tools_part: string, list_part = "", alone = false): EngineRequest {
   const instructions = specialist_instructions(group, tools_part, { max_rounds: host.max_rounds ?? specialist_limits.max_rounds, max_tool_calls: host.max_tool_calls ?? specialist_limits.max_tool_calls });
   return {
     instructions: list_part ? `${instructions}\n\n${list_part}` : instructions,
-    conversation: [{ role: "user", text: specialist_brief(host.user_message, request) }],
+    // A plan's step is given its brief alone, which names everything it needs; the loop's ask pins the user's words.
+    conversation: [{ role: "user", text: alone ? request : specialist_brief(host.user_message, request) }],
     tools,
     limits: { max_rounds: host.max_rounds ?? specialist_limits.max_rounds },
   };

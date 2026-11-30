@@ -212,17 +212,16 @@ describe("steps", () => {
     ]);
   });
 
-  it("refuses a step with no gives and gives that are not a shape", () => {
+  it("refuses gives that are not a shape", () => {
     const problems = problems_of(
       ending(
-        { id: "a", think: "x" },
         { id: "b", think: "x", gives: "text" },
         { id: "c", think: "x", gives: { a: "string" } },
         { id: "d", think: "x", gives: { a: ["text", "number"] } },
       ),
     );
 
-    expect(problems).toEqual([expect.stringMatching(/Step a needs gives/), expect.stringMatching(/Step b's gives must be an object of named fields/), expect.stringMatching(/gives at gives\.a must be/), expect.stringMatching(/gives at gives\.a must be/)]);
+    expect(problems).toEqual([expect.stringMatching(/Step b's gives must be an object of named fields/), expect.stringMatching(/gives at gives\.a must be/), expect.stringMatching(/gives at gives\.a must be/)]);
   });
 
   it("refuses a call not offered, args that are not an object, parallel out of range or without a loop, and a wrong on_fail", () => {
@@ -514,6 +513,23 @@ describe("the slips a plan is mended of before it is checked", () => {
       ["bills.bills", null, "paid.bills", "name"],
     ]);
     expect(checked.mended).toHaveLength(4);
+  });
+
+  it("gives a step with no gives its result as text, read whole, as Bonsai's plans after the fixes left it out", () => {
+    const bonsai_context = { steps: [{ id: "contexts", agent: "contexts", task: "List the open contexts." }, { id: "reply", answer: "Say what each needs next.", from: ["contexts"] }] };
+    const checked = check_plan(bonsai_context, { ...offer, agents: [...offer.agents, "contexts"] });
+
+    expect(checked.problems).toEqual([]);
+    expect(checked.plan!.steps[0]!.output).toEqual({ fields: { result: "text" } });
+    expect(checked.mended).toEqual([expect.stringMatching(/Step contexts had no gives, so it gives its result as text/)]);
+  });
+
+  it("reads a specialist called think as a think step", () => {
+    const checked = check_plan(ending(read_note, { id: "judge", agent: "think", task: "Say whether {{note.title}} is about tiles.", gives: { tiles: "yes/no" } }), offer);
+
+    expect(checked.problems).toEqual([]);
+    expect(checked.plan!.steps[1]).toMatchObject({ kind: "think", text: "Say whether {{note.title}} is about tiles.", agent: null });
+    expect(checked.mended).toEqual([expect.stringMatching(/Step judge was written as a specialist called think/)]);
   });
 
   it("gives back what is not a plan as it came, and never changes the plan it was given", () => {

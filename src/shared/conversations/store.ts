@@ -15,7 +15,7 @@ import { define_feature } from "../feature.ts";
 import { list_proposals_of } from "../policy/proposals.ts";
 import { list_messages } from "./messages.ts";
 import { migrations } from "./migrations/index.ts";
-import { conversation_of_item, keep_thinking_setting, type AssistantStatus, type Conversation, type ConversationSummary } from "./model.ts";
+import { conversation_of_item, keep_thinking_setting, plan_first_setting, type AssistantStatus, type Conversation, type ConversationSummary } from "./model.ts";
 import { adopt_stray_conversations, conversation_ids_in, conversation_row, delete_conversation_records, rename_conversation_record, summaries_of } from "./records.ts";
 import { find_engine, is_running, run_state, start_run, stop_run_of } from "./run.ts";
 import { conversation_tables } from "./schema.ts";
@@ -130,7 +130,7 @@ export const conversations_feature = define_feature({
       params: [conversation_param, { name: "steps", schema: set_task_list_tool.parameters.properties.steps }],
     },
   },
-  settings: { ...settings_of({ [engine_setting]: "" }, { user_only: true }), ...settings_of({ [keep_thinking_setting]: true }) },
+  settings: { ...settings_of({ [engine_setting]: "" }, { user_only: true }), ...settings_of({ [keep_thinking_setting]: true, [plan_first_setting]: false }) },
   // Every conversation kept before conversations were items, and any a device still on that shape syncs in, becomes one.
   on_open: (database) => void adopt_stray_conversations(database),
   after_write: (database) => void adopt_stray_conversations(database),
