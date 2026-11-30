@@ -53,7 +53,7 @@ in the next open conversation, or with a notification from the background.
 | Type          | Holds                                                                  | Its attributes                                                                                 | Page                                                    |
 | ------------- | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
 | `context`   | a project or area in the tree rooted at Global; its body says its purpose | parent, position, archived; the tree is these attributes, not links; Global has a fixed id     | [Contexts and items](contexts-and-items.md)             |
-| `memory`    | meta information about items, as in the example                        | none beyond the common ones                                                                    |                                                         |
+| `memory`    | meta information about items, as in the example                        | none beyond the common ones                                                                    | [Entries](entries.md#memory)                            |
 | `entity`    | a person, organisation, topic, place or other thing                    | kind, other names, and the moods it carries with their strengths ([Mood](mood.md))                                                                              | [The knowledge graph](the-knowledge-graph.md)           |
 | `guidance`  | how the assistant should work, and the conventions the user keeps      | its kind (instruction or convention); its target (general, linking, or a named plugin). Which context it applies in is its `part_of` link, as for every type | [Guidance](guidance.md)                                 |
 | `blueprint` | a workflow the user taught                                             | applies when, steps, retired                                                                   | [Blueprints](blueprints.md)                             |
@@ -115,7 +115,7 @@ with `entries`.
 | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `entries`          | type, title, a short Markdown body, its attributes as one JSON object checked against the shape its type registered, and the common columns below                     |
 | `entry_links`      | a typed link between two entries (`about`, `related_to`, `part_of`, `depends_on`, `same_as`), an optional label, the common columns, and from when until when it held |
-| `entry_references` | an entry, an item id, a few words on what the item is to the entry, and whether the item was found when last checked                                                   |
+| `entry_references` | an entry, an item id, a few words on what the item is to the entry, whether the item was found when last checked, and what of the item the entry's body repeats |
 
 Common columns: who made it (`user`, `rule`, `engine` with its model, `program`), its evidence, its status (`proposed`,
 `accepted`, `rejected`), and the sources its maker had read. Screening for hosted engines and the fencing of outside

@@ -1,4 +1,4 @@
-// The six maintenance jobs, each a cheap check that says how much work there is without calling a model or any app,
+// The eight maintenance jobs, each a cheap check that says how much work there is without calling a model or any app,
 // and a run that does at most its budget's worth. Entities that look like one are only proposed to be joined, and
 // research writes what it found under the action policy. No job writes to another app.
 
@@ -16,6 +16,7 @@ import type { MaintenanceKey } from "./model.ts";
 import { type MaintenanceJob, count_words, done } from "./work.ts";
 import { tidy_job } from "./tidy_job.ts";
 import { digest_job } from "./digest.ts";
+import { reference_job, restatement_job } from "./memory_checks.ts";
 
 // ── 0. Refresh ───────────────────────────────────────────────────────────────
 
@@ -69,6 +70,8 @@ export const job_work: Record<MaintenanceKey, MaintenanceJob> = {
   refresh: refresh_job,
   index: index_job,
   embed: embed_job,
+  references: reference_job,
+  restatements: restatement_job,
   tidy: tidy_job,
   research: research_job,
   digest: digest_job,

@@ -34,5 +34,11 @@ export const migrations: DrizzleMigration[] = [
     "statements": [
       "CREATE TABLE `entry_decisions` (\n\t`id` text PRIMARY KEY,\n\t`target` text NOT NULL,\n\t`target_id` text NOT NULL,\n\t`made_by` text NOT NULL,\n\t`rule` text DEFAULT '' NOT NULL,\n\t`engine` text DEFAULT '' NOT NULL,\n\t`model` text DEFAULT '' NOT NULL,\n\t`decision` text NOT NULL,\n\t`decided_at` text NOT NULL\n);"
     ]
+  },
+  {
+    "name": "20261130215214_reference_restates",
+    "statements": [
+      "ALTER TABLE `entry_references` ADD `restates` text DEFAULT '' NOT NULL;"
+    ]
   }
 ];

@@ -111,8 +111,9 @@ The graph's specialist, `ask_graph`, holds every entries call an engine is offer
 `restore_entry`, `remove_entry`, `link_entries`, `unlink_entries`, `add_entry_reference` and
 `remove_entry_reference` ([Specialists](specialists.md)).
 
-- Its prompt (`own_guidance.memory` and `own_guidance.graph` in `prompts.json`) states the boundary: an entry never says
-  what an item contains, whether a task is done or a date its app holds; it references the item instead. It says to
+- Its prompt (`own_guidance.memory` and `own_guidance.graph` in `prompts.json`) states the boundary, filled in from
+  `memory.boundary`: an entry never says what an item says, whether a task is done, or a date or schedule its app
+  holds; it references the item instead and reads it from its app when acting on it. It says to
   search before adding, that adding an entity gives back the one already known, and that each write follows the action
   policy for its type.
 - It is given the user's linking guidance whole, as its user guidance; a run without specialists is given it shortened
@@ -168,9 +169,12 @@ The selected entry shows beside the drawing:
 - Accept and Reject while it is proposed;
 - its links, with who made each and its evidence, and Accept and Reject on proposals, Close and Remove;
 - the items it references, each opening where it opens anywhere else: a conversation in the pane, a blueprint on its
-  page, any other item in its own app;
+  page, any other item in its own app, marked Missing, Not checked or Restates (with what it repeats) by the reference
+  and restatement checks ([Self-maintenance](self-maintenance.md#the-built-in-jobs));
 - a link to another entry, picked through `search_index`;
-- for an entity: Rename (its name and other names), Remove, Join with another and Undo join.
+- for an entity: Rename (its name and other names), Remove, Join with another and Undo join;
+- for a memory: Change (title and body), Retire or Bring back, Remove, and Remove on each reference with a form to
+  reference an item; the Memory page shows the same panel beside its list ([Entries](entries.md#memory)).
 
 A selected link shows its two ends with the same buttons. Activating a context's node opens its page; any other entry
 shows in the panel.

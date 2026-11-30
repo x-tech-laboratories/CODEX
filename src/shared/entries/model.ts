@@ -17,7 +17,7 @@ export type EntryLinkType = (typeof entry_link_types)[number];
 // Links that read the same either way round.
 export const symmetric_entry_link_types: ReadonlySet<EntryLinkType> = new Set(["related_to", "same_as"]);
 
-// The type every entry about a group of items starts as, with no attributes of its own.
+// The type of an entry saying what a group of items is for, with no attributes beyond the common ones.
 export const memory_type = "memory";
 
 // ── Caps ─────────────────────────────────────────────────────────────────────
@@ -128,6 +128,8 @@ export interface EntryReference {
   // Whether the item was found when it was last checked: null until it is checked.
   found: boolean | null;
   checked_at: string;
+  // What of the item the entry's body repeats, such as its state or a date its app holds; empty when nothing.
+  restates: string;
   created_at: string;
 }
 

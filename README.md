@@ -92,8 +92,16 @@ CODEX is moving what it knows into entries: short, typed notes of its own, such 
 tasks and notes is for, linked to each other and pointing at the items in their apps by id rather than copying them.
 Each says who made it and where it came from. What you write is yours at once; what another program writes through a
 token or MCP is proposed for you to accept or reject; the assistant's changes follow the action policy, with a level
-for each kind of entry under **Settings → Action policy**. Entries keep their history and sync like the rest. No page
-shows them yet; the API and MCP offer their calls.
+for each kind of entry under **Settings → Action policy**. Entries keep their history and sync like the rest; the API
+and MCP offer their calls.
+
+**Memory** in the sidebar lists your memories. Choose one to see it beside the list as the Graph page shows an entry:
+change its title and body, retire it or bring it back, remove it, link it, and see the items it references, each marked
+**Missing** when its app no longer has it, **Not checked** when CODEX keeps no pointer to it, or **Restates** when the
+memory repeats the item's state, a date its app holds or a run of its words, which is for you to trim. Reference an
+item by finding it or typing its id. When you write to the assistant, the memories and other entries that match your
+message in the context you have open go with it, each naming its items by id and title only, so the assistant reads
+an item from its app before acting on it; a note above the reply names them.
 
 ## The assistant
 
@@ -266,7 +274,8 @@ no call to the engine while nothing changed.
   which calls no model and no app; a job with nothing to do does not run, and Settings shows why it last did nothing
   and how many times today it looked.
 - **Maintenance** lists the built-in jobs, which can be turned off but not removed: **Refresh the index**, **Embed
-  documents**, **Tidy the graph** (proposing to join entities of one kind that share a name), **Research interests** (off until you turn it on; see **Curiosity** below)
+  documents**, **Check references** and **Check restatements** (marking what memories reference, as on the Memory page;
+the digest says what they flagged), **Tidy the graph** (proposing to join entities of one kind that share a name), **Research interests** (off until you turn it on; see **Curiosity** below)
   and a **Daily digest**: one Inbox entry a day saying what
   background work did and what waits for you, written without a model, and none when there is nothing to say.
 - **Budgets.** Each job has its runs a day, the most it handles in one run and its longest run; Research interests

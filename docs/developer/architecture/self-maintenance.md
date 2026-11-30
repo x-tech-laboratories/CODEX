@@ -3,23 +3,26 @@
 [How CODEX is put together](../architecture.md) › [The assistant](assistant.md)
 
 CODEX's own upkeep runs as built-in background jobs: refreshing items, keeping the search index and its vectors up to
-date, proposing to join entities that look like one, researching interests and writing a daily digest. The user can
+date, checking what long term memory references, proposing to join entities that look like one, researching interests
+and writing a daily digest. The user can
 turn each on or off and budget it, but not remove it.
 
-**Code:** `src/shared/maintenance/` (`model.ts`, `loop.ts`, `jobs.ts`, `tidy_job.ts`, `research.ts`), `src/shared/policy/policy.ts`,
+**Code:** `src/shared/maintenance/` (`model.ts`, `loop.ts`, `jobs.ts`, `memory_checks.ts`, `tidy_job.ts`, `research.ts`), `src/shared/policy/policy.ts`,
 `src/web/jobs/BackgroundSettings.tsx`. Built 2026-11-27 on [doc 4](../../4-merge-with-x-context.md)'s step 7.
 
 ![Self-maintenance](../../diagrams/architecture/self-maintenance-1.png)
 
 ## The built-in jobs
 
-Six jobs live in `model.ts`, apart from the jobs the assistant makes.
+Eight jobs live in `model.ts`, apart from the jobs the assistant makes.
 
 | Job                             | Where         | What it does                                                                                                                                                                                                                                                                                                                                                  |
 | ------------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `refresh` Refresh items       | chosen device | `refresh_items` for every context, through the assistant host's call so History and every page hear of it. Runs every `refresh_minutes` minutes on a clock of its own (`every_minutes`), which `run_due_jobs` looks at each minute instead of the tick. The desktop's "Items gone" notice hears its report through `on_refreshed`.                  |
 | `index` Refresh the index     | every device  | `sync_documents` with at most `items_per_run` items' text read from their apps (`get_item_texts` for an app read through the item calls). Its check, `count_out_of_step`, compares the store's documents with the index without asking any app.                                                                                                       |
 | `embed` Embed documents       | every device  | `embed_pending` with at most `items_per_run` pieces. Its check counts pieces without a vector from the embedder in use, leaving out those it may not be sent.                                                                                                                                                                                             |
+| `references` Check references | chosen device | The reference check (`memory_checks.ts`): for each reference of an entry in use and not rejected, `found` is 1 when CODEX keeps the item and its last refresh did not mark it missing, 0 when it did, and empty with no `checked_at` when CODEX keeps no pointer to the item, which is reported as not checked. A reference is written only when that changes, so History keeps a version only then. What it flagged goes in the run's `applied`, so the digest says it. No model call, no app asked. |
+| `restatements` Check restatements | chosen device | The restatement check (`memory_checks.ts`): for each reference to an item CODEX keeps, `restated` compares the entry's body with the item's state, the dates in what its app gave (`YYYY-MM-DD`) and its text (its snippet and what this device's index read from its app), and writes what the body repeats into the reference's `restates`: the state as a whole word, each date, and the first run of at least `copied_words` (8) words in a row, whole. Empty when it repeats nothing; written only when that changes. A reference to any other item is not compared. No model call. |
 | `tidy` Tidy the graph         | chosen device | Proposes `same_as` between two accepted entities of one kind sharing a name or other name, such as two devices made apart: an entry link made by the rule `same_name` under an id every device gives alike (`same_name_link_id`), waiting for the user, never twice and never once rejected ([Joining entities](the-knowledge-graph.md#joining-entities)). No model call. |
 | `research` Research interests | chosen device | Off until turned on; calls a model. For the accepted interest researched longest ago, an isolated background run (see [Curiosity](curiosity.md)) in the conversation `research-<interest id>`, within its model calls and tokens a day and `web_requests_per_run`.                                                                                           |
 | `digest` Daily digest         | chosen device | Once a day, plain lines (`digest_lines`) of what each job applied and proposed since the last digest, failures, budgets used up, and how much waits in the Inbox. Kept as the run's `applied`, listed in the Inbox as kind `digest` until set aside. Nothing to say, no entry.                                                                          |
