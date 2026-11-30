@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { migrate } from "@x-tech-laboratories/x-app/sql";
 
+import { put_context } from "../../../src/shared/contexts/records.ts";
 import { bind_methods, features, open_store, sync_engine } from "../../fixtures/store.ts";
 
 // A database as CODEX kept it before conversations were items: one conversation per context, keyed by its id, and
@@ -19,8 +20,9 @@ function add_old_message(database: DatabaseSync, conversation_id: string, role: 
   database.prepare("INSERT INTO conversation_messages (id, conversation_id, role, text, sources, created_at) VALUES (?, ?, ?, ?, ?, ?)").run(`${conversation_id}-${created_at}`, conversation_id, role, text, role === "user" ? "[]" : '["*"]', created_at);
 }
 
+// A context as the store keeps it now, under the id the old conversation was keyed by.
 function add_old_context(database: DatabaseSync, id: string, name: string): void {
-  database.prepare("INSERT INTO contexts (id, name, created_at) VALUES (?, ?, ?)").run(id, name, "2026-11-20T00:00:00.000Z");
+  put_context(database, { id, name, created_at: "2026-11-20T00:00:00.000Z" });
 }
 
 describe("moving to conversations as items", () => {

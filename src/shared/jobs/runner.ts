@@ -11,7 +11,8 @@ import { asc, eq, inArray } from "@x-tech-laboratories/x-app/drizzle";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 import { text_hash } from "@x-tech-laboratories/x-app/text_index";
 
-import { context_items, contexts, items } from "../contexts/schema.ts";
+import { context_items, items } from "../contexts/schema.ts";
+import { contexts } from "../contexts/tree.ts";
 import { assistant_host } from "../host.ts";
 import { conversation_item_id } from "../conversations/model.ts";
 import { add_conversation_record, has_conversation, rename_conversation_record } from "../conversations/records.ts";

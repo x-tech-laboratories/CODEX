@@ -31,7 +31,7 @@ import {
   type EntryRow,
 } from "./records.ts";
 import { entries, entry_attributes, entry_links, entry_references } from "./schema.ts";
-import { checked_attributes, entry_type } from "./types.ts";
+import { checked_attributes, entry_type, guard_own_calls } from "./types.ts";
 
 // ── Who decides ──────────────────────────────────────────────────────────────
 
@@ -88,13 +88,17 @@ export interface NewEntry {
   evidence_excerpt?: string;
   sources?: string[];
   is_fixed?: boolean;
+  // When it was made; now unless given, such as for a row carried over from an older table.
+  created_at?: string;
 }
 
 // Writes an entry's attributes as the object given: each changed key's row set, each key no longer there removed. A row's
 // id is the entry's and the key's, so two devices setting one attribute make one row, and different attributes merge.
-function write_attributes(database: SqlDatabase, entry_id: string, next: Record<string, unknown>): void {
+// Gives back whether any row changed.
+function write_attributes(database: SqlDatabase, entry_id: string, next: Record<string, unknown>): boolean {
   const db = drizzle_of(database);
   const current = attributes_of(database, [entry_id]).get(entry_id) ?? {};
+  let changed = false;
   for (const [key, value] of Object.entries(next)) {
     const json = JSON.stringify(value);
     if (key in current && JSON.stringify(current[key]) === json) continue;
@@ -102,13 +106,41 @@ function write_attributes(database: SqlDatabase, entry_id: string, next: Record<
       .values({ id: `${entry_id}:${key}`, entry_id, key, value: json })
       .onConflictDoUpdate({ target: entry_attributes.id, set: { value: json } })
       .run();
+    changed = true;
   }
-  for (const key of Object.keys(current)) if (!(key in next)) db.delete(entry_attributes).where(eq(entry_attributes.id, `${entry_id}:${key}`)).run();
+  for (const key of Object.keys(current)) {
+    if (key in next) continue;
+    db.delete(entry_attributes).where(eq(entry_attributes.id, `${entry_id}:${key}`)).run();
+    changed = true;
+  }
+  return changed;
+}
+
+// Sets the attributes given key by key, a key given as null removed, and checks what results whole against the type;
+// the entry's own row is left as it is, for its feature to stamp when it counts as a change. Gives back whether any
+// attribute changed.
+export function set_entry_attributes(database: SqlDatabase, id: string, changes: Record<string, unknown>): boolean {
+  const row = entry_row(database, id);
+  const merged: Record<string, unknown> = { ...attributes_of(database, [row.id]).get(row.id) };
+  for (const [key, value] of Object.entries(changes)) {
+    if (value === null) delete merged[key];
+    else merged[key] = value;
+  }
+  return write_attributes(database, row.id, checked_attributes(entry_type(row.type), merged));
+}
+
+// Deletes an entry's row with its attributes, links and references, whatever its type.
+export function delete_entry_rows(database: SqlDatabase, id: string): void {
+  const db = drizzle_of(database);
+  db.delete(entry_links).where(or(eq(entry_links.from_id, id), eq(entry_links.to_id, id))).run();
+  db.delete(entry_references).where(eq(entry_references.entry_id, id)).run();
+  db.delete(entry_attributes).where(eq(entry_attributes.entry_id, id)).run();
+  db.delete(entries).where(eq(entries.id, id)).run();
 }
 
 export function insert_entry(database: SqlDatabase, entry: NewEntry): string {
   const id = entry.id ?? new_id();
-  const at = now();
+  const at = entry.created_at ?? now();
   drizzle_of(database)
     .insert(entries)
     .values({
@@ -156,6 +188,7 @@ export function ensure_fixed_entry(database: SqlDatabase, entry: { id: string; t
 // refused.
 export function add_entry(database: SqlDatabase, type: string, title: string, body = "", attributes: Record<string, unknown> = {}, evidence: EntryEvidenceInput | null = null, maker?: EntryMakerInput): string {
   const kind = entry_type(type);
+  guard_own_calls(kind.name, "add_entry");
   const checked = { title: checked_title(title), body: checked_body(body), attributes: checked_attributes(kind, attributes) };
   const same = same_entries(database, kind.name, checked.title);
   const in_use = same.find((row) => row.status === "accepted" && row.retired_at === "");
@@ -182,6 +215,7 @@ export function add_entry(database: SqlDatabase, type: string, title: string, bo
 
 export function change_entry(database: SqlDatabase, id: string, changes: EntryChanges, maker?: EntryMakerInput): void {
   const row = entry_row(database, id);
+  guard_own_calls(row.type, "change_entry");
   guard_not_rejected(row, "entry");
   guard_program(row, "an entry");
   const given = changes && typeof changes === "object" ? changes : {};
@@ -215,6 +249,7 @@ export function change_entry(database: SqlDatabase, id: string, changes: EntryCh
 // A retired entry is kept but no longer in use: lists and searches leave it out unless asked.
 export function retire_entry(database: SqlDatabase, id: string): void {
   const row = entry_row(database, id);
+  guard_own_calls(row.type, "retire_entry");
   guard_not_rejected(row, "entry");
   guard_program(row, "an entry");
   if (row.retired_at) throw new Error("That entry is already retired.");
@@ -224,6 +259,7 @@ export function retire_entry(database: SqlDatabase, id: string): void {
 
 export function restore_entry(database: SqlDatabase, id: string): void {
   const row = entry_row(database, id);
+  guard_own_calls(row.type, "restore_entry");
   guard_program(row, "an entry");
   if (!row.retired_at) throw new Error("That entry is not retired.");
   drizzle_of(database).update(entries).set({ retired_at: "", changed_at: now() }).where(eq(entries.id, row.id)).run();
@@ -233,12 +269,9 @@ export function restore_entry(database: SqlDatabase, id: string): void {
 export function remove_entry(database: SqlDatabase, id: string): void {
   const row = entry_row(database, id);
   if (row.is_fixed === 1) throw new Error(`The entry “${row.title}” is one CODEX keeps, so it cannot be removed.`);
+  guard_own_calls(row.type, "remove_entry");
   guard_program(row, "an entry");
-  const db = drizzle_of(database);
-  db.delete(entry_links).where(or(eq(entry_links.from_id, row.id), eq(entry_links.to_id, row.id))).run();
-  db.delete(entry_references).where(eq(entry_references.entry_id, row.id)).run();
-  db.delete(entry_attributes).where(eq(entry_attributes.entry_id, row.id)).run();
-  db.delete(entries).where(eq(entries.id, row.id)).run();
+  delete_entry_rows(database, row.id);
 }
 
 // ── Links ────────────────────────────────────────────────────────────────────
@@ -327,6 +360,7 @@ const longest_item_id = 500;
 // An item the entry is about, by its id; one the entry already references has its note changed instead.
 export function add_entry_reference(database: SqlDatabase, entry_id: string, item_id: string, note = "", maker?: EntryMakerInput): string {
   const row = entry_row(database, entry_id);
+  guard_own_calls(row.type, "add_entry_reference");
   guard_not_rejected(row, "entry");
   guard_program(row, "an entry");
   const item = String(item_id ?? "").trim();
@@ -347,7 +381,9 @@ export function add_entry_reference(database: SqlDatabase, entry_id: string, ite
 
 export function remove_entry_reference(database: SqlDatabase, id: string): void {
   const reference = reference_row(database, id);
-  guard_program(entry_row(database, reference.entry_id), "an entry");
+  const row = entry_row(database, reference.entry_id);
+  guard_own_calls(row.type, "remove_entry_reference");
+  guard_program(row, "an entry");
   drizzle_of(database).delete(entry_references).where(eq(entry_references.id, reference.id)).run();
 }
 

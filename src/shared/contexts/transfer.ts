@@ -1,12 +1,17 @@
-// Contexts and their items as one JSON file, written out and read back in.
+// Contexts and their items as one JSON file, written out and read back in. The file keeps the shape it had before
+// contexts became entries: each context a row of its columns, with its view and the group its children were made from
+// as rows of their own, so files made before read in alike.
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
 import { in_transaction, type SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
+import { attributes_of } from "../entries/records.ts";
 import { drizzle_of } from "../feature.ts";
-import { context_feeds, context_items, context_seeds, context_views, contexts, items } from "./schema.ts";
-import { now } from "./records.ts";
+import type { CardPlace, ContextView, SeededFrom } from "./model.ts";
+import { context_feeds, context_items, items } from "./schema.ts";
+import { now, put_context, type ContextExportRow } from "./records.ts";
+import { contexts } from "./tree.ts";
 
 // ── Import and export ────────────────────────────────────────────────────────
 
@@ -25,20 +30,38 @@ export interface ContextsExport {
   };
 }
 
+function parsed_places(json: unknown): CardPlace[] | undefined {
+  try {
+    const places: unknown = typeof json === "string" ? JSON.parse(json) : json;
+    return Array.isArray(places) ? (places as CardPlace[]) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function export_contexts(database: SqlDatabase): ContextsExport {
   const db = drizzle_of(database);
+  const rows = db.select().from(contexts).all();
+  const attributes = attributes_of(database, rows.map((row) => row.id));
+  const context_views: Record<string, unknown>[] = [];
+  const context_seeds: Record<string, unknown>[] = [];
+  for (const row of rows) {
+    const own = attributes.get(row.id) ?? {};
+    if (own.view !== undefined || own.card_places !== undefined) context_views.push({ context_id: row.id, view: own.view ?? "list", card_places: JSON.stringify(own.card_places ?? []) });
+    if (own.seeded_from && typeof own.seeded_from === "object") context_seeds.push({ context_id: row.id, ...(own.seeded_from as Record<string, unknown>) });
+  }
   return {
     app: "codex",
     kind: "contexts",
     version: 1,
     exported_at: now(),
     tables: {
-      contexts: db.select().from(contexts).all(),
+      contexts: rows,
       items: db.select().from(items).all(),
       context_items: db.select().from(context_items).all(),
       context_feeds: db.select().from(context_feeds).all(),
-      context_views: db.select().from(context_views).all(),
-      context_seeds: db.select().from(context_seeds).all(),
+      context_views,
+      context_seeds,
     },
   };
 }
@@ -54,7 +77,16 @@ export function import_contexts(database: SqlDatabase, json: string): { contexts
   const tables = file.tables ?? { contexts: [], items: [], context_items: [] };
   in_transaction(database, () => {
     const db = drizzle_of(database);
-    for (const row of tables.contexts) db.insert(contexts).values(row as typeof contexts.$inferInsert).onConflictDoUpdate({ target: contexts.id, set: row }).run();
+    const views = new Map((tables.context_views ?? []).map((row) => [String(row.context_id), row]));
+    const seeds = new Map((tables.context_seeds ?? []).map((row) => [String(row.context_id), row]));
+    for (const row of tables.contexts) {
+      const view = views.get(String(row.id));
+      const seed = seeds.get(String(row.id));
+      put_context(database, row as unknown as ContextExportRow, {
+        ...(view ? { view: String(view.view ?? "list") as ContextView, card_places: parsed_places(view.card_places) ?? [] } : {}),
+        ...(seed ? { seeded_from: { collector: String(seed.collector ?? ""), group_id: String(seed.group_id ?? ""), label: String(seed.label ?? ""), added_at: String(seed.added_at ?? now()) } satisfies SeededFrom & { added_at: string } } : {}),
+      });
+    }
     for (const row of tables.items) db.insert(items).values(row as typeof items.$inferInsert).onConflictDoUpdate({ target: items.id, set: row }).run();
     for (const row of tables.context_items) {
       db.insert(context_items)
@@ -67,12 +99,6 @@ export function import_contexts(database: SqlDatabase, json: string): { contexts
         .values(row as typeof context_feeds.$inferInsert)
         .onConflictDoUpdate({ target: [context_feeds.context_id, context_feeds.collector, context_feeds.feed_id], set: row })
         .run();
-    }
-    for (const row of tables.context_views ?? []) {
-      db.insert(context_views).values(row as typeof context_views.$inferInsert).onConflictDoUpdate({ target: context_views.context_id, set: row }).run();
-    }
-    for (const row of tables.context_seeds ?? []) {
-      db.insert(context_seeds).values(row as typeof context_seeds.$inferInsert).onConflictDoUpdate({ target: context_seeds.context_id, set: row }).run();
     }
   });
   return { contexts: tables.contexts.length, items: tables.items.length };

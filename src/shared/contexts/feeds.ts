@@ -10,8 +10,8 @@ import { feed_key, item_id_of, type CollectorSummary, type Feed, type FoundItem,
 import { open_plugin_host } from "../collectors/host.ts";
 import { drizzle_of } from "../feature.ts";
 import { scope_of, type RefreshReport } from "./model.ts";
-import { context_feeds, context_items, context_seeds, items } from "./schema.ts";
-import { add_context, context_row, feeds_of, holders_of, keep_item, now, seed_of, subtree_of } from "./records.ts";
+import { context_feeds, context_items, items } from "./schema.ts";
+import { add_context, context_row, feeds_of, holders_of, keep_item, now, seed_of, set_seed, subtree_of } from "./records.ts";
 
 // ── Collectors ───────────────────────────────────────────────────────────────
 
@@ -175,7 +175,7 @@ export async function add_contexts_from_feed_group(database: SqlDatabase, collec
   const group = feeds[0]?.group;
   if (!group) throw new Error("That group has nothing to follow.");
   const id = add_context(database, group.label, parent_id);
-  drizzle_of(database).insert(context_seeds).values({ context_id: id, collector, group_id, label: group.label, added_at: now() }).run();
+  set_seed(database, id, { collector, group_id, label: group.label, added_at: now() });
   await add_contexts_from_feeds(database, collector, feeds.map((feed) => ({ id: feed.id, label: feed.label })), id);
   return id;
 }

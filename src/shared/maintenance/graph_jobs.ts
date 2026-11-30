@@ -5,7 +5,8 @@
 import { and, eq, inArray, ne } from "@x-tech-laboratories/x-app/drizzle";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
-import { contexts, items } from "../contexts/schema.ts";
+import { items } from "../contexts/schema.ts";
+import { contexts } from "../contexts/tree.ts";
 import { add_conversation_record, has_conversation, rename_conversation_record } from "../conversations/records.ts";
 import { maintenance_conversation_id } from "../jobs/model.ts";
 import { drizzle_of } from "../feature.ts";

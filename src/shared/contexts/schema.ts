@@ -6,8 +6,9 @@ import { index, integer, primaryKey, real, sqliteTable, text } from "@x-tech-lab
 
 // ── Tables ───────────────────────────────────────────────────────────────────
 
-// A project or area of life that gathers items from other apps; contexts nest.
-export const contexts = sqliteTable(
+// The tree as kept before contexts became entries of type `context`: left in the database, unsynced and unused by the
+// code, for the owner's one-off copy; contexts are read through `tree.ts` and written as entries.
+export const old_contexts = sqliteTable(
   "contexts",
   {
     id: text().primaryKey(),
@@ -52,9 +53,8 @@ export const items = sqliteTable(
 export const context_items = sqliteTable(
   "context_items",
   {
-    context_id: text()
-      .notNull()
-      .references(() => contexts.id, { onDelete: "cascade" }),
+    // The context's entry id; removing a context removes its memberships.
+    context_id: text().notNull(),
     item_id: text()
       .notNull()
       .references(() => items.id, { onDelete: "cascade" }),
@@ -71,9 +71,8 @@ export const context_items = sqliteTable(
 export const context_feeds = sqliteTable(
   "context_feeds",
   {
-    context_id: text()
-      .notNull()
-      .references(() => contexts.id, { onDelete: "cascade" }),
+    // The context's entry id; removing a context removes its feeds.
+    context_id: text().notNull(),
     collector: text().notNull(),
     feed_id: text().notNull(),
     label: text().notNull(),
@@ -82,28 +81,29 @@ export const context_feeds = sqliteTable(
   (table) => [primaryKey({ columns: [table.context_id, table.collector, table.feed_id] })],
 );
 
-// How a context's page shows its items, kept apart from the context so moving a card leaves no version in History.
+// How a context's page showed its items before they became the attributes view and card_places; left unused, as
+// old_contexts is.
 export const context_views = sqliteTable("context_views", {
   context_id: text()
     .primaryKey()
-    .references(() => contexts.id, { onDelete: "cascade" }),
+    .references(() => old_contexts.id, { onDelete: "cascade" }),
   // "list", "cards", "grouped" or "graph".
   view: text().notNull().default("list"),
   // Each card's place in the grid as a JSON list of { id, x, y, w, h }, by item id.
   card_places: text().notNull().default("[]"),
 });
 
-// The larger group in another app a context's children were made from, such as an X-Tasks filter group, so feeds
-// added to it later can be offered as new children.
+// The group in another app a context's children were made from, before it became the attribute seeded_from; left
+// unused, as old_contexts is.
 export const context_seeds = sqliteTable("context_seeds", {
   context_id: text()
     .primaryKey()
-    .references(() => contexts.id, { onDelete: "cascade" }),
+    .references(() => old_contexts.id, { onDelete: "cascade" }),
   collector: text().notNull(),
   group_id: text().notNull(),
   label: text().notNull(),
   added_at: text().notNull(),
 });
 
-// Parents first, as sync applies them.
-export const context_tables = [contexts, items, context_items, context_feeds, context_views, context_seeds];
+// Parents first, as sync applies them; the contexts themselves sync as entries.
+export const context_tables = [items, context_items, context_feeds];

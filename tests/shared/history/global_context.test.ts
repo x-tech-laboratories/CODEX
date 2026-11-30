@@ -4,42 +4,33 @@ import { describe, expect, it } from "vitest";
 
 import { migrate } from "@x-tech-laboratories/x-app/sql";
 
-import { install_history, record_history } from "../../../src/shared/history/store.ts";
 import { bind_methods, features, open_store, sync_engine } from "../../fixtures/store.ts";
 
-// The contexts steps before Global, as the release before it ran them.
-const steps_before_global = 4;
+// The contexts steps before contexts became entries, as the release before it ran them.
+const steps_before_entries = 6;
 
-// A database as the release before Global kept it, opened by it once: triggers for History and sync in place.
+// A database as the release before contexts became entries kept it, with its contexts in their own table.
 function old_database(): DatabaseSync {
   const database = new DatabaseSync(":memory:");
   database.exec("PRAGMA foreign_keys = ON");
-  for (const feature of features) migrate(database, feature.id === "contexts" ? feature.migrations.slice(0, steps_before_global) : feature.migrations, { owner: feature.id });
-  install_history(database);
-  sync_engine.install(database);
+  for (const feature of features) migrate(database, feature.id === "contexts" ? feature.migrations.slice(0, steps_before_entries) : feature.migrations, { owner: feature.id });
   return database;
 }
 
-function add_old_context(database: DatabaseSync, id: string, name: string, parent_id: string | null = null): void {
-  database.prepare("INSERT INTO contexts (id, parent_id, name, created_at) VALUES (?, ?, ?, ?)").run(id, parent_id, name, "2026-11-20T00:00:00.000Z");
+function add_old_context(database: DatabaseSync, id: string, name: string, parent_id: string | null = "global"): void {
+  database.prepare("INSERT INTO contexts (id, parent_id, name, notes, created_at) VALUES (?, ?, ?, ?, ?)").run(id, parent_id, name, `About ${name}`, "2026-11-20T00:00:00.000Z");
 }
 
-function add_old_conversation(database: DatabaseSync, id: string, context_id: string | null, status = ""): void {
+function add_old_conversation(database: DatabaseSync, id: string, context_id: string): void {
   database.prepare("INSERT INTO conversations (id, title, created_at) VALUES (?, ?, ?)").run(id, `Talk ${id}`, "2026-11-21T00:00:00.000Z");
-  database.prepare("INSERT INTO items (id, collector, source_id, kind, title, status, created_at) VALUES (?, 'conversation', ?, 'conversation', ?, ?, ?)").run(`conversation:${id}`, id, `Talk ${id}`, status, "2026-11-21T00:00:00.000Z");
-  if (context_id) database.prepare("INSERT INTO context_items (context_id, item_id, added_at) VALUES (?, ?, ?)").run(context_id, `conversation:${id}`, "2026-11-21T00:00:00.000Z");
+  database.prepare("INSERT INTO items (id, collector, source_id, kind, title, created_at) VALUES (?, 'conversation', ?, 'conversation', ?, ?)").run(`conversation:${id}`, id, `Talk ${id}`, "2026-11-21T00:00:00.000Z");
+  database.prepare("INSERT INTO context_items (context_id, item_id, added_at) VALUES (?, ?, ?)").run(context_id, `conversation:${id}`, "2026-11-21T00:00:00.000Z");
 }
 
-// A store with two top-level contexts, one inside another, a conversation in no context, one in a context and one deleted.
-function fill(database: DatabaseSync): void {
-  add_old_context(database, "kitchen", "Kitchen");
-  add_old_context(database, "tiles", "Tiles", "kitchen");
-  add_old_context(database, "garden", "Garden");
-  add_old_conversation(database, "loose", null);
-  add_old_conversation(database, "held", "kitchen");
-  add_old_conversation(database, "gone", null, "missing");
-  // The release before kept a version after each write, as this one does.
-  record_history(database);
+function new_device() {
+  const database = new DatabaseSync(":memory:");
+  open_store(database);
+  return { database, calls: bind_methods(() => database, () => undefined) };
 }
 
 // How far each device's changes were sent, as a paired device keeps for each of its peers.
@@ -58,7 +49,7 @@ function rows(database: DatabaseSync, sql: string): unknown[] {
 
 // Each context's way up to the root, which must end at Global without going round.
 function paths_to_root(database: DatabaseSync): string[] {
-  const parent_of = new Map((database.prepare("SELECT id, parent_id FROM contexts").all() as { id: string; parent_id: string | null }[]).map((row) => [row.id, row.parent_id]));
+  const parent_of = new Map((database.prepare("SELECT id, parent_id FROM context_tree").all() as { id: string; parent_id: string | null }[]).map((row) => [row.id, row.parent_id]));
   return [...parent_of.keys()].sort().map((id) => {
     const path = [id];
     for (let at = parent_of.get(id); at; at = parent_of.get(at)) {
@@ -69,105 +60,121 @@ function paths_to_root(database: DatabaseSync): string[] {
   });
 }
 
-describe("moving to Global", () => {
-  it("makes Global the root, puts the top-level contexts under it and the conversations in no context in it, once", () => {
-    const database = old_database();
-    fill(database);
-    open_store(database);
-    const calls = bind_methods(() => database, () => undefined);
+const tree_tables = ["SELECT * FROM entries WHERE type = 'context' ORDER BY id", "SELECT * FROM entry_attributes ORDER BY id", "SELECT * FROM context_items ORDER BY context_id, item_id"];
 
-    expect(calls.list_contexts().map((context) => [context.id, context.parent_id])).toEqual([
-      ["garden", "global"],
-      ["global", null],
-      ["kitchen", "global"],
-      ["tiles", "kitchen"],
-    ]);
-    expect(calls.get_context("global")).toMatchObject({ name: "Global", notes: "", parent_id: null });
-    expect(calls.list_conversations(null).map((each) => each.id)).toEqual(["loose"]);
-    expect(calls.list_conversations("global").map((each) => each.id)).toEqual(["loose"]);
-    expect(calls.list_conversations("kitchen").map((each) => each.id)).toEqual(["held"]);
-    expect(calls.get_item("conversation:gone").contexts).toEqual([]);
-    expect(paths_to_root(database)).toEqual(["garden › global", "global", "kitchen › global", "tiles › kitchen › global"]);
-
-    // History shows Global made and the contexts it took in, as changes on this device.
-    // History shows Global first seen, under an id every device gives it alike, and each context it took in edited.
-    expect(calls.list_item_history("context", "global")).toMatchObject([{ id: "first_seen:global", change: "first_seen", origin: "here" }]);
-    expect(calls.list_item_history("context", "kitchen").map((change) => change.change)).toContain("edited");
-
-    // Opening again changes nothing.
-    const before = rows(database, "SELECT * FROM contexts ORDER BY id");
-    open_store(database);
-    expect(rows(database, "SELECT * FROM contexts ORDER BY id")).toEqual(before);
-    expect(database.prepare("SELECT COUNT(*) AS total FROM context_items").get()).toEqual({ total: 2 });
-  });
-
-  it("starts a new store with Global alone, where conversations, blueprints and items go when no context is named", async () => {
-    const database = new DatabaseSync(":memory:");
-    open_store(database);
-    const calls = bind_methods(() => database, () => undefined);
+describe("Global", () => {
+  it("starts a new store with Global alone, a fixed context entry, where conversations, blueprints and items go when no context is named", () => {
+    const { database, calls } = new_device();
     expect(calls.list_contexts().map((context) => context.id)).toEqual(["global"]);
+    expect(calls.get_entry("global").entry).toMatchObject({ type: "context", title: "Global", status: "accepted", is_fixed: true, made_by: "rule" });
+    expect(calls.list_item_history("context", "global")).toMatchObject([{ id: "first_seen:global", change: "first_seen", origin: "here" }]);
     const blueprint = calls.add_blueprint("Sort the mail", "When sorting mail", "File it.", null);
     expect(calls.get_blueprint(blueprint).contexts).toEqual([{ id: "global", name: "Global" }]);
     const garden = calls.add_context("Garden");
     expect(calls.list_blueprints(garden).map((each) => each.id)).toEqual([blueprint]);
     expect(calls.list_jobs(null)).toEqual([]);
+    expect(paths_to_root(database)).toEqual([`${garden} › global`, "global"]);
+  });
+
+  it("is put back at the root, unarchived and in use, whatever sync brings", () => {
+    const { database, calls } = new_device();
+    const garden = calls.add_context("Garden");
+    database.prepare("INSERT INTO entry_attributes (id, entry_id, key, value) VALUES ('global:parent_id', 'global', 'parent_id', ?)").run(JSON.stringify(garden));
+    database.prepare("UPDATE entry_attributes SET value = 'true' WHERE id = 'global:archived'").run();
+    database.prepare("UPDATE entries SET retired_at = '2026-11-30T00:00:00.000Z' WHERE id = 'global'").run();
+    open_store(database);
+    expect(calls.get_entry("global").entry).toMatchObject({ retired_at: "", attributes: { archived: false, position: 0, notes: "" } });
+    expect(paths_to_root(database)).toEqual([`${garden} › global`, "global"]);
   });
 });
 
-describe("a store that moved to Global under the triggers", () => {
-  it("keeps it as it was, its moves already kept and sent", () => {
+describe("a store from before contexts were entries", () => {
+  it("leaves the old contexts table as it was and starts the tree with Global alone, keeping the memberships for the one-off copy", () => {
     const database = old_database();
-    fill(database);
-    // The release with Global ran its step with History's and sync's triggers on, and kept what it changed.
-    const contexts_steps = features.find((feature) => feature.id === "contexts")!.migrations;
-    migrate(database, contexts_steps.slice(0, steps_before_global + 1), { owner: "contexts" });
-    install_history(database);
-    record_history(database);
-    const tables = ["SELECT * FROM contexts ORDER BY id", "SELECT * FROM context_items ORDER BY context_id, item_id", "SELECT * FROM context_history_versions ORDER BY id", "SELECT * FROM sync_cells WHERE table_name LIKE 'context%' ORDER BY table_name, row_key, column_name"];
-    const before = tables.map((sql) => rows(database, sql));
-
+    add_old_context(database, "kitchen", "Kitchen");
+    add_old_context(database, "tiles", "Tiles", "kitchen");
+    add_old_conversation(database, "held", "kitchen");
+    const old_rows = rows(database, "SELECT * FROM contexts ORDER BY id");
     open_store(database);
-    expect(tables.map((sql) => rows(database, sql))).toEqual(before);
-    expect(paths_to_root(database)).toEqual(["garden › global", "global", "kitchen › global", "tiles › kitchen › global"]);
+    const calls = bind_methods(() => database, () => undefined);
+
+    expect(rows(database, "SELECT * FROM contexts ORDER BY id")).toEqual(old_rows);
+    expect(calls.list_contexts().map((context) => context.id)).toEqual(["global"]);
+    expect(rows(database, "SELECT context_id, item_id FROM context_items")).toEqual([{ context_id: "kitchen", item_id: "conversation:held" }]);
+
+    // Carried over by an import of its rows under the same ids, the contexts come back with what they held.
+    const old = database.prepare("SELECT * FROM contexts WHERE id <> 'global'").all() as Record<string, unknown>[];
+    calls.import_contexts(JSON.stringify({ app: "codex", kind: "contexts", version: 1, tables: { contexts: old, items: [], context_items: [] } }));
+    expect(calls.list_contexts().map((context) => [context.id, context.parent_id, context.item_count])).toEqual([
+      ["global", null, 0],
+      ["kitchen", "global", 1],
+      ["tiles", "kitchen", 0],
+    ]);
+    expect(calls.get_context("kitchen")).toMatchObject({ name: "Kitchen", notes: "About Kitchen", created_at: "2026-11-20T00:00:00.000Z" });
+    expect(calls.list_item_history("context", "kitchen").map((change) => change.change)).toEqual(["created"]);
+    expect(rows(database, "SELECT * FROM contexts ORDER BY id")).toEqual(old_rows);
   });
 });
 
 describe("Global under sync", () => {
-  it("comes out as one Global with the same tree on two devices that moved to it on their own", () => {
-    const laptop = old_database();
-    const phone = old_database();
-    fill(laptop);
-    push(laptop, phone);
+  it("comes out as one Global with the same tree on two devices that each made it", () => {
+    const laptop = new_device();
+    const phone = new_device();
+    laptop.calls.add_context("Kitchen");
+    phone.calls.set_context_notes("global", "Keep answers short.");
+    push(laptop.database, phone.database);
+    push(phone.database, laptop.database);
+    open_store(laptop.database);
+    open_store(phone.database);
 
-    open_store(laptop);
-    open_store(phone);
-    bind_methods(() => phone, () => undefined).set_context_notes("global", "Keep answers short.");
-    push(laptop, phone);
-    push(phone, laptop);
-
-    for (const sql of ["SELECT * FROM contexts ORDER BY id", "SELECT * FROM context_items ORDER BY context_id, item_id"]) expect(rows(laptop, sql)).toEqual(rows(phone, sql));
-    expect(laptop.prepare("SELECT COUNT(*) AS total FROM contexts WHERE parent_id IS NULL").get()).toEqual({ total: 1 });
-    expect(laptop.prepare("SELECT notes FROM contexts WHERE id = 'global'").get()).toEqual({ notes: "Keep answers short." });
-    expect(paths_to_root(laptop)).toEqual(["garden › global", "global", "kitchen › global", "tiles › kitchen › global"]);
+    for (const sql of tree_tables) expect(rows(laptop.database, sql)).toEqual(rows(phone.database, sql));
+    expect(laptop.database.prepare("SELECT COUNT(*) AS total FROM context_tree WHERE parent_id IS NULL").get()).toEqual({ total: 1 });
+    expect(laptop.calls.get_context("global").notes).toBe("Keep answers short.");
+    expect(paths_to_root(laptop.database)).toEqual(paths_to_root(phone.database));
   });
 
-  it("puts what a device not yet updated syncs in at the top level under Global, and lists it there at once", () => {
-    const laptop = new DatabaseSync(":memory:");
-    open_store(laptop);
-    const old_phone = old_database();
-    add_old_context(old_phone, "shed", "Shed");
-    add_old_conversation(old_phone, "from-phone", null);
-    push(old_phone, laptop);
+  it("lists a context synced in with no parent under Global at once, and writes it there at the next write", () => {
+    const laptop = new_device();
+    const phone = new_device();
+    const shed = phone.calls.add_context("Shed");
+    phone.database.prepare("DELETE FROM entry_attributes WHERE id = ?").run(`${shed}:parent_id`);
+    push(phone.database, laptop.database);
 
-    const calls = bind_methods(() => laptop, () => undefined);
-    expect(calls.list_contexts().find((context) => context.id === "shed")?.parent_id).toBe("global");
-    calls.set_context_notes("shed", "Tools");
-    expect(laptop.prepare("SELECT parent_id FROM contexts WHERE id = 'shed'").get()).toEqual({ parent_id: "global" });
-    expect(calls.list_conversations(null).map((each) => each.id)).toEqual(["from-phone"]);
+    expect(laptop.calls.list_contexts().find((context) => context.id === shed)?.parent_id).toBe("global");
+    laptop.calls.set_context_notes(shed, "Tools");
+    expect(laptop.calls.get_entry(shed).entry.attributes).toMatchObject({ parent_id: "global", notes: "Tools" });
+  });
 
-    // The old device takes the change back without trouble: Global is an ordinary context to it.
-    push(laptop, old_phone);
-    expect(old_phone.prepare("SELECT parent_id FROM contexts WHERE id = 'shed'").get()).toEqual({ parent_id: "global" });
-    expect(old_phone.prepare("SELECT name, parent_id FROM contexts WHERE id = 'global'").get()).toEqual({ name: "Global", parent_id: null });
+  it("breaks a cycle two devices' moves made the same way on both, so every context still reaches Global", () => {
+    const laptop = new_device();
+    const phone = new_device();
+    const house = laptop.calls.add_context("House");
+    const shed = laptop.calls.add_context("Shed");
+    push(laptop.database, phone.database);
+    laptop.calls.move_context(house, shed);
+    phone.calls.move_context(shed, house);
+    push(laptop.database, phone.database);
+    push(phone.database, laptop.database);
+    expect(paths_to_root(laptop.database).some((path) => path.endsWith("cycle"))).toBe(true);
+
+    open_store(laptop.database);
+    open_store(phone.database);
+    push(laptop.database, phone.database);
+    push(phone.database, laptop.database);
+    for (const sql of tree_tables) expect(rows(laptop.database, sql)).toEqual(rows(phone.database, sql));
+    expect(paths_to_root(laptop.database)).toEqual(["global", `${house} › global`, `${shed} › global`].sort());
+  });
+
+  it("keeps both devices' changes to different attributes of one context: its name on one and its archived flag on the other", () => {
+    const laptop = new_device();
+    const phone = new_device();
+    const garden = laptop.calls.add_context("Garden");
+    push(laptop.database, phone.database);
+    laptop.calls.rename_context(garden, "Allotment");
+    phone.calls.set_context_archived(garden, true);
+    push(laptop.database, phone.database);
+    push(phone.database, laptop.database);
+
+    for (const device of [laptop, phone]) expect(device.calls.list_contexts(true).find((context) => context.id === garden)).toMatchObject({ name: "Allotment", is_archived: true });
   });
 });

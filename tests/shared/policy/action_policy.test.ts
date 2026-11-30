@@ -264,9 +264,15 @@ describe("a run's tools", () => {
     expect(tools.definitions.find((tool) => tool.name === "rename_context")!.parameters).toMatchObject({ type: "object", required: ["id", "name"] });
   });
 
+  // Contexts whose names together run past the length given, in one import since a name is at most 200 characters.
+  function add_long_contexts(fixture: ReturnType<typeof start_fixture>, length: number): void {
+    const contexts = Array.from({ length: Math.ceil(length / 190) }, (_, at) => ({ id: `long-${at}`, name: `${at} ${"x".repeat(190)}` }));
+    fixture.calls.import_contexts(JSON.stringify({ app: "codex", kind: "contexts", version: 1, tables: { contexts, items: [], context_items: [] } }));
+  }
+
   it("cut a long result short with its size, its call id and where the rest starts", async () => {
     const fixture = start_fixture();
-    fixture.calls.add_context("x".repeat(max_result_chars));
+    add_long_contexts(fixture, max_result_chars);
     const { tools } = tools_of(fixture);
     const whole = JSON.stringify(fixture.calls.list_contexts());
 
@@ -278,7 +284,7 @@ describe("a run's tools", () => {
 
   it("page a kept result to its end with read_tool_result, and say plainly when there is no such call", async () => {
     const fixture = start_fixture();
-    fixture.calls.add_context("x".repeat(2 * max_result_chars));
+    add_long_contexts(fixture, 2 * max_result_chars);
     const { tools, decided } = tools_of(fixture);
     const whole = JSON.stringify(fixture.calls.list_contexts());
     await tools.call("list_contexts", {}, "c1");

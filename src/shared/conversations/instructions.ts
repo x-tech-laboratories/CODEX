@@ -14,7 +14,7 @@ import { blueprint_collector } from "../blueprints/model.ts";
 import type { CollectorSummary } from "../collectors/collector.ts";
 import { contexts_feature } from "../contexts/store.ts";
 import { context_or_global, global_context_id, type ContextItem } from "../contexts/model.ts";
-import { contexts } from "../contexts/schema.ts";
+import { contexts } from "../contexts/tree.ts";
 import { drizzle_of } from "../feature.ts";
 import { finding_collector } from "../interests/model.ts";
 import { fill, fill_each, prompts } from "../prompts/prompts.ts";

@@ -6,7 +6,8 @@
 import { and, eq, not, notInArray, or } from "@x-tech-laboratories/x-app/drizzle";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
-import { contexts, items } from "../contexts/schema.ts";
+import { items } from "../contexts/schema.ts";
+import { contexts } from "../contexts/tree.ts";
 import { conversation_collector } from "../conversations/model.ts";
 import { conversation_messages } from "../conversations/schema.ts";
 import { drizzle_of, new_id } from "../feature.ts";

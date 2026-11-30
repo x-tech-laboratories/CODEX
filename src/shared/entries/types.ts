@@ -6,7 +6,7 @@
 
 import { z } from "zod";
 
-import { memory_type, type EntryTypeInfo } from "./model.ts";
+import { entry_calls_kept_by_type, memory_type, type EntryTypeInfo } from "./model.ts";
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -16,6 +16,9 @@ export interface EntryType {
   description: string;
   // The shape of the type's attributes; an entry's attributes are checked against it when added and changed.
   attributes: z.ZodType<Record<string, unknown>>;
+  // For a type whose feature keeps rules of its own, such as the context tree's: the calls that write it, named in
+  // the refusal the generic calls give (entry_calls_kept_by_type); links to and from it are still made generically.
+  own_calls?: string;
 }
 
 const registered = new Map<string, EntryType>();
@@ -24,6 +27,17 @@ const registered = new Map<string, EntryType>();
 export function register_entry_type(type: EntryType): void {
   if (!/^[a-z][a-z_]*$/.test(type.name)) throw new Error(`An entry type's name is lower-case words joined by underscores, not ${JSON.stringify(type.name)}.`);
   registered.set(type.name, type);
+}
+
+// Refuses a generic call on an entry of a type that keeps its own calls, naming those instead.
+export function guard_own_calls(type_name: string, call: string): void {
+  const own = registered.get(type_name)?.own_calls;
+  if (own && (entry_calls_kept_by_type as readonly string[]).includes(call)) throw new Error(`A ${type_name} entry is written only with ${own}, which keep its rules; ${call} does not take one.`);
+}
+
+// Whether a generic call takes entries of the type, as the action policy lists a level for each call and type.
+export function takes_type(call: string, type_name: string): boolean {
+  return !(registered.get(type_name)?.own_calls && (entry_calls_kept_by_type as readonly string[]).includes(call));
 }
 
 export function entry_types(): EntryType[] {

@@ -10,7 +10,8 @@ import { item_calls, history_item_changes, type DeletedItem, type ItemFields, ty
 import { in_transaction, type SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { blueprints } from "../blueprints/schema.ts";
-import { context_items, contexts, items } from "../contexts/schema.ts";
+import { context_items, items } from "../contexts/schema.ts";
+import { contexts } from "../contexts/tree.ts";
 import { conversation_collector, conversation_item_id, conversation_kind } from "../conversations/model.ts";
 import { summaries_of } from "../conversations/records.ts";
 import { conversations } from "../conversations/schema.ts";

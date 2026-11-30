@@ -10,7 +10,8 @@ import { in_transaction, type SqlDatabase } from "@x-tech-laboratories/x-app/sql
 
 import type { FoundItem } from "../collectors/collector.ts";
 import { context_or_global, global_context_id } from "../contexts/model.ts";
-import { context_items, contexts, items } from "../contexts/schema.ts";
+import { context_items, items } from "../contexts/schema.ts";
+import { contexts } from "../contexts/tree.ts";
 import { drizzle_of, new_id } from "../feature.ts";
 import { job_runs, jobs } from "../jobs/schema.ts";
 import { proposals } from "../policy/schema.ts";

@@ -5,7 +5,8 @@
 import { eq, ne } from "@x-tech-laboratories/x-app/drizzle";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
-import { context_items, contexts, items } from "../contexts/schema.ts";
+import { context_items, items } from "../contexts/schema.ts";
+import { contexts } from "../contexts/tree.ts";
 import { assistant_host } from "../host.ts";
 import { conversation_collector, conversation_item_id } from "../conversations/model.ts";
 import { has_conversation } from "../conversations/records.ts";

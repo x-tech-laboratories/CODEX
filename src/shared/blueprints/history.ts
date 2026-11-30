@@ -8,7 +8,8 @@ import type { HistoryWatch } from "@x-tech-laboratories/x-app/history";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { global_context_id } from "../contexts/model.ts";
-import { context_items, contexts } from "../contexts/schema.ts";
+import { context_items } from "../contexts/schema.ts";
+import { contexts } from "../contexts/tree.ts";
 import { drizzle_of } from "../feature.ts";
 import { insert_row } from "../rows.ts";
 import { blueprint_item_id } from "./model.ts";

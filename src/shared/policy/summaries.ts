@@ -7,7 +7,8 @@ import { checked_schedule, describe_schedule } from "@x-tech-laboratories/x-app/
 import { eq, inArray } from "@x-tech-laboratories/x-app/drizzle";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
-import { contexts, items } from "../contexts/schema.ts";
+import { items } from "../contexts/schema.ts";
+import { contexts } from "../contexts/tree.ts";
 import { conversation_collector } from "../conversations/model.ts";
 import { context_or_global } from "../contexts/model.ts";
 import { entries, entry_links, entry_references } from "../entries/schema.ts";

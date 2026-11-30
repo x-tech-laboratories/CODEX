@@ -6,7 +6,8 @@
 import { and, eq, inArray, ne } from "@x-tech-laboratories/x-app/drizzle";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
-import { context_items, contexts, items } from "../contexts/schema.ts";
+import { context_items, items } from "../contexts/schema.ts";
+import { contexts } from "../contexts/tree.ts";
 import { blueprint_collector } from "../blueprints/model.ts";
 import { finding_collector } from "../interests/model.ts";
 import { conversation_collector } from "../conversations/model.ts";

@@ -46,6 +46,9 @@ export const entry_write_calls = [
 ] as const;
 export type EntryWriteCall = (typeof entry_write_calls)[number];
 
+// The generic calls a type with calls of its own refuses, so its rules cannot be bypassed; linking stays generic.
+export const entry_calls_kept_by_type = ["add_entry", "change_entry", "retire_entry", "restore_entry", "remove_entry", "add_entry_reference", "remove_entry_reference"] as const satisfies readonly EntryWriteCall[];
+
 // ── Entries ──────────────────────────────────────────────────────────────────
 
 export interface EntryEvidence {
@@ -139,6 +142,10 @@ export interface EntryFilter {
   status?: EntryStatus;
   // Retired entries too.
   include_retired?: boolean;
+  // Only entries with an accepted, open part_of link to this context's entry.
+  context_id?: string;
+  // With context_id, entries part of any context beneath it too.
+  include_beneath?: boolean;
 }
 
 // What change_entry changes: only what is given; attributes key by key, a key given as null removed.

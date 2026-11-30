@@ -10,7 +10,7 @@ import { blueprints_feature } from "../blueprints/store.ts";
 import { contexts_feature } from "../contexts/store.ts";
 import { entry_write_calls } from "../entries/model.ts";
 import { entries_feature } from "../entries/store.ts";
-import { entry_types } from "../entries/types.ts";
+import { entry_types, takes_type } from "../entries/types.ts";
 import { type_of_write } from "../entries/writing.ts";
 import { jobs_feature } from "../jobs/store.ts";
 import { graph_feature } from "../graph/store.ts";
@@ -135,11 +135,11 @@ export function typed_key(method: string, type: string): string {
   return `${method}:${type}`;
 }
 
-// Every call with a level: those an engine is offered, an entries change once per registered type, then those only
-// background maintenance makes.
+// Every call with a level: those an engine is offered, an entries change once per registered type that the call takes,
+// then those only background maintenance makes.
 export function leveled_calls(): string[] {
   const types = entry_types().map((type) => type.name);
-  return [...changing_calls().flatMap((method) => (typed_calls.has(method) ? types.map((type) => typed_key(method, type)) : [method])), ...Object.keys(maintenance_api)];
+  return [...changing_calls().flatMap((method) => (typed_calls.has(method) ? types.filter((type) => takes_type(method, type)).map((type) => typed_key(method, type)) : [method])), ...Object.keys(maintenance_api)];
 }
 
 // The call a level's key is for, and the entry type for an entries change.
