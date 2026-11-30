@@ -8,6 +8,8 @@ where it takes effect; the Guidance page, a context's page and Plugins are porta
 **Code:** `src/shared/guidance/` (`model.ts`, `history.ts`), `src/shared/policy/policy.ts`, `summaries.ts`,
 `src/shared/prompts/prompts.json`, `src/web/guidance/GuidancePage.tsx`. Built 2026-11-30.
 
+![Guidance](../../diagrams/architecture/guidance-1.png)
+
 ## Targets
 
 A target names each piece (`parse_target` in `model.ts`).

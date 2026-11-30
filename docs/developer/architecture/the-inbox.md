@@ -6,6 +6,8 @@ One list of everything waiting for the user's decision, gathered from the other 
 
 **Code:** `src/shared/inbox/`, `src/web/inbox/`.
 
+![The Inbox](../../diagrams/architecture/the-inbox-1.png)
+
 ## What it lists
 
 `list_inbox()` gives these, newest first. `get_inbox_count()` counts them.

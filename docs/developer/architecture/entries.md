@@ -10,6 +10,8 @@ store of [long term memory](long-term-memory.md), step 1 of [its plan](../../5-l
 `store.ts`), `src/shared/policy/policy.ts`, `summaries.ts`, `undo.ts`, `src/shared/privacy/results.ts`. Built
 2026-11-30. The Graph page and a context's Graph view draw them ([The knowledge graph](the-knowledge-graph.md)).
 
+![Entries](../../diagrams/architecture/entries-1.png)
+
 The feature sits in the second layer, beside contexts (`tests/shared/layers.test.ts`), so every feature that registers
 a type can import it. Its own code imports only `src/shared/` helpers and other features' `model.ts` and `schema.ts`.
 
