@@ -67,5 +67,16 @@ export const migrations: DrizzleMigration[] = [
       "-- The tree reads each context's attributes from the entries' JSON column `attributes`, which replaces the table `entry_attributes`.\nDROP VIEW IF EXISTS `context_tree`;",
       "CREATE VIEW `context_tree` AS\n  SELECT\n    `entry`.`id` AS `id`,\n    CASE WHEN `entry`.`id` = 'global' THEN NULL\n      ELSE COALESCE(json_extract(`entry`.`attributes`, '$.parent_id'), 'global') END AS `parent_id`,\n    `entry`.`title` AS `name`,\n    COALESCE(json_extract(`entry`.`attributes`, '$.notes'), '') AS `notes`,\n    CAST(COALESCE(json_extract(`entry`.`attributes`, '$.position'), 0) AS REAL) AS `position`,\n    CASE WHEN `entry`.`id` = 'global' THEN 0\n      ELSE COALESCE(json_extract(`entry`.`attributes`, '$.archived'), 0) END AS `is_archived`,\n    `entry`.`created_at` AS `created_at`\n  FROM `entries` AS `entry`\n  WHERE `entry`.`type` = 'context';"
     ]
+  },
+  {
+    "name": "20261130233229_filed_items",
+    "statements": [
+      "CREATE TABLE `filed_items` (\n\t`node_id` text NOT NULL,\n\t`item_id` text NOT NULL,\n\t`note` text DEFAULT '' NOT NULL,\n\t`position` real DEFAULT 0 NOT NULL,\n\t`added_at` text NOT NULL,\n\t`via` text DEFAULT '' NOT NULL,\n\t`found` integer,\n\t`checked_at` text DEFAULT '' NOT NULL,\n\t`restates` text DEFAULT '' NOT NULL,\n\tCONSTRAINT `filed_items_pk` PRIMARY KEY(`node_id`, `item_id`)\n);",
+      "-- Each item a context kept becomes an item filed under the node that context is now, with its note, place and feed.\nINSERT OR IGNORE INTO `filed_items` (`node_id`, `item_id`, `note`, `position`, `added_at`, `via`)\n  SELECT `context_id`, `item_id`, `note`, `position`, `added_at`, `via` FROM `context_items`;",
+      "DROP INDEX `context_items_by_item`;",
+      "CREATE INDEX `filed_items_by_item` ON `filed_items` (`item_id`);",
+      "DROP TABLE `context_items`;",
+      "-- The tree is read through the view `node_tree`, which the entries' step `nodes` makes beside the parents' table.\nDROP VIEW IF EXISTS `context_tree`;"
+    ]
   }
 ];

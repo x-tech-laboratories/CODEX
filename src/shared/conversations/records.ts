@@ -10,8 +10,8 @@ import { in_transaction, type SqlDatabase } from "@x-tech-laboratories/x-app/sql
 
 import type { FoundItem } from "../collectors/collector.ts";
 import { context_or_global, global_context_id } from "../contexts/model.ts";
-import { context_items, items } from "../contexts/schema.ts";
-import { contexts } from "../contexts/tree.ts";
+import { filed_items, items } from "../contexts/schema.ts";
+import { tree_nodes } from "../contexts/tree.ts";
 import { drizzle_of, new_id } from "../feature.ts";
 import { job_runs, jobs } from "../jobs/schema.ts";
 import { proposals } from "../policy/schema.ts";
@@ -86,11 +86,11 @@ function holders_of(database: SqlDatabase, ids: string[]): Map<string, { id: str
   const holders = new Map<string, { id: string; name: string }[]>();
   if (ids.length === 0) return holders;
   const rows = drizzle_of(database)
-    .select({ item_id: context_items.item_id, id: contexts.id, name: contexts.name })
-    .from(context_items)
-    .innerJoin(contexts, eq(contexts.id, context_items.context_id))
-    .where(inArray(context_items.item_id, ids.map(conversation_item_id)))
-    .orderBy(asc(contexts.name))
+    .select({ item_id: filed_items.item_id, id: tree_nodes.id, name: tree_nodes.name })
+    .from(filed_items)
+    .innerJoin(tree_nodes, eq(tree_nodes.id, filed_items.node_id))
+    .where(inArray(filed_items.item_id, ids.map(conversation_item_id)))
+    .orderBy(asc(tree_nodes.name))
     .all();
   for (const row of rows) {
     const id = row.item_id.slice(conversation_collector.length + 1);
@@ -137,10 +137,10 @@ export function summaries_of(database: SqlDatabase, ids: string[], running: (id:
 // The conversations a context holds, Global's for null.
 export function conversation_ids_in(database: SqlDatabase, context_id: string | null): string[] {
   return drizzle_of(database)
-    .select({ item_id: context_items.item_id })
-    .from(context_items)
-    .innerJoin(items, eq(items.id, context_items.item_id))
-    .where(and(eq(context_items.context_id, context_or_global(context_id)), eq(items.collector, conversation_collector)))
+    .select({ item_id: filed_items.item_id })
+    .from(filed_items)
+    .innerJoin(items, eq(items.id, filed_items.item_id))
+    .where(and(eq(filed_items.node_id, context_or_global(context_id)), eq(items.collector, conversation_collector)))
     .all()
     .map((row) => row.item_id.slice(conversation_collector.length + 1));
 }
@@ -190,7 +190,7 @@ export function add_conversation_record(database: SqlDatabase, context_id: strin
     const now = new Date().toISOString();
     drizzle_of(database).insert(conversations).values({ id, title: "", created_at: now }).onConflictDoNothing().run();
     refresh_conversation_items(database, [id]);
-    drizzle_of(database).insert(context_items).values({ context_id: context_or_global(context_id), item_id: conversation_item_id(id), note: "", added_at: now }).onConflictDoNothing().run();
+    drizzle_of(database).insert(filed_items).values({ node_id: context_or_global(context_id), item_id: conversation_item_id(id), note: "", added_at: now }).onConflictDoNothing().run();
   });
   return id;
 }
@@ -209,7 +209,7 @@ export function delete_conversation_records(database: SqlDatabase, id: string): 
     db.delete(conversation_compactions).where(eq(conversation_compactions.conversation_id, id)).run();
     db.delete(proposals).where(eq(proposals.conversation_id, id)).run();
     db.delete(conversations).where(eq(conversations.id, id)).run();
-    db.delete(context_items).where(eq(context_items.item_id, conversation_item_id(id))).run();
+    db.delete(filed_items).where(eq(filed_items.item_id, conversation_item_id(id))).run();
     refresh_conversation_items(database, [id]);
   });
 }
@@ -226,12 +226,12 @@ export function adopt_stray_conversations(database: SqlDatabase): string[] {
     for (const row of rows) if (!known.has(row.id) && (!strays.has(row.id) || row.first < strays.get(row.id)!)) strays.set(row.id, row.first);
   }
   if (strays.size === 0) return [];
-  const existing = new Set(db.select({ id: contexts.id }).from(contexts).where(inArray(contexts.id, [...strays.keys()])).all().map((row) => row.id));
+  const existing = new Set(db.select({ id: tree_nodes.id }).from(tree_nodes).where(inArray(tree_nodes.id, [...strays.keys()])).all().map((row) => row.id));
   in_transaction(database, () => {
     for (const [id, first] of strays) {
       db.insert(conversations).values({ id, title: "", created_at: first }).onConflictDoNothing().run();
       refresh_conversation_items(database, [id]);
-      db.insert(context_items).values({ context_id: existing.has(id) ? id : global_context_id, item_id: conversation_item_id(id), note: "", added_at: first }).onConflictDoNothing().run();
+      db.insert(filed_items).values({ node_id: existing.has(id) ? id : global_context_id, item_id: conversation_item_id(id), note: "", added_at: first }).onConflictDoNothing().run();
     }
   });
   return [...strays.keys()];

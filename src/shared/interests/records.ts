@@ -7,8 +7,8 @@ import { and, asc, eq, inArray, ne } from "@x-tech-laboratories/x-app/drizzle";
 import { in_transaction, type SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { item_id_of } from "../collectors/collector.ts";
-import { context_items, items } from "../contexts/schema.ts";
-import { contexts } from "../contexts/tree.ts";
+import { filed_items, items } from "../contexts/schema.ts";
+import { tree_nodes } from "../contexts/tree.ts";
 import { add_context } from "../contexts/records.ts";
 import { conversations } from "../conversations/schema.ts";
 import { drizzle_of, new_id } from "../feature.ts";
@@ -78,7 +78,7 @@ export function accepted_rows(database: SqlDatabase): InterestRow[] {
 // The findings kept for each interest, by interest id, leaving out those taken out of every context.
 function finding_rows(database: SqlDatabase): { item_id: string; title: string; interest_id: string; found_at: string }[] {
   const db = drizzle_of(database);
-  const held = new Set(db.select({ item_id: context_items.item_id }).from(context_items).innerJoin(items, eq(items.id, context_items.item_id)).where(eq(items.collector, finding_collector)).all().map((row) => row.item_id));
+  const held = new Set(db.select({ item_id: filed_items.item_id }).from(filed_items).innerJoin(items, eq(items.id, filed_items.item_id)).where(eq(items.collector, finding_collector)).all().map((row) => row.item_id));
   return db
     .select()
     .from(items)
@@ -163,7 +163,7 @@ export function update_interest(database: SqlDatabase, id: string, values: Parti
 // ── Findings ─────────────────────────────────────────────────────────────────
 
 function context_exists(database: SqlDatabase, id: string): boolean {
-  return id !== "" && drizzle_of(database).select({ id: contexts.id }).from(contexts).where(eq(contexts.id, id)).get() !== undefined;
+  return id !== "" && drizzle_of(database).select({ id: tree_nodes.id }).from(tree_nodes).where(eq(tree_nodes.id, id)).get() !== undefined;
 }
 
 
@@ -215,7 +215,7 @@ export function save_finding(database: SqlDatabase, interest: InterestRow, field
     db.insert(items)
       .values({ id, collector: finding_collector, source_id, kind: finding_kind, title: fields.title, snippet: fields.text, uri: fields.addresses[0]!, status: "", detail: JSON.stringify(detail), created_at: at, seen_at: at })
       .run();
-    db.insert(context_items).values({ context_id, item_id: id, note: "", added_at: at }).run();
+    db.insert(filed_items).values({ node_id: context_id, item_id: id, note: "", added_at: at }).run();
     return id;
   });
 }

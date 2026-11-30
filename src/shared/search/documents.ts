@@ -1,7 +1,7 @@
-// What the index holds, read from the store: every context (its name), every item some context keeps (its
-// title, snippet and the user's notes on it; a conversation's title and notes alone), every message of the user
-// and the assistant, placed in the contexts holding its conversation, every entry in use and not rejected (its title,
-// type and body), placed in the contexts it is part of, and every blueprint. An item's text from its
+// What the index holds, read from the store: every item filed under a node (its title, snippet and the words on what
+// it is to each node; a conversation's title and notes alone), every message of the user and the assistant, placed
+// under the nodes holding its conversation, every node of the tree in use and not rejected (its title, type and body),
+// placed under its parents, and every blueprint. An item's text from its
 // app is read by the indexer, through its collector, and held only in the index; for an app read through the item
 // calls, again once the item's changed_at in that app moved.
 
@@ -13,13 +13,14 @@ import { and, eq, inArray, ne } from "@x-tech-laboratories/x-app/drizzle";
 import { text_hash } from "@x-tech-laboratories/x-app/text_index";
 import { blueprint_collector, blueprint_item_id } from "../blueprints/model.ts";
 import { blueprints } from "../blueprints/schema.ts";
-import { context_type, global_context_id } from "../contexts/model.ts";
-import { context_items, items } from "../contexts/schema.ts";
-import { contexts } from "../contexts/tree.ts";
+import { global_context_id } from "../contexts/model.ts";
+import { filed_items, items } from "../contexts/schema.ts";
+import { tree_nodes } from "../contexts/tree.ts";
 import { conversation_messages } from "../conversations/schema.ts";
 import { conversation_collector, conversation_item_id } from "../conversations/model.ts";
 import { drizzle_of } from "../feature.ts";
-import { entries, entry_links } from "../entries/schema.ts";
+import { with_beneath } from "../entries/parents.ts";
+import { entries, entry_parents } from "../entries/schema.ts";
 import { finding_collector } from "../interests/model.ts";
 import { item_sources } from "../privacy/screen.ts";
 import { parse_sources } from "../privacy/sources.ts";
@@ -51,10 +52,7 @@ export interface SourceDocument {
 export function read_documents(database: SqlDatabase): SourceDocument[] {
   const db = drizzle_of(database);
   const documents: SourceDocument[] = [];
-  for (const context of db.select().from(contexts).all()) {
-    documents.push({ key: `context:${context.id}`, kind: "context", ref_id: context.id, collector: "", source_id: "", title: context.name, body: "", context_ids: [context.id], sources: [], source_hash: "" });
-  }
-  const memberships = db.select({ item_id: context_items.item_id, context_id: context_items.context_id, note: context_items.note }).from(context_items).all();
+  const memberships = db.select({ item_id: filed_items.item_id, context_id: filed_items.node_id, note: filed_items.note }).from(filed_items).all();
   const held = new Map<string, { context_ids: string[]; notes: string[] }>();
   for (const membership of memberships) {
     const entry = held.get(membership.item_id) ?? { context_ids: [], notes: [] };
@@ -98,23 +96,18 @@ export function read_documents(database: SqlDatabase): SourceDocument[] {
   return documents;
 }
 
-// Each entry in use and not rejected but the contexts, which are documents of their own: its title, its body and its
-// type, placed in the contexts it has an accepted, open part_of link to, carrying its sources.
+// Each node in use and not rejected: its title, its body and its type, placed under its parents, home and clones,
+// carrying its sources.
 function entry_documents(database: SqlDatabase): SourceDocument[] {
   const db = drizzle_of(database);
   const rows = db
     .select()
     .from(entries)
-    .where(and(ne(entries.status, "rejected"), ne(entries.type, context_type), eq(entries.retired_at, "")))
+    .where(and(ne(entries.status, "rejected"), eq(entries.retired_at, "")))
     .all();
   if (rows.length === 0) return [];
-  const context_ids = new Set(db.select({ id: contexts.id }).from(contexts).all().map((row) => row.id));
-  const at = new Date().toISOString();
   const places = new Map<string, Set<string>>();
-  for (const link of db.select().from(entry_links).where(and(eq(entry_links.type, "part_of"), eq(entry_links.status, "accepted"))).all()) {
-    if (!context_ids.has(link.to_id) || (link.valid_until !== "" && link.valid_until <= at)) continue;
-    places.set(link.from_id, (places.get(link.from_id) ?? new Set<string>()).add(link.to_id));
-  }
+  for (const row of db.select().from(entry_parents).all()) places.set(row.child_id, (places.get(row.child_id) ?? new Set<string>()).add(row.parent_id));
   return rows.map((row) => ({
     key: `entry:${row.id}`,
     kind: "entry",
@@ -177,30 +170,19 @@ function other_names_of(json: string): string[] {
 
 // ── Places ───────────────────────────────────────────────────────────────────
 
-// Every context's name and parent, by id, to say where a hit is and to scope a search to a context and those inside it;
-// one with no parent, as an older device may sync in, sits under Global.
+// Every node's name and home parent, by id, to say where a hit is; one with no home row, as an older device may sync
+// in, sits under Global.
 export function context_tree(database: SqlDatabase): Map<string, { name: string; parent_id: string | null }> {
   return new Map(
     drizzle_of(database)
-      .select({ id: contexts.id, name: contexts.name, parent_id: contexts.parent_id })
-      .from(contexts)
+      .select({ id: tree_nodes.id, name: tree_nodes.name, parent_id: tree_nodes.parent_id })
+      .from(tree_nodes)
       .all()
       .map((row) => [row.id, { name: row.name, parent_id: row.id === global_context_id ? null : (row.parent_id ?? global_context_id) }]),
   );
 }
 
-// The context and every context inside it.
-export function subtree(tree: Map<string, { parent_id: string | null }>, root: string): Set<string> {
-  const found = new Set([root]);
-  let grew = true;
-  while (grew) {
-    grew = false;
-    for (const [id, context] of tree) {
-      if (context.parent_id && found.has(context.parent_id) && !found.has(id)) {
-        found.add(id);
-        grew = true;
-      }
-    }
-  }
-  return found;
+// The node and every node beneath it, through home rows and clones alike.
+export function subtree(database: SqlDatabase, root: string): Set<string> {
+  return new Set(with_beneath(database, [root]));
 }

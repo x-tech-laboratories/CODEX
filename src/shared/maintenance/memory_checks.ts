@@ -11,8 +11,9 @@
 import { and, eq, inArray, ne } from "@x-tech-laboratories/x-app/drizzle";
 import { in_transaction, type SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
-import { items } from "../contexts/schema.ts";
-import { entries, entry_references } from "../entries/schema.ts";
+import { filed_items, items } from "../contexts/schema.ts";
+import { filed_id } from "../entries/records.ts";
+import { entries } from "../entries/schema.ts";
 import { drizzle_of } from "../feature.ts";
 import type { McpServerRecord } from "../mcp/model.ts";
 import { common_setting_defaults, read_setting } from "../settings.ts";
@@ -22,19 +23,24 @@ import { type MaintenanceJob, count_words, done } from "./work.ts";
 
 // ── Rows ─────────────────────────────────────────────────────────────────────
 
-type ReferenceRow = typeof entry_references.$inferSelect;
+// An item filed under a node, as the checks read it: its id as the entry calls give it and its node as its entry.
+type ReferenceRow = Omit<typeof filed_items.$inferSelect, "node_id"> & { id: string; entry_id: string };
 type ItemRow = typeof items.$inferSelect;
 
-// The references of entries in use and not rejected, each with its entry's body.
+// The items filed under nodes in use and not rejected, each with its node's body.
 function references_in_use(database: SqlDatabase): { reference: ReferenceRow; body: string }[] {
   return drizzle_of(database)
-    .select({ reference: entry_references, body: entries.body })
-    .from(entry_references)
-    .innerJoin(entries, eq(entries.id, entry_references.entry_id))
+    .select({ filed: filed_items, body: entries.body })
+    .from(filed_items)
+    .innerJoin(entries, eq(entries.id, filed_items.node_id))
     .where(and(ne(entries.status, "rejected"), eq(entries.retired_at, "")))
     .all()
+    .map(({ filed: { node_id, ...rest }, body }) => ({ reference: { ...rest, id: filed_id(node_id, rest.item_id), entry_id: node_id }, body }))
     .sort((first, second) => first.reference.id.localeCompare(second.reference.id));
 }
+
+// The row of the item a reference names, under its node.
+const filed_where = (reference: ReferenceRow) => and(eq(filed_items.node_id, reference.entry_id), eq(filed_items.item_id, reference.item_id));
 
 // The items CODEX keeps a pointer to, of those the references name, by id.
 function items_held(database: SqlDatabase, ids: string[]): Map<string, ItemRow> {
@@ -161,9 +167,9 @@ export const reference_job: MaintenanceJob = {
     in_transaction(database, () => {
       for (const { reference, found } of handled) {
         drizzle_of(database)
-          .update(entry_references)
+          .update(filed_items)
           .set({ found, checked_at: found === null ? "" : now })
-          .where(eq(entry_references.id, reference.id))
+          .where(filed_where(reference))
           .run();
       }
     });
@@ -298,7 +304,7 @@ export const restatement_job: MaintenanceJob = {
     const { changed, not_checked } = restatement_findings(database, index);
     const handled = changed.slice(0, signal.aborted ? 0 : budget.items_per_run);
     in_transaction(database, () => {
-      for (const { reference, restates } of handled) drizzle_of(database).update(entry_references).set({ restates }).where(eq(entry_references.id, reference.id)).run();
+      for (const { reference, restates } of handled) drizzle_of(database).update(filed_items).set({ restates }).where(filed_where(reference)).run();
     });
     const flagged = handled.filter((each) => each.restates !== "");
     const entries_flagged = new Set(flagged.map((each) => each.reference.entry_id)).size;

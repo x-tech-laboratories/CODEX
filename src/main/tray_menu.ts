@@ -1,12 +1,12 @@
 // What the tray shows above the base app's Show, Quit and Quit completely, worked out apart from Electron: the Inbox
-// with how many things wait in it, and the top-level contexts to open.
+// with how many things wait in it, and the nodes directly under Global to open.
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
 import type { TrayTools } from "@x-tech-laboratories/x-app/app/desktop";
 import { tray_groups, type TrayRow } from "@x-tech-laboratories/x-app/electron/tray";
 
-import type { ContextSummary } from "../shared/contexts/model.ts";
+import { global_context_id, type ContextSummary } from "../shared/contexts/model.ts";
 
 // ── Shapes ───────────────────────────────────────────────────────────────────
 
@@ -16,16 +16,17 @@ export interface TrayState {
   waiting: number;
 }
 
-// How many contexts the menu lists.
+// How many nodes the menu lists.
 const most_contexts = 8;
 
 // ── Menu ─────────────────────────────────────────────────────────────────────
 
-// The Inbox with how many things wait, then the top-level contexts in their order, each opening the window on it.
+// The Inbox with how many things wait, then the nodes directly under Global in their order, each opening the window on
+// its page; one read with no parent, as from an older daemon, counts as directly under Global.
 export function tray_view(state: TrayState, open: (route: string) => void): { tooltip: string; rows: TrayRow[] } {
   const inbox: TrayRow = { kind: "item", label: state.waiting > 0 ? `Inbox (${state.waiting} waiting)` : "Inbox", run: () => open("#/inbox") };
   const context_rows = state.contexts
-    .filter((context) => context.parent_id === null)
+    .filter((context) => context.id !== global_context_id && (context.parent_id === null || context.parent_id === global_context_id))
     .slice(0, most_contexts)
     .map((context): TrayRow => ({ kind: "item", label: context.name, run: () => open(`#/context/${context.id}`) }));
   return {

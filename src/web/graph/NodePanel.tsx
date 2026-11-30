@@ -366,7 +366,7 @@ function AddLink({ node }: { node: GraphNode }) {
   return (
     <Section title="Link to another entry">
       <div className="toolbar">
-        <Select<EntryLinkType> label="Type" options={entry_link_types.filter((each) => each !== "same_as").map((each) => [each, type_text(each)])} value={type} on_change={set_type} />
+        <Select<EntryLinkType> label="Type" options={linkable_entry_link_types.filter((each) => each !== "same_as").map((each) => [each, type_text(each)])} value={type} on_change={set_type} />
         <FormRow label="Label (optional)" id="graph-link-label">
           <input id="graph-link-label" value={label} onChange={(event) => set_label(event.target.value)} />
         </FormRow>

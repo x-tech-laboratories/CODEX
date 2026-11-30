@@ -167,7 +167,7 @@ describe("who decides", () => {
     const own = fixture.calls.add_entry(note_type, "Watering");
     const screen = await open_screen(fixture.database, true);
     const screened = screen_result(fixture.database, screen, "list_entries", [], fixture.calls.list_entries({ type: note_type }));
-    expect((screened.value as { id: string }[]).map((each) => each.id)).toEqual([own]);
+    expect((screened.value as { id: string }[]).map((each) => each.id)).toEqual([own, garden]);
     expect(screened.withheld.get("links")).toBe(1);
     const one = screen_result(fixture.database, screen, "get_entry", [entry!.id], fixture.calls.get_entry(entry!.id));
     expect(one.value).toEqual({ entry: { id: entry!.id, withheld: true }, links: [], references: [] });
@@ -181,8 +181,8 @@ describe("links", () => {
     const program = program_of(fixture);
     const home = fixture.calls.add_entry(note_type, "Home");
     const cleaning = fixture.calls.add_entry(note_type, "Apartment cleaning");
-    const link = fixture.calls.link_entries(cleaning, home, "part_of", " daily ", "2026-11-01");
-    expect(() => fixture.calls.link_entries(cleaning, home, "part_of")).toThrow("already linked that way");
+    const link = fixture.calls.link_entries(cleaning, home, "depends_on", " daily ", "2026-11-01");
+    expect(() => fixture.calls.link_entries(cleaning, home, "depends_on")).toThrow("already linked that way");
     expect(() => fixture.calls.link_entries(home, home, "related_to")).toThrow("two different entries");
     expect(() => fixture.calls.link_entries(home, cleaning, "likes" as never)).toThrow("A link between entries is one of");
     expect(() => fixture.calls.link_entries(home, "nowhere", "about")).toThrow("There is no entry nowhere.");
@@ -199,11 +199,11 @@ describe("links", () => {
     expect(fixture.calls.get_entry(home).links.find((each) => each.id === link)!.valid_until).not.toBe("");
     expect(() => fixture.calls.unlink_entries(link)).toThrow("already closed");
     // A closed link is what was once so, and a new one may open in its place.
-    expect(fixture.calls.link_entries(cleaning, home, "part_of")).not.toBe(link);
+    expect(fixture.calls.link_entries(cleaning, home, "depends_on")).not.toBe(link);
 
     const shed = program.add_entry(note_type, "Shed");
-    const proposed = program.link_entries(shed, home, "part_of");
-    expect(program.link_entries(shed, home, "part_of")).toBe(proposed);
+    const proposed = program.link_entries(shed, home, "depends_on");
+    expect(program.link_entries(shed, home, "depends_on")).toBe(proposed);
     expect(() => program.unlink_entries(related)).toThrow("A program only proposes");
     expect(fixture.calls.list_entry_proposals(null, 1)).toMatchObject({ entries: [{ id: shed }], links: [], left: 1 });
     expect(fixture.calls.list_entry_proposals(null, 1, shed)).toMatchObject({ entries: [], links: [{ id: proposed, from_entry: { title: "Shed" }, to_entry: { title: "Home" } }], left: 0 });
@@ -252,11 +252,11 @@ describe("History", () => {
     const fixture = start_fixture();
     const home = fixture.calls.add_entry(note_type, "Home");
     const cleaning = fixture.calls.add_entry(note_type, "Apartment cleaning");
-    fixture.calls.link_entries(cleaning, home, "part_of");
+    fixture.calls.link_entries(cleaning, home, "depends_on");
     fixture.calls.add_entry_reference(cleaning, "x-tasks:t1", "the task");
     fixture.calls.change_entry(cleaning, { body: "Daily." });
     const versions = fixture.calls.list_item_history("entry", cleaning);
-    expect(versions[0]).toMatchObject({ change: "edited", item_name: "Apartment cleaning", kind_label: "Entry", summary: "note, 1 link, 1 reference" });
+    expect(versions[0]).toMatchObject({ change: "edited", item_name: "Apartment cleaning", kind_label: "Entry", summary: "note, 1 link, 1 item" });
 
     fixture.calls.remove_entry(cleaning);
     expect(fixture.calls.get_entry(home).links).toEqual([]);
@@ -312,7 +312,7 @@ describe("sync between devices", () => {
     const server = start_fixture();
     const home = laptop.calls.add_entry(note_type, "Home");
     const cleaning = laptop.calls.add_entry(note_type, "Apartment cleaning", "Daily.");
-    laptop.calls.link_entries(cleaning, home, "part_of");
+    laptop.calls.link_entries(cleaning, home, "depends_on");
     laptop.calls.add_entry_reference(cleaning, "x-tasks:t1", "the task");
     push(laptop, server);
     expect(server.calls.get_entry(cleaning)).toMatchObject({ entry: { title: "Apartment cleaning", body: "Daily." }, links: [{ other: { title: "Home" } }], references: [{ item_id: "x-tasks:t1" }] });
@@ -377,7 +377,7 @@ describe("the action policy", () => {
       { name: "add_entry_reference", arguments: { entry_id: home, item_id: "x-tasks:t1", note: "the keys" } },
     ]);
     const shed = fixture.calls.list_entries().find((entry) => entry.title === "Shed")!;
-    const third = await by_engine(fixture, [{ name: "link_entries", arguments: { from: shed.id, to: home, type: "part_of" } }]);
+    const third = await by_engine(fixture, [{ name: "link_entries", arguments: { from: shed.id, to: home, type: "depends_on" } }]);
     expect(fixture.calls.get_entry(home).links).toHaveLength(1);
     fixture.calls.undo_change(third.message_id, "t1");
     expect(fixture.calls.get_entry(home).links).toEqual([]);
@@ -393,7 +393,7 @@ describe("the action policy", () => {
     const fixture = start_fixture();
     const home = fixture.calls.add_entry(note_type, "Home");
     const shed = fixture.calls.add_entry(note_type, "Shed");
-    const link = fixture.calls.link_entries(shed, home, "part_of");
+    const link = fixture.calls.link_entries(shed, home, "depends_on");
     const reference = fixture.calls.add_entry_reference(home, "x-tasks:t1");
     const words = (method: string, args: Record<string, unknown>) => summarize_call(fixture.database, method, args);
     expect(words("add_entry", { type: note_type, title: "Garden", body: "Beds." })).toBe("Add the note entry “Garden”: “Beds.”.");
@@ -401,11 +401,11 @@ describe("the action policy", () => {
     expect(words("change_entry", { id: "nothing", changes: {} })).toBe("Change an entry that does not exist (nothing): nothing.");
     expect(words("retire_entry", { id: home })).toBe("Retire the note entry “Home”, keeping it out of use.");
     expect(words("restore_entry", { id: home })).toBe("Bring the note entry “Home” back into use.");
-    expect(words("remove_entry", { id: home })).toBe("Remove the note entry “Home” with its links and references.");
-    expect(words("link_entries", { from: shed, to: home, type: "part_of", label: "behind" })).toBe("Link the note entry “Shed” to the note entry “Home” as part of (“behind”).");
-    expect(words("unlink_entries", { id: link })).toBe("End the link from the note entry “Shed” to the note entry “Home” (part of), keeping it as what was once so.");
+    expect(words("remove_entry", { id: home })).toBe("Remove the note entry “Home” with its links, what is filed under it and the nodes whose home is beneath it.");
+    expect(words("link_entries", { from: shed, to: home, type: "depends_on", label: "behind" })).toBe("Link the note entry “Shed” to the note entry “Home” as depends on (“behind”).");
+    expect(words("unlink_entries", { id: link })).toBe("End the link from the note entry “Shed” to the note entry “Home” (depends on), keeping it as what was once so.");
     expect(words("unlink_entries", { id: "nothing" })).toBe("End the link that does not exist (nothing), keeping it as what was once so.");
-    expect(words("add_entry_reference", { entry_id: home, item_id: "x-tasks:t1", note: "keys" })).toBe("Note on the note entry “Home” the item x-tasks:t1 as “keys”.");
+    expect(words("add_entry_reference", { entry_id: home, item_id: "x-tasks:t1", note: "keys" })).toBe("File the item x-tasks:t1 under the note entry “Home” as “keys”.");
     expect(words("remove_entry_reference", { id: reference })).toBe("Take the item x-tasks:t1 off the note entry “Home”.");
     expect(words("remove_entry_reference", { id: "nothing" })).toBe("Remove a reference that does not exist (nothing).");
   });

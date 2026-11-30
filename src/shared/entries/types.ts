@@ -16,7 +16,7 @@ export interface EntryType {
   description: string;
   // The shape of the type's attributes; an entry's attributes are checked against it when added and changed.
   attributes: z.ZodType<Record<string, unknown>>;
-  // For a type whose feature keeps rules of its own, such as the context tree's: the calls that write it, named in
+  // For a type whose feature keeps rules of its own: the calls that write it, named in
   // the refusal the generic calls give (entry_calls_kept_by_type); links to and from it are still made generically.
   own_calls?: string;
   // For a type whose entries are known by more than their title, such as an entity by its kind and other names: the
@@ -62,12 +62,42 @@ export function entry_type(name: unknown): EntryType {
   return type;
 }
 
-// The attributes given, checked against the type's shape, refused in plain words when they do not fit.
+// ── Node attributes ──────────────────────────────────────────────────────────
+
+const node_views = ["list", "cards", "grouped", "graph"] as const;
+const cells = (least: number) => z.number().int().min(least).max(1000);
+
+// What every node may carry whatever its type, written by the tree's calls: whether it is archived, how its page shows
+// the items filed under it, and the group in another app its children were made from. `notes` is what contexts kept
+// as their guidance before it became guidance nodes, left unused where kept. Every one may be missing and reads as its
+// default.
+export const node_attributes = z.strictObject({
+  archived: z.boolean().optional(),
+  view: z.enum(node_views).optional(),
+  card_places: z.array(z.strictObject({ id: z.string(), x: cells(0), y: cells(0), w: cells(1), h: cells(1) })).optional(),
+  seeded_from: z.strictObject({ collector: z.string(), group_id: z.string(), label: z.string(), added_at: z.string() }).optional(),
+  notes: z.string().optional(),
+});
+
+const node_keys = new Set(Object.keys(node_attributes.shape));
+
+function problems_of(error: z.ZodError): string[] {
+  return error.issues.map((issue) => (issue.path.length > 0 ? `${issue.path.join(".")}: ${issue.message}` : issue.message));
+}
+
+// The attributes given, the node's checked against the shape every node shares and the rest against the type's,
+// refused in plain words when they do not fit.
 export function checked_attributes(type: EntryType, given: unknown): Record<string, unknown> {
-  const result = type.attributes.safeParse(given ?? {});
-  if (result.success) return result.data;
-  const problems = result.error.issues.map((issue) => (issue.path.length > 0 ? `${issue.path.join(".")}: ${issue.message}` : issue.message));
-  throw new Error(`The attributes do not fit a ${type.name} entry: ${problems.join("; ")}.`);
+  const all = given && typeof given === "object" && !Array.isArray(given) ? (given as Record<string, unknown>) : given === undefined || given === null ? {} : given;
+  if (typeof all !== "object" || Array.isArray(all)) throw new Error(`The attributes do not fit a ${type.name} entry: give them as an object.`);
+  const node: Record<string, unknown> = {};
+  const own: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(all as Record<string, unknown>)) (node_keys.has(key) ? node : own)[key] = value;
+  const node_result = node_attributes.safeParse(node);
+  const own_result = type.attributes.safeParse(own);
+  const problems = [...(node_result.success ? [] : problems_of(node_result.error)), ...(own_result.success ? [] : problems_of(own_result.error))];
+  if (problems.length > 0) throw new Error(`The attributes do not fit a ${type.name} entry: ${problems.join("; ")}.`);
+  return { ...own_result.data, ...node_result.data };
 }
 
 // The shape as a caller gives it, so an attribute with a default is not required.

@@ -1,6 +1,7 @@
-// Contexts and their items as one JSON file, written out and read back in. The file keeps the shape it had before
-// contexts became entries: each context a row of its columns, with its view and the group its children were made from
-// as rows of their own, so files made before read in alike.
+// The tree of nodes and the items filed under them as one JSON file, written out and read back in. The file keeps the
+// shape it had before contexts became nodes: each node a row of the columns contexts had, its home parent and place
+// among them, with its view and the group its children were made from as rows of their own, and each item filed under a
+// node as a membership, so files made before read in alike. A node the file names that is not here comes in as a note.
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
@@ -9,9 +10,9 @@ import { in_transaction, type SqlDatabase } from "@x-tech-laboratories/x-app/sql
 import { attributes_of } from "../entries/records.ts";
 import { drizzle_of } from "../feature.ts";
 import type { CardPlace, ContextView, SeededFrom } from "./model.ts";
-import { context_feeds, context_items, items } from "./schema.ts";
+import { context_feeds, filed_items, items } from "./schema.ts";
 import { now, put_context, type ContextExportRow } from "./records.ts";
-import { contexts } from "./tree.ts";
+import { tree_nodes } from "./tree.ts";
 
 // ── Import and export ────────────────────────────────────────────────────────
 
@@ -41,7 +42,10 @@ function parsed_places(json: unknown): CardPlace[] | undefined {
 
 export function export_contexts(database: SqlDatabase): ContextsExport {
   const db = drizzle_of(database);
-  const rows = db.select().from(contexts).all();
+  const rows = db
+    .select({ id: tree_nodes.id, parent_id: tree_nodes.parent_id, name: tree_nodes.name, position: tree_nodes.position, is_archived: tree_nodes.is_archived, created_at: tree_nodes.created_at })
+    .from(tree_nodes)
+    .all();
   const attributes = attributes_of(database, rows.map((row) => row.id));
   const context_views: Record<string, unknown>[] = [];
   const context_seeds: Record<string, unknown>[] = [];
@@ -58,7 +62,11 @@ export function export_contexts(database: SqlDatabase): ContextsExport {
     tables: {
       contexts: rows,
       items: db.select().from(items).all(),
-      context_items: db.select().from(context_items).all(),
+      context_items: db
+        .select()
+        .from(filed_items)
+        .all()
+        .map(({ node_id, item_id, note, position, added_at, via }) => ({ context_id: node_id, item_id, note, position, added_at, via })),
       context_feeds: db.select().from(context_feeds).all(),
       context_views,
       context_seeds,
@@ -89,9 +97,10 @@ export function import_contexts(database: SqlDatabase, json: string): { contexts
     }
     for (const row of tables.items) db.insert(items).values(row as typeof items.$inferInsert).onConflictDoUpdate({ target: items.id, set: row }).run();
     for (const row of tables.context_items) {
-      db.insert(context_items)
-        .values(row as typeof context_items.$inferInsert)
-        .onConflictDoUpdate({ target: [context_items.context_id, context_items.item_id], set: row })
+      const filed = { node_id: String(row.context_id), item_id: String(row.item_id), note: String(row.note ?? ""), position: Number(row.position ?? 0) || 0, added_at: String(row.added_at ?? now()), via: String(row.via ?? "") };
+      db.insert(filed_items)
+        .values(filed)
+        .onConflictDoUpdate({ target: [filed_items.node_id, filed_items.item_id], set: { note: filed.note, position: filed.position, via: filed.via } })
         .run();
     }
     for (const row of tables.context_feeds ?? []) {

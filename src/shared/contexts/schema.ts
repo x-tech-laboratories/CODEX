@@ -6,8 +6,8 @@ import { index, integer, primaryKey, real, sqliteTable, text } from "@x-tech-lab
 
 // ── Tables ───────────────────────────────────────────────────────────────────
 
-// The tree as kept before contexts became entries of type `context`: left in the database, unsynced and unused by the
-// code, for the owner's one-off copy; contexts are read through `tree.ts` and written as entries.
+// The tree as kept before contexts became entries: left in the database, unsynced and unused by the code; the tree is
+// read through `tree.ts` and written as entries and their parents.
 export const old_contexts = sqliteTable(
   "contexts",
   {
@@ -49,29 +49,37 @@ export const items = sqliteTable(
   (table) => [index("items_by_collector").on(table.collector)],
 );
 
-// An item's place in a context, with the user's note on why it is there.
-export const context_items = sqliteTable(
-  "context_items",
+// An item filed under a node of the tree, with a few words on what it is to that node, the feed that brought it, and
+// what the checks last found of it. The item need not be kept in `items`: one CODEX keeps no pointer to stays not
+// checked.
+export const filed_items = sqliteTable(
+  "filed_items",
   {
-    // The context's entry id; removing a context removes its memberships.
-    context_id: text().notNull(),
-    item_id: text()
-      .notNull()
-      .references(() => items.id, { onDelete: "cascade" }),
+    // The node's entry id; removing a node removes what is filed under it.
+    node_id: text().notNull(),
+    // An item's id in CODEX, such as "x-tasks:<id>".
+    item_id: text().notNull(),
+    // A few words on what the item is to the node.
     note: text().notNull().default(""),
     position: real().notNull().default(0),
     added_at: text().notNull(),
-    // The feed that brought it, as the collector and feed id such as "x-tasks:tag:<id>"; empty for one added by hand.
+    // The feed that brought it, as the collector and feed id such as "x-tasks:tag:<id>"; empty for one filed by hand.
     via: text().notNull().default(""),
+    // 1 when the item was found when last checked, 0 when it was not; null until it is checked.
+    found: integer(),
+    checked_at: text().notNull().default(""),
+    // What of the item the node's body repeats, such as its state or a date its app holds, as the restatement check
+    // last found it; empty when it repeats nothing or has not been compared.
+    restates: text().notNull().default(""),
   },
-  (table) => [primaryKey({ columns: [table.context_id, table.item_id] }), index("context_items_by_item").on(table.item_id)],
+  (table) => [primaryKey({ columns: [table.node_id, table.item_id] }), index("filed_items_by_item").on(table.item_id)],
 );
 
-// A group in another app that a context follows, such as an X-Tasks tag, whose items come and go with it.
+// A group in another app that a node follows, such as an X-Tasks tag, whose items come and go with it.
 export const context_feeds = sqliteTable(
   "context_feeds",
   {
-    // The context's entry id; removing a context removes its feeds.
+    // The node's entry id; removing a node removes its feeds.
     context_id: text().notNull(),
     collector: text().notNull(),
     feed_id: text().notNull(),
@@ -105,5 +113,5 @@ export const context_seeds = sqliteTable("context_seeds", {
   added_at: text().notNull(),
 });
 
-// Parents first, as sync applies them; the contexts themselves sync as entries.
-export const context_tables = [items, context_items, context_feeds];
+// Parents first, as sync applies them; the nodes themselves sync as entries.
+export const context_tables = [items, filed_items, context_feeds];

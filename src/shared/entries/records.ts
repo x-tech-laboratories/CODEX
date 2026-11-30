@@ -3,10 +3,10 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { eq, inArray, or } from "@x-tech-laboratories/x-app/drizzle";
+import { and, eq, inArray, or } from "@x-tech-laboratories/x-app/drizzle";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
-import { items } from "../contexts/schema.ts";
+import { filed_items, items } from "../contexts/schema.ts";
 import { conversation_collector } from "../conversations/model.ts";
 import { conversation_messages } from "../conversations/schema.ts";
 import { drizzle_of } from "../feature.ts";
@@ -25,11 +25,11 @@ import {
   type EntryReference,
   type EntryStatus,
 } from "./model.ts";
-import { entries, entry_links, entry_references } from "./schema.ts";
+import { entries, entry_links } from "./schema.ts";
 
 export type EntryRow = typeof entries.$inferSelect;
 export type EntryLinkRow = typeof entry_links.$inferSelect;
-export type EntryReferenceRow = typeof entry_references.$inferSelect;
+export type FiledItemRow = typeof filed_items.$inferSelect;
 
 // ── Values ───────────────────────────────────────────────────────────────────
 
@@ -139,9 +139,17 @@ export function link_row(database: SqlDatabase, id: unknown): EntryLinkRow {
   return row;
 }
 
-export function reference_row(database: SqlDatabase, id: unknown): EntryReferenceRow {
-  const row = drizzle_of(database).select().from(entry_references).where(eq(entry_references.id, String(id ?? ""))).get();
-  if (!row) throw new Error(`There is no reference ${String(id)}.`);
+// A filed item's id as the entry calls give it: the node's id and the item's joined by a slash.
+export function filed_id(node_id: string, item_id: string): string {
+  return `${node_id}/${item_id}`;
+}
+
+// The item filed under a node that an id from filed_id names.
+export function filed_row(database: SqlDatabase, id: unknown): FiledItemRow {
+  const text = String(id ?? "");
+  const at = text.indexOf("/");
+  const row = at > 0 ? drizzle_of(database).select().from(filed_items).where(and(eq(filed_items.node_id, text.slice(0, at)), eq(filed_items.item_id, text.slice(at + 1)))).get() : undefined;
+  if (!row) throw new Error(`There is no reference ${text}.`);
   return row;
 }
 
@@ -216,8 +224,8 @@ export function as_link(row: EntryLinkRow): EntryLink {
   };
 }
 
-export function as_reference(row: EntryReferenceRow): EntryReference {
-  return { id: row.id, entry_id: row.entry_id, item_id: row.item_id, note: row.note, found: row.found === null ? null : row.found === 1, checked_at: row.checked_at, restates: row.restates, created_at: row.created_at };
+export function as_reference(row: FiledItemRow): EntryReference {
+  return { id: filed_id(row.node_id, row.item_id), entry_id: row.node_id, item_id: row.item_id, note: row.note, found: row.found === null ? null : row.found === 1, checked_at: row.checked_at, restates: row.restates, created_at: row.added_at };
 }
 
 // The entries the ids name that exist, by id.

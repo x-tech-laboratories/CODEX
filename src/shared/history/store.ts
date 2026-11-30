@@ -1,4 +1,4 @@
-// Every change to a context, its name, notes and the items it holds, to the entries with their links and references, to the blueprints, to the jobs and to the guidance kept in settings, kept
+// Every change to a node of the tree, its links, its place in the tree and the items filed under it, to the blueprints and to the jobs, kept
 // as versions through X-App history: any version can be restored, and a deleted item brought back. The versions sync.
 
 // ── Imports ──────────────────────────────────────────────────────────────────
@@ -10,10 +10,10 @@ import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 import { id_of, text } from "../api_schemas.ts";
 import { define_feature } from "../feature.ts";
 import { blueprint_history } from "../blueprints/history.ts";
-import { context_type, global_context_id } from "../contexts/model.ts";
-import { entry_history, with_kept_attributes } from "../entries/history.ts";
+import { global_context_id } from "../contexts/model.ts";
+import { note_type } from "../entries/model.ts";
+import { apply_node, entry_history, with_kept_attributes } from "../entries/history.ts";
 import { attributes_json, parse_attributes } from "../entries/records.ts";
-import { insert_row } from "../rows.ts";
 
 // ── Snapshots ────────────────────────────────────────────────────────────────
 
@@ -65,64 +65,59 @@ function apply_snapshot(database: SqlDatabase, levels: Level[], item_id: string,
 
 // ── Contexts ─────────────────────────────────────────────────────────────────
 
-// A context's versions hold its entry and the attributes History keeps, its memberships and feeds, the entries' links
-// to it, and its row as the tree reads it (`contexts`), which readers of History show. Its view and
-// card places are left out, so moving a card leaves no version.
-const unversioned = ["view", "card_places"];
+// The versions kept of contexts before they became notes in the tree of nodes, each its entry, its memberships, feeds
+// and links, and its row as the tree read it (`contexts`). No new version is kept under this kind: a node's changes
+// are kept under the kind `entry`. An old version is restored as the node it is now: its parent and place from its
+// attributes, its memberships as items filed under it.
 
-function rows_of(database: SqlDatabase, sql: string, ...values: string[]): Record<string, unknown>[] {
-  return (database.prepare(sql).all(...values) as Record<string, unknown>[]).map((row) => ({ ...row }));
-}
+const context_versions = "context_history_versions";
 
-// A context's attributes split into those History keeps and the view and card places it leaves out.
-function split_attributes(json: unknown): { kept: Record<string, unknown>; left_out: Record<string, unknown> } {
-  const attributes = parse_attributes(typeof json === "string" ? json : "{}");
-  const kept: Record<string, unknown> = {};
-  const left_out: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(attributes)) (unversioned.includes(key) ? left_out : kept)[key] = value;
-  return { kept, left_out };
-}
-
-function read_context(database: SqlDatabase, id: string): Snapshot | null {
-  const entry = rows_of(database, "SELECT * FROM entries WHERE id = ? AND type = ?", id, context_type);
-  if (entry.length === 0) return null;
-  return {
-    contexts: rows_of(database, "SELECT * FROM context_tree WHERE id = ?", id),
-    entries: entry.map((row) => ({ ...row, attributes: attributes_json(split_attributes(row.attributes).kept) })),
-    context_items: rows_of(database, "SELECT * FROM context_items WHERE context_id = ? ORDER BY rowid", id),
-    context_feeds: rows_of(database, "SELECT * FROM context_feeds WHERE context_id = ? ORDER BY rowid", id),
-    entry_links: rows_of(database, "SELECT * FROM entry_links WHERE from_id = ? OR to_id = ? ORDER BY id", id, id),
-  };
-}
-
-// The entry rows a version puts back: its own, with attributes kept as rows in older versions folded in, or for a
-// version kept before contexts were entries, made from its `contexts` row as they are now.
+// The entry row a context version puts back, as the note it is now; for a version kept before contexts were entries,
+// made from its `contexts` row.
 function context_entry_rows(snapshot: Snapshot): Record<string, unknown>[] {
-  if (snapshot.entries) return snapshot.entries.map((row) => with_kept_attributes(row, snapshot.entry_attributes));
-  const row = snapshot.contexts?.[0];
-  if (!row) return [];
-  const id = String(row.id);
-  const is_global = id === global_context_id;
-  const attributes = { ...(is_global ? {} : { parent_id: row.parent_id ?? global_context_id, archived: Number(row.is_archived) === 1 }), position: Number(row.position ?? 0), notes: String(row.notes ?? "") };
-  return [{ id, type: context_type, title: String(row.name ?? ""), body: "", attributes: attributes_json(attributes), status: "accepted", made_by: "user", created_at: row.created_at, changed_at: new Date().toISOString(), is_fixed: is_global ? 1 : 0 }];
+  const rows = snapshot.entries
+    ? snapshot.entries.map((row) => with_kept_attributes(row, snapshot.entry_attributes))
+    : snapshot.contexts?.[0]
+      ? [
+          {
+            id: String(snapshot.contexts[0].id),
+            type: note_type,
+            title: String(snapshot.contexts[0].name ?? ""),
+            body: "",
+            attributes: attributes_json({ archived: Number(snapshot.contexts[0].is_archived) === 1, notes: String(snapshot.contexts[0].notes ?? "") }),
+            status: "accepted",
+            made_by: "user",
+            created_at: snapshot.contexts[0].created_at,
+            changed_at: new Date().toISOString(),
+            is_fixed: String(snapshot.contexts[0].id) === global_context_id ? 1 : 0,
+          },
+        ]
+      : [];
+  return rows.map((row) => {
+    const attributes = parse_attributes(typeof row.attributes === "string" ? row.attributes : "{}");
+    delete attributes.parent_id;
+    delete attributes.position;
+    if (String(row.id) === global_context_id) delete attributes.archived;
+    return { ...row, type: note_type, attributes: attributes_json(attributes) };
+  });
 }
 
-// Puts a context's entry, attributes, memberships and feeds back, its view and card places as they are now, and each
-// of its links that is gone while both its ends exist; a link still there, as the user may have decided it since, is
-// left as it is. The old graph's links, which a version made before the graph moved onto the entries may hold, are not put back.
+// The home row a context version puts back: its parent and place from its attributes, or from its `contexts` row.
+function context_home(id: string, snapshot: Snapshot): Record<string, unknown>[] {
+  if (id === global_context_id) return [];
+  const attributes = parse_attributes(typeof snapshot.entries?.[0]?.attributes === "string" ? String(snapshot.entries[0].attributes) : "{}");
+  const row = snapshot.contexts?.[0];
+  const parent = typeof attributes.parent_id === "string" ? attributes.parent_id : row?.parent_id ? String(row.parent_id) : global_context_id;
+  const position = Number(attributes.position ?? row?.position ?? 0) || 0;
+  return [{ child_id: id, parent_id: parent, position, is_home: 1, added_at: new Date().toISOString() }];
+}
+
 function apply_context(database: SqlDatabase, id: string, snapshot: Snapshot): void {
-  const now_left_out = split_attributes((database.prepare("SELECT attributes FROM entries WHERE id = ?").get(id) as { attributes: string } | undefined)?.attributes).left_out;
-  database.prepare("DELETE FROM context_items WHERE context_id = ?").run(id);
-  database.prepare("DELETE FROM context_feeds WHERE context_id = ?").run(id);
-  database.prepare("DELETE FROM entries WHERE id = ?").run(id);
-  for (const row of context_entry_rows(snapshot)) insert_row(database, "entries", { ...row, attributes: attributes_json({ ...split_attributes(row.attributes).kept, ...now_left_out }) });
-  for (const row of snapshot.context_items ?? []) insert_row(database, "context_items", row);
-  for (const row of snapshot.context_feeds ?? []) insert_row(database, "context_feeds", row);
-  const entry_exists = (entry_id: unknown) => database.prepare("SELECT 1 FROM entries WHERE id = ?").get(String(entry_id)) !== undefined;
-  for (const row of snapshot.entry_links ?? []) {
-    if (database.prepare("SELECT 1 FROM entry_links WHERE id = ?").get(String(row.id))) continue;
-    if (entry_exists(row.from_id) && entry_exists(row.to_id)) insert_row(database, "entry_links", row);
+  if (snapshot.entry_parents || snapshot.filed_items) {
+    entry_history.apply(database, id, snapshot);
+    return;
   }
+  apply_node(database, id, { ...snapshot, entry_parents: context_home(id, snapshot) }, context_entry_rows(snapshot), "keep");
 }
 
 // ── Items ────────────────────────────────────────────────────────────────────
@@ -136,6 +131,7 @@ interface ItemKind {
   levels?: Level[];
   read?: (database: SqlDatabase, item_id: string) => Snapshot | null;
   apply?: (database: SqlDatabase, item_id: string, snapshot: Snapshot) => void;
+  parent_of?: (snapshot: Snapshot) => string | null;
   watches: HistoryWatch[];
   name_of: (snapshot: Snapshot) => string;
   summary: (snapshot: Snapshot) => string;
@@ -151,20 +147,15 @@ export const item_kinds: ItemKind[] = [
   {
     kind: "context",
     label: "Context",
-    // The view of the tree, so only contexts keep their newest version when older ones are pruned.
-    item_table: "context_tree",
-    read: read_context,
+    // The versions table itself, so no item counts as unseen and each keeps its newest version when pruned.
+    item_table: context_versions,
+    item_key: "item_id",
+    // A restored version is kept as the node reads now; nothing is watched, so no other change keeps a version here.
+    read: (database, id) => (database.prepare("SELECT 1 FROM entries WHERE id = ?").get(id) ? entry_history.read(database, id) : null),
     apply: apply_context,
-    // An entry or link end that is not a context reads as nothing here, and keeps no version; a change to a context's
-    // view or card places alone reads the same as before, and keeps none either.
-    watches: [
-      { table: "entries", item_columns: ["id"] },
-      { table: "context_items", item_columns: ["context_id"] },
-      { table: "context_feeds", item_columns: ["context_id"] },
-      { table: "entry_links", item_columns: ["from_id", "to_id"] },
-    ],
-    name_of: (snapshot) => String(first(snapshot, "contexts")?.name ?? "Context"),
-    summary: (snapshot) => count(snapshot, "context_items", "item"),
+    watches: [],
+    name_of: (snapshot) => String(first(snapshot, "contexts")?.name ?? first(snapshot, "entries")?.title ?? "Context"),
+    summary: (snapshot) => count(snapshot, snapshot.context_items ? "context_items" : "filed_items", "item"),
   },
   entry_history,
   blueprint_history,
@@ -189,6 +180,7 @@ const histories = new Map<string, History<Snapshot>>(
       watches: item.watches,
       read: item.read ?? ((database, item_id) => read_snapshot(database, item.levels ?? [], item_id)),
       apply: item.apply ?? ((database, item_id, snapshot) => apply_snapshot(database, item.levels ?? [], item_id, snapshot)),
+      ...(item.parent_of ? { parent_of: item.parent_of } : {}),
     }),
   ]),
 );
@@ -319,7 +311,7 @@ export const history_feature = define_feature({
       description: "Lists one item's versions, newest first: when each was made, whether it was created, edited, deleted or restored, and on this device or another.",
       params: [
         { name: "kind", schema: { type: "string", enum: kinds, description: "What the item is." } },
-        { name: "item_id", schema: { ...id_of("item"), description: "The context's, entry's, blueprint's or job's id." } },
+        { name: "item_id", schema: { ...id_of("item"), description: "The node's, blueprint's or job's id; kind context for a version kept before contexts became nodes." } },
       ],
     },
     list_recent_changes: {

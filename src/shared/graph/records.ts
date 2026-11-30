@@ -9,7 +9,7 @@ import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 import { items } from "../contexts/schema.ts";
 import { conversation_messages } from "../conversations/schema.ts";
 import type { EntryStatus } from "../entries/model.ts";
-import { as_link as as_entry_link, as_reference, is_open, parse_attributes, parse_sources, type EntryLinkRow, type EntryReferenceRow, type EntryRow } from "../entries/records.ts";
+import { as_link as as_entry_link, as_reference, is_open, parse_attributes, parse_sources, type EntryLinkRow, type FiledItemRow, type EntryRow } from "../entries/records.ts";
 import { entries, entry_links } from "../entries/schema.ts";
 import { drizzle_of } from "../feature.ts";
 import { entity_type, type GraphLink, type GraphNode, type NodeReference } from "./model.ts";
@@ -153,7 +153,7 @@ export function as_link(row: EntryLinkRow, joins: Joins, labels: Map<string, str
 // ── References ───────────────────────────────────────────────────────────────
 
 // An entry's references, each with what CODEX keeps of its item when it keeps it.
-export function references_of(database: SqlDatabase, rows: EntryReferenceRow[]): NodeReference[] {
+export function references_of(database: SqlDatabase, rows: FiledItemRow[]): NodeReference[] {
   const ids = [...new Set(rows.map((row) => row.item_id))];
   const kept = new Map(ids.length > 0 ? drizzle_of(database).select().from(items).where(inArray(items.id, ids)).all().map((row) => [row.id, row]) : []);
   return rows.map((row) => {
