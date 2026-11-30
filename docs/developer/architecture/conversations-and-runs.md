@@ -140,11 +140,11 @@ everything.
 **Conversation items:** a run never sees a conversation item's latest exchange. The screened reads give it the title
 and notes only, and the `conversation` collector counts as sendable and trusted.
 
-## Planned: long term memory
+## In long term memory
 
-Decided 2026-11-30 in [doc 5](../../5-long-term-memory.md) and not built yet. This page describes what runs today; this section says what the decision changes here.
+How this part sits in [long term memory](long-term-memory.md). Until [the roadmap](../../3-roadmap.md)'s step for it is built, the rest of this page describes the code that still runs.
 
-- A past conversation stays an item. A maintenance job distils one that has gone quiet into an entry of type `summary`, which references it, and proposes new or changed `memory` and `entity` entries from it.
-- The current conversation, task and plan are short term memory, which doc 5 leaves alone.
-- Recall at the start of a run brings in the guidance that applies in the open context, then that context's entries matched to the message by words and by meaning, within a budget.
+- A past conversation is an item. A maintenance job distils one that has gone quiet into an entry of type `summary`, which references it, and proposes new or changed `memory` and `entity` entries from it.
+- The current conversation, task and plan are short term memory.
+- A run's instructions start with the standing knowledge (what CODEX is for, the `codex` and `user` entries, the context tree with each purpose, the guidance for the open context), then the open context's entries matched to the message by words and by meaning, within a budget.
 - To act on an item the assistant takes its reference from an entry and reads it through that app's specialist.

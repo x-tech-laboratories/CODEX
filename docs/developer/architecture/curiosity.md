@@ -89,10 +89,9 @@ the user asks.
 - Each has Accept… (a dialog showing the exact topic as an editable field and what it is sent to), Pause and Drop.
 - Below them: Add an interest… and Most accepted at once.
 
-## Planned: long term memory
+## In long term memory
 
-Decided 2026-11-30 in [doc 5](../../5-long-term-memory.md) and not built yet. This page describes what runs today; this section says what the decision changes here.
+How this part sits in [long term memory](long-term-memory.md). Until [the roadmap](../../3-roadmap.md)'s step for it is built, the rest of this page describes the code that still runs.
 
-- An interest becomes an entry of type `interest`, with its reason, state and when it was last researched as attributes.
-- A finding stays an item: it is text from the web, so it is referenced by entries and never one itself.
-- Existing interests are carried over once, by a one-off script run against the owner's database and kept out of the repository.
+- An interest is an entry of type `interest`, with its reason, state and when it was last researched as attributes.
+- A finding is an item: it is text from the web, so it is referenced by entries and never one itself.

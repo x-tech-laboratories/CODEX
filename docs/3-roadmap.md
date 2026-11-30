@@ -8,7 +8,67 @@ X-Context was a separate application whose code became CODEX's skeleton on 2026-
 
 ## Long term memory
 
-[Doc 5](5-long-term-memory.md), decided 2026-11-30 and not yet built: everything CODEX keeps becomes a typed, linked entry, and items stay out of memory and off the graph. Its "Order of work" comes before what is left of doc 4.
+Decided by the owner on 2026-11-30 and first in line, before what is left of doc 4. Everything CODEX keeps becomes a
+typed, linked entry; items stay pointers outside memory and off the graph. The architecture is
+[Long term memory](developer/architecture/long-term-memory.md); [doc 5](5-long-term-memory.md) records the decisions.
+
+### Order of work
+
+Each step is a pull request that leaves the app working.
+
+| Step | What                                                                                                                         | Status                |
+| ---- | ---------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| 1    | The `entries` feature: the four tables, the type registry, the calls, History, sync, the policy levels                     | being built           |
+| 2    | `context` as an entry, so every later type can belong to one                                                               | not started           |
+| 3    | `entity` and links on entries; the graph views read entries; item nodes, rule and similarity links and Suggest links removed | not started           |
+| 4    | `memory` with references, the reference and restatement checks, and recall widened to entries                              | not started           |
+| 5    | `guidance` as entries                                                                                                      | not started           |
+| 6    | `blueprint` as entries, no longer items                                                                                    | not started           |
+| 7    | `interest` as entries                                                                                                      | not started           |
+| 8    | `job` as entries, then event triggers                                                                                      | not started           |
+| 9    | Conversation summaries                                                                                                       | not started           |
+| 10   | Background questions that fill memory from items no entry references                                                         | not started           |
+| 11   | The fixed `user` and `codex` entries and the standing knowledge at the start of every run                                 | not started           |
+| 12   | Each architecture page rewritten around its entry type as its step lands; README and `AGENTS.md` brought in line           | with each step        |
+
+### Existing data
+
+- The graph's entities, links and decisions are dropped.
+- Contexts, guidance, blueprints, interests and jobs are carried into entries once, by a one-off script run against the
+  owner's database and kept out of the repository, since the owner is the only user. The source holds no migration code
+  for old rows.
+- What goes from the code: the `graph_*` tables, `rules.ts`, `similarity.ts` as a maker of links, Suggest links, the
+  `entity:<id>` search documents, and the blueprint collector with its `blueprint:<id>` items.
+
+### Open questions
+
+Gaps found in the design on 2026-11-30, for the owner to action. The owner is holding them; none is decided. Each keeps
+its number (D1 to D4 and D17 were decided the same day and are in the architecture; D16 was settled by moving the plan
+here). Remove a row when it is settled and write the outcome into the architecture.
+
+#### Design gaps
+
+| #   | Deficiency                                                                                                                                                                                                                                         | Proposal                                                                                                                                                                              |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D5  | **Nothing carries "tell the user at the next conversation".** The example job needs it, and so do the background questions. Short term memory, which would hold it, is not designed.                                                                | A small queue of things waiting to be said, shown in the Inbox and opened with the next conversation. Design it with short term memory.                                                |
+| D6  | **References only work for apps with a collector.** `x-tasks:<id>` is a collector's id. Apps reached only as MCP servers (X-Fitness, X-Budget and others) have no agreed id, no way to check a reference, and no way to open it.                  | Make the X-Tech item calls the requirement for an app to be referenced and checked; mark a reference to any other app as unchecked.                                                    |
+| D7  | **Event triggers and reference checks need the item refreshed, but a referenced item need not be kept.** Whether refresh covers an item held in no context was not checked. Events also arrive only as often as refresh runs.                       | Refresh every referenced item, kept or not, and say plainly that an event is seen at the next refresh.                                                                                 |
+| D8  | **Entries go stale and nothing notices.** Only missing references are checked. An entry can stay wrong for years, and two entries can say opposite things.                                                                                           | A "last confirmed" date on each entry, a review job that asks about old ones, and a link type for one entry replacing another.                                                         |
+| D9  | **Duplicate entries.** Entities are joined by `same_as`; nothing proposes merging two `memory` entries about the same thing.                                                                                                                    | Before adding, search for a like entry and change it instead; propose merges of near-identical ones.                                                                                   |
+| D10 | **The background questions have no limit on what they ask about.** Mail and bookmarks give thousands of items no entry references. There is no way to answer "never ask about these".                                                                | Rank groups by recent use, let a collector or context be left out, and keep a "not worth remembering" answer so the group is not asked again.                                          |
+| D11 | **Privacy of entries.** An entry carries the sources its writer read, so under a hosted engine most of memory may be withheld; and the `user` entry is in every run's instructions, hosted or not.                                                  | Decide per type whether an accepted entry keeps its sources (an accepted blueprint clears them today), and whether the `user` entry may go to a hosted engine.                       |
+| D12 | **Standing knowledge grows without a bound.** The context tree with a line each, plus recalled entries, must fit a small local model's window.                                                                                                       | Give each part a budget, and cut the tree to the open context's branch when it is over.                                                                                                |
+| D13 | **Summaries of every conversation.** Each job keeps a conversation of its own, and many conversations settle nothing.                                                                                                                                | Summarise only conversations the user took part in, and skip one that produced no decision or fact.                                                                                    |
+| D14 | **The page is not designed.** Nothing says how the user reads, writes and corrects entries, or how a context's page shows them beside its items.                                                                                                     | A design pass against the Design Guidelines before step 3, since `memory` is the first type the user will edit.                                                                     |
+| D15 | **No measure of whether recall works.** Widening recall to every type is the riskiest change for answer quality, and nothing records what a good recall is.                                                                                          | A small recorded set of questions with the entries each should bring in, run before and after step 3.                                                                                  |
+
+#### Process
+
+| #   | Deficiency                                                                                                                                                              | Proposal                                                                                                                   |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| D18 | **The one-off migration script is untested and unversioned.** It runs once against the only database, while other devices may still sync the old tables.                 | Back up first, update every device before running it, try it on a copy, and keep the script with the backup.               |
+| D19 | **The long term memory page has no drawing**, unlike the other architecture pages.                                                                                                        | A draw.io drawing of entries, links, references and items, exported to PNG.                                                |
+| D20 | **Names collide.** `memory` is a type inside long term memory, and "context" means both an entry type and what short term memory holds.                              | Rename when short term memory is designed.                                                                                 |
 
 ## Background runs: from the first assistant chat
 
