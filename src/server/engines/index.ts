@@ -66,6 +66,9 @@ export function without_key(event: EngineEvent, api_key: string): EngineEvent {
   return { ...event, message: hide(event.message), ...(event.detail === undefined ? {} : { detail: hide(event.detail) }) };
 }
 
+// How many calls a plan may have running at once on a hosted engine.
+export const hosted_concurrent_calls = 4;
+
 // An engine on the direct loop whose key is read afresh for each run and dropped with it.
 export function direct_engine(
   label: string,
@@ -94,6 +97,8 @@ export function direct_engine(
     label,
     model,
     is_local: () => is_local(settings()),
+    // A hosted engine takes several calls at once; a model on this computer or the user's network takes one.
+    concurrent_calls: () => (is_local(settings()) ? 1 : hosted_concurrent_calls),
     ...(list ? { list_models: (signal: AbortSignal) => listed_models(plugin_id, settings(), list, read, signal) } : {}),
     history_room: (request) => history_room(request, options_of(settings())),
     async *run(request: EngineRequest, signal: AbortSignal): AsyncGenerator<EngineEvent> {

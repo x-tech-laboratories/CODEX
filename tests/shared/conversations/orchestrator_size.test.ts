@@ -63,7 +63,7 @@ describe("the orchestrator's request", () => {
     const offered = offered_tools(chosen.tools, odin.tool_set, odin.context_size, chosen.instructions);
     const names = offered.map((tool) => tool.name);
     expect(names.filter((name) => !name.startsWith("ask_"))).toEqual(["set_mood", "set_task_list", "read_tool_result"]);
-    expect(names).toEqual(expect.arrayContaining(["ask_contexts", "ask_graph", "ask_blueprints", "ask_interests", "ask_jobs", "ask_web", "ask_x_fitness", "ask_x_tasks", "ask_trilium"]));
+    expect(names).toEqual(expect.arrayContaining(["ask_contexts", "ask_graph", "ask_guidance", "ask_interests", "ask_jobs", "ask_web", "ask_x_fitness", "ask_x_tasks", "ask_trilium"]));
 
     // What the orchestrator no longer has is not described to it.
     for (const moved of ["propose_entity", "propose_blueprint", "propose_interest", "search_collector", "web__web_fetch"]) expect(chosen.instructions).not.toContain(moved);

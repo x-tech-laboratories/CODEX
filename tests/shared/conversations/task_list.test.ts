@@ -62,7 +62,8 @@ describe("a task list's steps", () => {
   it("refuse what is not a list of steps, a step with no text, an unknown status and too many", () => {
     expect(() => clean_steps("one")).toThrow("steps must be a list.");
     expect(() => clean_steps([{ step: " " }])).toThrow("Step 1 has no text.");
-    expect(() => clean_steps([{ step: "A", status: "maybe" }])).toThrow("Step 1's status must be one of todo, doing, done, skipped.");
+    expect(clean_steps([{ step: "A", status: "waiting" }, { step: "B", status: "failed" }]).map((each) => each.status)).toEqual(["waiting", "failed"]);
+    expect(() => clean_steps([{ step: "A", status: "maybe" }])).toThrow("Step 1's status must be one of todo, doing, waiting, done, failed, skipped.");
     expect(() => clean_steps(Array.from({ length: most_steps + 1 }, () => ({ step: "A" })))).toThrow(`at most ${most_steps} steps`);
   });
 
@@ -80,6 +81,14 @@ describe("a task list's steps", () => {
     const closed = clean_steps([{ step: "First", status: "done" }, { step: "Second", status: "skipped" }]);
     expect(task_list_reminder(closed)).toBe("");
     expect(task_list_part(closed)).toBe("");
+  });
+
+  it("count a step waiting for the user as open and the one being worked on, and a failed step as closed", () => {
+    const steps = clean_steps([{ step: "Read", status: "done" }, { step: "Ask", status: "waiting" }, { step: "Save" }]);
+    expect(current_step(steps)).toMatchObject({ at: 1 });
+    expect(task_list_part(steps)).toContain("2. [waiting] Ask");
+    const failed = clean_steps([{ step: "Read", status: "failed", note: "no such note" }, { step: "Save", status: "skipped" }]);
+    expect(task_list_part(failed)).toBe("");
   });
 });
 

@@ -4,6 +4,7 @@
 
 import type { BlueprintProposal } from "../blueprints/model.ts";
 import type { GraphEntity, ProposedLink } from "../graph/model.ts";
+import type { GuidanceProposal } from "../guidance/model.ts";
 import type { Interest } from "../interests/model.ts";
 import type { JobRun } from "../jobs/model.ts";
 import type { Proposal } from "../policy/model.ts";
@@ -38,4 +39,6 @@ export interface InboxEntry {
   blueprint?: BlueprintProposal;
   interest?: Interest;
   run?: JobRun;
+  // For a proposed change to the user's guidance: which, as it reads now and as it would read.
+  guidance?: GuidanceProposal;
 }

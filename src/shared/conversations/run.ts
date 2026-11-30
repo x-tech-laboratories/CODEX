@@ -13,6 +13,7 @@ import { engine_setting, is_hosted, type Engine, type EngineEvent, type EngineRe
 import { recall_blueprints, recalled_part } from "../blueprints/recall.ts";
 import { record_uses } from "../blueprints/records.ts";
 import { new_id } from "../feature.ts";
+import { linking_guidance_of } from "../guidance/store.ts";
 import type { Presence } from "../policy/policy.ts";
 import { mood_part, set_mood_tool, settle_reply_mood } from "../mood/mood.ts";
 import { counts_of, local_screen, may_send, open_screen, taints, type Screen, type Screened } from "../privacy/screen.ts";
@@ -30,6 +31,7 @@ import { prepare_history, type History } from "./compaction.ts";
 import { screened_turns, type Boundary } from "./replay.ts";
 import { add_thinking, keep_thinking_setting, plan_first_setting, type AssistantStatus, type EngineSummary, type RunState, type ThinkingPiece, type ToolCallRecord } from "./model.ts";
 import { plan_engine } from "./plan_run.ts";
+import { read_plan_state, write_plan_state } from "./plan_state.ts";
 import { specialist_limits, stream_throttle, type Nest } from "./specialists.ts";
 import { fill, prompts } from "../prompts/prompts.ts";
 import { add_conversation_record, conversation_ids_in, conversation_row, has_conversation, summaries_of } from "./records.ts";
@@ -195,7 +197,9 @@ export async function start_run(database: SqlDatabase, context_id: string | null
   const plugin_part = plugin_tools_part(plugin_tools, true);
   // A hosted engine is told of no source app it may not be sent.
   const collectors = (await open_collector_sources(database)).filter((source) => may_send(screen, source.id));
-  const guidance = run_guidance_part(plugin_tools, isolated ? [] : collectors);
+  // A run that proposes links, such as Suggest links, is given the linking guidance whole by its task instead.
+  const linking = isolated || options.tools?.includes("propose_link") ? "" : linking_guidance_of(database);
+  const guidance = run_guidance_part(plugin_tools, isolated ? [] : collectors, linking);
   // The mood colours tone only; its reason carries the sources of the reply that set it.
   const mood = !isolated && (!options.tools || options.tools.includes(set_mood_tool.name)) ? mood_part(database, screen, Date.now()) : null;
   for (const source of mood?.sources ?? []) instructions.sources.add(source);
@@ -266,7 +270,7 @@ export async function start_run(database: SqlDatabase, context_id: string | null
     ...(options.limits ? { limits: { max_rounds: options.limits.max_rounds } } : {}),
   });
   // With Plan first on, a conversation's reply plans the message and runs the plan's steps as fresh calls of the engine.
-  const plan_first = presence === "conversation" && !isolated && !options.tools && read_setting(database, plan_first_setting) === true;
+  const plan_first = presence === "conversation" && !isolated && !options.tools && read_setting(database, plan_first_setting) !== false;
   const engine = plan_first
     ? plan_engine(found.running, {
         conversation_id,
@@ -274,6 +278,10 @@ export async function start_run(database: SqlDatabase, context_id: string | null
         today,
         answer_instructions: answer_instructions(today, mood?.value ?? ""),
         show: (steps) => void Promise.resolve(host.call("set_conversation_task_list", [conversation_id, steps], "engine")).catch(() => undefined),
+        load_waiting: () => (has_conversation(database, conversation_id) ? read_plan_state(database, conversation_id) : null),
+        save_waiting: (state) => {
+          if (has_conversation(database, conversation_id)) write_plan_state(database, conversation_id, state);
+        },
       })
     : found.running;
   host.emit({ conversation_id, run_id: state.run_id, type: "started", engine: state.engine, model: state.model });

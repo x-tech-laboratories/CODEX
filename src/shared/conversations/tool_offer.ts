@@ -6,6 +6,7 @@
 import { input_schema, type JsonSchema } from "@x-tech-laboratories/x-app/api_spec";
 import { untrusted_block } from "@x-tech-laboratories/x-app/untrusted_text";
 import type { EngineTools, ToolDefinition } from "../engines/engine.ts";
+import { linking_guidance_of } from "../guidance/store.ts";
 import { core_tools, is_offered, offered_api } from "../policy/policy.ts";
 import { set_mood_brief, set_mood_tool } from "../mood/mood.ts";
 import { local_screen, may_send, type Screen } from "../privacy/screen.ts";
@@ -123,7 +124,8 @@ export function offer_tools(context: ToolContext): ToolOffer {
   const linked = linked_keys(sendable);
   const plugin_groups = context.specialists ? specialist_groups([...plugin_tools.values()].filter((tool) => !linked.has(tool.key)), taken) : [];
   const source_groups = context.specialists ? collector_groups(sendable, offered, taken, [...plugin_tools.values()]) : [];
-  const codex_groups = context.specialists && !only ? own_groups(offered, source_groups.length > 0 ? collector_read_calls : new Set()) : [];
+  // The graph's specialist is given the user's guidance on how information is linked together and used, whole.
+  const codex_groups = context.specialists && !only ? own_groups(offered, source_groups.length > 0 ? collector_read_calls : new Set(), { graph: linking_guidance_of(context.database()) }) : [];
   const groups = [...codex_groups, ...plugin_groups, ...source_groups];
   const asks = new Map(groups.map((group) => [group.name, group]));
   const own_moved = new Set(codex_groups.flatMap((group) => group.own!.calls));

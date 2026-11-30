@@ -51,7 +51,7 @@ function KeepThinking({ on }: { on: boolean }) {
 // Whether a conversation's reply plans the message first; off, the engine works through the message in one loop.
 function PlanFirst({ on }: { on: boolean }) {
   return (
-    <SettingRow label="Plan first" hint="Experimental. Each reply first writes a plan of small steps, which CODEX checks and then runs one at a time, each with only what it needs: a specialist sees its own task, and the answer sees what the steps found. A step that waits for your answer pauses the plan until you reply. Off, the engine works through each message in one loop." as_label>
+    <SettingRow label="Plan first" hint="Each reply first writes a plan of small steps, which CODEX checks and then runs one at a time, each with only what it needs: a specialist sees its own task, and the answer sees what the steps found. A step that waits for your answer pauses the plan until you reply. Off, the engine works through each message in one loop." as_label>
       <Switch label="Plan first" checked={on} on_change={(next) => void succeeds(() => set_setting(plan_first_setting, next))} />
     </SettingRow>
   );
@@ -83,7 +83,7 @@ export function engine_section(settings: Record<string, unknown>): SettingsSecti
       <>
         <EngineChoice stored={String(settings.engine ?? "")} />
         <KeepThinking on={settings[keep_thinking_setting] !== false} />
-        <PlanFirst on={settings[plan_first_setting] === true} />
+        <PlanFirst on={settings[plan_first_setting] !== false} />
         <FoldMarks at={typeof settings[fold_at_setting] === "number" ? (settings[fold_at_setting] as number) : fold_defaults.at} to={typeof settings[fold_to_setting] === "number" ? (settings[fold_to_setting] as number) : fold_defaults.to} />
         <EngineRows />
       </>

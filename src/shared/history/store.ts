@@ -1,6 +1,6 @@
-// Every change to a context, its name, notes and the items it holds, to the graph's entities and links, and to the
-// blueprints, kept as versions through X-App history: any version can be restored, and a deleted item brought back.
-// The versions sync.
+// Every change to a context, its name, notes and the items it holds, to the graph's entities and links, to the
+// blueprints, to the jobs and to the guidance kept in settings, kept as versions through X-App history: any version can
+// be restored, and a deleted item brought back. The versions sync.
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
@@ -12,6 +12,7 @@ import { id_of, text } from "../api_schemas.ts";
 import { define_feature } from "../feature.ts";
 import { blueprint_history } from "../blueprints/history.ts";
 import { entity_history, link_ends_exist, link_history } from "../graph/history.ts";
+import { guidance_history } from "../guidance/history.ts";
 import { insert_row } from "../rows.ts";
 
 // ── Snapshots ────────────────────────────────────────────────────────────────
@@ -131,6 +132,7 @@ export const item_kinds: ItemKind[] = [
   entity_history,
   link_history,
   blueprint_history,
+  guidance_history,
   {
     kind: "job",
     label: "Job",
@@ -282,7 +284,7 @@ export const history_feature = define_feature({
       description: "Lists one item's versions, newest first: when each was made, whether it was created, edited, deleted or restored, and on this device or another.",
       params: [
         { name: "kind", schema: { type: "string", enum: kinds, description: "What the item is." } },
-        { name: "item_id", schema: { ...id_of("item"), description: "The context's, entity's, link's, blueprint's or job's id." } },
+        { name: "item_id", schema: { ...id_of("item"), description: "The context's, entity's, link's, blueprint's or job's id, or for guidance the setting's key: plugin_guidance or linking_guidance." } },
       ],
     },
     list_recent_changes: {

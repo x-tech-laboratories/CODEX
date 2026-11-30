@@ -42,7 +42,13 @@ export const migrations: DrizzleMigration[] = [
     ]
   },
   {
-    "name": "20261130151508_compactions",
+    "name": "20261130151436_plan_state",
+    "statements": [
+      "ALTER TABLE `conversations` ADD `plan_state` text DEFAULT '' NOT NULL;"
+    ]
+  },
+  {
+    "name": "20261130161117_compactions",
     "statements": [
       "CREATE TABLE `conversation_compactions` (\n\t`id` text PRIMARY KEY,\n\t`conversation_id` text NOT NULL,\n\t`summary` text NOT NULL,\n\t`through_id` text NOT NULL,\n\t`through_at` text NOT NULL,\n\t`previous_id` text DEFAULT '' NOT NULL,\n\t`folded` integer DEFAULT 0 NOT NULL,\n\t`sources` text DEFAULT '[\"*\"]' NOT NULL,\n\t`engine` text DEFAULT '' NOT NULL,\n\t`model` text DEFAULT '' NOT NULL,\n\t`input_tokens` integer DEFAULT 0 NOT NULL,\n\t`output_tokens` integer DEFAULT 0 NOT NULL,\n\t`created_at` text NOT NULL\n);",
       "CREATE INDEX `conversation_compactions_by_conversation` ON `conversation_compactions` (`conversation_id`,`through_at`);"

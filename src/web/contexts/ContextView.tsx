@@ -14,6 +14,7 @@ import { Empty, Loaded } from "@x-tech-laboratories/x-app/web/react/states";
 import { toast } from "@x-tech-laboratories/x-app/web/react/toasts";
 
 import { global_context_id, type ContextDetail, type ContextSummary, type ContextView as ViewName } from "../../shared/contexts/model.ts";
+import { guidance_route, notes_target } from "../../shared/guidance/model.ts";
 import { open_conversation } from "../assistant/selection.ts";
 import { attempt, calls, succeeds, use_data } from "../api.ts";
 import { GraphPanel } from "../graph/GraphPanel.tsx";
@@ -183,7 +184,7 @@ function Page({ context, all }: { context: ContextDetail; all: ContextSummary[] 
         )}
         {context.seeded_from && <GroupNews key={context.id} context={context} />}
       </PageHeading>
-      <Section title="Notes" class_name="context-notes">
+      <Section title="Notes" class_name="context-notes" tools={<a href={guidance_route(notes_target(context.id))}>Open in Guidance</a>}>
         <Notes key={context.id} context={context} />
       </Section>
       <ContextJobs context_id={context.id} />

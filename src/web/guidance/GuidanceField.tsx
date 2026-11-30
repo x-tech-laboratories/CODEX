@@ -1,5 +1,6 @@
 // The user's guidance for one tool plugin's or source app's specialist, in its row under Plugins: Markdown saved a
-// moment after typing stops and when the field is left, synced like the plugins' other settings.
+// moment after typing stops and when the field is left, synced like the plugins' other settings, with a link to the
+// same entry on the Guidance page.
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
@@ -8,7 +9,7 @@ import { SettingRow } from "@x-tech-laboratories/x-app/web/react/layout";
 import { RichText } from "@x-tech-laboratories/x-app/web/react/rich_text";
 import { Loaded } from "@x-tech-laboratories/x-app/web/react/states";
 
-import { guidance_in, guidance_setting, longest_guidance } from "../../shared/guidance/model.ts";
+import { guidance_in, guidance_route, guidance_setting, longest_guidance, plugin_target } from "../../shared/guidance/model.ts";
 import { calls, succeeds, use_data, use_settings } from "../api.ts";
 
 // ── Field ────────────────────────────────────────────────────────────────────
@@ -26,7 +27,14 @@ function Field({ source, label, stored }: { source: string; label: string; store
   };
   useEffect(() => () => clearTimeout(timer.current), []);
   return (
-    <SettingRow label={label} hint={guidance_hint}>
+    <SettingRow
+      label={label}
+      hint={
+        <>
+          {guidance_hint} <a href={guidance_route(plugin_target(source))}>Open in Guidance</a>
+        </>
+      }
+    >
       <RichText
         label={label}
         placeholder="Such as: tasks tagged Someday are not due; search by project name first."

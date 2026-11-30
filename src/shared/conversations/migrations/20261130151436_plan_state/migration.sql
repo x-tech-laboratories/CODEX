@@ -1,0 +1,1 @@
+ALTER TABLE `conversations` ADD `plan_state` text DEFAULT '' NOT NULL;

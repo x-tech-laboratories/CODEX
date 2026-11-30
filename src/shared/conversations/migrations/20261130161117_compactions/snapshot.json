@@ -1,9 +1,9 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "89ae5562-8c8e-4d09-8ccc-56e10d4bf663",
+  "id": "b291bcbc-793b-4a4b-b979-9808397e0a3e",
   "prevIds": [
-    "3ae05698-7f6b-49db-8b85-e6715f96b436"
+    "1d911484-f15d-43fb-8b88-ce140e8e7092"
   ],
   "ddl": [
     {
@@ -335,6 +335,16 @@
       "notNull": true,
       "autoincrement": false,
       "default": "'[]'",
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "conversations",
+      "name": "plan_state",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "''",
       "generated": null,
       "entityType": "columns"
     },

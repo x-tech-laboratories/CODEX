@@ -15,6 +15,9 @@ export const conversations = sqliteTable("conversations", {
   created_at: text().notNull(),
   // The assistant's task list for the job in hand, as a JSON list of steps, each with its status and a note.
   task_list: text().notNull().default("[]"),
+  // A plan stopped on a question to the user, as JSON with the plan, the values found and where it stopped, so the
+  // user's answer carries it on even after a restart; empty when no plan waits.
+  plan_state: text().notNull().default(""),
 });
 
 // One message of a conversation: the user's, the engine's answer, or an event such as an approved change.

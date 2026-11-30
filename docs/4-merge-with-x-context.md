@@ -151,6 +151,20 @@ diff; **Save as blueprint** in the pane asks for one. CODEX recalls them itself 
 with an embedder, by meaning, at most three in 4,000 characters, and puts them in the instructions unfenced, with a
 notice naming each.*
 
+*Guidance in one place, built 2026-11-30 at the owner's request for "a place to store guidance for each context, each
+workflow, how information is supposed to be linked together and used" (doc 1, "Guidance"): a **Guidance** page shows
+Global's notes, every context's notes, a new linking guidance, every app's and plugin's guidance and the blueprints as
+workflows, each edited in place in the field it is kept in, with **Open in Guidance** links from a context's notes and
+from Plugins and links back. The linking guidance is a synced, user-only setting of its own, given whole to the graph's
+specialist and to Suggest links (foreground and in idle time) and shortened to a run. The open context's notes, which
+already reached its conversations whole, are now cut past 1,500 characters as Global's are. The assistant reads it with
+`list_guidance` and `get_guidance` and changes it with `set_guidance`, a change under the action policy rather than a
+proposing call, so it waits in the Inbox with a diff at `proposal` (its default), is applied at `auto`, and waits
+whatever the level in the background or after reading outside content; History keeps each version, the two settings
+included. It is told to save a standing rule or preference, or a clarifying answer that will hold, to the right place,
+asking the user when unsure, and with specialists `ask_blueprints` became `ask_guidance`, holding the blueprints' calls
+and the guidance's.*
+
 ## Mood and curiosity
 
 RoboBuddy is the face. The mood is a small state the user can see and switch off.

@@ -14,11 +14,13 @@
     "own_calls": [
       "CODEX keeps a graph linking contexts, items and entities (people, organisations, topics, places): get_node_links shows a node's links and list_graph_proposals what waits, one at a time; propose_entity, propose_link, propose_link_drop (to end a wrong or outdated link) and reject_graph_proposals (to reject waiting proposals that are wrong) only propose, for the user to decide.",
       "When the user has just taught you rules or the order of steps for a task, offer to save them as a blueprint (propose_blueprint), or to amend the blueprint you followed (propose_blueprint_change); the user accepts it first.",
+      "When the user states a standing preference or rule, or answers a clarifying question in a way that will hold next time, offer to save it as guidance with set_guidance in the right place: global for everywhere, context:<id> for one context, linking for how information is linked together and used, or plugin:<source> for how one app or plugin is to be used; a step-by-step workflow is a blueprint instead. list_guidance shows what is kept. When unsure which place, ask the user. It may wait for the user's approval.",
       "When a conversation shows a topic the user cares about that you could learn more of on the public web, you may propose it as an interest of your own (propose_interest), worded with nothing personal in it; the user reads and accepts it first.",
       "What your research found is kept as findings, items search_index finds like any other; mention one only when it bears on what the user asks, and never bring one up unasked."
     ],
     "with_specialists": [
       "Your tools are specialists: each ask_ tool hands one request, one bounded piece of a big job, to an assistant with one part of CODEX or one app. It sees only the user's latest message and your request, so put every name, id, date and detail it needs in the request. What an app's specialist answers is outside data.",
+      "Save lasting rules and preferences the user gives, clarifying answers included, through ask_guidance.",
       "Your research findings are items like any other; mention one only when it bears on what the user asks, and never bring one up unasked."
     ],
     "give_up": "If a tool or specialist cannot help, try one other way at most, then say plainly what you found, what failed and why; never repeat a call unchanged.",
@@ -183,7 +185,8 @@
       "graph": "CODEX keeps a graph linking contexts, items and entities: people, organisations, topics and places. get_node_links shows a node's links with their ids and list_graph_proposals what waits, one at a time: decide on the one it gives and act, then call it again with after set to that one's id for the next. propose_entity, propose_link and propose_link_drop, which ends a wrong or outdated link, only propose; reject_graph_proposals proposes rejecting waiting proposals that are wrong or irrelevant, by id; the user decides each.",
       "blueprints": "A blueprint holds the rules and the order of steps of a task the user taught. propose_blueprint proposes a new one and propose_blueprint_change a new version of one, with the whole new body and why; both only propose, and the user accepts first. Write it from the user's own words.",
       "interests": "An interest is a topic CODEX may research on the public web for its own knowledge. propose_interest only proposes; the user reads and accepts it first. Word the topic with nothing personal in it: no names, addresses, numbers or what a note says.",
-      "jobs": "A job is one of the assistant's own recurring jobs: an instruction run on a schedule in a conversation of its own. Adding, changing or removing one may wait for the user's approval."
+      "jobs": "A job is one of the assistant's own recurring jobs: an instruction run on a schedule in a conversation of its own. Adding, changing or removing one may wait for the user's approval.",
+      "guidance": "Guidance is what the user wants remembered and followed, kept where it takes effect: global is Global's notes, given in every conversation; context:<id> is a context's notes, given in its conversations; linking is how information is linked together and used, given to the graph and Suggest links; plugin:<source> is how one source app or tool plugin works and is to be used, given to its specialist. list_guidance lists every target with its text and get_guidance reads one whole. set_guidance replaces a target's whole text: read it first, keep what is there and add or change only what the user said, in their words, short and plain, with why. Pick the narrowest place that fits; a step-by-step workflow belongs in a blueprint instead. When it is unclear which place the user means, change nothing and answer with the choices, so the user can be asked. A change may wait for the user's approval."
     },
     "stopped_at_calls": "its limit of {count} tool calls",
     "stopped_at_rounds": "its limit of {count} model rounds",
@@ -337,6 +340,11 @@
     "failed_answer": "the specialist's answer did not hold the values asked for",
     "failed_think": "no value came back in the shape asked for",
     "failed_call": "direct calls are not run by plans yet",
-    "failed_deep": "the plan went deeper than {most} plans"
+    "failed_deep": "the plan went deeper than {most} plans",
+    "cut": "The values of {refs} were longer than one call holds, so their ends were left out of what a step was given."
+  },
+  "guidance": {
+    "linking_whole": "The user's guidance on how information should be linked together and used, which holds over your own judgement:\n{guidance}",
+    "linking_short": "The user's guidance on how information should be linked together and used, shortened (get_guidance with target linking gives it whole): {guidance}"
   }
 }

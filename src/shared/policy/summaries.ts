@@ -11,6 +11,7 @@ import { contexts, items } from "../contexts/schema.ts";
 import { conversation_collector } from "../conversations/model.ts";
 import { context_or_global } from "../contexts/model.ts";
 import { drizzle_of } from "../feature.ts";
+import { parse_target } from "../guidance/model.ts";
 import { job_schedule_limits } from "../jobs/model.ts";
 import { jobs } from "../jobs/schema.ts";
 import { offered_api } from "./policy.ts";
@@ -84,7 +85,22 @@ const summaries: Record<string, (database: SqlDatabase, args: Args) => string> =
   add_job: (database, args) => job_words(database, "Add the job", (args.fields ?? {}) as Args),
   change_job: (database, args) => job_words(database, `Change the job ${job_name(database, args.id)}:`, (args.fields ?? {}) as Args),
   remove_job: (database, args) => `Remove the job ${job_name(database, args.id)}; its runs and conversation stay.`,
+  set_guidance: (database, args) => {
+    const said = String(args.guidance ?? "").trim();
+    const why = typeof args.reason === "string" && args.reason.trim() ? ` Why: ${quote(args.reason)}` : "";
+    return `${said ? "Replace" : "Clear"} ${guidance_name(database, args.target)}${said ? ` with ${quote(said)}` : ""}.${why}`;
+  },
 };
+
+// Which guidance a target names, in words.
+function guidance_name(database: SqlDatabase, target: unknown): string {
+  const parsed = parse_target(target);
+  if (!parsed) return `the guidance ${quote(target)}`;
+  if (parsed.kind === "global") return "Global's notes (given in every conversation)";
+  if (parsed.kind === "linking") return "the guidance on how information is linked together and used";
+  if (parsed.kind === "context") return `the notes of ${context_name(database, parsed.id)}`;
+  return `the guidance for ${parsed.id}`;
+}
 
 function job_name(database: SqlDatabase, id: unknown): string {
   const row = typeof id === "string" ? drizzle_of(database).select({ title: jobs.title }).from(jobs).where(eq(jobs.id, id)).get() : undefined;

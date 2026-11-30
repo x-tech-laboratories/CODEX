@@ -107,6 +107,9 @@ export interface Engine {
   // True when its model answers on this machine or the user's own network, from its settings now; an engine that
   // leaves this out is hosted, and is never sent items from a source not marked for hosted engines.
   is_local?(): boolean;
+  // How many calls may run at once, from its settings now; an engine that leaves this out answers one at a time, as a
+  // model on this computer behind one lock does.
+  concurrent_calls?(): number;
   // The models its endpoint offers, asked with its own key; an engine that leaves this out lists none.
   list_models?(signal: AbortSignal): Promise<ModelListing>;
   // Ends with one done or error event; stops soon after the signal aborts.

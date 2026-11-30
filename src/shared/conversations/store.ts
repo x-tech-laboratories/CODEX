@@ -138,11 +138,11 @@ export const conversations_feature = define_feature({
     },
     set_conversation_task_list: {
       description:
-        "Replaces the assistant's task list in a conversation, the steps it keeps for the job in hand, and gives back what was kept; an empty list clears it. Each step has its text, a status (todo, doing, done or skipped) and a short note.",
+        "Replaces the assistant's task list in a conversation, the steps it keeps for the job in hand, and gives back what was kept; an empty list clears it. Each step has its text, a status (todo, doing, waiting, done, failed or skipped) and a short note.",
       params: [conversation_param, { name: "steps", schema: set_task_list_tool.parameters.properties.steps }],
     },
   },
-  settings: { ...settings_of({ [engine_setting]: "" }, { user_only: true }), ...settings_of({ [keep_thinking_setting]: true, [plan_first_setting]: false, [fold_at_setting]: fold_defaults.at, [fold_to_setting]: fold_defaults.to }) },
+  settings: { ...settings_of({ [engine_setting]: "" }, { user_only: true }), ...settings_of({ [keep_thinking_setting]: true, [plan_first_setting]: true, [fold_at_setting]: fold_defaults.at, [fold_to_setting]: fold_defaults.to }) },
   // Every conversation kept before conversations were items, and any a device still on that shape syncs in, becomes one.
   on_open: (database) => void adopt_stray_conversations(database),
   after_write: (database) => void adopt_stray_conversations(database),
