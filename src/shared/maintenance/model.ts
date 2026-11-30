@@ -8,10 +8,10 @@ import type { JobRun } from "../jobs/model.ts";
 
 // ── Jobs ─────────────────────────────────────────────────────────────────────
 
-export type MaintenanceKey = "refresh" | "index" | "embed" | "tidy" | "research" | "digest";
+export type MaintenanceKey = "refresh" | "index" | "embed" | "references" | "restatements" | "tidy" | "research" | "digest";
 
 // In the order a tick looks at them, so each works from what the one before it did.
-export const maintenance_keys: MaintenanceKey[] = ["refresh", "index", "embed", "tidy", "research", "digest"];
+export const maintenance_keys: MaintenanceKey[] = ["refresh", "index", "embed", "references", "restatements", "tidy", "research", "digest"];
 
 export function is_maintenance_key(value: unknown): value is MaintenanceKey {
   return typeof value === "string" && (maintenance_keys as string[]).includes(value);
@@ -91,6 +91,28 @@ export const maintenance_jobs: Record<MaintenanceKey, MaintenanceJobInfo> = {
     uses_web: false,
     default_on: true,
     default_budget: { runs_per_day: 48, items_per_run: 256, seconds_per_run: 300, ...no_model },
+  },
+  references: {
+    key: "references",
+    title: "Check references",
+    about: "Marks each item an entry references as found or gone from its app, from what the last refresh said of it, so an entry pointing at something gone is flagged. A reference to an item CODEX keeps no pointer to is left not checked.",
+    items: "references",
+    where: "chosen",
+    uses_model: false,
+    uses_web: false,
+    default_on: true,
+    default_budget: { runs_per_day: 48, items_per_run: 500, seconds_per_run: 60, ...no_model },
+  },
+  restatements: {
+    key: "restatements",
+    title: "Check restatements",
+    about: "Compares each entry with the items it references and flags one whose body repeats an item's state, a date its app holds or a run of its words, for you to trim; memory says what items are for, never what they hold.",
+    items: "references",
+    where: "chosen",
+    uses_model: false,
+    uses_web: false,
+    default_on: true,
+    default_budget: { runs_per_day: 24, items_per_run: 500, seconds_per_run: 60, ...no_model },
   },
   tidy: {
     key: "tidy",

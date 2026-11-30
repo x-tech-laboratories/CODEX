@@ -74,7 +74,7 @@ export function answer_instructions(today: string, mood = ""): string {
 }
 
 function identity_of(with_specialists: boolean): string {
-  return [...identity, ...(with_specialists ? prompts.conversation.with_specialists : prompts.conversation.own_calls)].join("\n");
+  return [...identity, ...(with_specialists ? prompts.conversation.with_specialists : fill_each(prompts.conversation.own_calls, { boundary: prompts.memory.boundary }))].join("\n");
 }
 
 // CODEX's own collectors, which are not source apps.

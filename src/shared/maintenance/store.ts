@@ -109,7 +109,7 @@ export const maintenance_feature = define_feature({
       page_only: true,
       description: "Turns one maintenance job on or off, or changes its budget. Only the user at CODEX's own page can call this; tokens and MCP clients are refused.",
       params: [
-        { name: "key", schema: { type: "string", enum: maintenance_keys, description: "The job: refresh, index, embed, tidy, research or digest." } },
+        { name: "key", schema: { type: "string", enum: maintenance_keys, description: "The job: refresh, index, embed, references, restatements, tidy, research or digest." } },
         {
           name: "changes",
           schema: { type: "object", properties: { on: { type: "boolean", description: "true to turn it on." }, budget: budget_schema }, description: "What changes; what is left out stays." },

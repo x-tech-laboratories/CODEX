@@ -21,7 +21,7 @@ Four synced tables (`schema.ts`).
 | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `entries`          | An entry's type, title (at most 200 characters), a Markdown body (at most `longest_entry_body`, 2,000 characters), its attributes as one JSON object (`attributes`), the common columns, `retired_at` and `is_fixed` |
 | `entry_links`      | A typed link between two entries (`about`, `related_to`, `part_of`, `depends_on`, `same_as`), an optional label, the common columns, `valid_from` and `valid_until` |
-| `entry_references` | An entry, an item id such as `x-tasks:<id>`, a few words (at most 200 characters) on what the item is to the entry, `found` and `checked_at`           |
+| `entry_references` | An entry, an item id such as `x-tasks:<id>`, a few words (at most 200 characters) on what the item is to the entry, `found`, `checked_at` and `restates` |
 | `entry_decisions`  | Each accept and reject the user made of a proposed entry or link, with who made what was decided (`made_by`, `rule`, `engine`, `model`); kept when the entry or link goes, a log outside memory |
 
 - **Attributes are one JSON object** in the column `attributes`, declared to sync as a map column
@@ -30,8 +30,9 @@ Four synced tables (`schema.ts`).
   attributes of one entry both keep their change, and a key one removes goes on the other. Keys are written in order,
   so every device writes the same text.
 - **The body cap** is enforced on every write, so an entry says what items are for and never grows into a copy of them.
-- **A reference** does not need the item to be in `items` or in any context. `found` stays empty until the reference
-  check (a later step) looks.
+- **A reference** does not need the item to be in `items` or in any context. The reference check sets `found` and
+  `checked_at`, and the restatement check `restates`, what of the item the entry's body repeats; both look only at items
+  CODEX keeps a pointer to, so a reference to any other stays not checked ([Self-maintenance](self-maintenance.md#the-built-in-jobs)).
 - **A link** that stops being true is closed by setting `valid_until`. `remove_entry_link` deletes only the user's own
   link, or a program's own while it waits; one another maker made is kept as rejected.
 - **A fixed entry** (`is_fixed`) is one CODEX makes under an id every device gives alike (`ensure_fixed_entry`), such as
@@ -58,7 +59,8 @@ its attributes as a [Zod](https://zod.dev) schema. Adding a type never edits thi
   fit are refused in plain words.
 - `change_entry` sets attributes key by key, a key given as `null` removed, and checks what results as a whole.
 - `list_entry_types` gives each type's shape as JSON Schema (`z.toJSONSchema`).
-- Step 1 registers `memory`, with no attributes of its own. Step 2 registers `context` from the contexts feature
+- Step 1 registers `memory`, with no attributes beyond the common ones; step 4 gives it its checks, its recall and the
+  Memory page (below). Step 2 registers `context` from the contexts feature
   ([Contexts and items](contexts-and-items.md)). Step 3 registers `entity` from the graph feature
   ([The knowledge graph](the-knowledge-graph.md#entities)). Later steps register `guidance`, `blueprint`, `interest`,
   `job` and `summary` from their own features.
@@ -180,4 +182,24 @@ The entries' step `attributes_column` adds the column, copies each entry's rows 
 that table; the contexts' step `context_tree_attributes` makes the view `context_tree` read the column. Contexts'
 steps run before the entries', so on a new store the view is made before `entries` exists, which SQLite allows.
 This is tested in `tests/shared/entries/attributes_column.test.ts`. The entries' step `entry_decisions` adds the log of
-decisions; the old graph's own decisions are dropped with its tables ([History](history.md)).
+decisions; the old graph's own decisions are dropped with its tables ([History](history.md)). The step
+`reference_restates` adds the column `restates` to `entry_references`; sync's triggers are made again for it when the
+store opens.
+
+## Memory
+
+A `memory` entry says what a group of items is for, where each is found and how they relate, and references them. It
+holds nothing of what an item says, its state or a date its app holds ([Long term memory](long-term-memory.md)).
+
+- **Its checks.** The maintenance jobs `references` and `restatements` mark each reference whose item is gone from its
+  app, and each whose entry's body repeats the item's state, a date or a run of its words; the digest says what they
+  flagged ([Self-maintenance](self-maintenance.md#the-built-in-jobs)).
+- **Recall.** At the start of each run, the accepted entries of every type but `context` that match the user's message
+  go with it ([Conversations and runs](conversations-and-runs.md#recall-from-long-term-memory)).
+- **The boundary** is stated once, `memory.boundary` in `prompts.json`, and filled into every prompt that writes
+  entries: the conversation's own calls, the graph specialist's guidance (`own_guidance.memory`) and the recalled
+  entries.
+- **The Memory page** (`src/web/memory/MemoryPage.tsx`) lists the memories, retired ones when asked, beside the Graph
+  page's side panel (`NodePanel.tsx`). For a memory the panel adds Change (title and body), Retire or Bring back, and
+  Remove, and under its references, each with Missing, Not checked or Restates and what it repeats, Remove and a form
+  to reference an item by its id, found through the search index or typed.

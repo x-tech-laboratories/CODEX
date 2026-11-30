@@ -29,7 +29,9 @@ a cache: never synced, never backed up, and rebuilt whenever it is lost.
 - every entry in use and not rejected but contexts, which have documents of their own: its title, its type, an entity's
   other names and its body, placed in the contexts it has an accepted, open `part_of` link to and carrying the entry's
   sources (`entry:<id>`; see [Entries in search](the-knowledge-graph.md#entries-in-search)). A hit for one is of kind
-  `entry`, its `item_kind` the entry's type.
+  `entry`, its `item_kind` the entry's type. Recall matches a message against these documents' vectors by meaning
+  ([Recall from long term memory](conversations-and-runs.md#recall-from-long-term-memory)), and the restatement check
+  compares an entry with the text the index read from the items it references.
 
 ### Text from the items' apps
 

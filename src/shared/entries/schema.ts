@@ -83,6 +83,9 @@ export const entry_references = sqliteTable(
     // 1 when the item was found when last checked, 0 when it was not; null until it is checked.
     found: integer(),
     checked_at: text().notNull().default(""),
+    // What of the item the entry's body repeats, such as its state or a date its app holds, as the restatement check
+    // last found it; empty when it repeats nothing or has not been compared.
+    restates: text().notNull().default(""),
     created_at: text().notNull(),
   },
   (table) => [index("entry_references_by_entry").on(table.entry_id), index("entry_references_by_item").on(table.item_id)],

@@ -81,7 +81,7 @@ only from its own layer and those below (`tests/shared/layers.test.ts` enforces 
 | | `privacy/` | Per-source marks (*may be sent to a hosted engine*, *trusted content*), screening, the hosted-send log |
 | | `blueprints/` | Workflows the user teaches, recalled by words and meaning when a message matches |
 | | `jobs/` | The assistant's scheduled runs with budgets, each a conversation with nobody present |
-| | `maintenance/` | Built-in background jobs: refresh, index, embed, rule links, similarity, tidy, suggest links, research, digest |
+| | `maintenance/` | Built-in background jobs: refresh, index, embed, the reference and restatement checks, tidy, research, digest |
 | | `inbox/` | Everything that waits for the user, in one list |
 | | `mood/` | The face's mood, fading hourly; never an input to policy or privacy |
 | | `interests/` | The assistant's own web-research topics and findings, kept away from private data |

@@ -12,6 +12,7 @@ import { context_or_global } from "../contexts/model.ts";
 import { engine_setting, is_hosted, type Engine, type EngineEvent, type EngineRequest, type EngineTools, type EngineTurn } from "../engines/engine.ts";
 import { recall_blueprints, recalled_part } from "../blueprints/recall.ts";
 import { record_uses } from "../blueprints/records.ts";
+import { recall_entries, recalled_entries_part } from "./recall.ts";
 import { new_id } from "../feature.ts";
 import { linking_guidance_of } from "../guidance/store.ts";
 import type { Presence } from "../policy/policy.ts";
@@ -186,14 +187,17 @@ export async function start_run(database: SqlDatabase, context_id: string | null
   const isolated = options.isolated === true;
   const today = new Date().toISOString().slice(0, 10);
   // The instructions stay the same from message to message, so a model that keeps the prompt it read before reads them
-  // from its cache; the date, the blueprints recalled, the mood and the task list go with the user's message instead.
-  // An isolated run is told only what its task gives it: no identity, date, context, blueprint or mood.
+  // from its cache; the date, the blueprints and entries recalled, the mood and the task list go with the user's message instead.
+  // An isolated run is told only what its task gives it: no identity, date, context, blueprint, entry or mood.
   const instructions: Screened<string> = isolated ? { value: "", sources: new Set(), withheld: new Map() } : screened_instructions(database, context_id, conversation_id, "", screen);
   const extra = options.instructions?.(screen);
   for (const source of extra?.sources ?? []) instructions.sources.add(source);
   const summaries = isolated ? [] : await contexts_feature.methods.list_collectors(database);
   // The user's own approved blueprints that match the message, put in by CODEX itself; not fenced, and tainting nothing.
   const recalled = isolated ? [] : await recall_blueprints(database, context_id, text);
+  // The entries of long term memory that match the message, each naming the items it references by id and title only.
+  const remembered = isolated ? { recalled: [], sources: new Set<string>() } : await recall_entries(database, context_id, text, screen);
+  for (const source of remembered.sources) instructions.sources.add(source);
   const plugin_part = plugin_tools_part(plugin_tools, true);
   // A hosted engine is told of no source app it may not be sent.
   const collectors = (await open_collector_sources(database)).filter((source) => may_send(screen, source.id));
@@ -206,7 +210,7 @@ export async function start_run(database: SqlDatabase, context_id: string | null
   // reply left open in it.
   const keeps_task_list = !isolated && !options.tools;
   const open_list = keeps_task_list ? task_list_part(read_task_list(database, conversation_id)) : "";
-  const volatile = isolated ? "" : [fill(prompts.conversation.today, { today }), recalled.length > 0 ? recalled_part(recalled) : "", mood?.value ?? "", open_list].filter(Boolean).join("\n\n");
+  const volatile = isolated ? "" : [fill(prompts.conversation.today, { today }), recalled.length > 0 ? recalled_part(recalled) : "", recalled_entries_part(remembered.recalled), mood?.value ?? "", open_list].filter(Boolean).join("\n\n");
   // With specialists the plugin tools and their guidance are theirs, so the run's instructions leave them out.
   const told = (head: string, with_specialists: boolean) => [head, extra?.value ?? "", isolated ? "" : sources_part(summaries, with_specialists), with_specialists ? "" : plugin_part, with_specialists ? "" : guidance].filter(Boolean).join("\n\n");
   // A conversation's run, whose CODEX calls may go to specialists, has instructions for that too, which say less of them.
@@ -214,7 +218,10 @@ export async function start_run(database: SqlDatabase, context_id: string | null
   instructions.value = told(instructions.value, false);
   if (runs.has(conversation_id)) throw new Error("A reply is still being written here; stop it or wait for it first.");
   const question = add_message(database, { conversation_id, role: "user", text: text.trim(), sources: [] });
-  const notices = recalled.map(({ row }) => `Recalled the blueprint “${row.title}” for this message.`);
+  const notices = [
+    ...recalled.map(({ row }) => `Recalled the blueprint “${row.title}” for this message.`),
+    ...(remembered.recalled.length > 0 ? [`Recalled ${remembered.recalled.length === 1 ? "1 entry" : `${remembered.recalled.length} entries`} from memory for this message: ${remembered.recalled.map(({ entry }) => `“${entry.title}”`).join(", ")}.`] : []),
+  ];
   const state: RunState = { run_id: new_id(), engine: found.engine.label, model: found.engine.model, started_at: new Date().toISOString(), text: "", thinking: [], tool_calls: [], notices };
   record_uses(database, recalled.map(({ row }) => row.id), conversation_id, state.run_id);
   // A live conversation always goes first: a background run writing now stops and runs again later.

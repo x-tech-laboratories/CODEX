@@ -217,7 +217,7 @@ export function as_link(row: EntryLinkRow): EntryLink {
 }
 
 export function as_reference(row: EntryReferenceRow): EntryReference {
-  return { id: row.id, entry_id: row.entry_id, item_id: row.item_id, note: row.note, found: row.found === null ? null : row.found === 1, checked_at: row.checked_at, created_at: row.created_at };
+  return { id: row.id, entry_id: row.entry_id, item_id: row.item_id, note: row.note, found: row.found === null ? null : row.found === 1, checked_at: row.checked_at, restates: row.restates, created_at: row.created_at };
 }
 
 // The entries the ids name that exist, by id.

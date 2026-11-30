@@ -33,6 +33,9 @@ whatever context you have open, and it only changes what you allow.
 - **Knowledge graph.** What CODEX remembers, its contexts, memories and the people, organisations, topics and places
   your items are about, drawn with the links between them. What the assistant adds asks you first unless you allow it;
   what other programs add is proposed and waits for you to accept or reject.
+- **Memory.** What a group of items is for and where each is found, written by you or the assistant, pointing at the
+  items rather than copying them. The **Memory** page lists them and flags one that points at something gone or repeats
+  what an item says; the ones that match what you write to the assistant go with your message.
 - **History.** Every change to a context is kept, and any version can be restored, a deleted context included.
 
 ### Your assistant

@@ -1,7 +1,8 @@
 // What a selected entry is and what it is linked to, in the workspace: its type, title and body, its links with who
 // made each and its evidence, accept or reject those proposed, close or remove them, link it to another entry picked
-// through search, the items it references, each opening in its app, and for an entity rename it, remove it, join it
-// with another or undo a join.
+// through search, the items it references, each opening in its app with what the reference and restatement checks
+// found, for an entity rename it, remove it, join it with another or undo a join, and for a memory change, retire or
+// remove it and add or remove its references.
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
@@ -15,7 +16,7 @@ import { Loaded } from "@x-tech-laboratories/x-app/web/react/states";
 
 import { blueprint_collector, blueprint_route } from "../../shared/blueprints/model.ts";
 import { conversation_collector, conversation_route } from "../../shared/conversations/model.ts";
-import { entry_link_types, type EntryLinkType } from "../../shared/entries/model.ts";
+import { entry_link_types, longest_entry_body, memory_type, type EntryLinkType } from "../../shared/entries/model.ts";
 import { entity_type, type GraphLink, type GraphNode, type NodeLink, type NodeReference } from "../../shared/graph/model.ts";
 import type { SearchHit } from "../../shared/search/model.ts";
 import { attempt, calls, succeeds, use_data } from "../api.ts";
@@ -47,7 +48,19 @@ function ReferenceLink({ reference }: { reference: NodeReference }) {
   );
 }
 
-function References({ references }: { references: NodeReference[] }) {
+// What the reference and restatement checks last found of a reference: its item gone, never checked since CODEX keeps no
+// pointer to it, or repeated in the entry's body.
+function ReferenceFlags({ reference }: { reference: NodeReference }) {
+  return (
+    <>
+      {reference.found === false && <Badge tone="bad">Missing</Badge>}
+      {reference.found === null && <Badge>Not checked</Badge>}
+      {reference.restates && <Badge tone="warn">Restates</Badge>}
+    </>
+  );
+}
+
+function References({ entry_id, references, editable }: { entry_id: string; references: NodeReference[]; editable: boolean }) {
   return (
     <Section title={`Items it references · ${references.length}`}>
       {references.length === 0 ? (
@@ -59,15 +72,157 @@ function References({ references }: { references: NodeReference[] }) {
               <div className="item-text">
                 <div className="item-title">
                   <ReferenceLink reference={reference} />
-                  {reference.found === false && <Badge tone="bad">Missing</Badge>}
+                  <ReferenceFlags reference={reference} />
                 </div>
                 {reference.note && <span className="muted small">{reference.note}</span>}
+                {reference.restates && <span className="muted small">The body repeats {reference.restates}; trim it, since the item's app holds that.</span>}
               </div>
+              {editable && (
+                <span className="row-actions">
+                  <button type="button" className="small" onClick={() => void succeeds(() => calls().remove_entry_reference(reference.id), "Reference removed.")}>
+                    Remove
+                  </button>
+                </span>
+              )}
             </li>
           ))}
         </ul>
       )}
+      {editable && <AddReference entry_id={entry_id} />}
     </Section>
+  );
+}
+
+// References an item by its id, typed or found through the search index, with a few words on what it is to the entry.
+function AddReference({ entry_id }: { entry_id: string }) {
+  const [item_id, set_item_id] = useState("");
+  const [note, set_note] = useState("");
+  const [query, set_query] = useState("");
+  const [hits, set_hits] = useState<SearchHit[]>([]);
+  useEffect(() => {
+    if (!query.trim()) return set_hits([]);
+    const timer = setTimeout(() => void attempt(() => calls().search_index(query, null, 20)).then((found) => set_hits((found ?? []).filter((hit) => hit.kind === "item").slice(0, 8))), search_pause_ms);
+    return () => clearTimeout(timer);
+  }, [query]);
+  return (
+    <form
+      className="graph-picker"
+      aria-label="Reference an item"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void succeeds(() => calls().add_entry_reference(entry_id, item_id.trim(), note), "Referenced.").then((done) => {
+          if (!done) return;
+          set_item_id("");
+          set_note("");
+          set_query("");
+        });
+      }}
+    >
+      <SearchBox label="Find an item to reference" value={query} on_input={set_query} />
+      {hits.length > 0 && (
+        <ul className="found-list">
+          {hits.map((hit) => (
+            <li key={hit.id} className="found-row">
+              <button type="button" className="link" onClick={() => (set_item_id(hit.id), set_query(""))}>
+                {hit.title}
+              </button>
+              <span className="muted small">{hit.id}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <FormRow label="Item id, such as x-tasks:<id>" id="reference-item">
+        <input id="reference-item" value={item_id} onChange={(event) => set_item_id(event.target.value)} />
+      </FormRow>
+      <FormRow label="What it is to this entry (optional)" id="reference-note">
+        <input id="reference-note" value={note} onChange={(event) => set_note(event.target.value)} />
+      </FormRow>
+      <div className="toolbar">
+        <button type="submit" disabled={!item_id.trim()}>
+          Add reference
+        </button>
+      </div>
+    </form>
+  );
+}
+
+// ── Memories ─────────────────────────────────────────────────────────────────
+
+// Opens the dialog that adds a memory, or changes one's title and body.
+export function edit_memory(entry: { id: string; title: string; body: string } | null, on_added?: (id: string) => void): void {
+  open_dialog((close) => <MemoryDialog entry={entry} on_close={close} on_added={on_added} />);
+}
+
+function MemoryDialog({ entry, on_close, on_added }: { entry: { id: string; title: string; body: string } | null; on_close: () => void; on_added?: ((id: string) => void) | undefined }) {
+  const [title, set_title] = useState(entry?.title ?? "");
+  const [body, set_body] = useState(entry?.body ?? "");
+  return (
+    <Dialog
+      title={entry ? "Change memory" : "Add memory"}
+      subtitle={`What a group of items is for, where each is found and how they relate, in at most ${longest_entry_body.toLocaleString("en")} characters; never what an item says, whether a task is done or a date its app holds.`}
+      on_close={on_close}
+      form={{
+        submit_label: entry ? "Save" : "Add",
+        on_submit: (event) => {
+          event.preventDefault();
+          if (entry) void succeeds(() => calls().change_entry(entry.id, { title, body })).then((done) => done && on_close());
+          else
+            void attempt(() => calls().add_entry(memory_type, title, body)).then((id) => {
+              if (!id) return;
+              on_close();
+              on_added?.(id);
+            });
+        },
+      }}
+      buttons={<button type="button" onClick={on_close}>Cancel</button>}
+    >
+      <FormRow label="Title" id="memory-title">
+        <input id="memory-title" value={title} autoFocus onChange={(event) => set_title(event.target.value)} />
+      </FormRow>
+      <FormRow label="Body, in Markdown" id="memory-body">
+        <textarea id="memory-body" rows={8} maxLength={longest_entry_body} value={body} onChange={(event) => set_body(event.target.value)} />
+      </FormRow>
+    </Dialog>
+  );
+}
+
+// Change, retire or bring back, and remove a memory.
+function MemoryActions({ node, on_removed }: { node: GraphNode; on_removed: () => void }) {
+  const found = use_data((api) => api.get_entry(node.id), [node.id]);
+  const retired = Boolean(found.data?.entry.retired_at);
+  return (
+    <div className="toolbar">
+      <button type="button" onClick={() => edit_memory({ id: node.id, title: node.label, body: node.body })}>
+        Change…
+      </button>
+      {retired ? (
+        <button type="button" onClick={() => void succeeds(() => calls().restore_entry(node.id), "Back in use.")}>
+          Bring back
+        </button>
+      ) : (
+        <button type="button" title="Keep it, but no longer recall or list it" onClick={() => void succeeds(() => calls().retire_entry(node.id), "Retired.")}>
+          Retire
+        </button>
+      )}
+      <button
+        type="button"
+        className="danger"
+        onClick={() =>
+          confirm_dialog({
+            title: `Remove ${node.label}?`,
+            message: "It goes with every link and reference it has; History can bring it back with them.",
+            confirm_label: "Remove",
+            danger: true,
+            run: async () => {
+              if (await succeeds(() => calls().remove_entry(node.id), "Removed.")) on_removed();
+            },
+          })
+        }
+      >
+        Remove
+      </button>
+      {retired && <Badge>Retired</Badge>}
+    </div>
   );
 }
 
@@ -337,6 +492,7 @@ export function NodePanel({ node_id, on_pick, on_close }: { node_id: string; on_
             <button type="button" onClick={on_close}>Close</button>
           </div>
           {node.type === entity_type && <EntityActions node={node} on_removed={on_close} />}
+          {node.type === memory_type && <MemoryActions node={node} on_removed={on_close} />}
           <Section title={`Links · ${links.length}`}>
             {links.length === 0 ? (
               <p className="muted">Not linked to anything yet.</p>
@@ -348,7 +504,7 @@ export function NodePanel({ node_id, on_pick, on_close }: { node_id: string; on_
               </ul>
             )}
           </Section>
-          <References references={references} />
+          <References entry_id={node.id} references={references} editable={node.type === memory_type} />
           <AddLink node={node} />
         </section>
       )}

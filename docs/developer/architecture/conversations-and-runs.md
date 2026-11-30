@@ -5,7 +5,7 @@
 A conversation is an item like a task or a note, kept in one or more contexts. Sending a message starts a run that
 streams the reply to every open page and keeps the answer when it ends.
 
-**Code:** `src/shared/conversations/` (`records.ts`, `run.ts`, `instructions.ts`, `model.ts`, `specialists.ts`,
+**Code:** `src/shared/conversations/` (`records.ts`, `run.ts`, `instructions.ts`, `recall.ts`, `model.ts`, `specialists.ts`,
 `task_list.ts`)
 
 ![Conversations and runs](../../diagrams/architecture/conversations-and-runs-1.png)
@@ -139,6 +139,27 @@ everything.
 
 **Conversation items:** a run never sees a conversation item's latest exchange. The screened reads give it the title
 and notes only, and the `conversation` collector counts as sendable and trusted.
+
+## Recall from long term memory
+
+`recall.ts` picks, for each message, what long term memory brings to the run, and it goes with the message beside the
+date, the blueprints recalled and the mood, not in the instructions.
+
+- **What it may bring:** the accepted entries in use of every registered type but `context`, part of the open context
+  or of one beneath it by an accepted, open `part_of` link; in Global, every one.
+- **Matching:** by words, as blueprints are (`content_words`, two words shared, or one when either side has hardly
+  more), over the entry's title, type and body; and by meaning, through the index's vectors for its search document
+  `entry:<id>` (`meaning_matches`). The two rankings are fused.
+- **Caps:** at most 5 entries in 3,000 characters, the last cut short with a line naming `get_entry`, and at most 8
+  references each (`entry_recall_caps`).
+- **References:** each by its item id and the title its app last gave, never the words on it, the item's snippet or
+  its state; one CODEX keeps no pointer to is named by its id alone. They go inside an `<untrusted-data>` fence, and so
+  does the body of an entry carrying sources, which a run wrote from what it read.
+- **The boundary:** the part opens with `memory.recalled`, which says the entries hold nothing of the items' content or
+  state and that an item is read through its app before acting on it.
+- **A hosted engine** is sent no entry carrying a source not marked "May be sent to a hosted engine", and no item title
+  from such a source; the sources of what is sent count toward what the run has read.
+- **A note** above the reply names the entries recalled. An isolated run recalls nothing.
 
 ## In long term memory
 
