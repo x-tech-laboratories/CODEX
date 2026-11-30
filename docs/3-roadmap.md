@@ -114,6 +114,8 @@ Not started. Each step is a pull request that leaves the app working.
    `background` level; the rest wait, and one pass's proposals are floated together as one review.
 6. Research reading long term memory under the user's permissions.
 7. The loop's goal, verification and attempts in action mode, on top of plan-first runs; then in the other modes.
+   With it, the order for gathering information in Think's instructions (plan-first runs already have the
+   question to the user); background questions are floated instead.
 8. Moods as attributes of entities, and the shown mood compounded from them.
 
 ### Open questions

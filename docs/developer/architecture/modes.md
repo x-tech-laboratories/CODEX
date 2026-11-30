@@ -92,6 +92,28 @@ A mode drops the steps it has no use for:
 | Background        | every step, except that Act never changes anything outside CODEX or sends anything out                                 |
 | Action            | the whole loop                                                                                                        |
 
+### Gathering information
+
+Gathering is part of the loop and not a stage of its own: the model finds in Think that it needs something, and gets
+it in Act.
+
+| Kind                                 | Who decides | When                                                                                                    |
+| ------------------------------------ | ----------- | ------------------------------------------------------------------------------------------------------- |
+| Recall from long term memory         | the harness | before the first Think of every run: it searches the entries for what the user said and puts the matches in the instructions |
+| A deeper look in long term memory    | the model   | in Act, as a call that searches or reads entries, when what was recalled is not enough                  |
+| Reading an item or searching the web | the model   | in Act, as a tool call through a specialist, its permission checked by the harness                      |
+| A question to the user               | the model   | in Act, as a step that stops the run until the user answers; a step that fails may also fall back to one |
+
+The instructions for Think give the order to try them in:
+
+1. Use what recall brought in.
+2. Look in long term memory or read the items, which costs the user nothing.
+3. Search the web, only for what is not personal to the user.
+4. Ask the user, only for what the user alone knows, or where a wrong guess would lead to an action that cannot be
+   undone.
+
+Background mode has no user to ask: its question is floated to the next open conversation, and the run does not wait.
+
 ## Short term memory
 
 Short term memory is what a mode holds while it works, apart from long term memory:
