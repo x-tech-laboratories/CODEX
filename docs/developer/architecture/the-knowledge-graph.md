@@ -273,14 +273,12 @@ A selected link shows its two ends with the same buttons.
 Entities are documents of the search index too (`entity:<id>`: their name, kind and other names). They are placed in
 the contexts they are linked to, directly or through an item, so `search_index` finds them with their sources screened.
 
-## Planned: long term memory
+## In long term memory
 
-Decided 2026-11-30 in [doc 5](../../5-long-term-memory.md) and not built yet. This page describes what runs today; this section says what the decision changes here.
+How this part sits in [long term memory](long-term-memory.md). Until [the roadmap](../../3-roadmap.md)'s step for it is built, the rest of this page describes the code that still runs.
 
-- The graph becomes a drawing of long term memory: its nodes are entries of every type, and its links join entries only.
-- Item nodes go, with every link that has an item at an end.
-- Links from rules (`links_to`, `app_link`, `parent`) and from similarity go, with Suggest links and the count of links on an item. Similarity is still computed, only to group items for the background questions that fill memory.
-- An entity becomes an entry of type `entity`, keeping its kind and other names. `graph_links` gives way to `entry_links`, with the same link types, makers, statuses, evidence and sources.
+- The graph is a drawing of long term memory: its nodes are entries of every type, and its links join entries only.
+- There are no item nodes and no links with an item at an end, so no links from rules or similarity, no Suggest links and no count of links on an item. Similarity is computed only to group items for the background questions that fill memory.
+- An entity is an entry of type `entity`, with its kind and other names. Links are `entry_links`, with the link types, makers, statuses, evidence and sources described above.
 - An entry's side panel lists the items it references, each opening in its app.
-- The `entity:<id>` documents of the search index give way to entry documents.
-- The entities, links and decisions kept today are dropped, not carried over (the owner's decision).
+- The search index holds a document for each entry.

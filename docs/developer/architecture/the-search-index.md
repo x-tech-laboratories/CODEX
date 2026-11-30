@@ -139,10 +139,9 @@ A vector hit is judged against every document's score for the same query, so no 
 - The first page's search uses it, gathering each conversation and its messages in one row.
 - Settings → Index shows the state, the embedder and Rebuild.
 
-## Planned: long term memory
+## In long term memory
 
-Decided 2026-11-30 in [doc 5](../../5-long-term-memory.md) and not built yet. This page describes what runs today; this section says what the decision changes here.
+How this part sits in [long term memory](long-term-memory.md). Until [the roadmap](../../3-roadmap.md)'s step for it is built, the rest of this page describes the code that still runs.
 
-- The index stays a cache outside long term memory, and still covers item text so items can be found and grouped.
-- It gains a document for each entry, replacing the `entity:<id>` documents.
+- The index is a cache outside long term memory. It covers item text, so items can be found and grouped, and holds a document for each entry.
 - The graph never draws it.

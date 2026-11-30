@@ -94,11 +94,11 @@ guidance.
 - A route naming a target scrolls to that entry and marks it.
 - A context's Notes section and each guidance field under Plugins link to their entry with **Open in Guidance**.
 
-## Planned: long term memory
+## In long term memory
 
-Decided 2026-11-30 in [doc 5](../../5-long-term-memory.md) and not built yet. This page describes what runs today; this section says what the decision changes here.
+How this part sits in [long term memory](long-term-memory.md). Until [the roadmap](../../3-roadmap.md)'s step for it is built, the rest of this page describes the code that still runs.
 
-- Each piece of guidance becomes an entry of type `guidance`, whose attributes say what it applies to: a context (Global for everywhere), linking, or a plugin.
-- Context notes and the two guidance settings stop being where guidance is kept. The Guidance page stays, as a view over those entries.
-- The assistant's change to guidance still waits as a proposal until the user sets another level.
-- Existing guidance is carried over once, by a one-off script run against the owner's database and kept out of the repository.
+- Each piece of guidance is an entry of type `guidance`, whose attributes say what it applies to: a context (Global for everywhere), linking, or a plugin.
+- Its kind is instruction (how the assistant should work) or convention (how things are named, formatted and organised, which the user follows too). Both apply and load the same way.
+- The Guidance page is a view over those entries, with conventions in a section of their own.
+- The assistant's change to guidance is a write under the action policy like any other entry's, starting at proposal.

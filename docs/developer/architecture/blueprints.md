@@ -99,12 +99,11 @@ CODEX does this itself at the start of every run, before the engine is called (`
 - **The pane's ⋮ menu** has **Save as blueprint**.
 - **A context's menu** has **New blueprint…**, and its items list blueprints with their own icon.
 
-## Planned: long term memory
+## In long term memory
 
-Decided 2026-11-30 in [doc 5](../../5-long-term-memory.md) and not built yet. This page describes what runs today; this section says what the decision changes here.
+How this part sits in [long term memory](long-term-memory.md). Until [the roadmap](../../3-roadmap.md)'s step for it is built, the rest of this page describes the code that still runs.
 
-- A blueprint becomes an entry of type `blueprint`, with "applies when", its steps and whether it is retired as attributes.
-- It stops being an item: the `blueprint:<id>` item and the internal `blueprint` collector go. Where it applies is a `part_of` link to a context, Global for everywhere.
-- Recall at the start of a run widens from blueprints to entries of every type.
-- Uses of a blueprint stay a log outside memory. The Blueprints page stays, as a view over those entries.
-- Existing blueprints are carried over once, by a one-off script run against the owner's database and kept out of the repository.
+- A blueprint is an entry of type `blueprint`, with "applies when", its steps and whether it is retired as attributes.
+- It is not an item. Where it applies is a `part_of` link to a context, Global for everywhere.
+- Recall at the start of a run covers entries of every type, blueprints among them.
+- Uses of a blueprint are a log outside memory. The Blueprints page is a view over those entries.
