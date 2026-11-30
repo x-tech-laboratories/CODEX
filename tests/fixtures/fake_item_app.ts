@@ -1,10 +1,12 @@
 // A small app answering the standard item calls through X-App `items` on a random local port, behind a bearer token,
-// with its calls at POST <prefix><method> taking a JSON list as an X-App call table does, for tests and for driving
-// CODEX's Settings against an app. With with_text, notes have text beyond their snippet and get_item_texts answers.
+// with its calls at POST <prefix><method> taking a JSON list as an X-App call table does, and as MCP tools at /api/mcp
+// beside one tool of its own, add_note, as every X-app serves them, for tests and for driving CODEX's Settings against
+// an app. With with_text, notes have text beyond their snippet and get_item_texts answers.
 
 import fastify, { type FastifyInstance } from "fastify";
 import { item_calls, type ItemFields, type ItemMethods, type ItemSource, type ItemTextMethods } from "@x-tech-laboratories/x-app/items";
 import { register_call_table } from "@x-tech-laboratories/x-app/server/call_table";
+import { register_mcp_route } from "@x-tech-laboratories/x-app/server/mcp";
 
 export interface FakeNote {
   id: string;
@@ -16,6 +18,8 @@ export interface FakeNote {
 
 export interface FakeItemApp {
   address: string;
+  // Where it answers MCP.
+  mcp_address: string;
   // Each call made, by name, in order.
   calls: string[];
   put: (note: Omit<FakeNote, "changed_at">) => void;
@@ -72,9 +76,22 @@ export async function start_fake_item_app(options: FakeItemAppOptions = {}): Pro
   });
   const prefix = options.prefix ?? "/api/";
   await app.register(async (api) => register_call_table(api, "", served, { is_read_only: () => true }), { prefix: prefix.replace(/\/$/, "") });
+  // The same calls as MCP tools, and one of its own that changes something.
+  const add_note = (title: string) => {
+    const id = `n${notes.size + deleted.size + 1}`;
+    put({ id, title, notes: "" });
+    return id;
+  };
+  const tools: Record<string, (...args: unknown[]) => unknown> = { ...(served as Record<string, (...args: unknown[]) => unknown>), add_note: (title) => (calls.push("add_note"), add_note(String(title))) };
+  const api = {
+    ...Object.fromEntries(Object.entries(items.api).filter(([name]) => name in served)),
+    add_note: { description: "Adds a note with the title given and gives back its id.", params: [{ name: "title", schema: { type: "string", description: "The note's title." } }] },
+  };
+  await register_mcp_route(app, { name: "fake-notes", version: "1.0.0", path: "/api/mcp", api: api as never, is_read_only: (method) => method !== "add_note", call: (method, args) => tools[method]!(...args) });
   const address = await app.listen({ port: 0, host: "127.0.0.1" });
   return {
     address,
+    mcp_address: `${address}/api/mcp`,
     calls,
     put,
     remove: (id) => {

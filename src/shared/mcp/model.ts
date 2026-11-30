@@ -1,5 +1,6 @@
-// The shapes the MCP servers feature hands the page and other programs: each MCP server the user added, reached over
-// streamable HTTP or started as a local command over stdio, with the tools it listed. The page imports only these.
+// The shapes the connections feature hands the page and other programs: each connection the user added, an MCP server
+// reached over streamable HTTP or started as a local command over stdio, with the tools it listed and, when those
+// include the standard item calls, the kinds of item it brings. The page imports only these.
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
@@ -7,6 +8,7 @@ import type { McpServerTarget, McpToolRecord, McpTransport } from "@x-tech-labor
 import type { PluginManifest } from "@x-tech-laboratories/x-app/plugins";
 
 import { app_info } from "../collectors/collector.ts";
+import type { ConnectionItems, SourceKind } from "../sources/model.ts";
 
 // ── Names ────────────────────────────────────────────────────────────────────
 
@@ -17,10 +19,10 @@ export const mcp_plugin_id = "codex.mcp";
 
 export const mcp_manifest: PluginManifest = {
   id: mcp_plugin_id,
-  name: "MCP servers",
+  name: "Connections' tools",
   version: app_info.version,
   app: app_info.id,
-  description: "Offers the assistant the tools of the MCP servers you add below, each a tool plugin of its own with its own marks.",
+  description: "Offers the assistant the tools of the connections you add below, each a tool plugin of its own with its own marks.",
 };
 
 // The id each server's tools are provided under, which is their namespace: mcp_<id>__<tool>.
@@ -57,6 +59,9 @@ export interface McpServerRecord extends McpServerTarget {
   instructions?: string;
   // When its tools were last listed.
   listed_at: string;
+  // What list_item_kinds answered when its tools were last listed, when they include the standard item calls; left out
+  // for a server that does not answer them.
+  kinds?: SourceKind[];
 }
 
 // What the page sends to add or change a server; a token left null keeps the one stored.
@@ -92,6 +97,8 @@ export interface McpServerSummary {
   // For stdio: the id of the device it runs on, empty when none was recorded, and its name, empty when not known here.
   device: string;
   device_name: string;
+  // What it brings as a source of items, when its tools include the standard item calls; null for none.
+  items: ConnectionItems | null;
 }
 
 // What the user confirms to move a local server to this device: the program and its arguments, as they were shown.

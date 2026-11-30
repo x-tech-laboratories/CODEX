@@ -20,7 +20,6 @@ import { calls } from "../api.ts";
 import { DeclaredPluginSettings, DeclaredProblems, DeclaredServerRows, use_declared } from "../declared/declared.tsx";
 import { CollectorGuidance } from "../guidance/GuidanceField.tsx";
 import { SourceMarks } from "../privacy/PrivacySettings.tsx";
-import { ItemSourceRows } from "../sources/ItemSources.tsx";
 import { McpServerRows } from "../mcp/McpServers.tsx";
 import { EngineSettings } from "../engines/ModelPicker.tsx";
 import { OtherToolPluginRows, ToolPluginSettings } from "../tools/ToolSettings.tsx";
@@ -107,7 +106,7 @@ const embedder_ids = new Set(embedder_manifests.map((manifest) => manifest.id));
 const tool_ids = new Set(tool_manifests.map((manifest) => manifest.id));
 
 // A row for each plugin but the engines and embedders, each opening its own dialog, then each tool plugin the page has
-// no manifest of, then the MCP servers and the apps read through the item calls, each marked on its own in its dialog.
+// no manifest of, then the connections, each with its tools and its items marked on their own in its dialog.
 export function CollectorRows() {
   const host = use_page_plugins();
   const ids = host ? new Set(host.list().map((status) => status.manifest.id).filter((id) => !engine_ids.has(id) && !embedder_ids.has(id))) : null;
@@ -119,7 +118,6 @@ export function CollectorRows() {
       <McpServerRows />
       <DeclaredServerRows />
       <DeclaredProblems />
-      <ItemSourceRows />
     </>
   );
 }

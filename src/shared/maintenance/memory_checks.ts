@@ -1,8 +1,10 @@
 // The two checks that keep long term memory to pointers: the reference check, which marks each reference whose item is
 // gone from its app, and the restatement check, which marks each reference whose entry's body repeats the item's state,
-// a date its app holds or a run of its words, for the user to trim. Both compare only with items CODEX keeps a pointer
-// to; a reference to any other item is left not checked. Neither calls a model or another app, and each writes a
-// reference only when what it found changed, so History keeps a version only then.
+// a date its app holds or a run of its words, for the user to trim. The reference check reads an item CODEX keeps a
+// pointer to from what the last refresh found, and asks the app of any other item through its standard get_items when
+// the app is a connection that answers the item calls, at most once each refresh_minutes; a reference to an item of no
+// such app is left not checked. The restatement check compares only with items CODEX keeps. Neither calls a model, and
+// each writes a reference only when what it found changed, so History keeps a version only then.
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
@@ -12,6 +14,10 @@ import { in_transaction, type SqlDatabase } from "@x-tech-laboratories/x-app/sql
 import { items } from "../contexts/schema.ts";
 import { entries, entry_references } from "../entries/schema.ts";
 import { drizzle_of } from "../feature.ts";
+import type { McpServerRecord } from "../mcp/model.ts";
+import { common_setting_defaults, read_setting } from "../settings.ts";
+import { client_of, item_connections } from "../sources/collector.ts";
+import { collector_of_source } from "../sources/model.ts";
 import { type MaintenanceJob, count_words, done } from "./work.ts";
 
 // ── Rows ─────────────────────────────────────────────────────────────────────
@@ -50,13 +56,22 @@ interface ReferenceFinding {
   found: number | null;
 }
 
-// The references whose found state differs from what the items say now, and how many cannot be checked.
+// The collector of an item by its id, such as "app.x-tasks" for "app.x-tasks:t1".
+function collector_of_item(item_id: string): string {
+  const mark = item_id.indexOf(":");
+  return mark > 0 ? item_id.slice(0, mark) : "";
+}
+
+// The references whose found state differs from what the items say now, and how many cannot be checked. One to an item
+// CODEX keeps no pointer to, of an app that answers the item calls here, is left to asking that app.
 export function reference_findings(database: SqlDatabase): { changed: ReferenceFinding[]; not_checked: number } {
   const rows = references_in_use(database);
   const held = items_held(database, rows.map((row) => row.reference.item_id));
+  const asked = new Set(item_connections(database).map((connection) => collector_of_source(connection.id)));
   const changed: ReferenceFinding[] = [];
   let not_checked = 0;
   for (const { reference } of rows) {
+    if (!held.has(reference.item_id) && asked.has(collector_of_item(reference.item_id))) continue;
     const found = found_now(held.get(reference.item_id));
     if (found === null) not_checked++;
     if (found !== reference.found) changed.push({ reference, found });
@@ -64,10 +79,83 @@ export function reference_findings(database: SqlDatabase): { changed: ReferenceF
   return { changed, not_checked };
 }
 
+// ── Asking the apps ──────────────────────────────────────────────────────────
+
+// When each reference to an item CODEX keeps no pointer to was last asked of its app on this device, by reference id;
+// kept in memory, so asking writes nothing when the answer did not change.
+const asked_at = new WeakMap<SqlDatabase, Map<string, number>>();
+
+function asked_of(database: SqlDatabase): Map<string, number> {
+  let asked = asked_at.get(database);
+  if (!asked) asked_at.set(database, (asked = new Map()));
+  return asked;
+}
+
+interface Askable {
+  reference: ReferenceRow;
+  connection: McpServerRecord;
+  // The item's id in its app.
+  source_id: string;
+}
+
+// The references to an item CODEX keeps no pointer to whose app is a connection answering the item calls here, and
+// that were not asked of it in the last refresh_minutes; how many others are left not checked.
+export function askable_references(database: SqlDatabase, now: number): { due: Askable[]; not_checked: number } {
+  const rows = references_in_use(database);
+  const held = items_held(database, rows.map((row) => row.reference.item_id));
+  const connections = new Map(item_connections(database).map((connection) => [collector_of_source(connection.id), connection]));
+  const minutes = Number(read_setting(database, "refresh_minutes") ?? common_setting_defaults.refresh_minutes);
+  const asked = asked_of(database);
+  const due: Askable[] = [];
+  let not_checked = 0;
+  for (const { reference } of rows) {
+    if (held.has(reference.item_id)) continue;
+    const collector = collector_of_item(reference.item_id);
+    const connection = connections.get(collector);
+    if (!connection) {
+      not_checked++;
+      continue;
+    }
+    if (now - (asked.get(reference.id) ?? -Infinity) < minutes * 60_000) continue;
+    due.push({ reference, connection, source_id: reference.item_id.slice(collector.length + 1) });
+  }
+  return { due, not_checked };
+}
+
+// Asks each app for the items given with get_items: found when it gives one back, gone when it leaves it out. The
+// references whose found differs, and the apps that could not answer, in plain words.
+async function ask_apps(database: SqlDatabase, due: Askable[], now: number): Promise<{ changed: ReferenceFinding[]; problems: string[] }> {
+  const by_connection = new Map<string, Askable[]>();
+  for (const each of due) by_connection.set(each.connection.id, [...(by_connection.get(each.connection.id) ?? []), each]);
+  const asked = asked_of(database);
+  const changed: ReferenceFinding[] = [];
+  const problems: string[] = [];
+  for (const group of by_connection.values()) {
+    let present: Set<string>;
+    try {
+      present = new Set((await client_of(group[0]!.connection).get_items(group.map((each) => each.source_id))).map((item) => item.id));
+    } catch (error) {
+      problems.push(error instanceof Error ? error.message : String(error));
+      continue;
+    }
+    for (const { reference, source_id } of group) {
+      asked.set(reference.id, now);
+      const found = present.has(source_id) ? 1 : 0;
+      if (found !== reference.found) changed.push({ reference, found });
+    }
+  }
+  return { changed, problems };
+}
+
 export const reference_job: MaintenanceJob = {
-  check: ({ database }) => ({ count: reference_findings(database).changed.length }),
-  async run({ database, budget, signal }) {
-    const { changed, not_checked } = reference_findings(database);
+  check: ({ database, now }) => ({ count: reference_findings(database).changed.length + askable_references(database, now).due.length }),
+  async run({ database, budget, signal, now: started }) {
+    const kept = reference_findings(database);
+    const room = Math.max(0, budget.items_per_run - kept.changed.length);
+    // A reference to an item CODEX keeps no pointer to counts as not checked unless its app answers the item calls here.
+    const { due, not_checked } = askable_references(database, started);
+    const asked = signal.aborted || room === 0 ? { changed: [], problems: [] } : await ask_apps(database, due.slice(0, room), started);
+    const changed = [...kept.changed, ...asked.changed];
     const now = new Date().toISOString();
     const handled = changed.slice(0, signal.aborted ? 0 : budget.items_per_run);
     in_transaction(database, () => {
@@ -82,7 +170,12 @@ export const reference_job: MaintenanceJob = {
     const gone = handled.filter((each) => each.found === 0);
     const entries_flagged = new Set(gone.map((each) => each.reference.entry_id)).size;
     const applied = gone.length > 0 ? [`Flagged ${count_words(entries_flagged, "entry", "entries")} referencing ${count_words(gone.length, "item", "items")} gone from ${gone.length === 1 ? "its app" : "their apps"}.`] : [];
-    const notes = [changed.length > handled.length ? `${count_words(changed.length - handled.length, "reference waits", "references wait")} for the next run.` : "", not_checked > 0 ? `${count_words(not_checked, "reference was", "references were")} not checked: CODEX keeps no pointer to ${not_checked === 1 ? "its item" : "their items"}.` : ""];
+    const waiting = changed.length - handled.length + Math.max(0, due.length - room);
+    const notes = [
+      waiting > 0 ? `${count_words(waiting, "reference waits", "references wait")} for the next run.` : "",
+      not_checked > 0 ? `${count_words(not_checked, "reference was", "references were")} not checked: CODEX keeps no pointer to ${not_checked === 1 ? "its item" : "their items"}, and ${not_checked === 1 ? "its app does" : "their apps do"} not answer the item calls here.` : "",
+      ...asked.problems.map((problem) => `Not asked: ${problem}`),
+    ];
     return { ...done(handled.length, applied, [], notes.filter(Boolean).join(" ")), changed_store: handled.length > 0 };
   },
 };

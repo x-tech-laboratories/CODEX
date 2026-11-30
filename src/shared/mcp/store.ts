@@ -1,6 +1,8 @@
-// The MCP servers the user adds as tool plugins: added, changed, refreshed, moved and removed by the user alone at
-// CODEX's own page, each checked by listing its tools as it is saved, and listed for anyone with its token hidden. A
-// local command runs only on the device that added it, until the user moves it to another after reading the command.
+// The connections the user adds, one per app: an MCP server whose tools the assistant is offered and which, when its
+// tools include the standard item calls, is a source of items too. Added, changed, refreshed, moved and removed by the
+// user alone at CODEX's own page, each checked by listing its tools (and its kinds of item) as it is saved, and listed
+// for anyone with its token hidden. A local command runs only on the device that added it, until the user moves it to
+// another after reading its command.
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
@@ -13,6 +15,10 @@ import { declared_words } from "../declared/model.ts";
 import { define_feature } from "../feature.ts";
 import { device_id_of, list_devices } from "../devices.ts";
 import { mcp_connector } from "../host.ts";
+import { marks_setting, stored_marks } from "../privacy/screen.ts";
+import { write_setting } from "../settings.ts";
+import { forget_source_reading, list_kinds } from "../sources/collector.ts";
+import { collector_of_source, source_mark_key } from "../sources/model.ts";
 import { mcp_key_of, mcp_servers_setting, runs_on, type McpCommandConfirmation, type McpServerFields, type McpServerRecord, type McpServerSummary } from "./model.ts";
 import { hide_server_tokens, keep_server_tokens, read_servers, write_servers } from "./records.ts";
 
@@ -40,6 +46,7 @@ function summary_of(database: SqlDatabase, server: McpServerRecord): McpServerSu
     runs_here: runs_on(server, device_id_of(database)),
     device: server.device,
     device_name,
+    items: server.kinds === undefined ? null : { kinds: server.kinds, collector: collector_of_source(server.id), mark_key: source_mark_key(server.id) },
   };
 }
 
@@ -47,7 +54,7 @@ function server_of(database: SqlDatabase, id: string): McpServerRecord {
   const declared = declared_server(id);
   if (declared) throw new Error(`${declared.name} is ${declared_words.toLowerCase()}, so it is changed there, not here.`);
   const found = read_servers(database).find((server) => server.id === id);
-  if (!found) throw new Error(`There is no MCP server ${id} under Settings → Plugins.`);
+  if (!found) throw new Error(`There is no connection ${id} under Settings → Plugins.`);
   return found;
 }
 
@@ -113,10 +120,13 @@ function check_runs_here(database: SqlDatabase, server: McpServerRecord): void {
   if (!runs_on(server, device_id_of(database))) throw new Error(`${server.name} is a command on another device. ${where_it_runs(database, server)}; move it to this device first, after reading its command.`);
 }
 
-// The server with the tools it lists now and its instructions; fails, saying why, when it cannot be reached.
+// The server with the tools it lists now and its instructions, and its kinds of item when those include the item
+// calls; fails, saying why, when it cannot be reached or lists the item calls but cannot answer them.
 async function listed(server: McpServerRecord): Promise<McpServerRecord> {
   const { tools, instructions } = await mcp_connector().list_tools(server);
-  return { ...server, tools, instructions, listed_at: new Date().toISOString() };
+  const { kinds: _kinds, ...rest } = server;
+  const kinds = await list_kinds({ ...rest, tools });
+  return { ...rest, tools, instructions, listed_at: new Date().toISOString(), ...(kinds === undefined ? {} : { kinds }) };
 }
 
 // ── Writing ──────────────────────────────────────────────────────────────────
@@ -139,9 +149,8 @@ async function change_mcp_server(database: SqlDatabase, id: string, fields: McpS
   const changed = reached_differently(stored, checked);
   // A command typed here runs here; a command kept from another device stays there and is not started here.
   const device = checked.transport === "http" ? "" : stored.transport === "stdio" ? stored.device : device_id_of(database);
-  const server = { ...stored, ...checked, device };
   if (changed && stored.transport === "stdio" && checked.transport === "stdio") check_runs_here(database, stored);
-  if (changed) Object.assign(server, await listed(server));
+  const server = changed ? await listed({ ...stored, ...checked, device }) : { ...stored, ...checked, device };
   if (changed || !server.enabled) await mcp_connector().forget(id);
   write_servers(database, read_servers(database).map((each) => (each.id === id ? server : each)));
 }
@@ -151,7 +160,14 @@ async function refresh_mcp_server(database: SqlDatabase, id: string): Promise<Mc
   check_runs_here(database, stored);
   await mcp_connector().forget(id);
   const server = await listed(stored);
-  write_servers(database, read_servers(database).map((each) => (each.id === id ? { ...each, tools: server.tools, instructions: server.instructions ?? "", listed_at: server.listed_at } : each)));
+  write_servers(
+    database,
+    read_servers(database).map((each) => {
+      if (each.id !== id) return each;
+      const { kinds: _kinds, ...rest } = each;
+      return { ...rest, tools: server.tools, instructions: server.instructions ?? "", listed_at: server.listed_at, ...(server.kinds === undefined ? {} : { kinds: server.kinds }) };
+    }),
+  );
   return summary_of(database, server);
 }
 
@@ -170,10 +186,18 @@ async function move_mcp_server_here(database: SqlDatabase, id: string, confirmed
   return summary_of(database, server);
 }
 
+// Takes the connection away with its items' marks, cursor and stamps; the items it brought stay in their contexts as last seen.
 async function remove_mcp_server(database: SqlDatabase, id: string): Promise<void> {
   server_of(database, id);
   await mcp_connector().forget(id);
   write_servers(database, read_servers(database).filter((server) => server.id !== id));
+  const marks = stored_marks(database);
+  const key = source_mark_key(id);
+  if (key in marks) {
+    delete marks[key];
+    write_setting(database, marks_setting, marks);
+  }
+  forget_source_reading(database, id);
 }
 
 // ── Feature ──────────────────────────────────────────────────────────────────
@@ -189,7 +213,7 @@ const fields_schema = {
     command: { type: "string", description: "For stdio: the program that starts the server, run without a shell." },
     args: { type: "array", items: { type: "string" }, description: "For stdio: its arguments, one each." },
     variables: { type: "array", items: { type: "string" }, description: "For stdio: names of CODEX's own environment variables passed to it, such as GITHUB_TOKEN." },
-    enabled: { type: "boolean", description: "Whether the assistant is offered its tools; on unless turned off." },
+    enabled: { type: "boolean", description: "Whether the assistant is offered its tools and its items are read; on unless turned off." },
   },
   required: ["name", "transport"],
   additionalProperties: false,
@@ -203,17 +227,17 @@ export const mcp_feature = define_feature({
   api: {
     list_mcp_servers: {
       description:
-        "Lists the MCP servers whose tools the assistant may use: each one's name, whether it is reached at an address or started as a local command (with the program, its arguments and the variables passed to it), whether a token is set (never the token), whether it is on, whether its tools send outside this machine, whether it runs on this device (a local command runs only on the device that added it, named here) and the tools it listed, each read-only or not.",
+        "Lists the connections, one per app: MCP servers whose tools the assistant may use and which, when their tools include the standard item calls, bring items too. Gives each one's name, whether it is reached at an address or started as a local command (with the program, its arguments and the variables passed to it), whether a token is set (never the token), whether it is on, whether its tools send outside this machine, whether it runs on this device (a local command runs only on the device that added it, named here) the tools it listed, each read-only or not, and for one that answers the item calls the kinds of item it brings, its collector's id and the key its items' marks are kept under.",
       params: [],
     },
     add_mcp_server: {
       page_only: true,
-      description: "Adds an MCP server after listing its tools, which starts a local one; a local one runs only on this device. Only the user at CODEX's own page can call this; tokens and MCP clients are refused.",
+      description: "Adds a connection, an MCP server, after listing its tools, which starts a local one, and, when its tools include the standard item calls, its kinds of item, so its items can be found and kept too; a local one runs only on this device. Only the user at CODEX's own page can call this; tokens and MCP clients are refused.",
       params: [{ name: "fields", schema: fields_schema }],
     },
     change_mcp_server: {
       page_only: true,
-      description: "Changes an MCP server, listing its tools again when how it is reached changed. Only the user at CODEX's own page can call this; tokens and MCP clients are refused.",
+      description: "Changes a connection, listing its tools and kinds of item again when how it is reached changed. Only the user at CODEX's own page can call this; tokens and MCP clients are refused.",
       params: [
         { name: "id", schema: id_of("MCP server") },
         { name: "fields", schema: fields_schema },
@@ -221,7 +245,7 @@ export const mcp_feature = define_feature({
     },
     refresh_mcp_server: {
       page_only: true,
-      description: "Lists an MCP server's tools again; a local one only on the device it runs on. Only the user at CODEX's own page can call this; tokens and MCP clients are refused.",
+      description: "Lists a connection's tools and kinds of item again; a local one only on the device it runs on. Only the user at CODEX's own page can call this; tokens and MCP clients are refused.",
       params: [{ name: "id", schema: id_of("MCP server") }],
     },
     move_mcp_server_here: {
@@ -244,7 +268,7 @@ export const mcp_feature = define_feature({
     },
     remove_mcp_server: {
       page_only: true,
-      description: "Removes an MCP server, stopping a local one. Only the user at CODEX's own page can call this; tokens and MCP clients are refused.",
+      description: "Removes a connection, stopping a local one; the items it brought stay in their contexts as last seen, and its items' marks go. Only the user at CODEX's own page can call this; tokens and MCP clients are refused.",
       params: [{ name: "id", schema: id_of("MCP server") }],
       destructive: true,
     },
