@@ -4,7 +4,7 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Badge } from "@x-tech-laboratories/x-app/web/react/badges";
 import { Switch } from "@x-tech-laboratories/x-app/web/react/controls";
 import { AddIcon, Icon } from "@x-tech-laboratories/x-app/web/react/icons";
@@ -24,6 +24,8 @@ export function memory_href(entry_id: string): string {
 
 export function MemoryPage({ focus = null }: { focus?: string | null }) {
   const [selected, set_selected] = useState<string | null>(focus);
+  // A route naming another memory opens on it.
+  useEffect(() => set_selected(focus), [focus]);
   const [with_retired, set_with_retired] = useState(false);
   const listed = use_data((api) => api.list_entries({ type: memory_type, include_retired: with_retired }, 1000), [with_retired]);
   return (
