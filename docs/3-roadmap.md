@@ -78,13 +78,15 @@ work on short term memory or the open questions above.
 | Question                                             | Decision                                                                                                                                  |
 | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
 | The modes                                            | background, open conversation and action, each with its own behaviour, memory access and instructions                                     |
-| How a mode is chosen                                 | by the user in the page, or by activity: the window in front, or otherwise the time since the user's last input                           |
+| How a mode is chosen                                 | by the user in the page, or by activity: the window in front, the time since the user's last input, or both, as the user sets and the host has; the idle time is the user's to set |
 | Open conversation                                    | one global conversation                                                                                                                   |
 | A context's conversations                            | action mode, one for one piece of work, like a session in a coding assistant                                                              |
 | Recent events and what was floated                   | kept outside long term memory                                                                                                             |
 | Background research                                  | may read long term memory; the model is guided not to reveal what is sensitive; the user permits which entries, or none                   |
-| Whether background mode acts                         | no; a permission for it may be looked at again later                                                                                      |
-| Mood                                                 | background research can set it; an entity may carry moods with strengths, and the mood shown compounds those relevant to the conversation |
+| Whether background mode acts                         | no: acting is changing something outside CODEX or sending anything out; a permission for it may be looked at again later                  |
+| What background mode may change                      | what is inside CODEX: entries of every type under the action policy, and what is floated; updating long term memory is not acting          |
+| The sandbox                                          | for tools the model writes itself and plugins that run code; a call to another app has nothing to sandbox                                 |
+| Mood                                                 | background research can set it; an entity may carry moods with strengths, and the mood shown compounds those relevant to the conversation, weighted by relevance and fading with time |
 | The loop                                             | think and plan, act, observe and review, repeated until the goal is met or attempts run out, verified throughout; used in every mode where it keeps conversation smooth, with steps dropped by mode otherwise |
 
 ### What exists already
@@ -102,10 +104,12 @@ work on short term memory or the open questions above.
 
 Not started. Each step is a pull request that leaves the app working.
 
-1. The mode as a thing a run has: chosen by the page or by activity, with instructions and memory access for each.
+1. The mode as a thing a run has: chosen by the page or by activity, with instructions and memory access for each;
+   settings for the idle time and for which signal to go by.
 2. The one global conversation, and Global's existing conversations moved under it or into contexts.
 3. The log of recent events and the queue of floated things; open conversation bringing up what was floated.
-4. Background mode held to not acting: its runs offered no call that changes another app or sends anything out.
+4. Background mode held to not acting: its runs offered no call that changes another app or sends anything out, and
+   every call that changes what is inside CODEX.
 5. Background review of memory: pruning, merging, linking and adding, each floated.
 6. Research reading long term memory under the user's permissions.
 7. The loop's goal, verification and attempts in action mode, on top of plan-first runs; then in the other modes.
@@ -113,17 +117,12 @@ Not started. Each step is a pull request that leaves the app working.
 
 ### Open questions
 
-For the owner. None is decided.
+For the owner. Neither is decided (M1, M3, M4, M6 and M7 were decided 2026-11-30 and are in the architecture).
 
 | #   | Question                                                                                                                                                                                                 | Proposal                                                                                                                                                                              |
 | --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| M1  | **What "does not act" covers.** The architecture reads it as: background may read, write long term memory under the policy, research on the web and float, and may not change another app or send anything out. | Confirm that reading. It leaves the action policy's "background" level meaning only writes to long term memory, until the owner revisits.                                             |
 | M2  | **Which steps each mode drops.** The loop is meant for every mode if conversation stays smooth.                                                                                                          | Open conversation: think, an optional read or write of memory, reply; no plan and no verification unless it starts an action. Background: no step that acts. Action: the whole loop. |
-| M3  | **"Run in a sandbox".** Nothing sandboxes a tool call today, and most calls go to other apps over MCP, where there is nothing to sandbox.                                                                | Sandbox only tools the model writes itself and tool plugins that run code; say so in the loop.                                                                                        |
-| M4  | **How moods compound.** Strongest wins, a sum with a cap, or a weighting by how relevant each entity is.                                                                                                 | Weight by relevance and keep today's fading; decide with step 8.                                                                                                                      |
 | M5  | **Where the loop lives.** CODEX's own runs and the SmartHarness engine each have a loop.                                                                                                                 | CODEX's harness owns the loop and the engine answers single calls, as plan-first runs do now.                                                                                         |
-| M6  | **Time since the last input.** The thresholds between open conversation and background are not set, and the browser page has no signal for the window in front.                                          | One setting for the idle time, used wherever the window signal is missing.                                                                                                            |
-| M7  | **The example job.** "Check the task; if it is not done, remind the user" now means the job reads the task and floats a reminder. It cannot complete or change the task.                                 | Confirm; it follows from M1.                                                                                                                                                          |
 
 ## Background runs: from the first assistant chat
 

@@ -16,8 +16,9 @@ the same loop of thinking, acting and reviewing, with the steps a mode has no us
 | **Open conversation** | CODEX is in focus and the user wants to talk, with no particular work   | long term memory and the one global conversation                        | converses, brings up what was floated, keeps the mood, updates memory, and starts action mode when work comes out of it |
 | **Action**            | the user has given a task, in a context's conversation                  | the conversation's own goal, plan and results, with long term memory recalled | works a task to a verified end, directed by the user, partly on its own or fully on its own                       |
 
-- The user switches mode in the page, or CODEX switches by what the user is doing: whether its window is in front, or
-  otherwise how long it has been since the user's last input.
+- The user switches mode in the page, or CODEX switches by what the user is doing. Two signals tell it: whether its
+  window is in front, and how long it has been since the user's last input. The user sets the idle time, and whether
+  CODEX goes by the idle time, the window, or both; a host with only one signal uses that one.
 - A mode belongs to a device: the desktop can be in a conversation while the server does background work.
 
 ### Background
@@ -27,9 +28,13 @@ the same loop of thinking, acting and reviewing, with the steps a mode has no us
   researches.
 - Answers scheduled jobs and outside events ([Jobs and background runs](jobs-and-background-runs.md)).
 - Floats what is relevant to the user: at once, in the page or by a notification, or at the next open conversation.
-- **It does not act.** It reads, writes long term memory under the action policy, researches and floats. A change to
-  anything in another app, or anything sent out, is never made in the background: it is floated for the user to take
-  up in a conversation.
+- **It does not act.** Acting means changing something outside CODEX: an item in another app, or anything sent out.
+  That is never done in the background; it is floated for the user to take up in a conversation.
+- **What is inside CODEX it may change:** entries of every type (memories, links, jobs, moods and the rest), each a
+  write under the action policy at the level the user set for it, and the queue of floated things. So updating long
+  term memory is a change the policy governs, but it is not acting.
+- A job that watches a task in another app can read the task and float a reminder; it cannot complete or change the
+  task.
 - **Research may read long term memory.** The model is guided not to reveal what is sensitive, and the user's
   permissions say which entries research may use, or that it may use none.
 - Research and other background work can set moods ([Mood](mood.md)).
@@ -64,7 +69,7 @@ Every run is the same loop.
 | Step                 | What happens                                                                                                                                     |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **Think and plan**   | settle the goal and the next steps                                                                                                               |
-| **Act**              | as the step needs: a tool call; a check of permission, made by the harness and not the model wherever it can be; a run in a sandbox; a summary that keeps only the useful part of the output |
+| **Act**              | as the step needs: a tool call; a check of permission, made by the harness and not the model wherever it can be; a run in a sandbox, for a tool the model wrote itself or a plugin that runs code (a call to another app over MCP has nothing to sandbox); a summary that keeps only the useful part of the output |
 | **Observe and review** | look at what came back, check it against the goal, and go round again or stop                                                                    |
 
 The loop is used in every mode where it keeps the conversation smooth; a mode drops the steps it has no use for.
@@ -91,5 +96,5 @@ Both are short lived, so neither is an entry.
 ## Mood
 
 An entity may carry moods, each with a strength: a friend's birthday carries celebration, someone who died carries
-sadness. The mood shown to the user is those of the entities relevant to the conversation in hand, compounded
-([Mood](mood.md)).
+sadness. The mood shown to the user is those of the entities relevant to the conversation in hand, compounded: each
+entity's moods count by how relevant the entity is, and a mood fades with time as it does today ([Mood](mood.md)).

@@ -79,6 +79,6 @@ While the mood is on, `mood_part` adds:
 How the mood sits in [long term memory](long-term-memory.md) and [the modes](modes.md). Until [the roadmap](../../3-roadmap.md)'s step for it is built, the rest of this page describes the code that still runs.
 
 - An `entity` entry may carry moods, each with a strength, as attributes.
-- The mood shown is not one stored record: it is the moods of the entities relevant to the conversation in hand, compounded.
+- The mood shown is not one stored record: it is the moods of the entities relevant to the conversation in hand, compounded, each counting by how relevant its entity is, and fading with time as above.
 - Open conversation manages the mood shown. Background work, research included, can set an entity's moods.
 
