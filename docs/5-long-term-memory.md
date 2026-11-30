@@ -45,7 +45,7 @@ not, consider reminding the user in the next open conversation, or with a notifi
 
 | Type          | Replaces                                             | Its attributes                                                                                          |
 | ------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `context`   | the `contexts` table                               | parent, position, archived; Global keeps its fixed id                                                   |
+| `context`   | the `contexts` table                               | parent, position, archived; the tree is these attributes, not links; Global keeps its fixed id          |
 | `memory`    | new: meta information about items, as in the example | none beyond the common ones                                                                             |
 | `entity`    | `graph_entities`                                   | kind (person, organisation, topic, place, other), other names                                           |
 | `guidance`  | context notes, linking guidance, plugin guidance     | what it applies to: a context (Global for everywhere), linking, or a plugin                             |
@@ -54,7 +54,27 @@ not, consider reminding the user in the next open conversation, or with a notifi
 | `job`       | the `jobs` table                                   | instruction, a trigger (below), only when changed, limits, on or off                                    |
 | `summary`   | new: what a past conversation settled                | none beyond the common ones; it references the conversation, which stays an item                        |
 
-The name `memory` for the general type is a working name.
+The owner accepted `memory` as the general type's name for now.
+
+### Standing knowledge
+
+Five things the assistant must always know. None needs a type of its own; each fits a type above, two of them as
+entries with fixed ids, as Global has.
+
+| What                                              | Kept as                                                                                                      | Why not a type of its own                                                                      |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| Who the user is                                   | an `entity` of kind person with the fixed id `user`; its body is the short account, and `memory` entries about them link to it | the user is a person like any other in the graph, only always present                          |
+| What CODEX is for in general                      | not an entry: the identity lines in `prompts.json`, the same on every copy and versioned with the code     | it is the program's own text, not something learned                                            |
+| What CODEX is for, for this user                  | an `entity` of kind other with the fixed id `codex`, standing for the assistant itself; its body says what this user wants from it | it is a fact about one thing, the assistant; rules on how to work stay `guidance`            |
+| What the contexts are and what each is for        | each `context` entry's own body, which states its purpose; the tree is the list                            | the purpose belongs to the context it describes                                                |
+| What is relevant about each context               | `memory` entries (and `guidance`, `job` and the rest) linked `part_of` that context                  | it is exactly what `memory` is                                                               |
+
+- The `user` and `codex` entries always exist and cannot be removed, only edited.
+- Every run's instructions start with them: the general purpose, the `codex` entry's body, the `user` entry's body, the
+  context tree with each context's purpose in a line, and the guidance that applies in the open context. The rest is
+  recalled by the message.
+- A context's body says what it is for; how the assistant should behave there is its guidance. The background questions
+  ask for a context's purpose when its body is empty, and for who the user is while the `user` entry is empty.
 
 ### What stays outside LTM
 
@@ -151,7 +171,9 @@ entries.
 ## Existing data
 
 - The graph's entities, links and decisions are dropped (the owner's decision).
-- Contexts, guidance, blueprints, interests and jobs are carried into entries by migration, keeping their ids.
+- Contexts, guidance, blueprints, interests and jobs are carried into entries once, by a one-off script run against the
+  owner's database and kept out of the repository, since the owner is the only user. The source holds no migration code
+  for old rows.
 
 ## Order of work
 
@@ -169,11 +191,3 @@ Each step is a pull request that leaves the app working.
 9. Conversation summaries.
 10. Background questions.
 11. The architecture docs, README and `AGENTS.md` brought in line.
-
-## Open
-
-- Whether `context` becomes an entry type (assumed yes above), or the tree stays a table of its own that entries link
-  to.
-- Whether existing guidance, blueprints, interests and jobs are carried over (assumed yes above) or dropped with the
-  graph data.
-- The name of the general type, `memory` above.
