@@ -82,8 +82,8 @@ function scripted(fixture: Fixture, script: Script): Record<Role, EngineRequest[
   return seen;
 }
 
-function plan_first(concurrent_calls?: number): Fixture {
-  return start_fixture({ plan_first: true, ...(concurrent_calls ? { concurrent_calls } : {}) });
+function plan_first(concurrent_calls?: number, context_tokens?: number): Fixture {
+  return start_fixture({ plan_first: true, ...(concurrent_calls ? { concurrent_calls } : {}), ...(context_tokens ? { context_tokens } : {}) });
 }
 
 async function send(fixture: Fixture, text: string, conversation_id?: string): Promise<string> {
@@ -330,6 +330,56 @@ describe("a plan-first reply", () => {
   });
 });
 
+// ── Record ───────────────────────────────────────────────────────────────────
+
+describe("the record a plan-first reply keeps", () => {
+  it("keeps each plan's steps with what became of them and when, and what the checker mended, but none of the values", async () => {
+    const fixture = plan_first();
+    scripted(fixture, {
+      plans: [{ steps: [list_contexts, { id: "judge", think: "Pick one.", from: ["found.names"], gives: { which: "text" }, when: { field: "found.names", op: "empty" } }] }],
+      specialist: () => '{"names": ["Kitchen", "Garden"]}',
+    });
+    const conversation_id = await send(fixture, "Which contexts?");
+
+    const record = reply_of(fixture, conversation_id).plan!;
+    expect(record.plans).toHaveLength(1);
+    expect(record.plans[0]!.reason).toBe("message");
+    expect(record.plans[0]!.mended).toEqual([expect.stringMatching(/no answer step, so reply was added/)]);
+    expect(record.plans[0]!.steps.map((step) => [step.id, step.kind, step.agent, step.status])).toEqual([
+      ["found", "agent", "contexts", "done"],
+      ["judge", "think", null, "skipped"],
+      ["reply", "answer", null, "done"],
+    ]);
+    const found = record.plans[0]!.steps[0]!;
+    expect(Date.parse(found.ended_at!)).toBeGreaterThanOrEqual(Date.parse(found.started_at!));
+    expect(record.plans[0]!.steps[1]!.started_at).toBeNull();
+    expect(JSON.stringify(record)).not.toContain("Kitchen");
+  });
+
+  it("keeps the question's plan waiting on the reply that asks it, and the plan carried on on the reply after", async () => {
+    const fixture = plan_first();
+    scripted(fixture, {
+      plans: [{ steps: [{ id: "which", ask_user: "Which context?" }, { id: "rename", agent: "contexts", task: "Rename {{which.answer}} to Food.", gives: { done: "yes/no" } }, { id: "reply", answer: "Say it was renamed." }] }],
+      specialist: () => '{"done": true}',
+    });
+    const conversation_id = await send(fixture, "Rename a context.");
+    expect(reply_of(fixture, conversation_id).plan!.plans[0]!.steps.map((step) => step.status)).toEqual(["waiting", "todo", "todo"]);
+
+    await send(fixture, "Kitchen", conversation_id);
+    const record = reply_of(fixture, conversation_id).plan!;
+    expect(record.plans.map((plan) => plan.reason)).toEqual(["resumed"]);
+    expect(record.plans[0]!.steps.map((step) => step.status)).toEqual(["done", "done", "done"]);
+  });
+
+  it("keeps no record on a reply written without a plan", async () => {
+    const fixture = start_fixture();
+    scripted(fixture, { plans: [] });
+    const conversation_id = await send(fixture, "Hello");
+
+    expect(reply_of(fixture, conversation_id).plan).toBeUndefined();
+  });
+});
+
 // ── Size and concurrency ─────────────────────────────────────────────────────
 
 describe("what a call is given and what runs at once", () => {
@@ -347,6 +397,32 @@ describe("what a call is given and what runs at once", () => {
     expect(prompt).toContain("more characters left out to fit");
     expect(prompt.length).toBeLessThan(value_budget_tokens * 4);
     expect(reply_of(fixture, conversation_id).notices.some((notice) => notice.includes("found.names") && notice.includes("longer than one call holds"))).toBe(true);
+  });
+
+  it("refuses a step whose specialist's instructions and tools leave no room in the model's context, saying how much it needs", async () => {
+    const fixture = plan_first(undefined, 900);
+    const seen = scripted(fixture, { plans: [{ steps: [list_contexts, { id: "reply", answer: "Say what was found." }] }] });
+    const conversation_id = await send(fixture, "Which contexts?");
+
+    expect(seen.specialist).toHaveLength(0);
+    expect(seen.answer[0]!.conversation[0]!.text).toMatch(/- found \(agent contexts\): failed: its call would need about \d+ tokens, more than the model's 900/);
+    expect(fixture.calls.get_conversation(conversation_id).task_list[0]!.status).toBe("failed");
+  });
+
+  it("gives a step's values only the room its context leaves once the fixed part is counted", async () => {
+    const sizes: number[] = [];
+    for (const context of [100_000, 1_300]) {
+      const fixture = plan_first(undefined, context);
+      const seen = scripted(fixture, {
+        plans: [{ steps: [{ id: "q", ask_user: "Paste the list." }, { id: "judge", think: "Pick one.", from: ["q.answer"], gives: { which: "text" } }, { id: "reply", answer: "Say which." }] }],
+        give: () => ({ which: "z" }),
+      });
+      const conversation_id = await send(fixture, "Pick one from a list I will paste.");
+      await send(fixture, "z".repeat(value_budget_tokens * 4), conversation_id);
+      sizes.push(seen.give[0]!.conversation[0]!.text.length);
+    }
+
+    expect(sizes[1]!).toBeLessThan(sizes[0]! / 2);
   });
 
   it("leaves values that fit as they are, and gives each of several their share", () => {
@@ -495,7 +571,7 @@ describe("the values passed between steps", () => {
       ["paid", { bills: [{ name: "Gas" }] }],
       ["n", { a: 10, b: 4 }],
     ]);
-    const offer = { agents: ["finances"], calls: [] };
+    const offer = { agents: ["finances"] };
     const run = (step: Record<string, unknown>, gives: Record<string, unknown> = { r: "number" }) => {
       const checked = check_plan({ steps: [{ id: "bills", agent: "finances", task: "x", gives: { bills: [{ name: "text", amount: "number" }] } }, { id: "paid", agent: "finances", task: "x", gives: { bills: [{ name: "text" }] } }, { id: "n", agent: "finances", task: "x", gives: { a: "number", b: "number" } }, { id: "c", ...step, gives }, { id: "reply", answer: "x" }] }, offer);
       expect(checked.problems).toEqual([]);

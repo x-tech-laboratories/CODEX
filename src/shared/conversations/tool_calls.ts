@@ -5,7 +5,9 @@
 
 import { positional_args } from "@x-tech-laboratories/x-app/api_spec";
 import { untrusted_block } from "@x-tech-laboratories/x-app/untrusted_text";
+import { offered_tools } from "../engines/direct.ts";
 import type { ToolOutcome } from "../engines/engine.ts";
+import { tools_chars } from "../engines/fitting.ts";
 import { is_read_only } from "../page_api.ts";
 import { approval_only_calls, brings_outside_content, decide, engine_page_sizes, level_of, offered_api, proposing_calls, type Decision } from "../policy/policy.ts";
 import { clip_excerpt } from "../graph/writing.ts";
@@ -197,18 +199,9 @@ async function call_plugin_tool(state: ToolRun, id: string, tool: OpenedTool, gi
   }
 }
 
-// A specialist runs the same engine with only its part of CODEX's calls, its plugin's tools or its source app's read
-// calls, through this same wrapper with the run's screen, reads and limits; its answer is fenced as outside data, and
-// a plugin's or app's lowers the run unless it is trusted.
-async function ask_specialist(state: ToolRun, id: string, group: SpecialistGroup, given: Record<string, unknown>): Promise<ToolOutcome> {
-  const { context } = state;
+// The context a specialist's run works in: the run's own, kept to its part's calls, plugin's tools or app's reads.
+function specialist_context(context: ToolContext, group: SpecialistGroup, nest: Nest, plan_step: boolean): ToolContext {
   const host = context.specialists!;
-  const name = group.name;
-  const request = given && typeof given === "object" && typeof given.request === "string" ? given.request.trim() : "";
-  // A plan's step: its brief alone, and no task list, since the plan is the list.
-  const plan_step = given && typeof given === "object" && given.plan_step === true;
-  if (!request) return decided(state, name, { outcome: "failed" }, { result: fill(prompts.tool_results.missing_argument, { names: "request" }), is_error: true });
-  const nest: Nest = host.nest?.(name, group.label) ?? { calls: [], thought: () => undefined, wrote: () => undefined, changed: () => undefined };
   const child: ToolContext = {
     ...context,
     only: new Set(group.own ? group.own.calls : [...(group.collector?.calls ?? []), ...group.tools.map((tool) => tool.name)]),
@@ -224,6 +217,34 @@ async function ask_specialist(state: ToolRun, id: string, group: SpecialistGroup
   delete child.earlier;
   if (plan_step) child.task_list = false;
   if (group.collector) child.bound_collector = group.collector.id;
+  return child;
+}
+
+// About how many characters a plan step's call of a specialist takes before its brief: its instructions and the tools
+// an engine of this context size offers it, chosen as the direct loop chooses them; zero for a name that is no ask_ tool.
+export function ask_fixed_chars(state: ToolRun, name: string, context_size: number): number {
+  const group = state.asks.get(name);
+  if (!group || !state.context.specialists) return 0;
+  const host = state.context.specialists;
+  const silent: Nest = { calls: [], thought: () => undefined, wrote: () => undefined, changed: () => undefined };
+  const tools = engine_tools(specialist_context(state.context, group, silent, true));
+  const instructions = specialist_request(group, host, "", tools, group.tools.length > 0 ? plugin_tools_part(group.tools) : "", "", true).instructions;
+  return instructions.length + tools_chars(offered_tools(tools, "auto", context_size, instructions));
+}
+
+// A specialist runs the same engine with only its part of CODEX's calls, its plugin's tools or its source app's read
+// calls, through this same wrapper with the run's screen, reads and limits; its answer is fenced as outside data, and
+// a plugin's or app's lowers the run unless it is trusted.
+async function ask_specialist(state: ToolRun, id: string, group: SpecialistGroup, given: Record<string, unknown>): Promise<ToolOutcome> {
+  const { context } = state;
+  const host = context.specialists!;
+  const name = group.name;
+  const request = given && typeof given === "object" && typeof given.request === "string" ? given.request.trim() : "";
+  // A plan's step: its brief alone, and no task list, since the plan is the list.
+  const plan_step = given && typeof given === "object" && given.plan_step === true;
+  if (!request) return decided(state, name, { outcome: "failed" }, { result: fill(prompts.tool_results.missing_argument, { names: "request" }), is_error: true });
+  const nest: Nest = host.nest?.(name, group.label) ?? { calls: [], thought: () => undefined, wrote: () => undefined, changed: () => undefined };
+  const child = specialist_context(context, group, nest, plan_step);
   const tools = engine_tools(child);
   const signal = context.signal ?? new AbortController().signal;
   // A specialist doing the job keeps the conversation's task list too, told what it holds so far.

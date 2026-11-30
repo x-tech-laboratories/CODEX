@@ -40,6 +40,8 @@ export const conversation_messages = sqliteTable(
     error: text().notNull().default(""),
     // The raw failure behind the error, for the page's Details; empty when there is none.
     error_detail: text().notNull().default(""),
+    // What a plan-first answer planned and what became of each step, as JSON; empty for an answer written without a plan.
+    plan: text().notNull().default(""),
     // What the user should know about how the answer was written, as a JSON list of plain sentences.
     notices: text().notNull().default("[]"),
     // The sources whose content the run that wrote it had read, as a JSON list of collector ids; ["*"] when not

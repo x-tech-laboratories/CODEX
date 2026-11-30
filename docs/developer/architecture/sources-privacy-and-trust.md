@@ -181,8 +181,16 @@ An `ask_user` step keeps the plan, the values found, where it stopped and each s
 `plan_state` column (`conversations/plan_state.ts`). The column syncs with the conversation and is cleared when the
 user answers, so the user's next message there is the answer and carries the plan on, even after a restart.
 
-**Size.** The values a step reads go below its text, each cut to its share of 1,500 tokens (`value_budget_tokens`),
-with a line in the call saying how much was left out and a notice to the user naming the references cut.
+**Size.** Each step's call is sized before it runs.
+
+- An engine may say how many tokens its model reads (`context_tokens`); direct engines give their context size.
+- The run's tools say how many characters a specialist's call takes before its brief (`fixed_chars`): its instructions
+  and the tools the direct loop would offer it at that size.
+- A step's values get the room its call has left once that, its own words and a reply's 512 tokens are counted, at
+  most 1,500 tokens (`value_budget_tokens`). Each value is cut to its share, with a line in the call saying how much
+  was left out and a notice to the user naming the references cut.
+- A step with under 100 tokens left fails, saying how many it would need. The answer is always written, told only what
+  each step came to when no values fit.
 
 **At once.** An engine may say how many calls it takes at once (`concurrent_calls`).
 
@@ -196,8 +204,14 @@ with a line in the call saying how much was left out and a notice to the user na
 **Task list.** The pane shows the plan's steps as `doing` while they run, `waiting` for the question asked, `done`,
 `failed` with why in the note, and `skipped` for a step whose condition did not hold or that the plan ended before.
 
-**Not yet:**
+**Record.** The reply keeps a record of each plan it ran (`plan` on the message, `PlanRecord` in `model.ts`), sent by
+the plan engine as `plan` events and kept by `drive`.
 
-- a `call` step fails, since the planner is offered no direct tools;
-- a call's fixed part (instructions and tools) is not counted in its size, only the values;
-- the plan keeps no record of what ran beyond the task list.
+- Why each plan was made: the user's message, a replan, a later plan, or a plan carried on after the user's answer.
+- What the checker mended in it.
+- Each step's kind, specialist, text, status, note, and start and end times.
+
+It holds the steps' own words, never the values they found. A reply written without a plan has none.
+
+**No direct calls.** A plan has no `call` steps: every app and part of CODEX is reached through its specialist, and a
+step written as a `call` is refused as a step of no known kind.

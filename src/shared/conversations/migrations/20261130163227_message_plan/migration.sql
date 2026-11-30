@@ -1,0 +1,1 @@
+ALTER TABLE `conversation_messages` ADD `plan` text DEFAULT '' NOT NULL;

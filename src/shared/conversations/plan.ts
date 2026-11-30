@@ -91,7 +91,7 @@ export function shape_schema(shape: Shape): Record<string, unknown> {
 
 // ── Steps ────────────────────────────────────────────────────────────────────
 
-export const step_kinds = ["agent", "call", "think", "compute", "ask_user", "plan", "answer"] as const;
+export const step_kinds = ["agent", "think", "compute", "ask_user", "plan", "answer"] as const;
 
 export type StepKind = (typeof step_kinds)[number];
 
@@ -122,12 +122,10 @@ export interface Compute {
 export interface PlanStep {
   id: string;
   kind: StepKind;
-  // What the step says to do: the brief, the instruction, the question, the goal or what to answer; empty for a call
-  // or a computation.
+  // What the step says to do: the brief, the instruction, the question, the goal or what to answer; empty for a
+  // computation.
   text: string;
   agent: string | null;
-  call: string | null;
-  args: Record<string, unknown> | null;
   compute: Compute | null;
   gives: Shape | null;
   // What later steps read of it: its gives, a list of them when it runs for each item, the user's answer for a question.
@@ -148,10 +146,10 @@ export interface Plan {
   steps: PlanStep[];
 }
 
-// What the run offers a plan: specialists by label, tools by name, and how deep this plan sits under plan steps.
+// What the run offers a plan: specialists by label, and how deep this plan sits under plan steps. Every app and part of
+// CODEX is reached through its specialist, so a plan holds no direct tool calls.
 export interface PlanOffer {
   agents: readonly string[];
-  calls: readonly string[];
   depth?: number;
 }
 
@@ -174,7 +172,6 @@ const reserved_ids = new Set(["item", "request"]);
 const common_keys = ["id", "gives", "from", "depends_on", "for_each", "parallel", "when", "stop_if_empty", "on_fail"];
 const kind_keys: Record<StepKind, string[]> = {
   agent: ["task"],
-  call: ["args"],
   think: [],
   compute: ["args", "list", "field", "other", "key", "where"],
   ask_user: [],
@@ -182,7 +179,7 @@ const kind_keys: Record<StepKind, string[]> = {
   answer: [],
 };
 // The kinds whose output is the shape they declare; the others declare none.
-const giving_kinds = new Set<StepKind>(["agent", "call", "think", "compute"]);
+const giving_kinds = new Set<StepKind>(["agent", "think", "compute"]);
 
 function words(text: string, values: Record<string, string | number> = {}): string {
   return fill(text, values);
@@ -285,14 +282,6 @@ class Checker {
       this.resolve(step, ref, item);
     }
     return reads_item;
-  }
-
-  // The templates in every text inside a tool's arguments.
-  templates_in(step: PlanStep, value: unknown, item: Shape | null): boolean {
-    if (typeof value === "string") return this.templates(step, value, item);
-    if (Array.isArray(value)) return value.map((each) => this.templates_in(step, each, item)).some(Boolean);
-    if (is_record(value)) return Object.values(value).map((each) => this.templates_in(step, each, item)).some(Boolean);
-    return false;
   }
 
   // What an op needs of the shape it compares, or null when the shape fits.
@@ -481,8 +470,6 @@ class Checker {
       kind,
       text: "",
       agent: null,
-      call: null,
-      args: null,
       compute: null,
       gives: null,
       output: null,
@@ -505,13 +492,7 @@ class Checker {
       if (typeof given.agent !== "string" || !this.offer.agents.includes(given.agent)) this.say(t.unknown_agent, { id, agent: String(given.agent), agents: listed(this.offer.agents) });
       else step.agent = given.agent;
     }
-    if (kind === "call") {
-      if (typeof given.call !== "string" || !this.offer.calls.includes(given.call)) this.say(t.unknown_call, { id, name: String(given.call), calls: listed(this.offer.calls) });
-      else step.call = given.call;
-      if (!is_record(given.args)) this.say(t.args_not_object, { id });
-      else step.args = given.args;
-    }
-    if (kind !== "call" && kind !== "compute") {
+    if (kind !== "compute") {
       const text = given[text_key];
       if (typeof text !== "string" || !text.trim()) this.say(t.empty_text, { id, key: text_key });
       else step.text = text.trim();
@@ -548,7 +529,6 @@ class Checker {
 
     // What it reads.
     let reads_item = this.templates(step, step.text, item);
-    if (step.args) reads_item = this.templates_in(step, step.args, item) || reads_item;
     if ("from" in given) {
       if (!Array.isArray(given.from) || !given.from.every((each) => typeof each === "string")) this.say(t.not_list, { id, key: "from", what: "references such as note.content" });
       else {
@@ -641,7 +621,7 @@ export function refused_plan_text(problems: string[]): string {
 // ── Mending ──────────────────────────────────────────────────────────────────
 
 const list_ops = new Set<string>(["count", "sum", "min", "max", "filter", "difference"]);
-const kind_keys_of_outputs = ["agent", "call", "think", "compute", "ask_user"];
+const kind_keys_of_outputs = ["agent", "think", "compute", "ask_user"];
 
 // Every text inside a value with the references to one step's fields pointed at another field of it.
 function renamed_refs(value: unknown, id: string, field: string): unknown {
@@ -717,7 +697,7 @@ export function mend_plan(given: unknown): { plan: unknown; mended: string[] } {
 // says, and the values filled in; a computation runs no model and takes none.
 export function step_tokens(step: PlanStep, fixed_chars: number, values: readonly string[], chars_per_token = default_chars_per_token): number {
   if (step.kind === "compute") return 0;
-  const own = [step.text, step.args ? JSON.stringify(step.args) : "", step.gives ? JSON.stringify(shape_schema(step.gives)) : ""].join("\n");
+  const own = [step.text, step.gives ? JSON.stringify(shape_schema(step.gives)) : ""].join("\n");
   return count_tokens(own, chars_per_token) + Math.ceil(fixed_chars / chars_per_token) + values.reduce((sum, value) => sum + count_tokens(value, chars_per_token), 0);
 }
 

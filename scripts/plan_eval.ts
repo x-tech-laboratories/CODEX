@@ -147,7 +147,7 @@ function judged(reply: Reply): { plan: Plan | null; problems: string[]; mended: 
   } catch {
     return { plan: null, problems: ["set_plan's arguments are not JSON"], mended: [], sent: reply.args };
   }
-  const checked = check_plan(sent, { agents: agents.map((agent) => agent.label), calls: [] });
+  const checked = check_plan(sent, { agents: agents.map((agent) => agent.label) });
   return { plan: checked.plan, problems: checked.problems, mended: checked.mended, sent };
 }
 

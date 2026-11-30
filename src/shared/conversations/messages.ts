@@ -7,7 +7,7 @@ import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { drizzle_of, new_id } from "../feature.ts";
 import { parse_sources, unrecorded_source } from "../privacy/sources.ts";
-import { call_path_mark, type ConversationMessage, type ThinkingPiece, type ToolCallRecord } from "./model.ts";
+import { call_path_mark, type ConversationMessage, type PlanRecord, type ThinkingPiece, type ToolCallRecord } from "./model.ts";
 import { has_conversation, refresh_conversation_items } from "./records.ts";
 import { conversation_messages } from "./schema.ts";
 
@@ -31,6 +31,17 @@ function parsed_notices(text: string): string[] {
   }
 }
 
+// The plan record kept on a message, or undefined when it has none or what is kept no longer reads as one.
+function parsed_plan(text: string): PlanRecord | undefined {
+  if (!text) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(text);
+    return typeof parsed === "object" && parsed !== null && Array.isArray((parsed as PlanRecord).plans) ? (parsed as PlanRecord) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 // The stretches of thinking kept on a message, leaving out any not shaped as one.
 function parsed_thinking(text: string): ThinkingPiece[] {
   try {
@@ -49,10 +60,13 @@ export function list_messages(database: SqlDatabase, conversation_id: string): C
     .where(eq(conversation_messages.conversation_id, conversation_id))
     .orderBy(asc(conversation_messages.created_at), asc(conversation_messages.id))
     .all()
-    .map((row) => ({ ...row, role: row.role as ConversationMessage["role"], tool_calls: parsed_calls(row.tool_calls), notices: parsed_notices(row.notices), sources: parse_sources(row.sources), thinking: parsed_thinking(row.thinking) }));
+    .map(({ plan, ...row }) => {
+      const record = parsed_plan(plan);
+      return { ...row, role: row.role as ConversationMessage["role"], tool_calls: parsed_calls(row.tool_calls), notices: parsed_notices(row.notices), sources: parse_sources(row.sources), thinking: parsed_thinking(row.thinking), ...(record ? { plan: record } : {}) };
+    });
 }
 
-export type NewMessage = Pick<ConversationMessage, "conversation_id" | "role" | "text"> & Partial<Pick<ConversationMessage, "engine" | "model" | "tool_calls" | "error" | "error_detail" | "notices" | "input_tokens" | "output_tokens" | "sources" | "thinking">>;
+export type NewMessage = Pick<ConversationMessage, "conversation_id" | "role" | "text"> & Partial<Pick<ConversationMessage, "engine" | "model" | "tool_calls" | "error" | "error_detail" | "notices" | "input_tokens" | "output_tokens" | "sources" | "thinking" | "plan">>;
 
 // Adds a message after every one before it, even one written in the same millisecond; without sources given, its
 // sources count as not recorded. The conversation's item takes the new exchange.
@@ -73,11 +87,13 @@ export function add_message(database: SqlDatabase, message: NewMessage): Convers
     notices: JSON.stringify(message.notices ?? []),
     sources: JSON.stringify(message.sources ?? [unrecorded_source]),
     thinking: JSON.stringify(message.thinking ?? []),
+    plan: message.plan ? JSON.stringify(message.plan) : "",
     created_at,
   };
   drizzle_of(database).insert(conversation_messages).values(row).run();
   refresh_conversation_items(database, has_conversation(database, message.conversation_id) ? [message.conversation_id] : []);
-  return { ...row, tool_calls: message.tool_calls ?? [], notices: message.notices ?? [], sources: message.sources ?? [unrecorded_source], thinking: message.thinking ?? [] };
+  const { plan: _plan, ...kept } = row;
+  return { ...kept, tool_calls: message.tool_calls ?? [], notices: message.notices ?? [], sources: message.sources ?? [unrecorded_source], thinking: message.thinking ?? [], ...(message.plan ? { plan: message.plan } : {}) };
 }
 
 // One message by its id, or null when it is gone.

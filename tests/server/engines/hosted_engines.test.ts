@@ -7,7 +7,7 @@ import type { ContextPluginApi } from "../../../src/shared/collectors/host.ts";
 import type { ChatRequest } from "../../../src/shared/engines/direct.ts";
 import type { Engine, EngineEvent, EngineRequest } from "../../../src/shared/engines/engine.ts";
 import { AnthropicModel, anthropic_messages, anthropic_request, ModelRefused, prompt_tokens } from "../../../src/server/engines/anthropic.ts";
-import { anthropic_plugin, direct_engine, engine_plugins, make_anthropic, make_openai, openai_plugin } from "../../../src/server/engines/index.ts";
+import { anthropic_plugin, direct_engine, engine_plugins, hosted_concurrent_calls, make_anthropic, make_openai, openai_plugin } from "../../../src/server/engines/index.ts";
 import { OpenAiModel, openai_messages, openai_request } from "../../../src/server/engines/openai.ts";
 import { plugin_key, read_secret } from "../../../src/server/engines/secret_command.ts";
 import { start_fake_openai, type FakeOpenAiServer } from "../../fixtures/fake_openai_server.ts";
@@ -262,6 +262,15 @@ describe("the API key command", () => {
 // ── Engines ──────────────────────────────────────────────────────────────────
 
 describe("the bundled engines", () => {
+  it("say how many tokens their model reads and how many calls they take at once, from their settings now", () => {
+    let values: SettingValues = { model: "m", context_size: 6144, endpoint: "http://127.0.0.1:8080/v1" };
+    const engine = direct_engine("OpenAI-compatible", () => values, make_openai, async () => "", (given) => String(given.endpoint).includes("127.0.0.1"));
+
+    expect([engine.context_tokens!(), engine.concurrent_calls!()]).toEqual([6144, 1]);
+    values = { model: "m", endpoint: "https://api.example.org/v1" };
+    expect([engine.context_tokens!(), engine.concurrent_calls!()]).toEqual([8192, hosted_concurrent_calls]);
+  });
+
   let server: FakeOpenAiServer | null = null;
 
   afterEach(async () => {

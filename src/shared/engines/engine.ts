@@ -7,6 +7,8 @@
 import type { JsonSchema } from "@x-tech-laboratories/x-app/api_spec";
 import type { ModelListing } from "@x-tech-laboratories/x-app/endpoint_models";
 
+import type { PlanRecord } from "../conversations/model.ts";
+
 import { fill, prompts } from "../prompts/prompts.ts";
 
 // ── Request ──────────────────────────────────────────────────────────────────
@@ -37,6 +39,9 @@ export interface EngineTools {
   core?: ToolDefinition[];
   // The engine's own id for the call, when it has one, names its result for read_tool_result.
   call(name: string, args: Record<string, unknown>, call_id?: string): Promise<ToolOutcome>;
+  // About how many characters a specialist's call takes before its brief, its instructions and the tools an engine of
+  // this context size offers it, for a plan to size its steps; set where the tools have specialists.
+  fixed_chars?(ask_name: string, context_size: number): number;
   // The same tools with each part of CODEX's own calls, each tool plugin's tools and each source app's reads behind one
   // ask_ tool of its specialist; `delegated` is the full definitions they stand for, which the Automatic rule weighs.
   specialists?: { definitions: ToolDefinition[]; core?: ToolDefinition[]; delegated: ToolDefinition[] };
@@ -89,6 +94,8 @@ export type EngineEvent =
   | { type: "tool_call"; id: string; name: string; arguments: Record<string, unknown> }
   | { type: "tool_result"; id: string; result: string; is_error: boolean }
   | { type: "usage"; input_tokens: number; output_tokens: number }
+  // The record of a plan-first reply so far, each time it changes; kept with the reply.
+  | { type: "plan"; record: PlanRecord }
   | { type: "done"; text: string }
   // A plain message saying what happened and what to do, and the raw detail behind it when there is one.
   | { type: "error"; message: string; detail?: string };
@@ -107,6 +114,8 @@ export interface Engine {
   // True when its model answers on this machine or the user's own network, from its settings now; an engine that
   // leaves this out is hosted, and is never sent items from a source not marked for hosted engines.
   is_local?(): boolean;
+  // How many tokens its model reads at once, from its settings now; an engine that leaves this out is not sized.
+  context_tokens?(): number;
   // How many calls may run at once, from its settings now; an engine that leaves this out answers one at a time, as a
   // model on this computer behind one lock does.
   concurrent_calls?(): number;
