@@ -277,7 +277,7 @@ class PlanRun {
   async *make_plan(goal: string, depth: number): AsyncGenerator<EngineEvent, Plan | null> {
     let kept: Plan | null = null;
     let tries = 0;
-    const offer = { agents: this.agents.map((agent) => agent.label), calls: [], depth };
+    const offer = { agents: this.agents.map((agent) => agent.label), depth };
     const tools: EngineTools = {
       definitions: [set_plan_tool as unknown as ToolDefinition],
       call: async (_name, given): Promise<ToolOutcome> => {
@@ -357,8 +357,7 @@ class PlanRun {
       const value = yield* this.give(id, prompt, step.gives!);
       return value === null ? { ok: false, why: prompts.plan_run.failed_think } : { ok: true, value };
     }
-    if (step.kind === "compute") return { ok: true, value: computed(step, values, this.host.user_message, item) };
-    return { ok: false, why: prompts.plan_run.failed_call };
+    return { ok: true, value: computed(step, values, this.host.user_message, item) };
   }
 
   // One step run once, or once per item of its list, a few items at once when the plan says how many and the engine

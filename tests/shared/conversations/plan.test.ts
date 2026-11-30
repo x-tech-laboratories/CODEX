@@ -21,7 +21,7 @@ import {
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
-const offer: PlanOffer = { agents: ["trilium", "x_tasks", "car", "finances"], calls: ["get_context"] };
+const offer: PlanOffer = { agents: ["trilium", "x_tasks", "car", "finances"] };
 
 // The Trilium note to X-Tasks request from the 2026-11-28 planning tests, as doc 2 writes it.
 const trilium_plan = {
@@ -111,11 +111,6 @@ describe("a plan the checker keeps", () => {
     expect(plan.steps[1]!.kind).toBe("plan");
   });
 
-  it("keeps a direct call whose arguments read an earlier step", () => {
-    const plan = kept(ending(read_note, { id: "context", call: "get_context", args: { id: "{{note.title}}" }, gives: { name: "text" } }));
-
-    expect(plan.steps[1]!.depends_on).toEqual(["note"]);
-  });
 
   it("keeps a plan of nothing but the answer", () => {
     expect(kept({ steps: [{ id: "reply", answer: "Say hello back." }] }).steps).toHaveLength(1);
@@ -203,7 +198,7 @@ describe("steps", () => {
     expect(problems).toEqual([
       expect.stringMatching(/Step 1's id must be letters/),
       expect.stringMatching(/Step 2 may not be called item/),
-      expect.stringMatching(/Step none needs exactly one of agent, call, think/),
+      expect.stringMatching(/Step none needs exactly one of agent, think, compute/),
       expect.stringMatching(/Step both has think, answer/),
       expect.stringMatching(/Step extra has after, which a think step cannot have/),
       expect.stringMatching(/Step empty's think must be text/),
@@ -224,20 +219,19 @@ describe("steps", () => {
     expect(problems).toEqual([expect.stringMatching(/Step b's gives must be an object of named fields/), expect.stringMatching(/gives at gives\.a must be/), expect.stringMatching(/gives at gives\.a must be/)]);
   });
 
-  it("refuses a call not offered, args that are not an object, parallel out of range or without a loop, and a wrong on_fail", () => {
-    const problems = problems_of(ending({ id: "a", call: "delete_everything", args: [], gives: { x: "text" }, parallel: 2, on_fail: "retry" }, { id: "b", think: "x", gives: { y: "text" }, parallel: 99 }));
+  it("refuses a direct tool call, parallel out of range or without a loop, and a wrong on_fail", () => {
+    const problems = problems_of(ending({ id: "a", call: "delete_everything", args: {}, gives: { x: "text" } }, { id: "c", think: "x", gives: { x: "text" }, parallel: 2, on_fail: "retry" }, { id: "b", think: "x", gives: { y: "text" }, parallel: 99 }));
 
     expect(problems).toEqual([
-      expect.stringMatching(/calls delete_everything, which is not offered; the offered tools are get_context/),
-      expect.stringMatching(/args must be an object/),
+      expect.stringMatching(/Step a needs exactly one of agent, think, compute, ask_user, plan, answer/),
       expect.stringMatching(/has parallel but no for_each/),
       expect.stringMatching(/on_fail must be one of stop, skip, ask_user, replan/),
       expect.stringMatching(/parallel must be a whole number from 1 to 8/),
     ]);
   });
 
-  it("names no tools when none are offered", () => {
-    expect(problems_of(ending({ id: "a", call: "x", args: {}, gives: { y: "text" } }), { agents: [], calls: [] })).toEqual([expect.stringMatching(/the offered tools are none/)]);
+  it("names no specialists when none are offered", () => {
+    expect(problems_of(ending({ id: "a", agent: "x_tasks", task: "List.", gives: { y: "text" } }), { agents: [] })).toEqual([expect.stringMatching(/the offered specialists are none/)]);
   });
 
   it("refuses stop_if_empty on a field the step does not give", () => {
@@ -407,7 +401,7 @@ describe("sizes, schemas and the words a refused plan goes back with", () => {
 
 describe("the planner's instructions", () => {
   it("shows a worked example the checker itself keeps", () => {
-    expect(check_plan(planner_example, { agents: ["mail", "calendar"], calls: [] }).problems).toEqual([]);
+    expect(check_plan(planner_example, { agents: ["mail", "calendar"] }).problems).toEqual([]);
   });
 
   it("names each offered specialist with its use, puts the references' braces back and holds the example", () => {

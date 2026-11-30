@@ -495,7 +495,7 @@ describe("the values passed between steps", () => {
       ["paid", { bills: [{ name: "Gas" }] }],
       ["n", { a: 10, b: 4 }],
     ]);
-    const offer = { agents: ["finances"], calls: [] };
+    const offer = { agents: ["finances"] };
     const run = (step: Record<string, unknown>, gives: Record<string, unknown> = { r: "number" }) => {
       const checked = check_plan({ steps: [{ id: "bills", agent: "finances", task: "x", gives: { bills: [{ name: "text", amount: "number" }] } }, { id: "paid", agent: "finances", task: "x", gives: { bills: [{ name: "text" }] } }, { id: "n", agent: "finances", task: "x", gives: { a: "number", b: "number" } }, { id: "c", ...step, gives }, { id: "reply", answer: "x" }] }, offer);
       expect(checked.problems).toEqual([]);

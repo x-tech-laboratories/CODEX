@@ -99,8 +99,6 @@
     "unknown_key": "Step {id} has {key}, which a {kind} step cannot have; it may have {fields}.",
     "empty_text": "Step {id}'s {key} must be text that says what to do.",
     "unknown_agent": "Step {id} asks {agent}, which is not offered; the offered specialists are {agents}.",
-    "unknown_call": "Step {id} calls {name}, which is not offered; the offered tools are {calls}.",
-    "args_not_object": "Step {id}'s args must be an object of the tool's arguments.",
     "needs_gives": "Step {id} needs gives: the shape of what it finds, such as {example}.",
     "no_gives_here": "Step {id} is a {kind} step, which gives no shape of its own; take out gives.",
     "gives_not_fields": "Step {id}'s gives must be an object of named fields, such as {example}.",
@@ -339,7 +337,6 @@
     "resumed": "Carried on with the plan after the user's answer.",
     "failed_answer": "the specialist's answer did not hold the values asked for",
     "failed_think": "no value came back in the shape asked for",
-    "failed_call": "direct calls are not run by plans yet",
     "failed_deep": "the plan went deeper than {most} plans",
     "cut": "The values of {refs} were longer than one call holds, so their ends were left out of what a step was given."
   },
