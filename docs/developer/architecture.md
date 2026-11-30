@@ -52,6 +52,7 @@ This doc describes what runs today. CODEX runs on X-Context's code, which merged
 - [The assistant](architecture/assistant.md)
 - [Engines](architecture/engines.md)
 - [The SmartHarness engine](architecture/the-smartharness-engine.md)
+- [Modes and the loop](architecture/modes.md)
 - [Conversations and runs](architecture/conversations-and-runs.md)
 - [Rolling compaction](architecture/rolling-compaction.md)
 - [Sources: privacy and trust](architecture/sources-privacy-and-trust.md)

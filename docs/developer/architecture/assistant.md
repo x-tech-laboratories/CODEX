@@ -16,6 +16,7 @@ Built 2026-11-26 on [doc 4](../../4-merge-with-x-context.md)'s decisions 4 and 5
 
 - [Engines](engines.md)
 - [The SmartHarness engine](the-smartharness-engine.md)
+- [Modes and the loop](modes.md)
 - [Conversations and runs](conversations-and-runs.md)
 - [Rolling compaction](rolling-compaction.md)
 - [Sources: privacy and trust](sources-privacy-and-trust.md)
