@@ -1,7 +1,7 @@
 // What a selected entry is and what it is linked to, in the workspace: its type, title and body, its links with who
 // made each and its evidence, accept or reject those proposed, close or remove them, link it to another entry picked
 // through search, the items it references, each opening in its app with what the reference and restatement checks
-// found, for an entity rename it, remove it, join it with another or undo a join, and for a memory change, retire or
+// found, for an entity rename it, remove it, join it with another or undo a join, and for a note change, retire or
 // remove it and add or remove its references.
 
 // ── Imports ──────────────────────────────────────────────────────────────────
@@ -16,7 +16,7 @@ import { Loaded } from "@x-tech-laboratories/x-app/web/react/states";
 
 import { blueprint_collector, blueprint_route } from "../../shared/blueprints/model.ts";
 import { conversation_collector, conversation_route } from "../../shared/conversations/model.ts";
-import { entry_link_types, longest_entry_body, memory_type, type EntryLinkType } from "../../shared/entries/model.ts";
+import { entry_link_types, longest_entry_body, note_type, type EntryLinkType } from "../../shared/entries/model.ts";
 import { entity_type, type GraphLink, type GraphNode, type NodeLink, type NodeReference } from "../../shared/graph/model.ts";
 import type { SearchHit } from "../../shared/search/model.ts";
 import { attempt, calls, succeeds, use_data } from "../api.ts";
@@ -146,19 +146,19 @@ function AddReference({ entry_id }: { entry_id: string }) {
   );
 }
 
-// ── Memories ─────────────────────────────────────────────────────────────────
+// ── Notes ────────────────────────────────────────────────────────────────────
 
-// Opens the dialog that adds a memory, or changes one's title and body.
-export function edit_memory(entry: { id: string; title: string; body: string } | null, on_added?: (id: string) => void): void {
-  open_dialog((close) => <MemoryDialog entry={entry} on_close={close} on_added={on_added} />);
+// Opens the dialog that adds a note, or changes one's title and body.
+export function edit_note(entry: { id: string; title: string; body: string } | null, on_added?: (id: string) => void): void {
+  open_dialog((close) => <NoteDialog entry={entry} on_close={close} on_added={on_added} />);
 }
 
-function MemoryDialog({ entry, on_close, on_added }: { entry: { id: string; title: string; body: string } | null; on_close: () => void; on_added?: ((id: string) => void) | undefined }) {
+function NoteDialog({ entry, on_close, on_added }: { entry: { id: string; title: string; body: string } | null; on_close: () => void; on_added?: ((id: string) => void) | undefined }) {
   const [title, set_title] = useState(entry?.title ?? "");
   const [body, set_body] = useState(entry?.body ?? "");
   return (
     <Dialog
-      title={entry ? "Change memory" : "Add memory"}
+      title={entry ? "Change note" : "Add note"}
       subtitle={`What a group of items is for, where each is found and how they relate, in at most ${longest_entry_body.toLocaleString("en")} characters; never what an item says, whether a task is done or a date its app holds.`}
       on_close={on_close}
       form={{
@@ -167,7 +167,7 @@ function MemoryDialog({ entry, on_close, on_added }: { entry: { id: string; titl
           event.preventDefault();
           if (entry) void succeeds(() => calls().change_entry(entry.id, { title, body })).then((done) => done && on_close());
           else
-            void attempt(() => calls().add_entry(memory_type, title, body)).then((id) => {
+            void attempt(() => calls().add_entry(note_type, title, body)).then((id) => {
               if (!id) return;
               on_close();
               on_added?.(id);
@@ -176,23 +176,23 @@ function MemoryDialog({ entry, on_close, on_added }: { entry: { id: string; titl
       }}
       buttons={<button type="button" onClick={on_close}>Cancel</button>}
     >
-      <FormRow label="Title" id="memory-title">
-        <input id="memory-title" value={title} autoFocus onChange={(event) => set_title(event.target.value)} />
+      <FormRow label="Title" id="note-title">
+        <input id="note-title" value={title} autoFocus onChange={(event) => set_title(event.target.value)} />
       </FormRow>
-      <FormRow label="Body, in Markdown" id="memory-body">
-        <textarea id="memory-body" rows={8} maxLength={longest_entry_body} value={body} onChange={(event) => set_body(event.target.value)} />
+      <FormRow label="Body, in Markdown" id="note-body">
+        <textarea id="note-body" rows={8} maxLength={longest_entry_body} value={body} onChange={(event) => set_body(event.target.value)} />
       </FormRow>
     </Dialog>
   );
 }
 
-// Change, retire or bring back, and remove a memory.
-function MemoryActions({ node, on_removed }: { node: GraphNode; on_removed: () => void }) {
+// Change, retire or bring back, and remove a note.
+function NoteActions({ node, on_removed }: { node: GraphNode; on_removed: () => void }) {
   const found = use_data((api) => api.get_entry(node.id), [node.id]);
   const retired = Boolean(found.data?.entry.retired_at);
   return (
     <div className="toolbar">
-      <button type="button" onClick={() => edit_memory({ id: node.id, title: node.label, body: node.body })}>
+      <button type="button" onClick={() => edit_note({ id: node.id, title: node.label, body: node.body })}>
         Change…
       </button>
       {retired ? (
@@ -492,7 +492,7 @@ export function NodePanel({ node_id, on_pick, on_close }: { node_id: string; on_
             <button type="button" onClick={on_close}>Close</button>
           </div>
           {node.type === entity_type && <EntityActions node={node} on_removed={on_close} />}
-          {node.type === memory_type && <MemoryActions node={node} on_removed={on_close} />}
+          {node.type === note_type && <NoteActions node={node} on_removed={on_close} />}
           <Section title={`Links · ${links.length}`}>
             {links.length === 0 ? (
               <p className="muted">Not linked to anything yet.</p>
@@ -504,7 +504,7 @@ export function NodePanel({ node_id, on_pick, on_close }: { node_id: string; on_
               </ul>
             )}
           </Section>
-          <References entry_id={node.id} references={references} editable={node.type === memory_type} />
+          <References entry_id={node.id} references={references} editable={node.type === note_type} />
           <AddLink node={node} />
         </section>
       )}

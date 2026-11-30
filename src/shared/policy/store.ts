@@ -7,7 +7,7 @@
 import { positional_args } from "@x-tech-laboratories/x-app/api_spec";
 import { synced_tables } from "@x-tech-laboratories/x-app/drizzle";
 import { settings_of } from "@x-tech-laboratories/x-app/settings";
-import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
+import type { MigrationStep, SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 import { untrusted_block } from "@x-tech-laboratories/x-app/untrusted_text";
 
 import { id_of, text } from "../api_schemas.ts";
@@ -26,6 +26,7 @@ import { default_level, is_policy_level, policy_levels, type PolicyEntry, type P
 import { leveled_calls, level_of_key, policy_setting, proposable_spec, split_key, stored_levels } from "./policy.ts";
 import { list_proposals_of, proposal_of, settle_proposal } from "./proposals.ts";
 import { mark_before_change, undo_of_change, undo_state, undo_states, undo_steps, type ChangeUndoState } from "./undo.ts";
+import { rename_entry_type_keys } from "./renames.ts";
 import { policy_tables } from "./schema.ts";
 
 // ── Levels ───────────────────────────────────────────────────────────────────
@@ -156,9 +157,14 @@ const level_schema = {
   description: "restricted: never; proposal: only once the user approves it; auto: by the assistant while the user is in the conversation; background: also by background jobs with nobody present.",
 };
 
+// Drizzle's steps in order, with the step renaming the levels and proposals of the general entry type `memory`, now
+// `note`, right after the last step of the release that kept it.
+const renamed_after = migrations.findIndex((migration) => migration.name === "20261126114227_evidence") + 1;
+const policy_steps: MigrationStep[] = [...migrations.slice(0, renamed_after).map((migration) => migration.statements), rename_entry_type_keys, ...migrations.slice(renamed_after).map((migration) => migration.statements)];
+
 export const policy_feature = define_feature({
   id: "policy",
-  migrations: migrations.map((migration) => migration.statements),
+  migrations: policy_steps,
   tables: synced_tables(policy_tables),
   methods: { get_action_policy, set_action_level, list_proposals, resolve_proposal, list_change_undos, undo_change },
   api: {
@@ -170,7 +176,7 @@ export const policy_feature = define_feature({
       page_only: true,
       description: "Sets how freely the assistant may make one kind of change. Only the user at CODEX's own page can call this; tokens and MCP clients are refused.",
       params: [
-        { name: "method", schema: { type: "string", description: "The call, such as rename_context, or for a change to entries the call and the entry type, such as add_entry:memory, from get_action_policy." } },
+        { name: "method", schema: { type: "string", description: "The call, such as rename_context, or for a change to entries the call and the entry type, such as add_entry:note, from get_action_policy." } },
         { name: "level", schema: level_schema },
       ],
     },

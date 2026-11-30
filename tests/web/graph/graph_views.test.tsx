@@ -61,17 +61,17 @@ function open_page(): Fixture {
   return fixture;
 }
 
-// A garden with a bed inside it, a memory of seed orders referencing a task, Ada, and a program's proposals among them.
+// A garden with a bed inside it, a note of seed orders referencing a task, Ada, and a program's proposals among them.
 function garden_of(fixture: Fixture) {
   const program = bind_methods(() => fixture.database, () => undefined, "program");
   const garden = fixture.calls.add_context("Garden");
   const beds = fixture.calls.add_context("Beds", garden);
   const task = fixture.calls.add_item([garden], "x-tasks", { source_id: "t1", kind: "task", title: "Order seeds", uri: "x-tasks://task/t1" });
   const shop = fixture.calls.add_item([garden], "links", { source_id: "https://example.org/seeds", kind: "link", title: "Seed shop", uri: "https://example.org/seeds" });
-  const seeds = fixture.calls.add_entry("memory", "Seed orders", "Where the **seed orders** are kept.");
+  const seeds = fixture.calls.add_entry("note", "Seed orders", "Where the **seed orders** are kept.");
   fixture.calls.link_entries(seeds, garden, "part_of");
   fixture.calls.add_entry_reference(seeds, task, "the order");
-  const tools = fixture.calls.add_entry("memory", "Tools");
+  const tools = fixture.calls.add_entry("note", "Tools");
   fixture.calls.link_entries(tools, beds, "part_of");
   const ada = fixture.calls.add_entry("entity", "Ada", "", { kind: "person" });
   fixture.calls.link_entries(seeds, ada, "about");
@@ -153,12 +153,12 @@ describe("a context's Graph view", () => {
     const fixture = open_page();
     const { garden } = garden_of(fixture);
     const kitchen = fixture.calls.add_context("Kitchen");
-    const tiles = fixture.calls.add_entry("memory", "Tiles");
+    const tiles = fixture.calls.add_entry("note", "Tiles");
     fixture.calls.link_entries(tiles, kitchen, "part_of");
     render(<ContextView id={garden} />);
     await drawing_ready();
     await waitFor(() => expect((screen.getByLabelText("Entries") as HTMLSelectElement).options.length).toBeGreaterThan(2));
-    fireEvent.change(screen.getByLabelText("Entries"), { target: { value: "memory" } });
+    fireEvent.change(screen.getByLabelText("Entries"), { target: { value: "note" } });
     await waitFor(() => expect(drawn_data().nodes.map((node) => node.data.label).sort()).toEqual(["Seed orders", "Tools"]));
     fireEvent.change(screen.getByLabelText("Entries"), { target: { value: "all" } });
     fireEvent.click(screen.getByRole("radio", { name: "Accepted" }));
@@ -182,12 +182,12 @@ describe("a context's Graph view", () => {
       </>,
     );
     await drawing_ready();
-    // Opening a memory shows it beside the drawing, with the items it references opening in their apps.
+    // Opening a note shows it beside the drawing, with the items it references opening in their apps.
     act(() => callback("onNodeClick")({ id: seeds }, { detail: 2 }));
-    const memory = await screen.findByRole("region", { name: "About Seed orders" });
-    expect(memory.textContent).toContain("Memory");
-    expect(memory.querySelector("strong")!.textContent).toBe("seed orders");
-    const references = within(memory).getByRole("list", { name: "Items it references" });
+    const note = await screen.findByRole("region", { name: "About Seed orders" });
+    expect(note.textContent).toContain("Note");
+    expect(note.querySelector("strong")!.textContent).toBe("seed orders");
+    const references = within(note).getByRole("list", { name: "Items it references" });
     expect(within(references).getByRole("link", { name: "Order seeds" }).getAttribute("href")).toBe("x-tasks://task/t1");
     expect(references.textContent).toContain("the order");
 
@@ -313,13 +313,13 @@ describe("how graph things are named", () => {
     const kinds = kinds_of(view.nodes);
     expect(kinds.map((kind) => [kind.label, kind.shape, kind.tone])).toEqual([
       ["Context", "square", "accent"],
-      ["Memory", "circle", "series-3"],
+      ["Note", "circle", "series-3"],
       ["Organisation", "hexagon", "series-2"],
       ["Person", "hexagon", "success"],
     ]);
     expect(drawn(view).links.filter((link) => link.id.startsWith("structure:")).every((link) => link.tone === "neutral")).toBe(true);
     expect(opens_page({ type: "context" })).toBe(true);
-    expect(opens_page({ type: "memory" })).toBe(false);
+    expect(opens_page({ type: "note" })).toBe(false);
     open_node({ id: garden, type: "context" });
     expect(window.location.hash).toBe(`#/context/${garden}`);
   });

@@ -221,15 +221,15 @@ function specialist_context(context: ToolContext, group: SpecialistGroup, nest: 
 }
 
 // About how many characters a plan step's call of a specialist takes before its brief: its instructions and the tools
-// an engine of this context size offers it, chosen as the direct loop chooses them; zero for a name that is no ask_ tool.
-export function ask_fixed_chars(state: ToolRun, name: string, context_size: number): number {
+// an engine of this window size offers it, chosen as the direct loop chooses them; zero for a name that is no ask_ tool.
+export function ask_fixed_chars(state: ToolRun, name: string, window_size: number): number {
   const group = state.asks.get(name);
   if (!group || !state.context.specialists) return 0;
   const host = state.context.specialists;
   const silent: Nest = { calls: [], thought: () => undefined, wrote: () => undefined, changed: () => undefined };
   const tools = engine_tools(specialist_context(state.context, group, silent, true));
   const instructions = specialist_request(group, host, "", tools, group.tools.length > 0 ? plugin_tools_part(group.tools) : "", "", true).instructions;
-  return instructions.length + tools_chars(offered_tools(tools, "auto", context_size, instructions));
+  return instructions.length + tools_chars(offered_tools(tools, "auto", window_size, instructions));
 }
 
 // A specialist runs the same engine with only its part of CODEX's calls, its plugin's tools or its source app's read

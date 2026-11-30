@@ -39,7 +39,7 @@ export const no_builtin_tool = prompts.smartharness.no_builtin_tool;
 // ── Input ────────────────────────────────────────────────────────────────────
 
 // SmartHarness puts its instructions in every model call beside each step's own input, so they and the conversation so
-// far may take this share of the context, at CODEX's estimate of 2.5 characters a token.
+// far may take this share of the window, at CODEX's estimate of 2.5 characters a token.
 export const instructions_share = 0.4;
 const chars_per_token = 2.5;
 // The longest an earlier message is kept, shortened in its middle.
@@ -64,17 +64,17 @@ function carried(request: Pick<EngineRequest, "summary" | "volatile">): { summar
   return { summary: summary ? `\n\n${summary}` : "", volatile: volatile ? `\n\n${volatile}` : "" };
 }
 
-// The characters the summary and the turns may take in the tree's instructions: its share of the context less the
+// The characters the summary and the turns may take in the tree's instructions: its share of the window less the
 // instructions and the volatile part.
-export function harness_history_room(request: Pick<EngineRequest, "instructions" | "volatile">, context_size: number): number {
+export function harness_history_room(request: Pick<EngineRequest, "instructions" | "volatile">, window_size: number): number {
   const { volatile } = carried({ volatile: request.volatile });
-  return Math.max(0, Math.floor(context_size * chars_per_token * instructions_share) - request.instructions.trim().length - volatile.length - prompts.smartharness.history_heading.length - 4);
+  return Math.max(0, Math.floor(window_size * chars_per_token * instructions_share) - request.instructions.trim().length - volatile.length - prompts.smartharness.history_heading.length - 4);
 }
 
 // The newest message as the tree's request, and CODEX's instructions, the summary, as many earlier turns as fit,
 // newest kept first, each shortened to the longest an earlier message is kept, and what holds for this message alone.
-export function harness_input(request: Pick<EngineRequest, "instructions" | "conversation" | "summary" | "volatile">, context_size: number): HarnessInput {
-  const room = Math.floor(context_size * chars_per_token * instructions_share);
+export function harness_input(request: Pick<EngineRequest, "instructions" | "conversation" | "summary" | "volatile">, window_size: number): HarnessInput {
+  const room = Math.floor(window_size * chars_per_token * instructions_share);
   const extra = carried(request);
   const instructions = `${request.instructions.trim()}${extra.summary}`;
   const newest = request.conversation.at(-1);
@@ -83,7 +83,7 @@ export function harness_input(request: Pick<EngineRequest, "instructions" | "con
     const tokens = Math.ceil(instructions.length / chars_per_token);
     return {
       fits: false,
-      message: `CODEX's instructions take about ${tokens.toLocaleString("en")} tokens, more than SmartHarness can carry into each of its steps with a context of ${context_size.toLocaleString("en")} tokens. Raise the SmartHarness engine's context size under Settings → Assistant → Engine (and on the model's server).`,
+      message: `CODEX's instructions take about ${tokens.toLocaleString("en")} tokens, more than SmartHarness can carry into each of its steps with a window of ${window_size.toLocaleString("en")} tokens. Raise the SmartHarness engine's window size under Settings → Assistant → Engine (and on the model's server).`,
     };
   }
   const earlier = request.conversation.slice(0, -1);
@@ -239,11 +239,11 @@ function whole_of(value: unknown, fallback: number, least: number, most: number)
 }
 
 // The engine's limits from its settings, each kept within what SmartHarness accepts.
-export function harness_limits(values: SettingValues): { context_size: number; max_tokens: number; max_task_depth: number; max_task_nodes: number; max_tool_calls: number } {
-  const context_size = whole_of(values.context_size, 8192, 2048, 2_000_000);
+export function harness_limits(values: SettingValues): { window_size: number; max_tokens: number; max_task_depth: number; max_task_nodes: number; max_tool_calls: number } {
+  const window_size = whole_of(values.window_size, 8192, 2048, 2_000_000);
   return {
-    context_size,
-    max_tokens: Math.min(whole_of(values.max_tokens, 2048, 256, 32_768), Math.floor(context_size / 2)),
+    window_size,
+    max_tokens: Math.min(whole_of(values.max_tokens, 2048, 256, 32_768), Math.floor(window_size / 2)),
     max_task_depth: whole_of(values.max_task_depth, 2, 0, 6),
     max_task_nodes: whole_of(values.max_task_nodes, 12, 1, 60),
     max_tool_calls: whole_of(values.max_tool_calls, 5, 1, 10),
@@ -294,8 +294,8 @@ export function harness_engine(settings: () => SettingValues, options: HarnessEn
     list_models: (signal) => listed_models(smartharness_manifest.id, settings(), list, read, signal),
     history_room: (request) => {
       const values = settings();
-      const context_size = harness_limits(values).context_size;
-      return harness_history_room({ instructions: chosen_request(request, specialists_of(values.specialists), context_size).instructions, volatile: request.volatile ?? "" }, context_size);
+      const window_size = harness_limits(values).window_size;
+      return harness_history_room({ instructions: chosen_request(request, specialists_of(values.specialists), window_size).instructions, volatile: request.volatile ?? "" }, window_size);
     },
     async *run(request: EngineRequest, signal: AbortSignal): AsyncGenerator<EngineEvent> {
       const values = settings();
@@ -318,8 +318,8 @@ export function harness_engine(settings: () => SettingValues, options: HarnessEn
         return;
       }
       const limits = harness_limits(values);
-      const chosen = chosen_request(request, specialists_of(values.specialists), limits.context_size);
-      const input = harness_input({ instructions: chosen.instructions, conversation: request.conversation, summary: request.summary ?? "", volatile: request.volatile ?? "" }, limits.context_size);
+      const chosen = chosen_request(request, specialists_of(values.specialists), limits.window_size);
+      const input = harness_input({ instructions: chosen.instructions, conversation: request.conversation, summary: request.summary ?? "", volatile: request.volatile ?? "" }, limits.window_size);
       if (!input.fits) {
         yield { type: "error", message: input.message };
         return;
@@ -329,10 +329,10 @@ export function harness_engine(settings: () => SettingValues, options: HarnessEn
       const queue = new EventQueue();
       let model_calls = 0;
       let tool_calls = 0;
-      const offered = offered_tools(chosen.tools, tool_set_of(values.tool_set), limits.context_size, chosen.instructions);
+      const offered = offered_tools(chosen.tools, tool_set_of(values.tool_set), limits.window_size, chosen.instructions);
       let bridge: ToolBridge | null = null;
       try {
-        if (input.left_out > 0) yield { type: "notice", text: `The ${input.left_out === 1 ? "oldest message was" : `${input.left_out.toLocaleString("en")} oldest messages were`} left out of what SmartHarness read, to fit its context.` };
+        if (input.left_out > 0) yield { type: "notice", text: `The ${input.left_out === 1 ? "oldest message was" : `${input.left_out.toLocaleString("en")} oldest messages were`} left out of what SmartHarness read, to fit its window.` };
         if (offered.length > 0) {
           bridge = await open_tool_bridge(offered, async (name, args) => {
             tool_calls += 1;
@@ -355,7 +355,7 @@ export function harness_engine(settings: () => SettingValues, options: HarnessEn
         let step = "";
         const CodexRun = codex_run_class(harness);
         const run = new CodexRun(input.prompt, llm, toolbox, null, new Set(), {
-          contextSize: limits.context_size,
+          contextSize: limits.window_size,
           maxTokens: limits.max_tokens,
           maxToolCalls: limits.max_tool_calls,
           maxTaskDepth: limits.max_task_depth,

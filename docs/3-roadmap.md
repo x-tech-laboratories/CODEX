@@ -21,7 +21,7 @@ Each step is a pull request that leaves the app working.
 | 1    | The `entries` feature: the three tables, the type registry, the calls, History, sync, the policy levels                     | built 2026-11-30      |
 | 2    | `context` as an entry, so every later type can belong to one                                                               | built 2026-11-30      |
 | 3    | `entity` and links on entries; the graph views read entries; item nodes, rule and similarity links and Suggest links removed | built 2026-11-30      |
-| 4    | `memory` with references, the reference and restatement checks, and recall widened to entries                              | built 2026-11-30      |
+| 4    | `note` (then named `memory`) with references, the reference and restatement checks, and recall widened to entries          | built 2026-11-30      |
 | 5    | `guidance` as entries                                                                                                      | built 2026-11-30      |
 | 6    | `blueprint` as entries, no longer items                                                                                    | not started           |
 | 7    | `interest` as entries                                                                                                      | not started           |
@@ -44,7 +44,11 @@ Each step is a pull request that leaves the app working.
 
 Gaps found in the design on 2026-11-30, for the owner to action. Each keeps its number. Decided the same day and in
 the architecture: D1 to D4, D6, D7, D10 to D13 and D17; D16 was settled by moving the plan here; D5, D8 and D9 were
-settled by the modes, below. Remove a row when it is settled and write the outcome into the architecture.
+settled by the modes, below. D20, names colliding, was decided the same day and built: long term memory is the whole
+system, the general type `memory` became `note` with its Notes page, and "context" kept only the entry type, the
+model's token window becoming its window and what a conversation or mode holds while it works its working memory
+([Entries](developer/architecture/entries.md#upgrading), [Modes and the loop](developer/architecture/modes.md#working-memory)).
+Remove a row when it is settled and write the outcome into the architecture.
 
 Built: references to apps that answer the item calls without a kept item (D6), on 2026-11-30, when collectors and MCP
 servers became connections: the reference check asks a connection's `get_items`
@@ -67,13 +71,12 @@ and their switch (D10) with step 10; the hosted switch for the `user` entry, res
 | --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | D18 | **The one-off migration script is untested and unversioned.** It runs once against the only database, while other devices may still sync the old tables.                 | Back up first, update every device before running it, try it on a copy, and keep the script with the backup.               |
 | D19 | **The long term memory page has no drawing**, unlike the other architecture pages.                                                                                                        | A draw.io drawing of entries, links, references and items, exported to PNG.                                                |
-| D20 | **Names collide.** `memory` is a type inside long term memory, and "context" means an entry type, what short term memory holds, and the global conversation's own context. | Rename when the modes are built. |
 
 ## Modes and the loop
 
 Decided by the owner on 2026-11-30, from the notes `context-modes.md` and `agentic-loop-idea.md`. The architecture is
 [Modes and the loop](developer/architecture/modes.md). It comes after long term memory's steps, and before any other
-work on short term memory or the open questions above.
+work on working memory or the open questions above.
 
 ### Decisions
 
@@ -201,10 +204,10 @@ duplicate check fed nothing and its `runs` fields disagreed with its briefs. Two
 requests of different shapes (one step, parallel reads, a loop over items, a step that must ask the user). Measure
 how much of the instructions each part takes, since the 4B model's window is 6,144 tokens.
 
-### Plan schema and fresh context (built behind Plan first)
+### Plan schema and a fresh window (built behind Plan first)
 
 A plan the harness parses into calls, so the harness rather than the model drives specialist calls, loops over items
-and parallel steps, every model call starts with fresh context, and the task list (`task_list.ts`) becomes its
+and parallel steps, every model call starts with a fresh window, and the task list (`task_list.ts`) becomes its
 rendering. Design in doc 2, "How does it plan a job?"; it supersedes prompt change 3's step lines, whose rules become
 the planner's instructions for `set_plan`. In order:
 

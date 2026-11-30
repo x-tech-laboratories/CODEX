@@ -29,7 +29,7 @@ function join_entities(database: SqlDatabase, first: string, second: string): st
 const filter_schema = {
   type: "object",
   properties: {
-    entry_types: { type: "array", items: { type: "string" }, description: 'Only entries of these types, such as "context", "memory" or "entity"; every type when left out.' },
+    entry_types: { type: "array", items: { type: "string" }, description: 'Only entries of these types, such as "context", "note" or "entity"; every type when left out.' },
     link_types: { type: "array", items: { type: "string", enum: [...entry_link_types] }, description: "Only links of these types." },
     statuses: { type: "array", items: { type: "string", enum: [...entry_statuses] }, description: "Only links and entries in these states; accepted and proposed unless given. An accepted entry always shows." },
     include_closed: { type: "boolean", description: "Links that stopped being true too." },

@@ -20,10 +20,10 @@ function key_command(example: string): SettingField {
   };
 }
 
-function context_size(default_size: number): SettingField {
+function window_size(default_size: number): SettingField {
   return {
-    key: "context_size",
-    label: "Context size",
+    key: "window_size",
+    label: "Window size",
     hint: "How many tokens the model reads at once, as its server is set to; CODEX leaves out older messages to fit, and a small model reads faster with less.",
     type: "number",
     default: default_size,
@@ -36,7 +36,7 @@ function context_size(default_size: number): SettingField {
 const tool_set: SettingField = {
   key: "tool_set",
   label: "Tools offered",
-  hint: "Which of CODEX's tools the model is offered. Automatic offers every tool when their definitions and the instructions take under half the context size, and otherwise the core set: the reads, the most-used changes and reading the source apps, briefly described.",
+  hint: "Which of CODEX's tools the model is offered. Automatic offers every tool when their definitions and the instructions take under half the window size, and otherwise the core set: the reads, the most-used changes and reading the source apps, briefly described.",
   type: "choice",
   default: "auto",
   choices: [
@@ -49,7 +49,7 @@ const tool_set: SettingField = {
 const specialists: SettingField = {
   key: "specialists",
   label: "Specialists",
-  hint: "Whether each tool plugin and MCP server is handed to a specialist: a run of its own with only that plugin's tools, which the model asks in plain words through one tool per plugin. Automatic does so when the plugins' tools, fully described, and the instructions would take half the context size or more, which keeps a small model's list of tools short.",
+  hint: "Whether each tool plugin and MCP server is handed to a specialist: a run of its own with only that plugin's tools, which the model asks in plain words through one tool per plugin. Automatic does so when the plugins' tools, fully described, and the instructions would take half the window size or more, which keeps a small model's list of tools short.",
   type: "choice",
   default: "auto",
   choices: [
@@ -58,6 +58,21 @@ const specialists: SettingField = {
     { value: "off", label: "Never" },
   ],
 };
+
+// Settings renamed since a release, by their old key: an engine's context size became its window size.
+export const renamed_settings: Readonly<Record<string, string>> = { context_size: "window_size" };
+
+// A plugin's settings with a value kept under a renamed setting's old key moved to its new key, unless the new key has
+// a value of its own, such as a device not yet updated stored or a configuration file still declares.
+export function with_renamed_settings<Values extends Record<string, unknown>>(settings: Values): Values {
+  if (!Object.keys(settings).some((key) => Object.hasOwn(renamed_settings, key))) return settings;
+  const renamed: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(settings)) {
+    const current = Object.hasOwn(renamed_settings, key) ? renamed_settings[key]! : key;
+    if (current === key || !Object.hasOwn(settings, current)) renamed[current] = value;
+  }
+  return renamed as Values;
+}
 
 // ── Engines ──────────────────────────────────────────────────────────────────
 
@@ -69,7 +84,7 @@ export const anthropic_manifest: PluginManifest = {
   description: "Answers with a Claude model through Anthropic's API.",
   settings: [
     { key: "model", label: "Model", hint: "The model's id at Anthropic.", type: "text", default: "claude-opus-5-5", placeholder: "claude-opus-5-5" },
-    context_size(200_000),
+    window_size(200_000),
     tool_set,
     specialists,
     key_command("pass show anthropic/api-key"),
@@ -92,7 +107,7 @@ export const openai_manifest: PluginManifest = {
       placeholder: "http://localhost:11434/v1",
     },
     { key: "model", label: "Model", hint: "The model's name on that endpoint.", type: "text", default: "", placeholder: "llama3.1" },
-    context_size(8192),
+    window_size(8192),
     tool_set,
     specialists,
     key_command("pass show openai/api-key"),
@@ -123,8 +138,8 @@ export const smartharness_manifest: PluginManifest = {
       placeholder: "http://localhost:8080/v1",
     },
     { key: "model", label: "Model", hint: "The model's name on that endpoint.", type: "text", default: "", placeholder: "qwen3-4b" },
-    context_size(8192),
-    whole("max_tokens", "Longest step", "The most tokens one step of the task tree may write; it must leave room for the step's input within the context size.", 2048, 256, 32_768),
+    window_size(8192),
+    whole("max_tokens", "Longest step", "The most tokens one step of the task tree may write; it must leave room for the step's input within the window size.", 2048, 256, 32_768),
     whole("max_task_depth", "Levels of subtasks", "How many levels of subtasks may sit under a message's own task; 0 works each message as one task.", 2, 0, 6),
     whole("max_task_nodes", "Most tasks", "The most tasks one reply may take, its own task included. Each takes three to six model calls.", 12, 1, 60),
     whole("max_tool_calls", "Tool calls a task", "The most calls to CODEX's tools one task may make.", 5, 1, 10),

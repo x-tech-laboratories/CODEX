@@ -106,7 +106,7 @@ export function read_sources(screen: Screen): string[] {
 }
 
 // CODEX's offered calls as tools, each call through the policy: reads run, changes run, wait or are refused by level.
-// The core set is the same calls, fewer and briefly described, for a model with a small context. The tool plugins'
+// The core set is the same calls, fewer and briefly described, for a model with a small window. The tool plugins'
 // tools turned on come after, through the same wrapper; the core set takes only those the user offers small models.
 export function engine_tools(context: ToolContext): EngineTools {
   const offer = offer_tools(context);
@@ -116,7 +116,7 @@ export function engine_tools(context: ToolContext): EngineTools {
     ...(offer.core ? { core: offer.core } : {}),
     ...(offer.specialists ? { specialists: offer.specialists } : {}),
     call: (name, given, engine_call_id) => call_from_engine(state, name, given, engine_call_id),
-    ...(offer.specialists ? { fixed_chars: (name: string, context_size: number) => ask_fixed_chars(state, name, context_size) } : {}),
+    ...(offer.specialists ? { fixed_chars: (name: string, window_size: number) => ask_fixed_chars(state, name, window_size) } : {}),
   };
 }
 

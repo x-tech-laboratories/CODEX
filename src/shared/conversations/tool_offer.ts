@@ -1,4 +1,4 @@
-// What a run offers its engine: CODEX's offered calls with their schemas, the core set for a small context, the tool
+// What a run offers its engine: CODEX's offered calls with their schemas, the core set for a small window, the tool
 // plugins' tools, and the specialists that stand for groups of them.
 
 // ── Imports ───────────────────────────────────────────────────────────────
@@ -93,7 +93,7 @@ export interface ToolOffer {
   specialists?: NonNullable<EngineTools["specialists"]>;
 }
 
-// What a run offers its engine: every definition, the core set for a small context, the specialists standing for
+// What a run offers its engine: every definition, the core set for a small window, the specialists standing for
 // groups of tools when its engine uses them, and what each name stands for when called.
 export function offer_tools(context: ToolContext): ToolOffer {
   const { only } = context;

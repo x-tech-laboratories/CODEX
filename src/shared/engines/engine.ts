@@ -35,13 +35,13 @@ export interface ToolOutcome {
 
 export interface EngineTools {
   definitions: ToolDefinition[];
-  // The smaller set for a model with a small context: the reads and the most-used changes, briefly described.
+  // The smaller set for a model with a small window: the reads and the most-used changes, briefly described.
   core?: ToolDefinition[];
   // The engine's own id for the call, when it has one, names its result for read_tool_result.
   call(name: string, args: Record<string, unknown>, call_id?: string): Promise<ToolOutcome>;
   // About how many characters a specialist's call takes before its brief, its instructions and the tools an engine of
-  // this context size offers it, for a plan to size its steps; set where the tools have specialists.
-  fixed_chars?(ask_name: string, context_size: number): number;
+  // this window size offers it, for a plan to size its steps; set where the tools have specialists.
+  fixed_chars?(ask_name: string, window_size: number): number;
   // The same tools with each part of CODEX's own calls, each tool plugin's tools and each source app's reads behind one
   // ask_ tool of its specialist; `delegated` is the full definitions they stand for, which the Automatic rule weighs.
   specialists?: { definitions: ToolDefinition[]; core?: ToolDefinition[]; delegated: ToolDefinition[] };
@@ -115,7 +115,7 @@ export interface Engine {
   // leaves this out is hosted, and is never sent items from a source not marked for hosted engines.
   is_local?(): boolean;
   // How many tokens its model reads at once, from its settings now; an engine that leaves this out is not sized.
-  context_tokens?(): number;
+  window_tokens?(): number;
   // How many calls may run at once, from its settings now; an engine that leaves this out answers one at a time, as a
   // model on this computer behind one lock does.
   concurrent_calls?(): number;
@@ -134,7 +134,7 @@ export function is_hosted(engine: Pick<Engine, "is_local">): boolean {
   return engine.is_local?.() !== true;
 }
 
-// Which tools an engine offers its model: the core set below a context size, every tool above it, or one set always.
+// Which tools an engine offers its model: the core set below a window size, every tool above it, or one set always.
 export type ToolSet = "auto" | "core" | "all";
 
 // Whether an engine hands each tool plugin's tools to a specialist: when they would not fit comfortably, always or never.

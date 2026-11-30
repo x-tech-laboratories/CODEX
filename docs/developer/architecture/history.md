@@ -7,6 +7,8 @@ of them can be restored.
 
 **Code:** `src/shared/history/store.ts`, `src/shared/entries/history.ts`
 
+![History](../../diagrams/architecture/history-1.png)
+
 ## What is kept
 
 After every write, through X-App `create_history`, `src/shared/history/store.ts` keeps a version of:

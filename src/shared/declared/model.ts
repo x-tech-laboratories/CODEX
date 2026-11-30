@@ -9,7 +9,7 @@ import { fits, type PluginManifest, type SettingValues } from "@x-tech-laborator
 
 import { trilium_manifest, x_tasks_manifest } from "../collectors/manifests.ts";
 import { embedder_manifests, openai_embedder_id } from "../embedders/manifests.ts";
-import { anthropic_engine_id, engine_manifests, openai_engine_id, smartharness_engine_id } from "../engines/manifests.ts";
+import { anthropic_engine_id, engine_manifests, openai_engine_id, smartharness_engine_id, with_renamed_settings } from "../engines/manifests.ts";
 import { tool_manifests, web_manifest } from "../tools/manifests.ts";
 
 // ── Shapes ───────────────────────────────────────────────────────────────────
@@ -126,7 +126,8 @@ function declared_plugin(manifest: PluginManifest, entry: unknown, with_key: boo
     return plugin;
   }
   const fields = manifest.settings ?? [];
-  for (const [key, value] of Object.entries(entry)) {
+  // A setting declared under its old key, such as an engine's context_size, is read as its new one.
+  for (const [key, value] of Object.entries(with_renamed_settings(entry))) {
     if (with_key && key === "key_file") {
       if (text_of(value)) plugin.key_file = text_of(value);
       else plugin.problems.push(`${manifest.name}'s key_file is not a path.`);

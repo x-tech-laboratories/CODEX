@@ -19,7 +19,7 @@ export interface SearchHit {
   // A short piece of the text around what matched.
   excerpt: string;
   // For an item: its collector, its kind such as "task", and where it opens; for a message, where its conversation
-  // opens; for an entry, its type such as "memory" or "entity".
+  // opens; for an entry, its type such as "note" or "entity".
   collector: string;
   item_kind: string;
   uri: string;

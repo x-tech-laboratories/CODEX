@@ -329,7 +329,7 @@ describe("a long conversation", () => {
     expect(reply.tools.definitions.some((tool) => tool.name === "list_earlier_messages")).toBe(false);
     const conversation = state.fixture.calls.get_conversation(id);
     expect(conversation.compactions).toEqual([]);
-    expect(conversation.messages.at(-1)!.notices).toContain("Summarising earlier messages failed (The model is not loaded), so the model reads the rest of the conversation shortened to fit its context, as before.");
+    expect(conversation.messages.at(-1)!.notices).toContain("Summarising earlier messages failed (The model is not loaded), so the model reads the rest of the conversation shortened to fit its window, as before.");
 
     // A summary far longer than asked counts as a failure too.
     state.summarise = async function* () {

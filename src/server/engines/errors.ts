@@ -26,7 +26,7 @@ const engine_words: Omit<EndpointWhere, "endpoint" | "default_endpoint" | "model
   serves: "chat completions",
   retry: "send again",
   rate_limit_advice: "Wait a minute and send again, or check the account's quota.",
-  overflow_advice: "Raise the engine's context size under Settings → Assistant → Engine (and on the model's server), or start a new conversation.",
+  overflow_advice: "Raise the engine's window size under Settings → Assistant → Engine (and on the model's server), or start a new conversation.",
 };
 
 // The SDKs' error classes keep the name "Error", so their class is told by its constructor too.

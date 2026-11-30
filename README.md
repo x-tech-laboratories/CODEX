@@ -59,7 +59,7 @@ server's), never synced and never in backups. It is safe to delete, and **Rebuil
 
 ## The knowledge graph
 
-What CODEX remembers between conversations is kept as entries: its contexts, memories, and the people, organisations,
+What CODEX remembers between conversations is kept as entries: its contexts, notes, and the people, organisations,
 topics, places and other things your items are about (entities, each with its kind and other names), joined by typed
 links (about, related to, part of, depends on, or same as for two entities that are one). The graph draws those
 entries and their links; the tasks, notes, files and emails themselves are never drawn, and CODEX never links one item
@@ -88,18 +88,18 @@ entity…** adds one by hand.
 
 ## Entries
 
-CODEX is moving what it knows into entries: short, typed notes of its own, such as a **memory** of what a group of
+CODEX is moving what it knows into entries: short, typed records of its own, such as a **note** of what a group of
 tasks and notes is for, linked to each other and pointing at the items in their apps by id rather than copying them.
 Each says who made it and where it came from. What you write is yours at once; what another program writes through a
 token or MCP is proposed for you to accept or reject; the assistant's changes follow the action policy, with a level
 for each kind of entry under **Settings → Action policy**. Entries keep their history and sync like the rest; the API
 and MCP offer their calls.
 
-**Memory** in the sidebar lists your memories. Choose one to see it beside the list as the Graph page shows an entry:
+**Notes** in the sidebar lists your notes. Choose one to see it beside the list as the Graph page shows an entry:
 change its title and body, retire it or bring it back, remove it, link it, and see the items it references, each marked
 **Missing** when its app no longer has it, **Not checked** when CODEX keeps no pointer to it, or **Restates** when the
-memory repeats the item's state, a date its app holds or a run of its words, which is for you to trim. Reference an
-item by finding it or typing its id. When you write to the assistant, the memories and other entries that match your
+note repeats the item's state, a date its app holds or a run of its words, which is for you to trim. Reference an
+item by finding it or typing its id. When you write to the assistant, the notes and other entries that match your
 message in the context you have open go with it, each naming its items by id and title only, so the assistant reads
 an item from its app before acting on it; a note above the reply names them.
 
@@ -147,9 +147,9 @@ and fill in its settings.
 
 | Engine | Settings |
 | ------ | -------- |
-| Anthropic | the model (`claude-opus-5-5` unless changed), the context size, the tools offered, and an API key command |
-| OpenAI-compatible | the endpoint, ending in `/v1` (empty for OpenAI's own), the model's name there, the context size, the tools offered, and an API key command |
-| SmartHarness (experimental) | off until its row is turned on; the endpoint and model as for OpenAI-compatible, the context size, the longest step, levels of subtasks, most tasks, tool calls a task, the tools offered, and an API key command |
+| Anthropic | the model (`claude-opus-5-5` unless changed), the window size, the tools offered, and an API key command |
+| OpenAI-compatible | the endpoint, ending in `/v1` (empty for OpenAI's own), the model's name there, the window size, the tools offered, and an API key command |
+| SmartHarness (experimental) | off until its row is turned on; the endpoint and model as for OpenAI-compatible, the window size, the longest step, levels of subtasks, most tasks, tool calls a task, the tools offered, and an API key command |
 
 **Choosing the model.** For OpenAI-compatible and SmartHarness the **Model** setting lists the models the endpoint
 offers (asked at its `/models` with the engine's own key, which is never shown) and still takes any name typed, for an
@@ -169,19 +169,19 @@ bare `PATH`, so give the command by its full path.
 **A local model** needs no key: run an OpenAI-compatible server such as Ollama (`ollama serve`, then
 `ollama pull qwen3`) or llama.cpp's `llama-server -m model.gguf --port 8080 --jinja`, choose **OpenAI-compatible**, and
 give its endpoint (`http://localhost:11434/v1` for Ollama, `http://localhost:8080/v1` for llama-server), the model's
-name and its context size. The model has to support tool calls to read or change your contexts.
+name and its window size: how many tokens it reads at once. The model has to support tool calls to read or change your contexts.
 
-**Running a small local model.** Give the engine the context size the server really has (llama-server's `-c`, Ollama's
+**Running a small local model.** Give the engine the window size the server really has (its context size there: llama-server's `-c`, Ollama's
 `num_ctx`); CODEX fits every request into it. It counts its instructions, the tools as sent and a reply, estimates
 tokens cautiously at first and then by what the server reports each request cost, tightening at once when a request
 comes in larger than estimated and loosening as reports show room, so requests grow toward what fits. When the
 conversation is too long it first shortens the middle of over-long earlier messages, then leaves out the oldest
-messages, then shortens the middle of your newest one, for that request alone, saying so in the pane. When all the tools would take half the context or more it offers the model a core set of twenty-one tools
+messages, then shortens the middle of your newest one, for that request alone, saying so in the pane. When all the tools would take half the window or more it offers the model a core set of twenty-one tools
 (the reads, reading and adding from the source apps, the most-used changes and the proposing calls, briefly described) instead of all of them, which keeps the prompt to about a
 quarter; **Tools offered** in the engine's settings chooses **Automatic**, **Core set** or **All tools**. Expect a
 4B model on a CPU at 8,192 tokens to spend a minute or more reading the prompt before its first word, longer on a
-cold start, and a reasoning model to think for a while first, which the pane shows as it goes. If the context is too
-small for the instructions, the tools and a reply, nothing is sent and the pane says to raise the context size or
+cold start, and a reasoning model to think for a while first, which the pane shows as it goes. If the window is too
+small for the instructions, the tools and a reply, nothing is sent and the pane says to raise the window size or
 start a new conversation.
 
 Tool plugins and MCP servers can add hundreds of tools, far more than a small model can read. **Specialists** in the
@@ -190,7 +190,7 @@ engine's settings hands each plugin to a specialist instead: the model sees one 
 engine with only that plugin's tools, your latest message and the request, and it answers briefly with what it found or
 did. Its tools are under the same action policy, marks and log as everywhere else, its changes are proposed to you as
 usual, and its calls show inside the ask in the reply. **Automatic** (the default) does this when the plugins' tools,
-fully described, would take half the context or more, so a local model with a small context gets specialists and a
+fully described, would take half the window or more, so a local model with a small window gets specialists and a
 large hosted model usually sees the tools themselves; **Always** and **Never** fix it. A specialist takes at most 8
 rounds and 12 tool calls, cannot ask another specialist, and stops with the reply.
 
@@ -275,7 +275,7 @@ no call to the engine while nothing changed.
   which calls no model and no app; a job with nothing to do does not run, and Settings shows why it last did nothing
   and how many times today it looked.
 - **Maintenance** lists the built-in jobs, which can be turned off but not removed: **Refresh the index**, **Embed
-  documents**, **Check references** and **Check restatements** (marking what memories reference, as on the Memory page;
+  documents**, **Check references** and **Check restatements** (marking what notes reference, as on the Notes page;
 the digest says what they flagged), **Tidy the graph** (proposing to join entities of one kind that share a name), **Research interests** (off until you turn it on; see **Curiosity** below)
   and a **Daily digest**: one Inbox entry a day saying what
   background work did and what waits for you, written without a model, and none when there is nothing to say.

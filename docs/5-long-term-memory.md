@@ -23,8 +23,8 @@ outside it. Where this doc and [doc 4](4-merge-with-x-context.md) disagree, this
 | Where contexts come in the order of work                  | step 2, straight after the store                                                                 |
 | How "nothing about items" is kept true                    | the boundary stated in every prompt that writes entries, and a check that flags restatement      |
 | Contexts                                                  | a type of entry, the tree kept as attributes                                                     |
-| The general type's name                                   | `memory`, for now                                                                              |
+| The general type's name                                   | `note`; it was `memory` until the names were untangled the same day (roadmap D20)              |
 | Existing data                                             | graph data dropped; the rest carried over once by a script outside the repository               |
-| Who the user is, what CODEX is for, what each context is for | no new types: fixed `user` and `codex` entities, each context's own body, and `memory` entries     |
+| Who the user is, what CODEX is for, what each context is for | no new types: fixed `user` and `codex` entities, each context's own body, and `note` entries       |
 | Past conversations, guidance and conventions              | all in LTM: a summary per conversation, and guidance entries of kind instruction or convention    |
 | How LTM gets filled when the user is not in a conversation | background metatasks that ask the user for the context around related items                      |

@@ -34,18 +34,18 @@ function context_of(fixture: Fixture, budget: Partial<MaintenanceBudget> = {}, i
   };
 }
 
-// A memory about a task kept in a context, and a note CODEX keeps no pointer to.
+// A note about a task kept in a context, and a note CODEX keeps no pointer to.
 function cleaning_of(fixture: Fixture, body = "The user tidies the apartment daily; the task is in X-Tasks.") {
   const home = fixture.calls.add_context("Home");
   const task = fixture.calls.add_item([home], "x-tasks", { source_id: "t1", kind: "task", title: "Apartment cleaning", snippet: "Vacuum the hallway and wipe the kitchen counters before the guests arrive on Friday", status: "open", uri: "x-tasks://task/t1" });
-  const memory = fixture.calls.add_entry("memory", "Apartment cleaning", body);
-  fixture.calls.add_entry_reference(memory, task, "the task and its subtasks");
-  fixture.calls.add_entry_reference(memory, "trilium:n1", "notes on supplies");
-  return { home, task, memory };
+  const note_id = fixture.calls.add_entry("note", "Apartment cleaning", body);
+  fixture.calls.add_entry_reference(note_id, task, "the task and its subtasks");
+  fixture.calls.add_entry_reference(note_id, "trilium:n1", "notes on supplies");
+  return { home, task, note_id };
 }
 
-function reference_to(fixture: Fixture, memory: string, item_id: string) {
-  return fixture.calls.get_entry(memory).references.find((reference) => reference.item_id === item_id)!;
+function reference_to(fixture: Fixture, note_id: string, item_id: string) {
+  return fixture.calls.get_entry(note_id).references.find((reference) => reference.item_id === item_id)!;
 }
 
 describe("the reference check", () => {
@@ -57,27 +57,27 @@ describe("the reference check", () => {
 
   it("marks a referenced item found, then gone once its app no longer has it, writing only on a change", async () => {
     const fixture = start_fixture();
-    const { task, memory } = cleaning_of(fixture);
+    const { task, note_id } = cleaning_of(fixture);
     expect(reference_job.check(context_of(fixture))).toEqual({ count: 1 });
 
     const first = await reference_job.run(context_of(fixture));
     expect(first).toMatchObject({ items: 1, applied: [], changed_store: true });
     expect(first.note).toBe("1 reference was not checked: CODEX keeps no pointer to its item, and its app does not answer the item calls here.");
-    expect(reference_to(fixture, memory, task)).toMatchObject({ found: true });
-    expect(reference_to(fixture, memory, task).checked_at).not.toBe("");
-    expect(reference_to(fixture, memory, "trilium:n1")).toMatchObject({ found: null, checked_at: "" });
+    expect(reference_to(fixture, note_id, task)).toMatchObject({ found: true });
+    expect(reference_to(fixture, note_id, task).checked_at).not.toBe("");
+    expect(reference_to(fixture, note_id, "trilium:n1")).toMatchObject({ found: null, checked_at: "" });
     expect(reference_findings(fixture.database).changed).toEqual([]);
 
     fixture.database.prepare("UPDATE items SET status = 'missing' WHERE id = ?").run(task);
     const second = await reference_job.run(context_of(fixture));
     expect(second.applied).toEqual(["Flagged 1 entry referencing 1 item gone from its app."]);
-    expect(reference_to(fixture, memory, task)).toMatchObject({ found: false });
+    expect(reference_to(fixture, note_id, task)).toMatchObject({ found: false });
   });
 
   it("leaves retired and rejected entries out, and keeps to its budget", async () => {
     const fixture = start_fixture();
-    const { memory } = cleaning_of(fixture);
-    const other = fixture.calls.add_entry("memory", "Garden", "Where the seed orders are.");
+    const { note_id } = cleaning_of(fixture);
+    const other = fixture.calls.add_entry("note", "Garden", "Where the seed orders are.");
     const home = fixture.calls.list_contexts().find((context) => context.name === "Home")!.id;
     fixture.calls.add_entry_reference(other, fixture.calls.add_item([home], "x-tasks", { source_id: "t2", kind: "task", title: "Order seeds" }));
     const run = await reference_job.run(context_of(fixture, { items_per_run: 1 }));
@@ -85,7 +85,7 @@ describe("the reference check", () => {
     expect(run.note).toContain("1 reference waits for the next run.");
 
     fixture.calls.retire_entry(other);
-    fixture.calls.retire_entry(memory);
+    fixture.calls.retire_entry(note_id);
     expect(reference_job.check(context_of(fixture))).toEqual({ count: 0 });
   });
 });
@@ -102,17 +102,17 @@ describe("the reference check on a connection's items", () => {
       const fixture = start_fixture();
       use_host({ mcp: node_mcp_connector });
       await fixture.calls.add_mcp_server({ name: "Notes", transport: "http", address: app.mcp_address, token: "read-only-test-token" });
-      const memory = fixture.calls.add_entry("memory", "Boiler", "The boiler is serviced each autumn.");
-      fixture.calls.add_entry_reference(memory, "app.notes:n1", "the service");
-      fixture.calls.add_entry_reference(memory, "app.notes:n9", "an older note");
+      const note_id = fixture.calls.add_entry("note", "Boiler", "The boiler is serviced each autumn.");
+      fixture.calls.add_entry_reference(note_id, "app.notes:n1", "the service");
+      fixture.calls.add_entry_reference(note_id, "app.notes:n9", "an older note");
       const start = Date.now();
       expect(await reference_job.check({ ...context_of(fixture), now: start })).toEqual({ count: 2 });
 
       const first = await reference_job.run({ ...context_of(fixture), now: start });
       expect(first.applied).toEqual(["Flagged 1 entry referencing 1 item gone from its app."]);
       expect(first.note).toBe("");
-      expect(reference_to(fixture, memory, "app.notes:n1")).toMatchObject({ found: true });
-      expect(reference_to(fixture, memory, "app.notes:n9")).toMatchObject({ found: false });
+      expect(reference_to(fixture, note_id, "app.notes:n1")).toMatchObject({ found: true });
+      expect(reference_to(fixture, note_id, "app.notes:n9")).toMatchObject({ found: false });
       // Asked once, so nothing is due until refresh_minutes pass, and the kept-item findings leave them alone.
       expect(askable_references(fixture.database, start + 60_000).due).toEqual([]);
       expect(reference_findings(fixture.database).changed).toEqual([]);
@@ -121,13 +121,13 @@ describe("the reference check on a connection's items", () => {
       const later = start + 31 * 60_000;
       expect(await reference_job.check({ ...context_of(fixture), now: later })).toEqual({ count: 2 });
       await reference_job.run({ ...context_of(fixture), now: later });
-      expect(reference_to(fixture, memory, "app.notes:n1")).toMatchObject({ found: false });
+      expect(reference_to(fixture, note_id, "app.notes:n1")).toMatchObject({ found: false });
 
       await app.close();
       const unanswered = await reference_job.run({ ...context_of(fixture), now: later + 31 * 60_000 });
       expect(unanswered.items).toBe(0);
       expect(unanswered.note).toContain("Not asked: ");
-      expect(reference_to(fixture, memory, "app.notes:n1")).toMatchObject({ found: false });
+      expect(reference_to(fixture, note_id, "app.notes:n1")).toMatchObject({ found: false });
     } finally {
       await app.close().catch(() => undefined);
     }
@@ -153,24 +153,24 @@ describe("the restatement check", () => {
 
   it("flags a reference whose entry repeats its item, clears it once trimmed, and compares with the index's text", async () => {
     const fixture = start_fixture();
-    const { task, memory } = cleaning_of(fixture, "Vacuum the hallway and wipe the kitchen counters before the guests arrive. It is open.");
+    const { task, note_id } = cleaning_of(fixture, "Vacuum the hallway and wipe the kitchen counters before the guests arrive. It is open.");
     expect(restatement_job.check(context_of(fixture))).toEqual({ count: 1 });
     const first = await restatement_job.run(context_of(fixture));
     expect(first.applied).toEqual(["Flagged 1 entry repeating what an item it references holds, for you to trim."]);
     expect(first.note).toBe("1 reference was not compared: CODEX keeps no pointer to its item.");
-    expect(reference_to(fixture, memory, task).restates).toBe("its state “open”; its words “vacuum the hallway and wipe the kitchen counters before the guests arrive”");
-    expect(reference_to(fixture, memory, "trilium:n1").restates).toBe("");
+    expect(reference_to(fixture, note_id, task).restates).toBe("its state “open”; its words “vacuum the hallway and wipe the kitchen counters before the guests arrive”");
+    expect(reference_to(fixture, note_id, "trilium:n1").restates).toBe("");
 
-    fixture.calls.change_entry(memory, { body: "The user tidies the apartment daily." });
+    fixture.calls.change_entry(note_id, { body: "The user tidies the apartment daily." });
     const second = await restatement_job.run(context_of(fixture));
     expect(second).toMatchObject({ items: 1, applied: [] });
-    expect(reference_to(fixture, memory, task).restates).toBe("");
+    expect(reference_to(fixture, note_id, task).restates).toBe("");
 
     // Text the index read from the item's app counts as the item's too.
     const index = new DatabaseSync(":memory:");
     open_index(index);
     index.prepare("INSERT INTO docs (key, kind, ref_id, title, body, content, text_hash, indexed_at) VALUES (?, 'item', ?, '', '', ?, '', '')").run(`item:${task}`, task, "Supplies: one bottle of vinegar and two cloths kept under the sink");
-    fixture.calls.change_entry(memory, { body: "One bottle of vinegar and two cloths kept under the sink." });
+    fixture.calls.change_entry(note_id, { body: "One bottle of vinegar and two cloths kept under the sink." });
     expect(restatement_findings(fixture.database, index).changed.map((each) => each.restates)).toEqual(["its words “one bottle of vinegar and two cloths kept under the sink”"]);
     expect(restatement_findings(fixture.database, null).changed).toEqual([]);
   });

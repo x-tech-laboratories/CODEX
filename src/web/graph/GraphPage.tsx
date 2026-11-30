@@ -16,7 +16,7 @@ export function graph_href(entry_id: string): string {
 export function GraphPage({ focus = null }: { focus?: string | null }) {
   return (
     <>
-      <PageHeading title="Graph" subtitle="What CODEX remembers: its contexts, memories, people, places and topics, and how they link" />
+      <PageHeading title="Graph" subtitle="What CODEX remembers: its contexts, notes, people, places and topics, and how they link" />
       <GraphPanel context_id={null} focus={focus} with_search label="Every entry" />
     </>
   );

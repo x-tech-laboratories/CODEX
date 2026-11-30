@@ -258,7 +258,7 @@ dialog showing the exact topic, never ticked with others; a mood still never mak
     32,768 tokens or less, which on an Odin-like setup takes the request from about 7,000 tokens to about 3,900. Left: a
     measured comparison on a real model, previewing a feed's items without following it, and SmartHarness's native
     delegation.* Instead of one run seeing every collector's, plugin's and MCP server's tools and CODEX's own calls,
-    each becomes a specialist with fresh context and only its own tools, and the orchestrating run sees one "ask the
+    each becomes a specialist with a fresh window and only its own tools, and the orchestrating run sees one "ask the
     <part> agent" tool per specialist.
     - **Why:** SmartHarness built this (its doc 1, "Agents") and measured it: on its scaled eval (26 servers, 116 tools,
       22 tasks) a 4B model passed 0/66 with one flat tool list and 54/66 with specialists, with tool choice at 18%

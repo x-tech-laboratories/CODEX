@@ -188,7 +188,7 @@ user answers, so the user's next message there is the answer and carries the pla
 
 **Size.** Each step's call is sized before it runs.
 
-- An engine may say how many tokens its model reads (`context_tokens`); direct engines give their context size.
+- An engine may say how many tokens its model reads (`window_tokens`); direct engines give their window size.
 - The run's tools say how many characters a specialist's call takes before its brief (`fixed_chars`): its instructions
   and the tools the direct loop would offer it at that size.
 - A step's values get the room its call has left once that, its own words and a reply's 512 tokens are counted, at

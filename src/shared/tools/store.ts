@@ -104,11 +104,11 @@ export const tools_feature = define_feature({
     set_plugin_tool_offer: {
       page_only: true,
       description:
-        "Turns one plugin tool on or off for the assistant (enabled), or offers it to models with a small context too (small). Only the user at CODEX's own page can call this; tokens and MCP clients are refused.",
+        "Turns one plugin tool on or off for the assistant (enabled), or offers it to models with a small window too (small). Only the user at CODEX's own page can call this; tokens and MCP clients are refused.",
       params: [
         { name: "key", schema: key_schema },
         { name: "tool", schema: text("The tool's own name within its plugin, such as web_fetch, from list_plugin_tools.") },
-        { name: "offer", schema: { type: "string", enum: ["enabled", "small"], description: "enabled: offered at all; small: also offered to models with a small context." } },
+        { name: "offer", schema: { type: "string", enum: ["enabled", "small"], description: "enabled: offered at all; small: also offered to models with a small window." } },
         { name: "on", schema: { type: "boolean", description: "True to turn it on, false to turn it off." } },
       ],
     },

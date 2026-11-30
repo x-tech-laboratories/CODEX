@@ -17,7 +17,7 @@ const key = "made-up-key-0123456789";
 
 async function engine_at(endpoint: string, settings: SettingValues = {}): Promise<Engine> {
   const plugin = openai_plugin(make_openai, async () => key);
-  const values = { endpoint, model: "small-model", api_key_command: "print-key", context_size: 8192, ...settings };
+  const values = { endpoint, model: "small-model", api_key_command: "print-key", window_size: 8192, ...settings };
   const host = create_plugin_host<ContextPluginApi>({ app: app_info, storage: { read: () => ({ [plugin.id]: { enabled: true, settings: values } }), write: () => undefined } });
   await host.add(plugin);
   await host.start();
@@ -125,7 +125,7 @@ describe("an engine's failures in plain words", () => {
     expect(fake.requests).toHaveLength(2);
     expect(events.at(-1)).toEqual({
       type: "error",
-      message: "The request was too large for the model's context, even after CODEX cut the conversation down. Raise the engine's context size under Settings → Assistant → Engine (and on the model's server), or start a new conversation.",
+      message: "The request was too large for the model's window, even after CODEX cut the conversation down. Raise the engine's window size under Settings → Assistant → Engine (and on the model's server), or start a new conversation.",
       detail: "400 request (17931 tokens) exceeds the available context size (8192 tokens), try increasing it",
     });
   });

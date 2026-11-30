@@ -167,7 +167,7 @@ Where it goes:
 
 | Value              | Specialists used                                                                                                                                                                                                                      |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `auto` (default) | for a context of 32,768 tokens or less (`small_context`); above that, when `delegated`'s definitions (CODEX's own calls among them) and the instructions, estimated as for **Tools offered**, take half the context or more |
+| `auto` (default) | for a window of 32,768 tokens or less (`small_window`); above that, when `delegated`'s definitions (CODEX's own calls among them) and the instructions, estimated as for **Tools offered**, take half the context or more |
 | `on`             | always                                                                                                                                                                                                                                |
 | `off`            | never                                                                                                                                                                                                                                 |
 

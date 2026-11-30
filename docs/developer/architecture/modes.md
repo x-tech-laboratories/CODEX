@@ -8,11 +8,13 @@ the same loop of thinking, acting and reviewing, with the steps a mode has no us
 **Code:** not built as modes yet. [The roadmap](../../3-roadmap.md) says what exists; the parts that do
 (conversations, plan-first runs, jobs, the action policy) are on their own pages.
 
+![Modes and the loop](../../diagrams/architecture/modes-1.png)
+
 ## The three modes
 
 | Mode                  | When                                                                    | Memory it works with                                                    | What it does                                                                                                           |
 | --------------------- | ----------------------------------------------------------------------- | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| **Background**        | CODEX is not being used                                                 | mainly [long term memory](long-term-memory.md)                          | reviews recent events and memories, answers scheduled jobs and outside events, floats what the user should hear        |
+| **Background**        | CODEX is not being used                                                 | mainly [long term memory](long-term-memory.md)                          | reviews recent events and long term memory, answers scheduled jobs and outside events, floats what the user should hear        |
 | **Open conversation** | CODEX is in focus and the user wants to talk, with no particular work   | long term memory and the one global conversation                        | converses, brings up what was floated, keeps the mood, updates memory, and starts action mode when work comes out of it |
 | **Action**            | the user has given a task, in a context's conversation                  | the conversation's own goal, plan and results, with long term memory recalled | works a task to a verified end, directed by the user, partly on its own or fully on its own                       |
 
@@ -24,7 +26,7 @@ the same loop of thinking, acting and reviewing, with the steps a mode has no us
 ### Background
 
 - Reviews recent events.
-- Reviews memories: prunes what is stale or wrong, merges and links what belongs together, adds what is missing, and
+- Reviews long term memory: prunes what is stale or wrong, merges and links what belongs together, adds what is missing, and
   researches.
 - Summarises each sitting of the global conversation, and each action conversation that has ended
   ([Long term memory](long-term-memory.md#filling-ltm)).
@@ -32,7 +34,7 @@ the same loop of thinking, acting and reviewing, with the steps a mode has no us
 - Floats what is relevant to the user: at once, in the page or by a notification, or at the next open conversation.
 - **It does not act.** Acting means changing something outside CODEX: an item in another app, or anything sent out.
   That is never done in the background; it is floated for the user to take up in a conversation.
-- **What is inside CODEX it may change:** entries of every type (memories, links, jobs, moods and the rest), and the
+- **What is inside CODEX it may change:** entries of every type (notes, links, jobs, moods and the rest), and the
   queue of floated things. So updating long term memory is a change the policy governs, but it is not acting.
 - **A background write is made by itself only at the `background` level** of the action policy, which the user sets
   for each entry type ([Tools and the action policy](tools-and-the-action-policy.md)). At `auto` or `proposal` it
@@ -42,7 +44,7 @@ the same loop of thinking, acting and reviewing, with the steps a mode has no us
 - **After outside content, a write always waits.** A run that has read the web, as research does, has every write
   turned into a proposal, whatever the level. So what research adds to memory is always put to the user.
 - **Waiting changes are floated together.** The proposals of one background pass reach the user as one review, such as
-  "12 memory changes to look over", not one at a time.
+  "12 changes to long term memory to look over", not one at a time.
 - A job that watches a task in another app can read the task and float a reminder; it cannot complete or change the
   task.
 - **Research may read long term memory.** The model is guided not to reveal what is sensitive, and the user's
@@ -58,7 +60,7 @@ the same loop of thinking, acting and reviewing, with the steps a mode has no us
 - It brings up what the background floated: recent events; changes to memory (something found by research, something
   linked or pruned); and what jobs and outside events did or want said, such as a reminder.
 - It manages the mood shown.
-- It updates memories and contexts as the user says things, for later prompts.
+- It updates notes and contexts as the user says things, for later prompts.
 - When the talk produces work, or the user gives an instruction, it starts action mode.
 
 ### Action
@@ -116,11 +118,12 @@ The instructions for Think give the order to try them in:
 
 Background mode has no user to ask: its question is floated to the next open conversation, and the run does not wait.
 
-## Short term memory
+## Working memory
 
-Short term memory is what a mode holds while it works, apart from long term memory:
+Working memory is what a mode holds while it works, apart from long term memory. A run's
+model reads it, with the instructions and what recall brings, within its window, the tokens it reads at once:
 
-| Mode              | Its short term memory                                                          |
+| Mode              | Its working memory                                                             |
 | ----------------- | ------------------------------------------------------------------------------ |
 | Background        | the job or event in hand, and nothing kept between runs                        |
 | Open conversation | the global conversation                                                        |
