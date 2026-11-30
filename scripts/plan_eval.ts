@@ -139,16 +139,16 @@ async function ask(messages: Turn[]): Promise<Reply> {
 // ── Scoring ──────────────────────────────────────────────────────────────────
 
 // The plan a reply sends, its problems, or why there is none.
-function judged(reply: Reply): { plan: Plan | null; problems: string[]; sent: unknown } {
-  if (reply.args === null) return { plan: null, problems: ["no set_plan call"], sent: reply.turn.content };
+function judged(reply: Reply): { plan: Plan | null; problems: string[]; mended: string[]; sent: unknown } {
+  if (reply.args === null) return { plan: null, problems: ["no set_plan call"], mended: [], sent: reply.turn.content };
   let sent: unknown;
   try {
     sent = JSON.parse(reply.args);
   } catch {
-    return { plan: null, problems: ["set_plan's arguments are not JSON"], sent: reply.args };
+    return { plan: null, problems: ["set_plan's arguments are not JSON"], mended: [], sent: reply.args };
   }
   const checked = check_plan(sent, { agents: agents.map((agent) => agent.label), calls: [] });
-  return { plan: checked.plan, problems: checked.problems, sent };
+  return { plan: checked.plan, problems: checked.problems, mended: checked.mended, sent };
 }
 
 // Whether a kept plan has the shape the request calls for, and what it misses.
@@ -173,6 +173,7 @@ interface Attempt {
   round: number;
   outcome: "kept" | "repaired" | "refused" | "no_plan";
   first_problems: string[];
+  mended: string[];
   second_problems: string[];
   misses: string[];
   steps: number;
@@ -190,7 +191,7 @@ async function attempt(request: Request, round: number): Promise<Attempt> {
   ];
   const first = await ask(messages);
   const one = judged(first);
-  const record: Attempt = { request: request.id, round, outcome: "kept", first_problems: one.problems, second_problems: [], misses: [], steps: 0, prompt_tokens: [first.prompt_tokens], completion_tokens: [first.completion_tokens], seconds: [first.seconds], first_plan: one.sent, plan: one.sent };
+  const record: Attempt = { request: request.id, round, outcome: "kept", first_problems: one.problems, mended: one.mended, second_problems: [], misses: [], steps: 0, prompt_tokens: [first.prompt_tokens], completion_tokens: [first.completion_tokens], seconds: [first.seconds], first_plan: one.sent, plan: one.sent };
   let plan = one.plan;
   if (plan === null) {
     const call_id = first.turn.tool_calls?.[0]?.id;
@@ -203,6 +204,7 @@ async function attempt(request: Request, round: number): Promise<Attempt> {
     record.completion_tokens.push(second.completion_tokens);
     record.seconds.push(second.seconds);
     record.second_problems = two.problems;
+    record.mended = [...one.mended, ...two.mended];
     record.plan = two.sent;
     plan = two.plan;
     record.outcome = plan !== null ? "repaired" : one.problems[0] === "no set_plan call" || one.problems[0]?.includes("not JSON") ? "no_plan" : "refused";
@@ -225,7 +227,7 @@ async function main(): Promise<void> {
       try {
         result = await attempt(request, round);
       } catch (error) {
-        result = { request: request.id, round, outcome: "no_plan", first_problems: [String(error)], second_problems: [], misses: [], steps: 0, prompt_tokens: [], completion_tokens: [], seconds: [], first_plan: null, plan: null };
+        result = { request: request.id, round, outcome: "no_plan", first_problems: [String(error)], mended: [], second_problems: [], misses: [], steps: 0, prompt_tokens: [], completion_tokens: [], seconds: [], first_plan: null, plan: null };
       }
       all.push(result);
       appendFileSync(options.out, `${JSON.stringify(result)}\n`);

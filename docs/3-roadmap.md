@@ -49,9 +49,9 @@ the planner's instructions for `set_plan`. In order:
    nothing else; a brief carries no user message.
 3. ~~Measure the planner alone~~ (done 2026-11-30, [planner measurement](done/research-planner-measurement.md)):
    Bonsai 9B kept 6 / 24 plans at once and 17 after repair, Inkling-2-Mini 12 and 20, every kept plan of the right
-   shape but Inkling's no_mail. Before the executor: add a missing answer step, accept `"yes"`/`"no"` for yes/no,
-   read `"agent": "ask_user"` as a question, accept a computation's list in `args`, and say that a `for_each` step's
-   output is a list; then measure Bonsai again.
+   shape but Inkling's no_mail. The five fixes it named are built (`mend_plan`, yes/no words, the planner's
+   instructions): Bonsai then kept 15 / 24 at once and 22 after repair, 2 refused. Left: mend a step with no `gives`
+   (12 first tries) and `"agent": "think"`, then measure again.
 4. **Executor:** waves, `for_each`, `when`, skipped and failed steps, approvals as `waiting`, values in memory and
    pointers in the plan's record.
 5. **Plan-first runs behind a setting**, compared with the orchestrator loop on the same requests.

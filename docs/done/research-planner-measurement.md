@@ -64,6 +64,28 @@ Counted from the recorded plans, not rerun: with 1–3 alone, Bonsai's first try
 instead of 6, and Inkling's 14 instead of 12; after repair, one Bonsai plan and two Inkling plans would still have
 been refused. The count assumes a plan whose only problems those fixes absorb is then kept.
 
+## After the fixes (2026-11-30)
+
+Fixes 1–5 built: `mend_plan` adds a missing answer step, reads `"agent": "ask_user"` as a question, drops `gives` from
+a question and points later references at its `answer`, and reads a list op's parts from `args`; a yes/no value takes
+`"yes"` and `"no"`, kept as `true` and `false`; the planner's instructions say what `ask_user` is, that a yes/no value
+is `true` or `false`, and that a `for_each` step's output is read whole. `check_plan` says what it mended, and the
+script records it. Bonsai 9B again, same requests, rounds and settings:
+
+| Run | Kept at once | Kept after repair | Refused after repair | Kept with the right shape |
+| --- | --- | --- | --- | --- |
+| Before the fixes | 6 / 24 | 11 / 24 | 7 / 24 | 17 / 17 |
+| After the fixes | 15 / 24 | 7 / 24 | 2 / 24 | 21 / 22 |
+
+Mended in the 24 attempts: 15 missing answer steps and 4 questions written as specialists. which_book, refused all
+three times before, was kept at once every time; note_to_tasks and two_reads were kept at once every time.
+
+What is left is one slip: an `agent` or `think` step with no `gives` (12 first tries), and each later step reading it
+then fails with "gives nothing to read" (7 more). The repair turn fixed most; after it, Bonsai twice wrote
+`"agent": "think"`. Mending those the same way is the next cheap step: a step with no `gives` gives
+`{ "result": "text" }`, read whole, and `"agent": "think"` is read as a `think` step. The one wrong shape was no_mail
+planned with a `mail` specialist that is not offered, then a drafted email, as Inkling did.
+
 ## Model choice
 
 Bonsai 9B fits the 4 GB card whole and answers a planner call in seconds; Inkling-2-Mini is the better planner (twice
