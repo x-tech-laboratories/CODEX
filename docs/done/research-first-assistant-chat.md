@@ -39,4 +39,4 @@ It also gave these practical points:
 
 The chat's architecture is the one CODEX ended up with: a store, a scheduler with cheap checks, retrieval and a policy-gated executor. Doc 2's reactive-assistant target ("many sources, one queue", "cheap triage first", "rolling thread summaries") already named the three ideas that remain unbuilt; this review ties them to what the merged store does today. Event-woken runs and summarisation of dropped turns are the two worth keeping on the list. Two-model triage should wait for a measurement showing that `only_when_changed` lets through too many runs.
 
-The note also has a diagram image of the data flow. Its content is the four parts above.
+The chat's data-flow diagram is redrawn in [research-first-assistant-chat.drawio](research-first-assistant-chat.drawio). Messages, scheduled ticks, and sensors and files feed the event queue. The queue feeds the cognitive loop, which reads and writes short-term and long-term memory and hands decisions to the action executor. The executor's effects (notify, send, write a file) leave the system, and the new events it raises loop back to the queue.
