@@ -11,16 +11,18 @@ import { Chip, Chips } from "@x-tech-laboratories/x-app/web/react/badges";
 import { confirm_dialog } from "@x-tech-laboratories/x-app/web/react/dialog";
 import { Icon, type IconGlyph } from "@x-tech-laboratories/x-app/web/react/icons";
 import { FormGroup, PageHeading, SelectionBar } from "@x-tech-laboratories/x-app/web/react/layout";
+import { Markdown } from "@x-tech-laboratories/x-app/web/react/markdown";
 import { Empty, Loaded } from "@x-tech-laboratories/x-app/web/react/states";
 import { Age } from "@x-tech-laboratories/x-app/web/react/time";
 import { toast } from "@x-tech-laboratories/x-app/web/react/toasts";
 import { MessageSquare } from "lucide-react";
 
+import { guidance_route } from "../../shared/guidance/model.ts";
 import type { InboxEntry, InboxKind } from "../../shared/inbox/model.ts";
 import { open_conversation } from "../assistant/selection.ts";
 import { Evidence } from "../assistant/AssistantPane.tsx";
 import { calls, show_error, use_data } from "../api.ts";
-import { ProposalText } from "../blueprints/ProposalCard.tsx";
+import { BodyDiff, ProposalText } from "../blueprints/ProposalCard.tsx";
 import { open_topic_dialog } from "../interests/InterestSettings.tsx";
 
 // ── Deciding ─────────────────────────────────────────────────────────────────
@@ -138,6 +140,23 @@ function EntryRow({ entry, picked, on_pick }: { entry: InboxEntry; picked: boole
         {entry.proposal && (
           <FormGroup class_name="proposal-why" summary={<span className="muted small">Why, and from what</span>}>
             <Evidence proposal={entry.proposal} asked={null} label_of={(source) => source} />
+          </FormGroup>
+        )}
+        {entry.guidance && (
+          <FormGroup open summary={<span className="muted small">What would change in {entry.guidance.label}</span>}>
+            {entry.guidance.reason && <p className="small">Why: {entry.guidance.reason}</p>}
+            {!entry.guidance.after ? (
+              <p className="small">It would take this guidance away.</p>
+            ) : entry.guidance.before ? (
+              <BodyDiff before={entry.guidance.before} after={entry.guidance.after} />
+            ) : (
+              <div className="blueprint-body">
+                <Markdown text={entry.guidance.after} />
+              </div>
+            )}
+            <a className="small" href={guidance_route(entry.guidance.target)}>
+              Open in Guidance
+            </a>
           </FormGroup>
         )}
         {entry.blueprint && (

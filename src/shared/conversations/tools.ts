@@ -20,10 +20,11 @@ import { declarations } from "../declared/current.ts";
 import { mcp_key_of } from "../mcp/model.ts";
 import type { ToolCallRecord } from "./model.ts";
 import { guidance_part, specialist_groups, type CollectorSource } from "./specialist_groups.ts";
-import { type SpecialistHost } from "./specialists.ts";
+import { shortened_guidance, type SpecialistHost } from "./specialists.ts";
 import { type KeptResults } from "./results.ts";
 import { call_from_engine, start_tool_run } from "./tool_calls.ts";
-import { offer_tools } from "./tool_offer.ts";
+import { clipped, offer_tools } from "./tool_offer.ts";
+import { fill, prompts } from "../prompts/prompts.ts";
 
 // ── Tools ────────────────────────────────────────────────────────────────────
 
@@ -138,8 +139,10 @@ export async function open_collector_sources(database: SqlDatabase): Promise<Col
     }));
 }
 
-// The guidance of the tool plugins and source apps offered, shortened, for the run's instructions.
-export function run_guidance_part(plugin_tools: OpenedTool[], sources: CollectorSource[]): string {
+// The user's guidance on how information is linked together and used, then that of the tool plugins and source apps
+// offered, each shortened, for the run's instructions.
+export function run_guidance_part(plugin_tools: OpenedTool[], sources: CollectorSource[], linking = ""): string {
   const plugins = specialist_groups(plugin_tools).map((group) => ({ label: group.label, where: `tools named ${group.tools[0]!.name.split(namespace_mark)[0]}${namespace_mark}…`, guidance: group.guidance }));
-  return guidance_part([...plugins, ...sources.map((source) => ({ label: source.label, where: `the source app ${source.id}`, guidance: source.guidance }))]);
+  const linked = linking.trim() ? fill(prompts.guidance.linking_short, { guidance: clipped(linking, shortened_guidance) }) : "";
+  return [linked, guidance_part([...plugins, ...sources.map((source) => ({ label: source.label, where: `the source app ${source.id}`, guidance: source.guidance }))])].filter(Boolean).join("\n");
 }

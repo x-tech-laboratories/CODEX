@@ -683,7 +683,7 @@ describe("CODEX's own specialists", () => {
   it("share every offered call by feature, the source apps' reads left to those apps, so the orchestrator holds only asks", async () => {
     const { fixture } = two_plugins();
     const groups = own_groups(is_offered);
-    expect(groups.map((group) => group.name)).toEqual(["ask_contexts", "ask_graph", "ask_blueprints", "ask_interests", "ask_jobs"]);
+    expect(groups.map((group) => group.name)).toEqual(["ask_contexts", "ask_graph", "ask_guidance", "ask_interests", "ask_jobs"]);
     expect(groups.flatMap((group) => group.own!.calls).sort()).toEqual(Object.keys(offered_api).sort());
     expect(groups[0]!.own!.calls).toEqual(expect.arrayContaining(["add_item", "search_index", "search_collector"]));
     expect(own_groups(is_offered, collector_read_calls)[0]!.own!.calls).not.toContain("search_collector");
