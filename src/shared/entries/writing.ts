@@ -11,6 +11,7 @@ import { current_caller } from "../caller.ts";
 import { drizzle_of, new_id } from "../feature.ts";
 import { symmetric_entry_link_types, type EntryChanges, type EntryDecisionReport, type EntryEvidenceInput, type EntryLinkType, type EntryMaker, type EntryMakerInput, type EntryStatus } from "./model.ts";
 import {
+  attributes_json,
   attributes_of,
   checked_body,
   checked_link_type,
@@ -30,7 +31,7 @@ import {
   type EntryLinkRow,
   type EntryRow,
 } from "./records.ts";
-import { entries, entry_attributes, entry_links, entry_references } from "./schema.ts";
+import { entries, entry_links, entry_references } from "./schema.ts";
 import { checked_attributes, entry_type, guard_own_calls } from "./types.ts";
 
 // ── Who decides ──────────────────────────────────────────────────────────────
@@ -92,28 +93,14 @@ export interface NewEntry {
   created_at?: string;
 }
 
-// Writes an entry's attributes as the object given: each changed key's row set, each key no longer there removed. A row's
-// id is the entry's and the key's, so two devices setting one attribute make one row, and different attributes merge.
-// Gives back whether any row changed.
+// Writes an entry's attributes as the object given, into its map column, which sync merges key by key so two devices
+// changing different attributes both keep theirs. Gives back whether any attribute changed.
 function write_attributes(database: SqlDatabase, entry_id: string, next: Record<string, unknown>): boolean {
-  const db = drizzle_of(database);
   const current = attributes_of(database, [entry_id]).get(entry_id) ?? {};
-  let changed = false;
-  for (const [key, value] of Object.entries(next)) {
-    const json = JSON.stringify(value);
-    if (key in current && JSON.stringify(current[key]) === json) continue;
-    db.insert(entry_attributes)
-      .values({ id: `${entry_id}:${key}`, entry_id, key, value: json })
-      .onConflictDoUpdate({ target: entry_attributes.id, set: { value: json } })
-      .run();
-    changed = true;
-  }
-  for (const key of Object.keys(current)) {
-    if (key in next) continue;
-    db.delete(entry_attributes).where(eq(entry_attributes.id, `${entry_id}:${key}`)).run();
-    changed = true;
-  }
-  return changed;
+  const json = attributes_json(next);
+  if (attributes_json(current) === json) return false;
+  drizzle_of(database).update(entries).set({ attributes: json }).where(eq(entries.id, entry_id)).run();
+  return true;
 }
 
 // Sets the attributes given key by key, a key given as null removed, and checks what results whole against the type;
@@ -129,12 +116,11 @@ export function set_entry_attributes(database: SqlDatabase, id: string, changes:
   return write_attributes(database, row.id, checked_attributes(entry_type(row.type), merged));
 }
 
-// Deletes an entry's row with its attributes, links and references, whatever its type.
+// Deletes an entry's row, its attributes with it, and its links and references, whatever its type.
 export function delete_entry_rows(database: SqlDatabase, id: string): void {
   const db = drizzle_of(database);
   db.delete(entry_links).where(or(eq(entry_links.from_id, id), eq(entry_links.to_id, id))).run();
   db.delete(entry_references).where(eq(entry_references.entry_id, id)).run();
-  db.delete(entry_attributes).where(eq(entry_attributes.entry_id, id)).run();
   db.delete(entries).where(eq(entries.id, id)).run();
 }
 
@@ -148,6 +134,7 @@ export function insert_entry(database: SqlDatabase, entry: NewEntry): string {
       type: entry.type,
       title: entry.title,
       body: entry.body,
+      attributes: attributes_json(entry.attributes),
       status: entry.status,
       made_by: entry.made_by,
       rule: entry.rule ?? "",
@@ -161,7 +148,6 @@ export function insert_entry(database: SqlDatabase, entry: NewEntry): string {
       is_fixed: entry.is_fixed ? 1 : 0,
     })
     .run();
-  write_attributes(database, id, entry.attributes);
   return id;
 }
 
@@ -421,11 +407,10 @@ export function decide_entries(database: SqlDatabase, ids: string[], decision: "
 
 // ── Tidying ──────────────────────────────────────────────────────────────────
 
-// Takes away attributes, links and references whose entry no longer exists, such as one removed on another device.
+// Takes away links and references whose entry no longer exists, such as one removed on another device.
 export function remove_dangling(database: SqlDatabase): void {
   const db = drizzle_of(database);
   const ids = db.select({ id: entries.id }).from(entries);
-  db.delete(entry_attributes).where(notInArray(entry_attributes.entry_id, ids)).run();
   db.delete(entry_links).where(or(notInArray(entry_links.from_id, ids), notInArray(entry_links.to_id, ids))).run();
   db.delete(entry_references).where(notInArray(entry_references.entry_id, ids)).run();
 }

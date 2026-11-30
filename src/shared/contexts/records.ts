@@ -428,7 +428,7 @@ export function hand_global_moves_to_ensure_global(database: SqlDatabase): void 
 // `global`, accepted, never retired, with no parent and never archived; every other context with no parent, a parent
 // that is gone, or caught in a cycle that two devices' moves made, under it; and CODEX's own conversations and
 // blueprints in no context held by it. Sync can bring any of these, so this runs on every open and write; the fixed id,
-// the attribute rows' ids and the memberships' keys make every device write the same rows, so sync merges them. It
+// the attributes' keys and the memberships' keys make every device write the same values, so sync merges them. It
 // writes only what is out of place.
 export function ensure_global(database: SqlDatabase): void {
   ensure_fixed_entry(database, { id: global_context_id, type: context_type, title: "Global", attributes: { position: 0, archived: false, notes: "" } });

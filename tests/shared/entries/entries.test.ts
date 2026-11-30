@@ -283,17 +283,28 @@ describe("sync between devices", () => {
     sync_engine.apply_changes(to.database, outgoing.changes);
   }
 
-  it("keeps both devices' changes to different attributes of one entry", () => {
+  it("keeps both devices' changes to different attributes of one entry, each attribute merged on its own by the map column", () => {
     const laptop = start_fixture();
     const server = start_fixture();
     const office = laptop.calls.add_entry("test_place", "Office", "", { city: "Oslo", floors: 2 });
     push(laptop, server);
+    // The attributes column keeps a version per key, not one for the whole object.
+    const cells = (fixture: Fixture) =>
+      (fixture.database.prepare("SELECT column_name FROM sync_cells WHERE table_name = 'entries' AND row_key = ? AND column_name LIKE 'attributes%' ORDER BY column_name").all(office) as { column_name: string }[]).map((cell) => cell.column_name);
+    for (const device of [laptop, server]) expect(cells(device)).toEqual(["attributes:city", "attributes:floors"]);
 
     laptop.calls.change_entry(office, { attributes: { city: "Bergen" } });
     server.calls.change_entry(office, { attributes: { floors: 5 } });
     push(laptop, server);
     push(server, laptop);
     for (const device of [laptop, server]) expect(device.calls.get_entry(office).entry.attributes).toEqual({ city: "Bergen", floors: 5 });
+
+    // A key one device removes goes on the other while the other's change to another key stays.
+    laptop.calls.change_entry(office, { attributes: { floors: null } });
+    server.calls.change_entry(office, { attributes: { city: "Trondheim" } });
+    push(laptop, server);
+    push(server, laptop);
+    for (const device of [laptop, server]) expect(device.calls.get_entry(office).entry.attributes).toEqual({ city: "Trondheim" });
   });
 
   it("carries entries, their links and references, and a removal takes them along on the other device", () => {

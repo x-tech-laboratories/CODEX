@@ -15,18 +15,19 @@ a type can import it. Its own code imports only `src/shared/` helpers and other 
 
 ## The tables
 
-Four synced tables (`schema.ts`).
+Three synced tables (`schema.ts`).
 
 | Table                | Holds                                                                                                                                                       |
 | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `entries`          | An entry's type, title (at most 200 characters), a Markdown body (at most `longest_entry_body`, 2,000 characters), the common columns, `retired_at` and `is_fixed` |
-| `entry_attributes` | One of an entry's attributes: its key and its value as JSON, under the id `<entry id>:<key>`                                                             |
+| `entries`          | An entry's type, title (at most 200 characters), a Markdown body (at most `longest_entry_body`, 2,000 characters), its attributes as one JSON object (`attributes`), the common columns, `retired_at` and `is_fixed` |
 | `entry_links`      | A typed link between two entries (`about`, `related_to`, `part_of`, `depends_on`, `same_as`), an optional label, the common columns, `valid_from` and `valid_until` |
 | `entry_references` | An entry, an item id such as `x-tasks:<id>`, a few words (at most 200 characters) on what the item is to the entry, `found` and `checked_at`           |
 
-- **Attributes are rows**, not a JSON column. Sync merges a row column by column, so a JSON object would lose one
-  device's change when two devices changed different attributes of one entry. The id `<entry id>:<key>` makes two
-  devices setting the same attribute write the same row.
+- **Attributes are one JSON object** in the column `attributes`, declared to sync as a map column
+  (`synced_tables(entries_tables, { map_columns: entries_map_columns })` in `store.ts`). X-App's sync engine keeps a
+  version of each top-level key of a map column and merges each key on its own, so two devices changing different
+  attributes of one entry both keep their change, and a key one removes goes on the other. Keys are written in order,
+  so every device writes the same text.
 - **The body cap** is enforced on every write, so an entry says what items are for and never grows into a copy of them.
 - **A reference** does not need the item to be in `items` or in any context. `found` stays empty until the reference
   check (step 3) looks.
@@ -99,7 +100,8 @@ The caller (`src/shared/caller.ts`) decides, as in [the knowledge graph](the-kno
 | `remove_entry_reference(id)`                         | Removes a reference                                                                                       |
 | `accept_entry_proposals(ids)`, `reject_entry_proposals(ids)` | Page-only                                                                                       |
 
-After every write, attributes, links and references whose entry is gone (such as one removed on another device) go too.
+After every write, links and references whose entry is gone (such as one removed on another device) go too; an
+entry's attributes go with its row.
 
 ## Engines
 
@@ -149,11 +151,20 @@ below the privacy feature, so they rely on the entry being withheld whole from a
 ## History
 
 Entries are one History kind, `entry` (`entries/history.ts`), except contexts, which keep the kind `context` with their
-memberships ([Contexts and items](contexts-and-items.md#history-and-undo)). A version holds the entry's row, its attributes, every
-link touching it and its references. So a removed entry comes back with all of them, each link only while the entry
+memberships ([Contexts and items](contexts-and-items.md#history-and-undo)). A version holds the entry's row with its attributes, every
+link touching it and its references. A version kept while attributes were rows of the old table `entry_attributes`
+holds them beside the row, and is restored with them folded into the column. So a removed entry comes back with all of them, each link only while the entry
 at its other end exists.
 
 ## Sync
 
-The four tables sync as rows like the rest. Two devices changing different attributes of one entry both keep their
-change. A removal on one device takes the entry's attributes, links and references along on the other.
+The three tables sync as rows like the rest, `attributes` key by key as a map column. Two devices changing different
+attributes of one entry both keep their change. A removal on one device takes the entry's attributes, links and
+references along on the other.
+
+## Upgrading
+
+The entries' step `attributes_column` adds the column, copies each entry's rows of `entry_attributes` into it, and drops
+that table; the contexts' step `context_tree_attributes` makes the view `context_tree` read the column. Contexts'
+steps run before the entries', so on a new store the view is made before `entries` exists, which SQLite allows.
+This is tested in `tests/shared/entries/attributes_column.test.ts`.

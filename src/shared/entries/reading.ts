@@ -71,11 +71,11 @@ export function list_entries(database: SqlDatabase, filter: EntryFilter = {}, li
     .orderBy(sql`${entries.changed_at} DESC`, asc(entries.id))
     .limit(checked_limit(limit))
     .all();
-  return as_entries(database, rows);
+  return as_entries(rows);
 }
 
 export function get_entry(database: SqlDatabase, id: string): EntryDetail {
-  const [entry] = as_entries(database, [entry_row(database, id)]) as [Entry];
+  const [entry] = as_entries([entry_row(database, id)]) as [Entry];
   const links = links_touching(database, [entry.id]);
   const others = ends_of(database, links.map((row) => (row.from_id === entry.id ? row.to_id : row.from_id)));
   return {
@@ -107,7 +107,7 @@ export function search_entries(database: SqlDatabase, query: string, type: strin
     .orderBy(sql`${entries.changed_at} DESC`, asc(entries.id))
     .limit(checked_limit(limit))
     .all();
-  return as_entries(database, rows);
+  return as_entries(rows);
 }
 
 // ── Proposals ────────────────────────────────────────────────────────────────
@@ -135,7 +135,7 @@ export function list_entry_proposals(database: SqlDatabase, type: string | null 
   const size = limit === null || limit === undefined ? all.length : Math.max(1, Math.floor(Number(limit)) || 1);
   const page = new Set(all.slice(start, start + size).map((each) => each.id));
   return {
-    entries: as_entries(database, waiting_entries.filter((row) => page.has(row.id))),
+    entries: as_entries(waiting_entries.filter((row) => page.has(row.id))),
     links: waiting_links.filter((link) => page.has(link.id)),
     left: Math.max(0, all.length - start - size),
   };

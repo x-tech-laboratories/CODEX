@@ -29,16 +29,17 @@ rules. Each context is one row of `entries`:
 
 - **The tree is these attributes, not links.** A context's parent is a value on it, so moving one is one write, and
   sync merges it like any other attribute.
-- **Attributes are rows** (`entry_attributes`), so two devices changing different attributes of one context, such as
-  its name on one and its archived flag on the other, both keep their change.
-- **Every attribute may be missing**, as a row not yet synced is, and reads as its default: a context with no parent
+- **Attributes are one map column** (`entries.attributes`), each key merged on its own by sync, so two devices changing
+  different attributes of one context, or its name on one and its archived flag on the other, both keep their change.
+- **Every attribute may be missing**, as a key not yet synced is, and reads as its default: a context with no parent
   reads as under Global.
 - **Entries belong to a context** by an accepted, open `part_of` link to its entry, and may belong to several.
   `list_entries` takes `context_id`, and `include_beneath` for the contexts under it too.
 
 ### Reading the tree
 
-`tree.ts` gives the view `context_tree`, one row per context entry in the columns the tree is read in: `id`,
+`tree.ts` gives the view `context_tree`, one row per context entry, reading its attributes from `entries.attributes`
+with `json_extract`, in the columns the tree is read in: `id`,
 `parent_id`, `name`, `notes`, `position`, `is_archived` and `created_at`. Global's `parent_id` is null, and any other
 context with none reads as under Global. Search's tree, scopes, jobs, blueprints, guidance, the graph, conversations
 and the item calls read contexts through it. Nothing writes to it.
@@ -63,7 +64,7 @@ for a refused call and type, such as `add_entry:context`.
 
 | Table             | Holds                                                                                                                                 |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `entries`, `entry_attributes` | The contexts, as above                                                                                                    |
+| `entries`         | The contexts, as above                                                                                                            |
 | `items`         | One row per thing in another app, keeping only what the collector last said: title, snippet, where it opens, a state and a few facts. |
 | `context_items` | Which contexts hold which items, with a note each, by the context's entry id.                                                        |
 | `context_feeds` | The groups in another app a context follows, such as an X-Tasks tag, by the context's entry id.                                      |
@@ -72,7 +73,7 @@ An item's id is the collector's id plus the source's own id, such as `x-tasks:<t
 devices adding the same item therefore make the same row, and sync merges them.
 
 The migration `context_entries` drops the foreign keys from `context_items` and `context_feeds` to the old `contexts`
-table and makes the view. The old `contexts`, `context_views` and `context_seeds` tables stay in the database, unsynced
+table and makes the view; the step `context_tree_attributes` remakes the view to read the attributes column. The old `contexts`, `context_views` and `context_seeds` tables stay in the database, unsynced
 and unused by the code. The source holds no code that carries their rows over: the owner copies them once with a
 script kept outside the repository, through `import_contexts`. A new store starts with Global alone.
 
@@ -136,8 +137,8 @@ everything, search and the graph cover everything.
 
 Every device converges on one Global, one tree and one membership each, with no cycle:
 
-1. The fixed id makes every device's Global the same entry, merged column by column by the sync engine; its
-   attributes' ids (`global:<key>`) make their rows the same too.
+1. The fixed id makes every device's Global the same entry, merged column by column by the sync engine, and its
+   attributes key by key.
 2. A context with no parent, or whose parent was removed on another device, is put under Global, writing the same
    value, `global`, on every device.
 3. Two devices moving two contexts under each other make a cycle once their changes meet. Every context of the cycle
@@ -159,6 +160,9 @@ A context keeps its History kind, `context`, rather than the entries' kind `entr
 - Moving a card or switching the view leaves no version.
 - Restoring a version puts back the entry, those attributes, the memberships and feeds, and each link that is gone
   while both its ends exist; a link still there is left as it is.
+- Restoring keeps the context's `view` and `card_places` as they are now.
+- A version kept while attributes were rows of `entry_attributes` holds them beside the entry, and is restored with them
+  folded into its attributes.
 - A version kept before contexts were entries, holding only the old `contexts` row, is restored as the entry it now is.
 
 Undo (`policy/undo.ts`) keeps its two kinds, `context` and `entry`: a context change by the assistant is noted and

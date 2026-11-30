@@ -60,5 +60,12 @@ export const migrations: DrizzleMigration[] = [
       "CREATE INDEX `context_items_by_item` ON `context_items` (`item_id`);",
       "-- Contexts are entries of type `context` from here on; the old `contexts`, `context_views` and `context_seeds` tables stay in the database, unused, for the owner's one-off copy.\nCREATE VIEW `context_tree` AS\n  SELECT\n    `entry`.`id` AS `id`,\n    CASE WHEN `entry`.`id` = 'global' THEN NULL\n      ELSE COALESCE((SELECT json_extract(`value`, '$') FROM `entry_attributes` WHERE `id` = `entry`.`id` || ':parent_id'), 'global') END AS `parent_id`,\n    `entry`.`title` AS `name`,\n    COALESCE((SELECT json_extract(`value`, '$') FROM `entry_attributes` WHERE `id` = `entry`.`id` || ':notes'), '') AS `notes`,\n    CAST(COALESCE((SELECT json_extract(`value`, '$') FROM `entry_attributes` WHERE `id` = `entry`.`id` || ':position'), 0) AS REAL) AS `position`,\n    CASE WHEN `entry`.`id` = 'global' THEN 0\n      ELSE COALESCE((SELECT json_extract(`value`, '$') FROM `entry_attributes` WHERE `id` = `entry`.`id` || ':archived'), 0) END AS `is_archived`,\n    `entry`.`created_at` AS `created_at`\n  FROM `entries` AS `entry`\n  WHERE `entry`.`type` = 'context';"
     ]
+  },
+  {
+    "name": "20261130183314_context_tree_attributes",
+    "statements": [
+      "-- The tree reads each context's attributes from the entries' JSON column `attributes`, which replaces the table `entry_attributes`.\nDROP VIEW IF EXISTS `context_tree`;",
+      "CREATE VIEW `context_tree` AS\n  SELECT\n    `entry`.`id` AS `id`,\n    CASE WHEN `entry`.`id` = 'global' THEN NULL\n      ELSE COALESCE(json_extract(`entry`.`attributes`, '$.parent_id'), 'global') END AS `parent_id`,\n    `entry`.`title` AS `name`,\n    COALESCE(json_extract(`entry`.`attributes`, '$.notes'), '') AS `notes`,\n    CAST(COALESCE(json_extract(`entry`.`attributes`, '$.position'), 0) AS REAL) AS `position`,\n    CASE WHEN `entry`.`id` = 'global' THEN 0\n      ELSE COALESCE(json_extract(`entry`.`attributes`, '$.archived'), 0) END AS `is_archived`,\n    `entry`.`created_at` AS `created_at`\n  FROM `entries` AS `entry`\n  WHERE `entry`.`type` = 'context';"
+    ]
   }
 ];

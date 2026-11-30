@@ -19,7 +19,7 @@ outside it. Where this doc and [doc 4](4-merge-with-x-context.md) disagree, this
 | Guidance, blueprints and interests                        | types of entry                                                                                   |
 | Past conversations                                        | stay items, distilled into entries                                                               |
 | Who writes entries                                        | the assistant, as needed, each write a change under the action policy at the level the user set  |
-| How attributes are kept                                   | as rows of their own, so sync keeps two devices' changes to different attributes                 |
+| How attributes are kept                                   | one JSON map column on `entries`, which X-App's sync merges key by key (first built as rows on a wrong reading of sync, switched 2026-11-30) |
 | Where contexts come in the order of work                  | step 2, straight after the store                                                                 |
 | How "nothing about items" is kept true                    | the boundary stated in every prompt that writes entries, and a check that flags restatement      |
 | Contexts                                                  | a type of entry, the tree kept as attributes                                                     |
