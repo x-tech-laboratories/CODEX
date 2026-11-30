@@ -6,6 +6,10 @@ Order and status of the assistant's work. The harness's own roadmap, including t
 
 X-Context was a separate application whose code became CODEX's skeleton on 2026-11-26; its repository no longer exists. Doc 4, "Order of work", comes first from 2026-11-26. The mail work below is frozen: mail moves to an application of its own (doc 4, decision 9).
 
+## Long term memory
+
+[Doc 5](5-long-term-memory.md), decided 2026-11-30 and not yet built: everything CODEX keeps becomes a typed, linked entry, and items stay out of memory and off the graph. Its "Order of work" comes before what is left of doc 4.
+
 ## Background runs: from the first assistant chat
 
 Three ideas from the first design chat that the merged store does not have yet (2026-11-30, [first assistant chat review](done/research-first-assistant-chat.md)). They build on the jobs runner (doc 1, "Jobs and background runs"). Item 2 is built; 1 and 3 are not started.
