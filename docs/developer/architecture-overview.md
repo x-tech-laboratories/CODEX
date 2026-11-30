@@ -29,50 +29,7 @@ Two rules shape everything else:
 
 ## The big picture
 
-```mermaid
-flowchart TB
-  subgraph Clients["Ways in"]
-    Browser["Browser"]
-    Window["Desktop window<br/>(Electron)"]
-    Programs["Other programs<br/>REST · OpenAPI · MCP · item calls"]
-    TB["X-Mail Thunderbird add-on"]
-  end
-
-  subgraph Hosts["Hosts (X-App base app, one define_app)"]
-    Server["Web server<br/>src/server"]
-    Daemon["Desktop daemon<br/>src/daemon"]
-  end
-
-  subgraph Core["CODEX store (src/shared)"]
-    Data["Contexts · items · History"]
-    Knowledge["Search index · knowledge graph · guidance"]
-    Assistant["Conversations · engines · action policy<br/>blueprints · jobs · maintenance · Inbox<br/>mood · interests"]
-    PluginHost["Plugin host<br/>collectors · engines · embedders · tools · MCP"]
-  end
-
-  subgraph Outside["Outside world"]
-    Apps["Apps read by collectors<br/>X-Tasks · Trilium · Files · Firefox · any X-app"]
-    Models["Model endpoints<br/>Anthropic · OpenAI-compatible · SmartHarness"]
-    Embed["Embedding endpoint"]
-    MCPS["MCP servers · Web (SearXNG, public pages)"]
-  end
-
-  Peers[("Paired devices and server<br/>X-App sync_peer")]
-
-  Browser --> Server
-  Window --> Daemon
-  Programs --> Server
-  Programs --> Daemon
-  TB --> Server
-  Server --> Core
-  Daemon --> Core
-  PluginHost --> Apps
-  PluginHost --> Models
-  PluginHost --> Embed
-  PluginHost --> MCPS
-  Server <-.-> Peers
-  Daemon <-.-> Peers
-```
+![The big picture: ways in, the hosts, the CODEX store and the outside world](../diagrams/big-picture.png)
 
 ## Hosts and runtime
 
@@ -147,33 +104,7 @@ the plugins folder (`plugins_folder` on the server, `plugins/` in the desktop pr
 
 ## How a reply runs
 
-```mermaid
-sequenceDiagram
-  participant U as User (pane)
-  participant C as conversations
-  participant G as guidance + blueprints
-  participant P as privacy
-  participant E as engine
-  participant T as tools / store calls
-  participant Po as policy
-  participant I as Inbox
-
-  U->>C: send_message
-  C->>G: instructions, matching blueprints
-  C->>P: screen sources for this engine
-  C->>E: run (fitted to context size)
-  loop each tool call
-    E->>T: read call (runs at once)
-    T-->>P: fence outside text, mark run as tainted
-    E->>Po: change call
-    alt level allows and run not tainted
-      Po->>T: run change (undoable via History)
-    else
-      Po->>I: proposal card waits
-    end
-  end
-  E-->>U: streamed reply, thinking, tool rows
-```
+![How a reply runs, from send_message through the engine, policy and Inbox](../diagrams/reply-sequence.png)
 
 Key points: an engine never touches the store directly; every tool call goes back through the run. Results from a
 source not marked for hosted engines are withheld from hosted ones. Once a run has read outside text, every change it
