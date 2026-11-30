@@ -282,7 +282,7 @@ export async function start_run(database: SqlDatabase, context_id: string | null
   });
   const request = { instructions: instructions.value, ...(with_specialists ? { instructions_with_specialists: with_specialists } : {}), conversation: replayed.turns, tools, ...(options.limits ? { limits: { max_rounds: options.limits.max_rounds } } : {}) };
   // With Plan first on, a conversation's reply plans the message and runs the plan's steps as fresh calls of the engine.
-  const plan_first = presence === "conversation" && !isolated && !options.tools && read_setting(database, plan_first_setting) === true;
+  const plan_first = presence === "conversation" && !isolated && !options.tools && read_setting(database, plan_first_setting) !== false;
   const today = new Date().toISOString().slice(0, 10);
   const engine = plan_first
     ? plan_engine(found.running, {

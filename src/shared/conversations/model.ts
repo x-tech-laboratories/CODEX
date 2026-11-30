@@ -80,7 +80,7 @@ export function reply_parts(text: string, calls: ToolCallRecord[], thinking: Thi
 // The setting that keeps a reasoning model's thinking with each reply; off, it still shows while it streams.
 export const keep_thinking_setting = "keep_thinking";
 
-// Whether a conversation's reply plans the message first and runs the plan's steps as fresh calls; off unless true.
+// Whether a conversation's reply plans the message first and runs the plan's steps as fresh calls; on unless false.
 export const plan_first_setting = "plan_first";
 
 // What joins an ask's call id and its specialist's call's into the id path that names the latter, such as o1/specialist_2.

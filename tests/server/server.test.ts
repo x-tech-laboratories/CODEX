@@ -261,7 +261,8 @@ describe("server", () => {
     await wait_for_runs();
 
     const pieces = [...seen.matchAll(/event: conversation\ndata: (.+)/g)].map((match) => JSON.parse(match[1]!) as { type: string; text?: string });
-    expect(pieces.map((piece) => piece.type)).toEqual(["started", "text", "text", "finished"]);
+    // The echo engine writes no plan, so the reply notes that and answers through the engine's own loop.
+    expect(pieces.map((piece) => piece.type)).toEqual(["started", "notice", "text", "text", "finished"]);
     expect(pieces.filter((piece) => piece.type === "text").map((piece) => piece.text).join("")).toBe("You said hi");
     const conversation = (await signed({ method: "POST", url: "/api/call/get_conversation", payload: [conversation_id] })).json() as { messages: { text: string; engine: string }[] };
     expect(conversation.messages.map((message) => [message.text, message.engine])).toEqual([

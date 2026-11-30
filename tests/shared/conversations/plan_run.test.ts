@@ -80,9 +80,7 @@ function scripted(fixture: Fixture, script: Script): Record<Role, EngineRequest[
 }
 
 function plan_first(): Fixture {
-  const fixture = start_fixture();
-  fixture.calls.set_setting(plan_first_setting, true);
-  return fixture;
+  return start_fixture({ plan_first: true });
 }
 
 async function send(fixture: Fixture, text: string, conversation_id?: string): Promise<string> {
@@ -100,9 +98,20 @@ const list_contexts = { id: "found", agent: "contexts", task: "List the user's c
 // ── Runs ─────────────────────────────────────────────────────────────────────
 
 describe("a plan-first reply", () => {
-  it("is off unless the setting is on, leaving the engine's own loop", async () => {
+  it("is on in a new store", async () => {
+    const fixture = start_fixture({ plan_first: "default" });
+    const seen = scripted(fixture, { plans: [{ steps: [{ id: "reply", answer: "Say hello." }] }] });
+    await send(fixture, "Hello");
+
+    expect(fixture.calls.get_settings()[plan_first_setting]).toBe(true);
+    expect(seen.planner).toHaveLength(1);
+    expect(seen.loop).toHaveLength(0);
+  });
+
+  it("leaves the engine's own loop when the setting is off", async () => {
     const fixture = start_fixture();
     const seen = scripted(fixture, { plans: [] });
+    expect(fixture.calls.get_settings()[plan_first_setting]).toBe(false);
     await send(fixture, "Hello");
 
     expect(seen.planner).toHaveLength(0);
