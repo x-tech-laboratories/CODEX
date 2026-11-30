@@ -1,0 +1,174 @@
+# Engines
+
+[How CODEX is put together](../architecture.md) › [The assistant](assistant.md)
+
+An engine is a plugin that turns a conversation and a set of tools into a streamed reply. It never touches the store,
+MCP or the settings itself: every tool call goes back through CODEX.
+
+**Code:** `src/shared/engines/engine.ts`, `src/shared/engines/direct.ts`, `src/shared/engines/fitting.ts`,
+`src/shared/engines/store.ts`, `src/server/engines/`, `src/web/engines/`
+
+```mermaid
+flowchart LR
+  Run["Run"] -- "request: instructions,<br/>turns, tools" --> Fit["fitting.ts<br/>fit to context"]
+  Fit --> Engine["engine.run"]
+  Engine -- "events" --> Run
+  Engine -- "call(name, args)" --> Run
+  Engine --> Direct["direct loop<br/>codex.anthropic · codex.openai"]
+  Engine --> SH["codex.smartharness"]
+  Direct --> Endpoint[("Model endpoint")]
+  SH --> Endpoint
+```
+
+## The engine contract
+
+An engine is an X-App plugin providing an `engine`, beside the collectors in the same plugin host. It has a label, a
+`model()`, and `run(request, signal)`, which gives back an async iterable of events.
+
+| Event             | What it carries                                                                            |
+| ----------------- | ------------------------------------------------------------------------------------------ |
+| text              | the reply's words                                                                          |
+| reasoning         | a reasoning model's thinking: shown while it streams, kept with the reply, never sent back |
+| notice            | a note for the user, such as their message shortened to fit                                |
+| tool call started | the call                                                                                   |
+| tool result       | its result                                                                                 |
+| usage             | what the request cost                                                                      |
+| done              | the final text                                                                             |
+| error             | a plain message, with the raw `detail` behind it                                         |
+
+The request holds:
+
+- CODEX's instructions;
+- the conversation so far, as user and assistant turns;
+- the tools: their definitions, a `core` set of the same calls for a small context, and a `call(name, args)`.
+
+An engine may run its own tool loop, as long as every tool call goes through that `call`. The `engine` setting names
+the one that answers, by the id it is provided under.
+
+## The bundled engines
+
+Both bundled engines (`src/server/engines/`) run on one direct loop (`src/shared/engines/direct.ts`), ported from the
+pre-merge assistant. The loop:
+
+- streams each round;
+- gives up after 20 rounds, with a last round offered no tools;
+- fails a reply that repeats itself.
+
+| Engine              | Reaches                          | Notes                                                                                                      |
+| ------------------- | -------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `codex.anthropic` | Claude, through the official SDK | never sends a temperature; never asks for thinking, so streams no reasoning; turns a refusal into an error |
+| `codex.openai`    | any OpenAI-compatible endpoint   | streams a reasoning model's `reasoning_content` as reasoning                                             |
+
+Each plugin's settings hold its model, context size, the tools offered and an API key command. The command's first
+line of output is the key; it is read for each run and kept nowhere. The engines need Node, so they are bundled where
+the store runs, by `load_collectors`, and never in the page.
+
+## Fitting a request into the context
+
+`src/shared/engines/fitting.ts` runs before every round.
+
+**The room for the conversation** is the context size, less:
+
+- the instructions;
+- the tool definitions as sent;
+- a reserve for the reply: the most wanted, 4,096 tokens, or a quarter of the context, never under 512;
+- a margin: 5%, at least 256 tokens.
+
+**Estimating tokens:**
+
+- 2.5 characters a token until the engine reports what a request cost.
+- From then on, the estimate follows what that engine, endpoint and model report: a smaller ratio is taken at once, a
+  larger one moves it halfway, and it is used at 92% of the ratio so followed.
+- A request refused as too large counts at 90% of what it measured (or a quarter fewer characters a token when the
+  engine does not say), so it is fitted tighter at once and loosens again as reports show room.
+- The estimate is kept in memory while the store runs. Engine settings are the user's alone, so it is not written
+  there.
+
+**When the conversation does not fit,** these steps are taken in order until it does:
+
+1. Tool results of earlier rounds are blanked, oldest first. Each becomes a line naming its tool and call id and, when
+   `read_tool_result` is offered, how to read it again with that tool.
+2. Over-long earlier messages are shortened in their middle, longest first and alike, each keeping at least 1,500
+   characters, with the same marker.
+3. Whole turns go, oldest first, with one line added to the instructions saying so.
+4. The latest round's tool results go.
+5. The newest user message is shortened in its middle, with a marker saying how much, for that request alone.
+
+The reply asked for is the most wanted, capped by what is left.
+
+**When nothing is sent:** below 512 tokens left, or when the newest message would keep under 200 characters. The user
+is told to raise the context size or start a new conversation.
+
+**When the engine still refuses:** a request refused as too large is fitted again once, with the size the engine
+counted (or a quarter fewer characters a token). The loop tells the user, as notices, what was shortened and what was
+left out. The stored messages never change, so an over-long message cannot keep a conversation failing.
+
+## Tools offered: the core set
+
+The engine offers the core set (`core_tools` in `policy.ts`) when either:
+
+- every offered call's definition and the instructions would take half the context or more (estimated as
+  `fitting.ts` does); or
+- the plugin's **Tools offered** is **Core set**.
+
+Otherwise it offers every offered call. The core set holds, each with a one-line description and its fields'
+descriptions left out:
+
+- the four reads `list_contexts`, `get_context`, `get_item`, `search_index`;
+- the source reads `search_collector` and `get_source_item`;
+- `add_item` and seven other changes;
+- the graph's reads `get_node_links` and `list_graph_proposals`, and its three proposing calls;
+- `get_blueprint` and the blueprints' two proposing calls;
+- `propose_interest` and `set_mood`.
+
+The core set is the same calls under the same policy. A test holds it to a written list, as it does the whole set.
+
+## Failures
+
+`src/server/engines/errors.ts`, on X-App's `explain_endpoint_failure`, puts failures in plain words, with the raw text
+as `detail` shown under Details:
+
+- an endpoint that cannot be reached or does not answer in time (named by host and port only);
+- a request too large;
+- an unknown model;
+- a refused key;
+- rate limiting;
+- a key command that failed (never what it printed);
+- a reply cut off at its limit, or one that spent it all thinking;
+- anything else: the engine could not answer, with the raw text behind Details.
+
+Text shaped like an API key, and the key itself, never reach a message.
+
+## Choosing the model
+
+The `engines` feature (`src/shared/engines/store.ts`) has no tables. An `Engine` may give `list_models(signal)`, which
+`codex.openai` and `codex.smartharness` do with X-App's `list_endpoint_models` (`endpoint_models`):
+
+- `GET <endpoint>/models` (OpenAI's own when the endpoint is empty);
+- the key read as for a run (`plugin_key`) and sent only as a bearer token;
+- five seconds at most, at most 500 ids.
+
+Each model keeps a `state` when the server says one: a llama.cpp router's `status` (`{ value: "loaded" | "loading" | "unloaded" | "failed" }`, or a plain word), or a `loaded` switch; empty otherwise.
+
+Any failure gives an empty list with a plain `problem` naming the endpoint by host and port, never the key: unreachable,
+a refused key, another status, an answer not `{ data: [{ id }] }`, an empty list, or a key command that fails.
+
+| Call                                   | What it does                                         | Notes                                                                                                                                                                  |
+| -------------------------------------- | ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `list_engine_models(plugin_id)`      | the list, with the model in use and the declared one | open to tokens like `get_assistant_status`; no engine is offered it                                                                                                  |
+| `set_engine_model(plugin_id, model)` | sets the model: one line of at most 200 characters   | page-only; kept in the engine's synced settings for the user's own engine, or on this device for a declared one (see [Declared configuration](declared-configuration.md)) |
+
+The page writes the user's own engine's model through its plugin host (`choose_model`), as every other plugin
+setting, so the records it writes whole keep it.
+
+**On the page:**
+
+- Settings shows the engines' rows with `EngineSettings` (`src/web/engines/`), laid out as X-App `PluginSettings` but
+  with Model as an X-App `ComboField` over the list, kept on Enter, a pick or leaving the field.
+- A declared engine's row shows its model the same way, with a button back to the declared one.
+- The pane's head (`PaneModel`) shows a compact `Select` of the list beside the engine when there is one, and the model
+  as text when not.
+- While the chosen model is listed as not loaded (or was just chosen where the server does not say), the head says the
+  first reply may take a minute or more to load it.
+- The list is asked when the model changes and when a reply ends, not on every change.
+- Each kept answer records its engine and model, which the transcript shows under it.

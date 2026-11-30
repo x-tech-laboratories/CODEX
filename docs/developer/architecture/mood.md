@@ -1,0 +1,84 @@
+# Mood
+
+[How CODEX is put together](../architecture.md) › [The assistant](assistant.md)
+
+The face shows a mood that fades over time. A reply can set it, dates the user lists set it, and background events
+nudge it. It can colour the tone of replies, but never changes what the assistant decides, offers or sends.
+
+**Code:** `src/shared/mood/` (`mood.ts`), `engine_tools`, `src/web/mood/MoodSettings.tsx`.
+
+```mermaid
+flowchart LR
+  Reply["set_mood<br/>(strength 1)"] --> Stored["mood.current"]
+  Event["Events<br/>(0.4)"] --> Stored
+  Stored --> Fade["Fades to half<br/>each 60 min"]
+  Dates["Listed date<br/>(0.9)"] --> InForce{"Stronger wins;<br/>under 0.25 neutral"}
+  Fade --> InForce
+  InForce --> Face["The face"]
+  InForce --> Tone["Tone line in<br/>instructions"]
+```
+
+## The record
+
+One record in the synced setting `mood.current`:
+
+| Field                           | Means                                                  |
+| ------------------------------- | ------------------------------------------------------ |
+| `mood`                        | neutral, happy, celebrating, sad, curious or concerned |
+| `strength`                    | how strong it is                                       |
+| `reason`                      | why                                                    |
+| `set_at`                      | when it was set                                        |
+| `by`                          | the engine, a date or an event                         |
+| `conversation_id`, `run_id` | where it was set                                       |
+| `sources`                     | the sources read when it was set                       |
+
+- Only CODEX's code writes it (`mood.ts`).
+- `mood.enabled`, `mood.tone`, `mood.dates` and `mood.current` are all in `user_only_settings`, so no token or MCP
+  client writes them and only the user's devices sync them.
+
+## The mood in force
+
+- `record_in_force` fades the stored record to half each `half_life_minutes` (60).
+- It sets that beside today's date mood (`date_mood`): a listed month and day gives celebrating, or sad for a
+  `remember` date, at 0.9 all day. The stronger wins; under 0.25 is neutral.
+- `get_mood` gives that as `MoodState`, neutral while the mood is off.
+- `list_mood_dates` reads the dates; the page-only `set_mood_dates` checks and replaces them.
+
+## What sets it
+
+| Set by                                                                                           | Mood                                        | Strength     | How                                                                                |
+| ------------------------------------------------------------------------------------------------ | ------------------------------------------- | ------------ | ---------------------------------------------------------------------------------- |
+| a reply's `set_mood(mood, reason)` tool                                                        | any                                         | 1            | writes an `engine` record with the conversation, run and the sources read so far |
+| a listed date                                                                                    | celebrating, or sad for a `remember` date | 0.9, all day | `date_mood`                                                                      |
+| a maintenance run failing                                                                        | concerned                                   | 0.4          | `note_event_mood`, from the maintenance loop                                     |
+| Links from rules, Similar items, Tidy the graph or Suggest links applying or proposing something | curious                                     | 0.4          | `note_event_mood`, from the maintenance loop                                     |
+| a job's run ending in an error                                                                   | concerned                                   | 0.4          | `note_event_mood`, from the jobs' runner                                         |
+| a research run saving a finding                                                                  | curious                                     | mild         | `note_finding_mood`, from the maintenance loop ([Curiosity](curiosity.md))          |
+
+- `engine_tools` offers `set_mood` to every run but one with a narrower `only`, and it is in the core set.
+- It is handled in the run itself rather than as a store call, so no program can call it.
+- The call is kept with the reply as `ran`, with no level, proposal or undo.
+- When a reply ends, `settle_reply_mood` gives a mood it set the sources the whole reply read, and ends a sad or
+  celebrating mood an earlier reply in that conversation set.
+- `note_event_mood` writes its `event` record only when the mood in force is no stronger.
+
+## In a run's instructions
+
+While the mood is on, `mood_part` adds:
+
+1. Two lines of rules: a mood is a display, never a feeling claimed; it never changes a fact or an assessment, never
+   flatters, never asks for attention, never blames the user, and is never a reason given to do something.
+2. While `mood.tone` is on and the mood is not neutral: "Your mood right now is X; let it colour your tone only. Why:"
+   and the reason, fenced when it carries sources.
+
+- Its sources join the instructions' sources, so they taint the run and reach the hosted log like any other.
+- A hosted engine a source may not reach is told neither the mood nor why, and the log counts it withheld.
+- The identity lines always say that agreeing with the user is not a mood.
+
+## What holds it apart
+
+- Nothing in `src/shared/mood/` imports the policy, the jobs, the Inbox, runs or a notifier; a test holds its imports
+  to a list.
+- The tool list and `decide()` are tested unchanged under every mood.
+- The Mood section under Settings → Assistant (`src/web/mood/MoodSettings.tsx`) has the two switches, the mood now and
+  the dates.

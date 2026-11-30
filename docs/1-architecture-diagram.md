@@ -1,6 +1,6 @@
 # CODEX: modules and how they interact
 
-Drawn from `docs/1-architecture.md` and `src/` as of 2026-11-28, after CODEX moved onto X-App's base app.
+Drawn from `docs/developer/architecture.md` and `src/` as of 2026-11-28, after CODEX moved onto X-App's base app.
 
 ## 1. Hosts and the store
 
