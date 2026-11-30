@@ -10,8 +10,8 @@ which parts are built; until a part is, the page for that part describes the cod
 
 Memory has two halves:
 
-- **Short term memory** is the context of the current task, plan and conversation ([Conversations and
-  runs](conversations-and-runs.md)).
+- **Short term memory** is what a mode holds while it works: the global conversation, or an action's goal, plan and
+  results ([Modes and the loop](modes.md)).
 - **Long term memory** (LTM) is everything CODEX knows between conversations, and the subject of this page.
 
 ## Entries and items
@@ -54,7 +54,7 @@ in the next open conversation, or with a notification from the background.
 | ------------- | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
 | `context`   | a project or area in the tree rooted at Global; its body says its purpose | parent, position, archived; the tree is these attributes, not links; Global has a fixed id     | [Contexts and items](contexts-and-items.md)             |
 | `memory`    | meta information about items, as in the example                        | none beyond the common ones                                                                    |                                                         |
-| `entity`    | a person, organisation, topic, place or other thing                    | kind, other names                                                                              | [The knowledge graph](the-knowledge-graph.md)           |
+| `entity`    | a person, organisation, topic, place or other thing                    | kind, other names, and the moods it carries with their strengths ([Mood](mood.md))                                                                              | [The knowledge graph](the-knowledge-graph.md)           |
 | `guidance`  | how the assistant should work, and the conventions the user keeps      | its kind (instruction or convention); what it applies to: a context (Global for everywhere), linking, or a plugin | [Guidance](guidance.md)                                 |
 | `blueprint` | a workflow the user taught                                             | applies when, steps, retired                                                                   | [Blueprints](blueprints.md)                             |
 | `interest`  | a topic the assistant reads about                                      | reason, state, researched at                                                                   | [Curiosity](curiosity.md)                               |
@@ -165,17 +165,20 @@ not entries.
 ## Filling LTM
 
 1. **In conversation.** The assistant writes or updates entries as the user tells it things.
-2. **Conversation summaries.** A maintenance job distils a conversation that has gone quiet into a `summary`, and
-   proposes new or changed `memory` and `entity` entries from it.
-3. **Background questions.** A maintenance job finds items no entry references, groups them by context, similarity and
-   what their app says of their structure, and asks the user what a group is for, for example "These six tasks and two
-   notes look related. What are they for?". The answer becomes an entry referencing them. It asks only when no
-   conversation is active, one question at a time and a few a day, in the Inbox and at the opening of the next
-   conversation.
+2. **Conversation summaries.** A maintenance job distils an action conversation that has ended or gone quiet into a
+   `summary`, and proposes new or changed `memory` and `entity` entries from it. The one global conversation is never
+   summarised whole: it updates memory as it goes.
+3. **Background questions.** In background mode a maintenance job finds items no entry references, groups them by
+   context, similarity and what their app says of their structure, and floats a question for the next open
+   conversation, for example "These six tasks and two notes look related. What are they for?". The answer becomes an
+   entry referencing them.
 4. **Reference checks.** A maintenance job checks that each referenced item still exists, and flags the entry when one
    does not.
 5. **Restatement checks.** A maintenance job compares an entry with the items it references and flags one that repeats
    their content, state or dates, for the user to trim.
+6. **Review.** Background mode goes back over entries: it prunes what is stale or wrong, merges two that say the same,
+   links what belongs together, and researches what is missing, each a write under the action policy. What it changed
+   is floated, so the user hears of it in the next open conversation.
 
 ## The graph and the page
 

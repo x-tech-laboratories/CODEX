@@ -44,21 +44,18 @@ Each step is a pull request that leaves the app working.
 
 Gaps found in the design on 2026-11-30, for the owner to action. The owner is holding them; none is decided. Each keeps
 its number (D1 to D4 and D17 were decided the same day and are in the architecture; D16 was settled by moving the plan
-here). Remove a row when it is settled and write the outcome into the architecture.
+here; D5, D8 and D9 were settled by the modes, below). Remove a row when it is settled and write the outcome into the architecture.
 
 #### Design gaps
 
 | #   | Deficiency                                                                                                                                                                                                                                         | Proposal                                                                                                                                                                              |
 | --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| D5  | **Nothing carries "tell the user at the next conversation".** The example job needs it, and so do the background questions. Short term memory, which would hold it, is not designed.                                                                | A small queue of things waiting to be said, shown in the Inbox and opened with the next conversation. Design it with short term memory.                                                |
 | D6  | **References only work for apps with a collector.** `x-tasks:<id>` is a collector's id. Apps reached only as MCP servers (X-Fitness, X-Budget and others) have no agreed id, no way to check a reference, and no way to open it.                  | Make the X-Tech item calls the requirement for an app to be referenced and checked; mark a reference to any other app as unchecked.                                                    |
 | D7  | **Event triggers and reference checks need the item refreshed, but a referenced item need not be kept.** Whether refresh covers an item held in no context was not checked. Events also arrive only as often as refresh runs.                       | Refresh every referenced item, kept or not, and say plainly that an event is seen at the next refresh.                                                                                 |
-| D8  | **Entries go stale and nothing notices.** Only missing references are checked. An entry can stay wrong for years, and two entries can say opposite things.                                                                                           | A "last confirmed" date on each entry, a review job that asks about old ones, and a link type for one entry replacing another.                                                         |
-| D9  | **Duplicate entries.** Entities are joined by `same_as`; nothing proposes merging two `memory` entries about the same thing.                                                                                                                    | Before adding, search for a like entry and change it instead; propose merges of near-identical ones.                                                                                   |
-| D10 | **The background questions have no limit on what they ask about.** Mail and bookmarks give thousands of items no entry references. There is no way to answer "never ask about these".                                                                | Rank groups by recent use, let a collector or context be left out, and keep a "not worth remembering" answer so the group is not asked again.                                          |
-| D11 | **Privacy of entries.** An entry carries the sources its writer read, so under a hosted engine most of memory may be withheld; and the `user` entry is in every run's instructions, hosted or not.                                                  | Decide per type whether an accepted entry keeps its sources (an accepted blueprint clears them today), and whether the `user` entry may go to a hosted engine.                       |
-| D12 | **Standing knowledge grows without a bound.** The context tree with a line each, plus recalled entries, must fit a small local model's window.                                                                                                       | Give each part a budget, and cut the tree to the open context's branch when it is over.                                                                                                |
-| D13 | **Summaries of every conversation.** Each job keeps a conversation of its own, and many conversations settle nothing.                                                                                                                                | Summarise only conversations the user took part in, and skip one that produced no decision or fact.                                                                                    |
+| D10 | **The background questions have no limit on what they ask about.** They are now floated to the next open conversation, but mail and bookmarks still give thousands of items no entry references, and there is no way to answer "never ask about these". | Rank groups by recent use, let a collector or context be left out, and keep a "not worth remembering" answer so the group is not asked again. |
+| D11 | **Privacy of entries.** An entry carries the sources its writer read, so under a hosted engine most of memory may be withheld; and the `user` entry is in every run's instructions, hosted or not. Research may now read long term memory under the user's permissions, which are not designed. | Decide per type whether an accepted entry keeps its sources, whether the `user` entry may go to a hosted engine, and how fine the research permission is: per entry, per type, per context, or one switch. |
+| D12 | **Standing knowledge grows without a bound.** Each mode has its own instructions and access to memory, but none has a budget yet, and the context tree with a line each must fit a small local model's window. | Give each mode a budget for each part, and cut the tree to the open context's branch when it is over. |
+| D13 | **Summaries of action conversations.** The global conversation is not summarised, but each job keeps a conversation of its own, and many action conversations settle nothing. | Summarise only conversations the user took part in, and skip one that produced no decision or fact. |
 | D14 | **The page is not designed.** Nothing says how the user reads, writes and corrects entries, or how a context's page shows them beside its items.                                                                                                     | A design pass against the Design Guidelines before step 3, since `memory` is the first type the user will edit.                                                                     |
 | D15 | **No measure of whether recall works.** Widening recall to every type is the riskiest change for answer quality, and nothing records what a good recall is.                                                                                          | A small recorded set of questions with the entries each should bring in, run before and after step 3.                                                                                  |
 
@@ -68,7 +65,64 @@ here). Remove a row when it is settled and write the outcome into the architectu
 | --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | D18 | **The one-off migration script is untested and unversioned.** It runs once against the only database, while other devices may still sync the old tables.                 | Back up first, update every device before running it, try it on a copy, and keep the script with the backup.               |
 | D19 | **The long term memory page has no drawing**, unlike the other architecture pages.                                                                                                        | A draw.io drawing of entries, links, references and items, exported to PNG.                                                |
-| D20 | **Names collide.** `memory` is a type inside long term memory, and "context" means both an entry type and what short term memory holds.                              | Rename when short term memory is designed.                                                                                 |
+| D20 | **Names collide.** `memory` is a type inside long term memory, and "context" means an entry type, what short term memory holds, and the global conversation's own context. | Rename when the modes are built. |
+
+## Modes and the loop
+
+Decided by the owner on 2026-11-30, from the notes `context-modes.md` and `agentic-loop-idea.md`. The architecture is
+[Modes and the loop](developer/architecture/modes.md). It comes after long term memory's steps, and before any other
+work on short term memory or the open questions above.
+
+### Decisions
+
+| Question                                             | Decision                                                                                                                                  |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| The modes                                            | background, open conversation and action, each with its own behaviour, memory access and instructions                                     |
+| How a mode is chosen                                 | by the user in the page, or by activity: the window in front, the time since the user's last input, or both, as the user sets and the host has; the idle time is the user's to set |
+| Open conversation                                    | one global conversation                                                                                                                   |
+| A context's conversations                            | action mode, one for one piece of work, like a session in a coding assistant                                                              |
+| Recent events and what was floated                   | kept outside long term memory                                                                                                             |
+| Background research                                  | may read long term memory; the model is guided not to reveal what is sensitive; the user permits which entries, or none                   |
+| Whether background mode acts                         | no: acting is changing something outside CODEX or sending anything out; a permission for it may be looked at again later                  |
+| What background mode may change                      | what is inside CODEX: entries of every type under the action policy, and what is floated; updating long term memory is not acting          |
+| The sandbox                                          | for tools the model writes itself and plugins that run code; a call to another app has nothing to sandbox                                 |
+| Mood                                                 | background research can set it; an entity may carry moods with strengths, and the mood shown compounds those relevant to the conversation, weighted by relevance and fading with time |
+| The loop                                             | think and plan, act, observe and review, repeated until the goal is met or attempts run out, verified throughout; used in every mode where it keeps conversation smooth, with steps dropped by mode otherwise |
+
+### What exists already
+
+| Part of the design                         | What runs today                                                                                              |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| Action mode's plan                         | plan-first runs: a plan the harness parses and executes, with a task list ("Planning", below)                |
+| Permission checked by the harness          | the action policy and its levels                                                                             |
+| A summary keeping the useful part of output | specialists, which answer the orchestrator in place of raw tool output; rolling compaction                   |
+| Background work, one device, giving way    | jobs and maintenance                                                                                         |
+| The window in front                        | the desktop daemon is told it, for notifications                                                             |
+| Mood                                       | one stored record that fades, set by replies, dates and events                                               |
+
+### Order of work
+
+Not started. Each step is a pull request that leaves the app working.
+
+1. The mode as a thing a run has: chosen by the page or by activity, with instructions and memory access for each;
+   settings for the idle time and for which signal to go by.
+2. The one global conversation, and Global's existing conversations moved under it or into contexts.
+3. The log of recent events and the queue of floated things; open conversation bringing up what was floated.
+4. Background mode held to not acting: its runs offered no call that changes another app or sends anything out, and
+   every call that changes what is inside CODEX.
+5. Background review of memory: pruning, merging, linking and adding, each floated.
+6. Research reading long term memory under the user's permissions.
+7. The loop's goal, verification and attempts in action mode, on top of plan-first runs; then in the other modes.
+8. Moods as attributes of entities, and the shown mood compounded from them.
+
+### Open questions
+
+For the owner. Neither is decided (M1, M3, M4, M6 and M7 were decided 2026-11-30 and are in the architecture).
+
+| #   | Question                                                                                                                                                                                                 | Proposal                                                                                                                                                                              |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| M2  | **Which steps each mode drops.** The loop is meant for every mode if conversation stays smooth.                                                                                                          | Open conversation: think, an optional read or write of memory, reply; no plan and no verification unless it starts an action. Background: no step that acts. Action: the whole loop. |
+| M5  | **Where the loop lives.** CODEX's own runs and the SmartHarness engine each have a loop.                                                                                                                 | CODEX's harness owns the loop and the engine answers single calls, as plan-first runs do now.                                                                                         |
 
 ## Background runs: from the first assistant chat
 

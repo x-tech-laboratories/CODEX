@@ -94,4 +94,5 @@ the user asks.
 How this part sits in [long term memory](long-term-memory.md). Until [the roadmap](../../3-roadmap.md)'s step for it is built, the rest of this page describes the code that still runs.
 
 - An interest is an entry of type `interest`, with its reason, state and when it was last researched as attributes.
+- Research may read long term memory: the model is guided not to reveal what is sensitive, and the user's permissions say which entries research may use, or that it may use none.
 - A finding is an item: it is text from the web, so it is referenced by entries and never one itself.
