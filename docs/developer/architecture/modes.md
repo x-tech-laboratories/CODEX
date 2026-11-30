@@ -84,7 +84,13 @@ Every run is the same loop.
 | **Act**              | as the step needs: a tool call; a check of permission, made by the harness and not the model wherever it can be; a run in a sandbox, for a tool the model wrote itself or a plugin that runs code (a call to another app over MCP has nothing to sandbox); a summary that keeps only the useful part of the output |
 | **Observe and review** | look at what came back, check it against the goal, and go round again or stop                                                                    |
 
-The loop is used in every mode where it keeps the conversation smooth; a mode drops the steps it has no use for.
+A mode drops the steps it has no use for:
+
+| Mode              | Steps it runs                                                                                                         |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Open conversation | think, a read or write of memory when the talk needs one, and the reply; no plan and no verification, since each is another call to the model before the user is answered. When the talk starts an action, action mode runs the whole loop |
+| Background        | every step, except that Act never changes anything outside CODEX or sends anything out                                 |
+| Action            | the whole loop                                                                                                        |
 
 ## Short term memory
 
