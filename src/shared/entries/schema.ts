@@ -1,0 +1,102 @@
+// The entries' tables, from which drizzle-kit writes the migrations and the store reads its row types.
+
+// ── Imports ──────────────────────────────────────────────────────────────────
+
+import { index, integer, sqliteTable, text } from "@x-tech-laboratories/x-app/drizzle";
+
+// ── Tables ───────────────────────────────────────────────────────────────────
+
+// Something CODEX itself knows or does, of a registered type; its type's attributes are rows of entry_attributes.
+export const entries = sqliteTable(
+  "entries",
+  {
+    id: text().primaryKey(),
+    // A registered type, such as "memory".
+    type: text().notNull(),
+    title: text().notNull(),
+    // Short Markdown, capped on write.
+    body: text().notNull().default(""),
+    // "proposed", "accepted" or "rejected".
+    status: text().notNull(),
+    // Who made it: "user", "rule", "engine" or "program"; with the rule's name, or the engine and model.
+    made_by: text().notNull(),
+    rule: text().notNull().default(""),
+    engine: text().notNull().default(""),
+    model: text().notNull().default(""),
+    // The item or message it came from, as "item:<id>" or "message:<id>", and a short excerpt; both empty when none was given.
+    evidence_ref: text().notNull().default(""),
+    evidence_excerpt: text().notNull().default(""),
+    // The sources whose content it carries, as a JSON list of collector ids, so hosted engines are screened from it.
+    sources: text().notNull().default("[]"),
+    created_at: text().notNull(),
+    changed_at: text().notNull(),
+    // When the user accepted or rejected it; empty for one made accepted or still waiting.
+    decided_at: text().notNull().default(""),
+    // When it was retired; empty while in use.
+    retired_at: text().notNull().default(""),
+    // 1 for one CODEX made with a fixed id, which cannot be removed or rejected.
+    is_fixed: integer().notNull().default(0),
+  },
+  (table) => [index("entries_by_type").on(table.type), index("entries_by_status").on(table.status)],
+);
+
+// One of an entry's attributes, a row each so two devices changing different attributes of one entry both keep theirs.
+export const entry_attributes = sqliteTable(
+  "entry_attributes",
+  {
+    // "<entry id>:<key>", so two devices setting the same attribute make the same row.
+    id: text().primaryKey(),
+    entry_id: text().notNull(),
+    key: text().notNull(),
+    // The value as JSON, checked with the rest against the shape the entry's type registered.
+    value: text().notNull(),
+  },
+  (table) => [index("entry_attributes_by_entry").on(table.entry_id)],
+);
+
+// A typed link between two entries.
+export const entry_links = sqliteTable(
+  "entry_links",
+  {
+    id: text().primaryKey(),
+    from_id: text().notNull(),
+    to_id: text().notNull(),
+    // "about", "related_to", "part_of", "depends_on" or "same_as", with an optional free label.
+    type: text().notNull(),
+    label: text().notNull().default(""),
+    status: text().notNull(),
+    made_by: text().notNull(),
+    rule: text().notNull().default(""),
+    engine: text().notNull().default(""),
+    model: text().notNull().default(""),
+    evidence_ref: text().notNull().default(""),
+    evidence_excerpt: text().notNull().default(""),
+    sources: text().notNull().default("[]"),
+    // When it was true, as ISO timestamps; empty from for always, empty until for still true. A link that stops being
+    // true is closed by setting until, never deleted.
+    valid_from: text().notNull().default(""),
+    valid_until: text().notNull().default(""),
+    recorded_at: text().notNull(),
+    decided_at: text().notNull().default(""),
+  },
+  (table) => [index("entry_links_by_from").on(table.from_id), index("entry_links_by_to").on(table.to_id), index("entry_links_by_status").on(table.status)],
+);
+
+// An item an entry is about, by its id in CODEX, which need not be kept in any context.
+export const entry_references = sqliteTable(
+  "entry_references",
+  {
+    id: text().primaryKey(),
+    entry_id: text().notNull(),
+    item_id: text().notNull(),
+    // A few words on what the item is to the entry.
+    note: text().notNull().default(""),
+    // 1 when the item was found when last checked, 0 when it was not; null until it is checked.
+    found: integer(),
+    checked_at: text().notNull().default(""),
+    created_at: text().notNull(),
+  },
+  (table) => [index("entry_references_by_entry").on(table.entry_id), index("entry_references_by_item").on(table.item_id)],
+);
+
+export const entries_tables = [entries, entry_attributes, entry_links, entry_references];

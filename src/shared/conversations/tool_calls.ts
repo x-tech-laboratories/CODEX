@@ -9,7 +9,7 @@ import { offered_tools } from "../engines/direct.ts";
 import type { ToolOutcome } from "../engines/engine.ts";
 import { tools_chars } from "../engines/fitting.ts";
 import { is_read_only } from "../page_api.ts";
-import { approval_only_calls, brings_outside_content, decide, engine_page_sizes, level_of, offered_api, proposing_calls, type Decision } from "../policy/policy.ts";
+import { approval_only_calls, brings_outside_content, decide, engine_page_sizes, level_of, offered_api, proposing_calls, sourced_calls, type Decision } from "../policy/policy.ts";
 import { clip_excerpt } from "../graph/writing.ts";
 import { engine_set_mood, set_mood_tool } from "../mood/mood.ts";
 import type { ProposalRead } from "../policy/model.ts";
@@ -378,7 +378,7 @@ async function call_tool(state: ToolRun, id: string, name: string, given: Record
     }
     const database = context.database();
     // A call state.only the user may make is always a proposal, whatever its level would say.
-    const decision: Decision = approval_only_calls.has(name) ? { action: "propose", reason: "level" } : decide(level_of(database, name), context.presence, context.has_outside_content);
+    const decision: Decision = approval_only_calls.has(name) ? { action: "propose", reason: "level" } : decide(level_of(database, name, given), context.presence, context.has_outside_content);
     if (decision.action === "refuse") return decided(state, name, { outcome: "refused" }, { result: fill(prompts.tool_results.not_permitted, { name }), is_error: true });
     if (decision.action === "propose") {
       const sources = [...new Set([...read_sources(state.screen), ...sources_named(database, given)])].sort();
@@ -395,7 +395,9 @@ async function call_tool(state: ToolRun, id: string, name: string, given: Record
     // Noted as it is made, so the user can undo it from the conversation.
     const summary = summarize_call(database, name, given);
     const mark = mark_before_change(database);
-    const result = (await run_call(state, id, name, args)).text;
+    // What it writes carries the engine, the model and what the run had read, so hosted engines are screened from it.
+    const sent = sourced_calls.has(name) ? [...args, ...Array.from({ length: Math.max(0, offered_api[name]!.params.length - args.length) }, () => undefined), { engine: context.maker?.engine ?? "", model: context.maker?.model ?? "", sources: read_sources(state.screen) }] : args;
+    const result = (await run_call(state, id, name, sent)).text;
     return decided(state, name, { outcome: "ran", applied_by: "engine_auto", undo: undo_of_change(context.database(), mark, summary) }, { result, is_error: false });
   } catch (error) {
     return decided(state, name, { outcome: "failed" }, { result: fill(prompts.tool_results.error_as_said, { message: (error as Error).message }), is_error: true });

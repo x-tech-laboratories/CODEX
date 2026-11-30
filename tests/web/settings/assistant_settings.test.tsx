@@ -96,6 +96,8 @@ describe("the assistant's settings", () => {
     expect([...rename.options].map((option) => option.text)).toEqual(["Never", "Ask me first", "Allowed while I'm in the conversation", "Allowed, even in the background"]);
     expect(rename.value).toBe("proposal");
     expect(within(policy).queryByText("risky")).toBeNull();
+    // A change to entries has a level per entry type.
+    expect(((await within(policy).findByLabelText("Add entry (memory)")) as HTMLSelectElement).value).toBe("proposal");
     expect(within(policy).getAllByText("deletes").length).toBeGreaterThan(0);
 
     fireEvent.change(rename, { target: { value: "auto" } });
@@ -107,5 +109,6 @@ describe("the assistant's settings", () => {
 
   it("name each call in words", () => {
     expect(call_words("add_contexts_from_feed_group")).toBe("Add contexts from feed group");
+    expect(call_words("add_entry_reference:memory")).toBe("Add entry reference (memory)");
   });
 });

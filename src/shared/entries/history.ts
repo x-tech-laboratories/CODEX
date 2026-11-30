@@ -1,0 +1,78 @@
+// How History keeps the entries: an entry's versions hold its row, its attributes, its links and its references, so a
+// removed entry comes back with them, each link only while the entry at its other end exists.
+
+// ── Imports ──────────────────────────────────────────────────────────────────
+
+import { eq, or } from "@x-tech-laboratories/x-app/drizzle";
+import type { HistoryWatch } from "@x-tech-laboratories/x-app/history";
+import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
+
+import { drizzle_of } from "../feature.ts";
+import { insert_row } from "../rows.ts";
+import { entries, entry_attributes, entry_links, entry_references } from "./schema.ts";
+
+// ── Snapshots ────────────────────────────────────────────────────────────────
+
+type Row = Record<string, unknown>;
+type Snapshot = Record<string, Row[]>;
+
+const links_of = "SELECT * FROM entry_links WHERE from_id = ? OR to_id = ? ORDER BY id";
+const references_of = "SELECT * FROM entry_references WHERE entry_id = ? ORDER BY id";
+const attributes_of = "SELECT * FROM entry_attributes WHERE entry_id = ? ORDER BY id";
+
+function entry_exists(database: SqlDatabase, id: unknown): boolean {
+  return database.prepare("SELECT 1 FROM entries WHERE id = ?").get(String(id)) !== undefined;
+}
+
+// ── Kind ─────────────────────────────────────────────────────────────────────
+
+export interface EntryHistoryKind {
+  kind: string;
+  label: string;
+  item_table: string;
+  watches: HistoryWatch[];
+  read: (database: SqlDatabase, item_id: string) => Snapshot | null;
+  apply: (database: SqlDatabase, item_id: string, snapshot: Snapshot) => void;
+  name_of: (snapshot: Snapshot) => string;
+  summary: (snapshot: Snapshot) => string;
+}
+
+export const entry_history: EntryHistoryKind = {
+  kind: "entry",
+  label: "Entry",
+  item_table: "entries",
+  // A link is noted on both its entries, so each keeps a version with it.
+  watches: [
+    { table: "entries", item_columns: ["id"] },
+    { table: "entry_attributes", item_columns: ["entry_id"] },
+    { table: "entry_links", item_columns: ["from_id", "to_id"] },
+    { table: "entry_references", item_columns: ["entry_id"] },
+  ],
+  read: (database, id) => {
+    const row = database.prepare("SELECT * FROM entries WHERE id = ?").get(id) as Row | undefined;
+    if (!row) return null;
+    return {
+      entries: [{ ...row }],
+      entry_attributes: (database.prepare(attributes_of).all(id) as Row[]).map((attribute) => ({ ...attribute })),
+      entry_links: (database.prepare(links_of).all(id, id) as Row[]).map((link) => ({ ...link })),
+      entry_references: (database.prepare(references_of).all(id) as Row[]).map((reference) => ({ ...reference })),
+    };
+  },
+  apply: (database, id, snapshot) => {
+    const db = drizzle_of(database);
+    db.delete(entry_links).where(or(eq(entry_links.from_id, id), eq(entry_links.to_id, id))).run();
+    db.delete(entry_references).where(eq(entry_references.entry_id, id)).run();
+    db.delete(entry_attributes).where(eq(entry_attributes.entry_id, id)).run();
+    db.delete(entries).where(eq(entries.id, id)).run();
+    for (const row of snapshot.entries ?? []) insert_row(database, "entries", row);
+    for (const row of snapshot.entry_attributes ?? []) insert_row(database, "entry_attributes", row);
+    for (const row of snapshot.entry_references ?? []) insert_row(database, "entry_references", row);
+    for (const row of snapshot.entry_links ?? []) if (entry_exists(database, row.from_id) && entry_exists(database, row.to_id)) insert_row(database, "entry_links", row);
+  },
+  name_of: (snapshot) => String(snapshot.entries?.[0]?.title ?? "Entry"),
+  summary: (snapshot) => {
+    const links = snapshot.entry_links?.length ?? 0;
+    const references = snapshot.entry_references?.length ?? 0;
+    return `${String(snapshot.entries?.[0]?.type ?? "entry")}, ${links} link${links === 1 ? "" : "s"}, ${references} reference${references === 1 ? "" : "s"}`;
+  },
+};

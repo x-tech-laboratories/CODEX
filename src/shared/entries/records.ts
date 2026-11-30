@@ -1,0 +1,252 @@
+// Reading and checking the entries' rows: entries, links and references as the calls hand them out, what each call
+// is given checked in plain words, and the evidence an engine or a program names.
+
+// ── Imports ──────────────────────────────────────────────────────────────────
+
+import { eq, inArray, or } from "@x-tech-laboratories/x-app/drizzle";
+import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
+
+import { items } from "../contexts/schema.ts";
+import { conversation_collector } from "../conversations/model.ts";
+import { conversation_messages } from "../conversations/schema.ts";
+import { drizzle_of } from "../feature.ts";
+import {
+  entry_link_types,
+  entry_statuses,
+  longest_entry_body,
+  longest_entry_title,
+  longest_reference_note,
+  type Entry,
+  type EntryEnd,
+  type EntryEvidenceInput,
+  type EntryLink,
+  type EntryLinkType,
+  type EntryMaker,
+  type EntryReference,
+  type EntryStatus,
+} from "./model.ts";
+import { entries, entry_attributes, entry_links, entry_references } from "./schema.ts";
+
+export type EntryRow = typeof entries.$inferSelect;
+export type EntryLinkRow = typeof entry_links.$inferSelect;
+export type EntryReferenceRow = typeof entry_references.$inferSelect;
+
+// ── Values ───────────────────────────────────────────────────────────────────
+
+export function now(): string {
+  return new Date().toISOString();
+}
+
+// The collector ids in a stored JSON list; anything unreadable counts as not recorded ("*"), never sent to a hosted engine.
+export function parse_sources(json: string): string[] {
+  try {
+    const value: unknown = JSON.parse(json);
+    if (Array.isArray(value) && value.every((each) => typeof each === "string")) return value as string[];
+  } catch {
+    // Read below as not recorded.
+  }
+  return ["*"];
+}
+
+export function sources_json(...lists: string[][]): string {
+  return JSON.stringify([...new Set(lists.flat())].sort());
+}
+
+function parse_value(json: string): unknown {
+  try {
+    return JSON.parse(json);
+  } catch {
+    return null;
+  }
+}
+
+// A link is open while it has no end, or its end is still to come.
+export function is_open(row: Pick<EntryLinkRow, "valid_until">, at: string = now()): boolean {
+  return row.valid_until === "" || row.valid_until > at;
+}
+
+// A title as it is compared: its spaces folded, and in lower case.
+export function title_key(title: string): string {
+  return title.replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+// ── Checks ───────────────────────────────────────────────────────────────────
+
+export function checked_title(title: unknown): string {
+  const trimmed = String(title ?? "").replace(/\s+/g, " ").trim();
+  if (!trimmed) throw new Error("Give the entry a title.");
+  if (trimmed.length > longest_entry_title) throw new Error(`An entry's title is at most ${longest_entry_title} characters; this one is ${trimmed.length}.`);
+  return trimmed;
+}
+
+// The body as kept, refused past the cap so an entry says what items are for rather than copying them.
+export function checked_body(body: unknown): string {
+  const trimmed = String(body ?? "").trim();
+  if (trimmed.length > longest_entry_body) {
+    throw new Error(`An entry's body is at most ${longest_entry_body} characters; this one is ${trimmed.length}. Keep it to what the items are for and reference them instead of copying them.`);
+  }
+  return trimmed;
+}
+
+export function checked_note(note: unknown): string {
+  const trimmed = String(note ?? "").replace(/\s+/g, " ").trim();
+  if (trimmed.length > longest_reference_note) throw new Error(`What an item is to its entry is said in at most ${longest_reference_note} characters.`);
+  return trimmed;
+}
+
+export function checked_link_type(type: unknown): EntryLinkType {
+  if (!(entry_link_types as readonly unknown[]).includes(type)) throw new Error(`A link between entries is one of ${entry_link_types.join(", ")}.`);
+  return type as EntryLinkType;
+}
+
+export function checked_status(status: unknown): EntryStatus {
+  if (!(entry_statuses as readonly unknown[]).includes(status)) throw new Error(`An entry's status is one of ${entry_statuses.join(", ")}.`);
+  return status as EntryStatus;
+}
+
+// A moment given as text, kept as an ISO timestamp; empty stays empty.
+export function checked_moment(value: unknown, what: string): string {
+  const text = String(value ?? "").trim();
+  if (!text) return "";
+  const time = Date.parse(text);
+  if (Number.isNaN(time)) throw new Error(`${what} is a date or moment, such as 2026-11-10 or 2026-11-10T18:30:00Z.`);
+  return new Date(time).toISOString();
+}
+
+// ── Rows ─────────────────────────────────────────────────────────────────────
+
+export function entry_row(database: SqlDatabase, id: unknown): EntryRow {
+  const row = drizzle_of(database).select().from(entries).where(eq(entries.id, String(id ?? ""))).get();
+  if (!row) throw new Error(`There is no entry ${String(id)}.`);
+  return row;
+}
+
+export function link_row(database: SqlDatabase, id: unknown): EntryLinkRow {
+  const row = drizzle_of(database).select().from(entry_links).where(eq(entry_links.id, String(id ?? ""))).get();
+  if (!row) throw new Error(`There is no link ${String(id)} between entries.`);
+  return row;
+}
+
+export function reference_row(database: SqlDatabase, id: unknown): EntryReferenceRow {
+  const row = drizzle_of(database).select().from(entry_references).where(eq(entry_references.id, String(id ?? ""))).get();
+  if (!row) throw new Error(`There is no reference ${String(id)}.`);
+  return row;
+}
+
+// Every link with an end at one of the entries given, of any status.
+export function links_touching(database: SqlDatabase, ids: string[]): EntryLinkRow[] {
+  if (ids.length === 0) return [];
+  return drizzle_of(database)
+    .select()
+    .from(entry_links)
+    .where(or(inArray(entry_links.from_id, ids), inArray(entry_links.to_id, ids)))
+    .all();
+}
+
+// Each entry's attributes as one object, by entry id, from their rows.
+export function attributes_of(database: SqlDatabase, ids: string[]): Map<string, Record<string, unknown>> {
+  const found = new Map<string, Record<string, unknown>>();
+  if (ids.length === 0) return found;
+  const rows = drizzle_of(database).select().from(entry_attributes).where(inArray(entry_attributes.entry_id, [...new Set(ids)])).all();
+  for (const row of rows.sort((first, second) => first.key.localeCompare(second.key))) found.set(row.entry_id, { ...found.get(row.entry_id), [row.key]: parse_value(row.value) });
+  return found;
+}
+
+// ── As read ──────────────────────────────────────────────────────────────────
+
+// The entries as read, each with its attributes.
+export function as_entries(database: SqlDatabase, rows: EntryRow[]): Entry[] {
+  const attributes = attributes_of(database, rows.map((row) => row.id));
+  return rows.map((row) => as_entry(row, attributes.get(row.id) ?? {}));
+}
+
+export function as_entry(row: EntryRow, attributes: Record<string, unknown>): Entry {
+  return {
+    id: row.id,
+    type: row.type,
+    title: row.title,
+    body: row.body,
+    attributes,
+    status: row.status as EntryStatus,
+    made_by: row.made_by as EntryMaker,
+    rule: row.rule,
+    engine: row.engine,
+    model: row.model,
+    evidence: { ref: row.evidence_ref, excerpt: row.evidence_excerpt },
+    sources: parse_sources(row.sources),
+    created_at: row.created_at,
+    changed_at: row.changed_at,
+    decided_at: row.decided_at,
+    retired_at: row.retired_at,
+    is_fixed: row.is_fixed === 1,
+  };
+}
+
+export function as_end(row: EntryRow): EntryEnd {
+  return { id: row.id, type: row.type, title: row.title, status: row.status as EntryStatus, sources: parse_sources(row.sources) };
+}
+
+export function as_link(row: EntryLinkRow): EntryLink {
+  return {
+    id: row.id,
+    from: row.from_id,
+    to: row.to_id,
+    type: row.type as EntryLinkType,
+    label: row.label,
+    status: row.status as EntryStatus,
+    made_by: row.made_by as EntryMaker,
+    rule: row.rule,
+    engine: row.engine,
+    model: row.model,
+    evidence: { ref: row.evidence_ref, excerpt: row.evidence_excerpt },
+    sources: parse_sources(row.sources),
+    valid_from: row.valid_from,
+    valid_until: row.valid_until,
+    recorded_at: row.recorded_at,
+    decided_at: row.decided_at,
+  };
+}
+
+export function as_reference(row: EntryReferenceRow): EntryReference {
+  return { id: row.id, entry_id: row.entry_id, item_id: row.item_id, note: row.note, found: row.found === null ? null : row.found === 1, checked_at: row.checked_at, created_at: row.created_at };
+}
+
+// The entries the ids name that exist, by id.
+export function ends_of(database: SqlDatabase, ids: Iterable<string>): Map<string, EntryEnd> {
+  const wanted = [...new Set(ids)];
+  if (wanted.length === 0) return new Map();
+  return new Map(
+    drizzle_of(database)
+      .select()
+      .from(entries)
+      .where(inArray(entries.id, wanted))
+      .all()
+      .map((row) => [row.id, as_end(row)]),
+  );
+}
+
+// ── Evidence ─────────────────────────────────────────────────────────────────
+
+const longest_excerpt = 280;
+
+function clip_excerpt(text: unknown): string {
+  const flat = String(text ?? "").replace(/\s+/g, " ").trim();
+  return flat.length > longest_excerpt ? `${flat.slice(0, longest_excerpt - 1)}…` : flat;
+}
+
+// What evidence names: its reference, a short excerpt, and the sources whose content it carries.
+export function resolve_evidence(database: SqlDatabase, evidence: EntryEvidenceInput | null | undefined): { ref: string; excerpt: string; sources: string[] } {
+  if (!evidence || typeof evidence !== "object") return { ref: "", excerpt: "", sources: [] };
+  const db = drizzle_of(database);
+  if (typeof evidence.item_id === "string" && evidence.item_id) {
+    const row = db.select({ id: items.id, collector: items.collector }).from(items).where(eq(items.id, evidence.item_id)).get();
+    if (!row) throw new Error(`There is no item ${evidence.item_id} to give as evidence.`);
+    return { ref: `item:${row.id}`, excerpt: clip_excerpt(evidence.excerpt), sources: row.collector === conversation_collector ? [] : [row.collector] };
+  }
+  if (typeof evidence.message_id === "string" && evidence.message_id) {
+    const row = db.select({ id: conversation_messages.id, role: conversation_messages.role, sources: conversation_messages.sources }).from(conversation_messages).where(eq(conversation_messages.id, evidence.message_id)).get();
+    if (!row) throw new Error(`There is no message ${evidence.message_id} to give as evidence.`);
+    return { ref: `message:${row.id}`, excerpt: clip_excerpt(evidence.excerpt), sources: row.role === "user" ? [] : parse_sources(row.sources) };
+  }
+  return { ref: "", excerpt: "", sources: [] };
+}

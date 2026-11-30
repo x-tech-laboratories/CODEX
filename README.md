@@ -91,6 +91,15 @@ on it.
 An excerpt of where a proposal came from is kept only when its source is marked **May be sent to a hosted engine**;
 otherwise the proposal names the item without quoting it.
 
+## Entries
+
+CODEX is moving what it knows into entries: short, typed notes of its own, such as a **memory** of what a group of
+tasks and notes is for, linked to each other and pointing at the items in their apps by id rather than copying them.
+Each says who made it and where it came from. What you write is yours at once; what another program writes through a
+token or MCP is proposed for you to accept or reject; the assistant's changes follow the action policy, with a level
+for each kind of entry under **Settings → Action policy**. Entries keep their history and sync like the rest. No page
+shows them yet; the API and MCP offer their calls.
+
 ## The assistant
 
 The **Assistant** pane on the right, opened and closed from the robot button in the top bar, holds conversations with
@@ -675,7 +684,7 @@ src/
   preload/     the base app's preload
   web/         the React page: pages.tsx for the base app's sidebar and pane, contexts/, assistant/, settings/, history/
   shared/      the store every host runs: contexts/, collectors/, engines/, embedders/, conversations/, policy/, privacy/,
-               search/, graph/, history/ and settings
+               search/, graph/, entries/, history/ and settings
 scripts/       seed.ts for sample data, icons.ts for the icons
 tests/         one *.test.ts per behaviour, mirroring src/ (shared/, server/, web/, daemon/), and fixtures/
 legacy/        the pre-merge assistant, kept for porting; not built or tested

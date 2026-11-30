@@ -92,11 +92,12 @@ export const fold_defaults = { at: 70, to: 40 };
 // What joins an ask's call id and its specialist's call's into the id path that names the latter, such as o1/specialist_2.
 export const call_path_mark = "/";
 
-// What undoing an applied change puts back: each context it touched, by the version it made and the version before it
-// (null for a context it made), with the change in plain words and when it was undone.
+// What undoing an applied change puts back: each context or entry it touched, by the version it made and the version
+// before it (null for one it made), with the change in plain words and when it was undone.
 export interface ChangeUndo {
   summary: string;
-  steps: { item_id: string; made: string; before: string | null }[];
+  // A context's step has no kind; an entry's says so.
+  steps: { item_id: string; made: string; before: string | null; kind?: "entry" }[];
   undone_at?: string;
 }
 

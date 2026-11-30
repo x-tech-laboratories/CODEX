@@ -5,7 +5,7 @@
 CODEX's memory between conversations is one store of typed, linked entries. Things in other apps, and anything text
 heavy, stay outside it as items that entries point to. The graph is a drawing of this store.
 
-**Code:** `src/shared/entries/`, with each type's behaviour in its own feature. [The roadmap](../../3-roadmap.md) says
+**Code:** `src/shared/entries/` ([Entries](entries.md)), with each type's behaviour in its own feature. [The roadmap](../../3-roadmap.md) says
 which parts are built; until a part is, the page for that part describes the code that still runs.
 
 Memory has two halves:

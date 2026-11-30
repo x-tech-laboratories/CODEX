@@ -1,7 +1,7 @@
 // Undoing a change the assistant applied, by approval or at the auto level, through History: as the change is made, the
-// contexts it touched are noted with the version each had before and the one it made; undoing restores the version
-// before, or removes a context the change made, for as long as nothing has changed those contexts since. A change
-// History keeps nothing of, such as a refresh, cannot be undone.
+// contexts and entries it touched are noted with the version each had before and the one it made; undoing restores the
+// version before, or removes a context or entry the change made, for as long as nothing has changed them since. A
+// change History keeps nothing of, such as a refresh, cannot be undone.
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
@@ -10,37 +10,58 @@ import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import type { ChangeUndo, ConversationMessage, ToolCallRecord } from "../conversations/model.ts";
 import { contexts } from "../contexts/schema.ts";
+import { entries } from "../entries/schema.ts";
 import { calls_with_paths } from "../conversations/messages.ts";
 import { drizzle_of } from "../feature.ts";
 import { history_of, type Snapshot } from "../history/store.ts";
 
 // ── Noting ───────────────────────────────────────────────────────────────────
 
-const versions = "context_history_versions";
+// The kinds of item a change can be undone on; a step of no kind is a context's, as every step was before entries.
+const undoable_kinds = ["context", "entry"] as const;
+type UndoKind = (typeof undoable_kinds)[number];
 
-// Where History stood just before a change: its last version on this device, and when.
+function versions_of(kind: string): string {
+  return `${kind}_history_versions`;
+}
+
+type Step = ChangeUndo["steps"][number];
+
+function kind_of(step: Step): UndoKind {
+  return step.kind === "entry" ? "entry" : "context";
+}
+
+// Where History stood just before a change: its last version of each kind on this device, and when.
 export interface ChangeMark {
-  last_id: number;
+  last_ids: Record<string, number>;
   at: string;
 }
 
 export function mark_before_change(database: SqlDatabase): ChangeMark {
-  const row = database.prepare(`SELECT COALESCE(MAX(id), 0) AS last_id FROM ${versions}`).get() as { last_id: number };
-  return { last_id: Number(row.last_id), at: new Date().toISOString() };
+  const last_ids: Record<string, number> = {};
+  for (const kind of undoable_kinds) {
+    const row = database.prepare(`SELECT COALESCE(MAX(id), 0) AS last_id FROM ${versions_of(kind)}`).get() as { last_id: number };
+    last_ids[kind] = Number(row.last_id);
+  }
+  return { last_ids, at: new Date().toISOString() };
 }
 
-// The newest version of a context up to a point, by its uid; null when it had none.
-function newest_version(database: SqlDatabase, item_id: string, up_to_id = Number.MAX_SAFE_INTEGER): string | null {
-  const row = database.prepare(`SELECT uid FROM ${versions} WHERE item_id = ? AND id <= ? ORDER BY changed_at DESC, id DESC LIMIT 1`).get(item_id, up_to_id) as { uid: string } | undefined;
+// The newest version of an item up to a point, by its uid; null when it had none.
+function newest_version(database: SqlDatabase, kind: UndoKind, item_id: string, up_to_id = Number.MAX_SAFE_INTEGER): string | null {
+  const row = database.prepare(`SELECT uid FROM ${versions_of(kind)} WHERE item_id = ? AND id <= ? ORDER BY changed_at DESC, id DESC LIMIT 1`).get(item_id, up_to_id) as { uid: string } | undefined;
   return row?.uid ?? null;
 }
 
-// What a change made, once History recorded it: each context it touched, with the version before and the one it made.
+// What a change made, once History recorded it: each context and entry it touched, with the version before and the one it made.
 export function undo_of_change(database: SqlDatabase, mark: ChangeMark, summary: string): ChangeUndo {
-  const made = database.prepare(`SELECT item_id, uid FROM ${versions} WHERE id > ? AND changed_at >= ? ORDER BY id`).all(mark.last_id, mark.at) as { item_id: string; uid: string }[];
-  const latest = new Map<string, string>();
-  for (const row of made) latest.set(row.item_id, row.uid);
-  const steps = [...latest].map(([item_id, uid]) => ({ item_id, made: uid, before: newest_version(database, item_id, mark.last_id) }));
+  const steps: Step[] = [];
+  for (const kind of undoable_kinds) {
+    const last_id = mark.last_ids[kind] ?? 0;
+    const made = database.prepare(`SELECT item_id, uid FROM ${versions_of(kind)} WHERE id > ? AND changed_at >= ? ORDER BY id`).all(last_id, mark.at) as { item_id: string; uid: string }[];
+    const latest = new Map<string, string>();
+    for (const row of made) latest.set(row.item_id, row.uid);
+    for (const [item_id, uid] of latest) steps.push({ item_id, made: uid, before: newest_version(database, kind, item_id, last_id), ...(kind === "context" ? {} : { kind }) });
+  }
   return { summary, steps };
 }
 
@@ -56,8 +77,8 @@ export interface ChangeUndoState {
   reason: string;
 }
 
-function snapshot_of(database: SqlDatabase, uid: string): { item_id: string; kind: string; snapshot: Snapshot } | null {
-  const row = database.prepare(`SELECT item_id, kind, snapshot FROM ${versions} WHERE uid = ?`).get(uid) as { item_id: string; kind: string; snapshot: string } | undefined;
+function snapshot_of(database: SqlDatabase, item_kind: UndoKind, uid: string): { item_id: string; kind: string; snapshot: Snapshot } | null {
+  const row = database.prepare(`SELECT item_id, kind, snapshot FROM ${versions_of(item_kind)} WHERE uid = ?`).get(uid) as { item_id: string; kind: string; snapshot: string } | undefined;
   return row ? { item_id: row.item_id, kind: row.kind, snapshot: JSON.parse(row.snapshot) as Snapshot } : null;
 }
 
@@ -68,7 +89,7 @@ function own_rows(snapshot: Snapshot): string {
 }
 
 function name_in(snapshot: Snapshot | undefined): string {
-  return String(snapshot?.contexts?.[0]?.name ?? "A context");
+  return String(snapshot?.contexts?.[0]?.name ?? snapshot?.entries?.[0]?.title ?? "A context");
 }
 
 // Whether undoing is still possible, and why not when it is not.
@@ -77,13 +98,15 @@ export function undo_state(database: SqlDatabase, call: ToolCallRecord): { state
   if (!call.undo) return { state: "impossible", reason: "Made before undoing was recorded; History keeps its versions to restore by hand." };
   if (call.undo.steps.length === 0) return { state: "impossible", reason: "It changed nothing History keeps, such as what a refresh found, so it cannot be undone." };
   for (const step of call.undo.steps) {
-    const made = snapshot_of(database, step.made);
+    const kind = kind_of(step);
+    const made = snapshot_of(database, kind, step.made);
     if (!made) return { state: "impossible", reason: "History no longer keeps the versions this change made." };
-    const newest = newest_version(database, step.item_id);
-    const now = newest ? snapshot_of(database, newest) : null;
-    const unchanged = newest === step.made || (now !== null && now.kind === made.kind && own_rows(now.snapshot) === own_rows(made.snapshot));
+    const newest = newest_version(database, kind, step.item_id);
+    const now = newest ? snapshot_of(database, kind, newest) : null;
+    // A version with the same rows counts as unchanged, such as one an undo of a later change restored, unless one of them is a deletion.
+    const unchanged = newest === step.made || (now !== null && (now.kind === "deleted") === (made.kind === "deleted") && own_rows(now.snapshot) === own_rows(made.snapshot));
     if (!unchanged) return { state: "impossible", reason: `${name_in(made.snapshot)} has changed since, so undoing this would undo that too.` };
-    if (step.before && !snapshot_of(database, step.before)) return { state: "impossible", reason: "History no longer keeps the version from before this change." };
+    if (step.before && !snapshot_of(database, kind, step.before)) return { state: "impossible", reason: "History no longer keeps the version from before this change." };
   }
   return { state: "possible", reason: "" };
 }
@@ -100,14 +123,16 @@ export function undo_states(database: SqlDatabase, messages: ConversationMessage
 
 // ── Undoing ──────────────────────────────────────────────────────────────────
 
-// Puts each context the change touched back as it was before: one it made is removed, the rest restored, a parent
-// before what sits inside it.
-export function undo_steps(database: SqlDatabase, undo: ChangeUndo, remove_context: (id: string) => void): void {
+// Puts each context and entry the change touched back as it was before: one it made is removed, the rest restored, a
+// parent context before what sits inside it.
+export function undo_steps(database: SqlDatabase, undo: ChangeUndo, remove: (kind: UndoKind, id: string) => void): void {
+  const exists = (kind: UndoKind, id: string) =>
+    kind === "entry" ? drizzle_of(database).select({ id: entries.id }).from(entries).where(eq(entries.id, id)).get() !== undefined : drizzle_of(database).select({ id: contexts.id }).from(contexts).where(eq(contexts.id, id)).get() !== undefined;
+  for (const step of undo.steps.filter((each) => each.before === null)) if (exists(kind_of(step), step.item_id)) remove(kind_of(step), step.item_id);
+  for (const step of undo.steps.filter((each) => each.before !== null && kind_of(each) === "entry")) history_of("entry").restore(database, step.before!);
   const history = history_of("context");
-  const exists = (id: string) => drizzle_of(database).select({ id: contexts.id }).from(contexts).where(eq(contexts.id, id)).get() !== undefined;
-  for (const step of undo.steps.filter((each) => each.before === null)) if (exists(step.item_id)) remove_context(step.item_id);
-  const parent_of = (step: ChangeUndo["steps"][number]) => snapshot_of(database, step.before!)?.snapshot.contexts?.[0]?.parent_id;
-  let waiting = undo.steps.filter((each) => each.before !== null);
+  const parent_of = (step: Step) => snapshot_of(database, "context", step.before!)?.snapshot.contexts?.[0]?.parent_id;
+  let waiting = undo.steps.filter((each) => each.before !== null && kind_of(each) === "context");
   while (waiting.length > 0) {
     const ready = waiting.filter((step) => !waiting.some((other) => other.item_id === parent_of(step)));
     const batch = ready.length > 0 ? ready : waiting;

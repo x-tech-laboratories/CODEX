@@ -103,9 +103,9 @@ export const level_words: Record<PolicyLevel, string> = {
 // The two levels that let the assistant change things without asking.
 const riskier: Partial<Record<PolicyLevel, string>> = { auto: "warn", background: "bad" };
 
-// A call's name in words, such as "Rename context" for rename_context.
+// A call's name in words, such as "Rename context" for rename_context, or "Add entry (memory)" for add_entry:memory.
 export function call_words(method: string): string {
-  const words = method.replaceAll("_", " ");
+  const words = method.replace(/:(.+)$/, " ($1)").replaceAll("_", " ");
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
