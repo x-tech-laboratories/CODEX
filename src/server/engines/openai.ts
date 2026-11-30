@@ -14,7 +14,13 @@ import type { ChatCompletion, ChatMessage, ChatModel, ChatRequest, FinishReason,
 
 const temperature = 0.1;
 
-export function openai_messages(messages: ChatMessage[]): ChatCompletionMessageParam[] {
+// The system messages leading the request, the instructions and the summary, go as one, since many local models'
+// templates take a system message only first; the instructions still start it, so a server keeping the prompt it read
+// before reuses them when the summary changes.
+export function openai_messages(given: ChatMessage[]): ChatCompletionMessageParam[] {
+  const leading = given.findIndex((message) => message.role !== "system");
+  const systems = given.slice(0, leading < 0 ? given.length : leading);
+  const messages: ChatMessage[] = systems.length > 1 ? [{ role: "system", content: systems.map((message) => message.content).join("\n\n") }, ...given.slice(systems.length)] : given;
   return messages.map((message): ChatCompletionMessageParam => {
     if (message.role === "assistant") {
       const tool_calls = (message.tool_calls ?? []).map((call) => ({ id: call.id, type: "function" as const, function: { name: call.name, arguments: call.arguments } }));

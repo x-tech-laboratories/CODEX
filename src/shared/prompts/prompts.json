@@ -32,7 +32,10 @@
     "since_last_answer": "(Since your last answer: {events})\n\n{message}",
     "earlier_withheld": "[{what} is withheld from this hosted engine: it drew on {sources}, which the user has not marked “May be sent to a hosted engine”.]",
     "earlier_answer": "An earlier answer",
-    "earlier_event": "An earlier event"
+    "earlier_event": "An earlier event",
+    "volatile_heading": "For this message only, from CODEX rather than the user:",
+    "with_volatile": "{heading}\n{volatile}\n\nThe user's message:\n{message}",
+    "summary": "A summary of the earlier part of this conversation, which CODEX wrote as its oldest messages were folded away to fit the model's context. It stands in for those messages; list_earlier_messages reads them word for word when you need the exact text.\n\n{summary}"
   },
   "sources": {
     "none": "No source apps are connected.",
@@ -228,6 +231,40 @@
     "dropped_call_again": "[The result of {tool} call \"{id}\" was dropped to fit the context. Call {tool} again if you need it.]",
     "left_out": "[Earlier messages of this conversation were left out to fit this model's context.]",
     "shortened": "[… {count} characters left out here: the message was too long for this model's context …]"
+  },
+  "compaction": {
+    "instructions": [
+      "You keep the running summary of a conversation between a user and CODEX, their personal assistant. The oldest messages are being folded away to fit the model's context, and from now on the summary is read in their place.",
+      "Write the new summary from the summary so far and the messages being folded. Keep everything in the summary so far that may still matter, add what the folded messages say, and drop only what is settled and no longer needed.",
+      "Never invent anything: write only what the summary so far or the messages say. Copy ids, paths, names, numbers, dates and the rules the user gave exactly as written.",
+      "Use exactly these sections, in this order, each as a Markdown heading, with “None.” under one that has nothing:\n{sections}",
+      "Keep the whole summary under about {limit} characters: short lines, facts over wording.",
+      "If the folded messages hold a lasting fact about the user, or a rule they said should hold beyond this conversation, you may propose keeping it: the rules and steps of a task they taught you with propose_blueprint, or a standing preference by adding one line to Global's notes with set_context_notes on id global, keeping every line already there. Each goes through the user's action policy and may wait for their approval. Most folds propose nothing.",
+      "Answer with the summary alone, starting with its first heading."
+    ],
+    "sections": [
+      "## The user's goals",
+      "## Decisions made",
+      "## Facts and exact identifiers",
+      "## The user's preferences and rules",
+      "## Open questions and pending work"
+    ],
+    "request": "{previous}\n\nThe messages being folded, oldest first:\n\n{turns}\n\n{notes}",
+    "previous": "The summary so far:\n\n{summary}",
+    "no_previous": "There is no summary yet: this is the first fold.",
+    "user_turn": "The user: {text}",
+    "assistant_turn": "CODEX: {text}",
+    "global_notes": "Global's notes as they stand, which set_context_notes replaces whole:\n{notes}",
+    "no_global_notes": "Global has no notes yet.",
+    "earlier_none": "There are no earlier messages folded into this conversation's summary.",
+    "earlier_no_match": "None of the {total} folded messages holds every word of “{query}”.",
+    "earlier_heading": "Folded messages {from} to {to} of {total}{matching}, oldest first:",
+    "earlier_matching": " holding “{query}”",
+    "earlier_line": "#{number} {role}, {at}:\n{text}",
+    "earlier_more": "[{more} more: call list_earlier_messages again with offset {offset}.]",
+    "role_user": "the user",
+    "role_assistant": "CODEX",
+    "role_event": "an event"
   },
   "mood": {
     "rules": [

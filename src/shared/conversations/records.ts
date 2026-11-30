@@ -15,7 +15,7 @@ import { drizzle_of, new_id } from "../feature.ts";
 import { job_runs, jobs } from "../jobs/schema.ts";
 import { proposals } from "../policy/schema.ts";
 import { conversation_collector, conversation_item_id, conversation_kind, conversation_link, untitled_conversation, type ConversationSummary } from "./model.ts";
-import { conversation_messages, conversations } from "./schema.ts";
+import { conversation_compactions, conversation_messages, conversations } from "./schema.ts";
 
 // ── Titles ───────────────────────────────────────────────────────────────────
 
@@ -200,11 +200,12 @@ export function rename_conversation_record(database: SqlDatabase, id: string, ti
   refresh_conversation_items(database, [id]);
 }
 
-// Deletes a conversation's messages, proposals and row, and takes its item out of every context.
+// Deletes a conversation's messages, summaries, proposals and row, and takes its item out of every context.
 export function delete_conversation_records(database: SqlDatabase, id: string): void {
   in_transaction(database, () => {
     const db = drizzle_of(database);
     db.delete(conversation_messages).where(eq(conversation_messages.conversation_id, id)).run();
+    db.delete(conversation_compactions).where(eq(conversation_compactions.conversation_id, id)).run();
     db.delete(proposals).where(eq(proposals.conversation_id, id)).run();
     db.delete(conversations).where(eq(conversations.id, id)).run();
     db.delete(context_items).where(eq(context_items.item_id, conversation_item_id(id))).run();

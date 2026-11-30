@@ -1,7 +1,7 @@
 import { ContextOverflow } from "@x-tech-laboratories/x-app/endpoints";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { offered_tools, run_direct, stopped_message, too_large_message, type ChatCompletion, type ChatRequest, type ToolCall } from "../../../src/shared/engines/direct.ts";
+import { history_room, offered_tools, request_messages, run_direct, stopped_message, too_large_message, type ChatCompletion, type ChatRequest, type ToolCall } from "../../../src/shared/engines/direct.ts";
 import { chars_per_token, default_chars_per_token, forget_calibrations, left_out_note, tools_chars } from "../../../src/shared/engines/fitting.ts";
 import type { EngineEvent, EngineRequest, EngineTools } from "../../../src/shared/engines/engine.ts";
 
@@ -356,5 +356,44 @@ describe("the direct loop with a small model", () => {
     const roomy = new ScriptedModel([answer("Hi.")]);
     await collect(run_direct(roomy, request(both), new AbortController().signal, options));
     expect(roomy.requests[0]!.tools?.map((tool) => tool.name)).toEqual(["list_contexts"]);
+  });
+});
+
+// ── Summary and what changes per message ─────────────────────────────────────
+
+describe("a request with a summary and a volatile part", () => {
+  const no_tools: EngineTools = { definitions: [], call: async () => ({ result: "", is_error: false }) };
+
+  it("sends the summary as a system message after the instructions and the volatile part with the newest message", () => {
+    const messages = request_messages({ summary: "## Goals\nSow.", conversation: [{ role: "user", text: "Hi" }, { role: "assistant", text: "Hello." }, { role: "user", text: "Now?" }], volatile: "Today is 2026-11-30." }, "Rules.");
+    expect(messages.map((message) => message.role)).toEqual(["system", "system", "user", "assistant", "user"]);
+    expect(messages[0]!.content).toBe("Rules.");
+    expect(messages[1]!.content).toContain("A summary of the earlier part of this conversation");
+    expect(messages[1]!.content).toContain("## Goals\nSow.");
+    expect(messages[2]!.content).toBe("Hi");
+    expect(messages[4]!.content).toBe("For this message only, from CODEX rather than the user:\nToday is 2026-11-30.\n\nThe user's message:\nNow?");
+    // Without either, the request is as it always was.
+    expect(request_messages({ conversation: [{ role: "user", text: "Hi" }] }, "Rules.")).toEqual([{ role: "system", content: "Rules." }, { role: "user", content: "Hi" }]);
+  });
+
+  it("keeps the instructions the first system message the model reads, so the summary can change after them", async () => {
+    const model = new ScriptedModel([{ content: "Done.", tool_calls: [], finish_reason: "stop" }]);
+    const request: EngineRequest = { instructions: "Rules.", summary: "Earlier.", conversation: [{ role: "user", text: "Go" }], volatile: "Mood.", tools: no_tools };
+    for await (const event of run_direct(model, request, new AbortController().signal)) expect(event.type).not.toBe("error");
+    expect(model.requests[0]!.messages.slice(0, 2).map((message) => message.content)).toEqual(["Rules.", expect.stringContaining("Earlier.")]);
+    expect(model.requests[0]!.messages.at(-1)!.content).toContain("Mood.");
+  });
+
+  it("gives the history the room the context leaves after the instructions, the tools, the volatile part and a reply", () => {
+    forget_calibrations();
+    const options = { context_size: 8192, max_tokens: 2048, max_rounds: 5 };
+    const bare = history_room({ instructions: "", tools: no_tools }, options);
+    // 8,192 tokens less a margin of 410 and a reserve of 2,048, at the cautious 2.5 characters a token.
+    expect(bare).toBe(Math.floor((8192 - 410 - 2048 - Math.ceil(16 / default_chars_per_token)) * default_chars_per_token));
+    expect(history_room({ instructions: "y".repeat(1000), tools: no_tools }, options)).toBeLessThan(bare - 990);
+    expect(history_room({ instructions: "", tools: no_tools, volatile: "v".repeat(500) }, options)).toBeLessThan(bare - 490);
+    const tools: EngineTools = { ...no_tools, definitions: [{ name: "search", description: "d".repeat(400), parameters: {} }] };
+    expect(history_room({ instructions: "", tools }, options)).toBeLessThan(bare - 400);
+    expect(history_room({ instructions: "y".repeat(100_000), tools: no_tools }, options)).toBe(0);
   });
 });

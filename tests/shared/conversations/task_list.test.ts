@@ -151,8 +151,10 @@ describe("a run's task list", () => {
     });
     await talk(fixture, "Carry on.", conversation_id);
     const told = fixture.requests.at(-1)!;
-    expect(told.instructions).toContain("Your task list in this conversation, from earlier replies:\n1. [done] First — kept\n2. [todo] Second");
-    expect(told.instructions_with_specialists).toContain("2. [todo] Second");
+    // It goes with the message, so the instructions stay the same from message to message.
+    expect(told.volatile).toContain("Your task list in this conversation, from earlier replies:\n1. [done] First — kept\n2. [todo] Second");
+    expect(told.instructions).not.toContain("Your task list");
+    expect(told.instructions_with_specialists).not.toContain("Your task list");
   });
 
   it("is cleared from the page", async () => {

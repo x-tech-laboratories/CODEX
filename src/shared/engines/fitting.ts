@@ -65,7 +65,7 @@ export function count_tokens(text: string, ratio = default_chars_per_token): num
 }
 
 // A little for each message's role and framing in the model's template.
-const framing_chars = 16;
+export const framing_chars = 16;
 
 // The characters a message adds to a request: its text, its tool calls and its framing.
 export function message_chars(message: ChatMessage): number {
@@ -99,6 +99,19 @@ const marker_room = 160;
 // Tokens kept free for what the estimate misses.
 export function margin_of(context_size: number): number {
   return Math.max(256, Math.ceil(context_size * 0.05));
+}
+
+// The tokens kept for the reply: the most wanted, or a quarter of the context when that is less, never under the floor.
+export function reserve_of(context_size: number, max_tokens: number): number {
+  const floor = Math.min(reply_floor, max_tokens);
+  return Math.min(max_tokens, Math.max(floor, Math.floor(context_size / 4)));
+}
+
+// The characters a model may be sent beside its instructions and tools: its context less a margin, the reply's reserve
+// and those fixed characters, at the ratio given; never below nothing.
+export function room_chars(options: FitOptions, fixed_chars: number): number {
+  const tokens = options.context_size - margin_of(options.context_size) - reserve_of(options.context_size, options.max_tokens) - Math.ceil(fixed_chars / options.chars_per_token);
+  return Math.max(0, Math.floor(tokens * options.chars_per_token));
 }
 
 export interface FitOptions {
@@ -150,18 +163,20 @@ function shared_cap(lengths: number[], needed: number): number {
 
 // The request cut down to fit: old tool results blanked, then over-long earlier messages shortened in their middle,
 // then the oldest turns left out with a note saying so, then the newest user message shortened in its middle; the
-// reply is what is left, up to the most wanted. The messages given are not changed.
+// reply is what is left, up to the most wanted. The system messages leading it, the instructions and the summary, are
+// kept whole. The messages given are not changed.
 export function fit_request(given: ChatMessage[], tools: ToolDefinition[] | undefined, options: FitOptions): Fit {
   const ratio = options.chars_per_token;
   const tokens = (chars: number) => Math.ceil(chars / ratio);
-  const system = given[0]?.role === "system" ? given[0] : null;
-  let body = (system ? given.slice(1) : given).map((message) => ({ ...message }));
-  const fixed_chars = (system ? message_chars(system) : 0) + tools_chars(tools);
+  const leading = given.findIndex((message) => message.role !== "system");
+  const systems = given.slice(0, leading < 0 ? given.length : leading);
+  let body = given.slice(systems.length).map((message) => ({ ...message }));
+  const fixed_chars = systems.reduce((sum, message) => sum + message_chars(message), 0) + tools_chars(tools);
   const fixed_tokens = tokens(fixed_chars);
   const margin = margin_of(options.context_size);
   const floor = Math.min(reply_floor, options.max_tokens);
   const too_small = { fits: false as const, fixed_tokens, reply_floor: floor };
-  const reserve = Math.min(options.max_tokens, Math.max(floor, Math.floor(options.context_size / 4)));
+  const reserve = reserve_of(options.context_size, options.max_tokens);
   const room = (options.context_size - margin - fixed_tokens - reserve) * ratio;
   if (room <= 0) return too_small;
   let total = body.reduce((sum, message) => sum + message_chars(message), 0);
@@ -241,7 +256,9 @@ export function fit_request(given: ChatMessage[], tools: ToolDefinition[] | unde
   }
   if (total > room) return too_small;
 
-  const head: ChatMessage[] = system ? [{ ...system, content: left_out > 0 ? `${system.content}\n\n${left_out_note}` : system.content }] : left_out > 0 ? [{ role: "system", content: left_out_note }] : [];
+  // The note goes at the end of the last system message, so the instructions before it read as they did.
+  const last = systems.at(-1);
+  const head: ChatMessage[] = left_out === 0 ? systems : last ? [...systems.slice(0, -1), { ...last, content: `${last.content}\n\n${left_out_note}` }] : [{ role: "system", content: left_out_note }];
   const prompt_chars = fixed_chars + total;
   const max_tokens = Math.min(options.max_tokens, options.context_size - margin - tokens(prompt_chars));
   if (max_tokens < floor) return too_small;

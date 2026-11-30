@@ -290,7 +290,7 @@ class PlanRun {
         return { result: refused_plan_text(checked.problems), is_error: true };
       },
     };
-    const earlier = earlier_turns(this.request.conversation);
+    const earlier = [this.request.summary?.trim() ?? "", earlier_turns(this.request.conversation)].filter(Boolean).join("\n\n");
     const instructions = [planner_instructions(this.agents), fill(prompts.plan_run.today, { today: this.host.today }), earlier ? fill(prompts.plan_run.earlier, { turns: earlier }) : ""].filter(Boolean).join("\n\n");
     yield* this.fresh(`plan${++this.calls}`, { instructions, conversation: [{ role: "user", text: goal }], tools, limits: { max_rounds: 3 } }, () => kept !== null || tries >= 2);
     return kept;
@@ -588,6 +588,7 @@ export function plan_engine(inner: Engine, host: PlanHost): Engine {
     label: inner.label,
     model: () => inner.model(),
     ...(inner.is_local ? { is_local: () => inner.is_local!() } : {}),
+    ...(inner.history_room ? { history_room: (request: EngineRequest) => inner.history_room!(request) } : {}),
     ...(inner.concurrent_calls ? { concurrent_calls: () => inner.concurrent_calls!() } : {}),
     run: (request, signal) => run_planned(inner, host, request, signal),
   };

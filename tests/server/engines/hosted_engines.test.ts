@@ -6,7 +6,7 @@ import { app_info } from "../../../src/shared/collectors/collector.ts";
 import type { ContextPluginApi } from "../../../src/shared/collectors/host.ts";
 import type { ChatRequest } from "../../../src/shared/engines/direct.ts";
 import type { Engine, EngineEvent, EngineRequest } from "../../../src/shared/engines/engine.ts";
-import { AnthropicModel, anthropic_messages, anthropic_request, ModelRefused } from "../../../src/server/engines/anthropic.ts";
+import { AnthropicModel, anthropic_messages, anthropic_request, ModelRefused, prompt_tokens } from "../../../src/server/engines/anthropic.ts";
 import { anthropic_plugin, direct_engine, engine_plugins, make_anthropic, make_openai, openai_plugin } from "../../../src/server/engines/index.ts";
 import { OpenAiModel, openai_messages, openai_request } from "../../../src/server/engines/openai.ts";
 import { plugin_key, read_secret } from "../../../src/server/engines/secret_command.ts";
@@ -83,7 +83,11 @@ describe("the Anthropic model", () => {
       { role: "tool", tool_call_id: "c", content: "stray" },
     ]);
 
-    expect(converted.system).toBe("One.\n\nTwo.");
+    // The first and last system blocks, the message before the newest user message and the last carry cache breakpoints.
+    expect(converted.system).toEqual([
+      { type: "text", text: "One.", cache_control: { type: "ephemeral" } },
+      { type: "text", text: "Two.", cache_control: { type: "ephemeral" } },
+    ]);
     expect(converted.messages).toEqual([
       { role: "user", content: "Find both" },
       {
@@ -98,21 +102,34 @@ describe("the Anthropic model", () => {
         role: "user",
         content: [
           { type: "tool_result", tool_use_id: "a", content: "first" },
-          { type: "tool_result", tool_use_id: "b", content: "" },
+          { type: "tool_result", tool_use_id: "b", content: "", cache_control: { type: "ephemeral" } },
         ],
       },
       { role: "user", content: "Thanks" },
-      { role: "user", content: [{ type: "tool_result", tool_use_id: "c", content: "stray" }] },
+      { role: "user", content: [{ type: "tool_result", tool_use_id: "c", content: "stray", cache_control: { type: "ephemeral" } }] },
     ]);
   });
 
   it("sends the tools with object schemas and never a temperature", () => {
     const body = anthropic_request("claude-opus-5-5", { ...ask, tools: [{ name: "search", description: "Search", parameters: { properties: { q: { type: "string" } } } }] });
 
-    expect(body).toMatchObject({ model: "claude-opus-5-5", max_tokens: 500, system: "Be brief.", tool_choice: { type: "auto" } });
+    expect(body).toMatchObject({ model: "claude-opus-5-5", max_tokens: 500, system: [{ type: "text", text: "Be brief.", cache_control: { type: "ephemeral" } }], tool_choice: { type: "auto" } });
     expect(body).not.toHaveProperty("temperature");
     expect(body.tools).toEqual([{ name: "search", description: "Search", input_schema: { type: "object", properties: { q: { type: "string" } } } }]);
-    expect(anthropic_request("m", { messages: [{ role: "user", content: "Hi" }], max_tokens: 10 })).toEqual({ model: "m", max_tokens: 10, messages: [{ role: "user", content: "Hi" }] });
+    // A later turn caches up to the message before the newest, and reports its whole prompt as its input.
+    const later = anthropic_request("m", { messages: [{ role: "system", content: "Rules." }, { role: "system", content: "Summary." }, { role: "user", content: "Hi" }, { role: "assistant", content: "Hello." }, { role: "user", content: "More" }], max_tokens: 10 });
+    expect(later.system).toEqual([
+      { type: "text", text: "Rules.", cache_control: { type: "ephemeral" } },
+      { type: "text", text: "Summary.", cache_control: { type: "ephemeral" } },
+    ]);
+    expect(later.messages).toEqual([
+      { role: "user", content: "Hi" },
+      { role: "assistant", content: [{ type: "text", text: "Hello.", cache_control: { type: "ephemeral" } }] },
+      { role: "user", content: [{ type: "text", text: "More", cache_control: { type: "ephemeral" } }] },
+    ]);
+    expect(prompt_tokens({ input_tokens: 10, cache_creation_input_tokens: 200, cache_read_input_tokens: 3000 })).toBe(3210);
+    expect(prompt_tokens({ input_tokens: 10 })).toBe(10);
+    expect(anthropic_request("m", { messages: [{ role: "user", content: "Hi" }], max_tokens: 10 })).toEqual({ model: "m", max_tokens: 10, messages: [{ role: "user", content: [{ type: "text", text: "Hi", cache_control: { type: "ephemeral" } }] }] });
   });
 
   it("streams text, and gives the final message's text, tool calls and usage", async () => {
@@ -182,6 +199,11 @@ describe("the OpenAI-compatible model", () => {
       { role: "assistant", content: null, tool_calls: [{ id: "a", type: "function", function: { name: "search", arguments: "{}" } }] },
       { role: "assistant", content: "Done." },
       { role: "tool", tool_call_id: "a", content: "found" },
+    ]);
+    // The instructions and the summary lead as one system message, the instructions first, for templates that take one.
+    expect(openai_messages([{ role: "system", content: "Rules." }, { role: "system", content: "Summary." }, { role: "user", content: "Hi" }])).toEqual([
+      { role: "system", content: "Rules.\n\nSummary." },
+      { role: "user", content: "Hi" },
     ]);
     const body = openai_request("llama3.1", { ...ask, tools: [{ name: "search", description: "Search", parameters: { type: "object" } }] });
     expect(body).toMatchObject({ model: "llama3.1", stream: true, temperature: 0.1, max_tokens: 500, tool_choice: "auto", stream_options: { include_usage: true } });

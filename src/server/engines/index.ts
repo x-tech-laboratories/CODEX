@@ -8,7 +8,7 @@ import { is_local_endpoint } from "@x-tech-laboratories/x-app/endpoints";
 import { define_plugin, type SettingValues } from "@x-tech-laboratories/x-app/plugins";
 
 import type { ContextPlugin, ContextPluginApi } from "../../shared/collectors/host.ts";
-import { direct_defaults, run_direct, type ChatModel } from "../../shared/engines/direct.ts";
+import { direct_defaults, history_room, run_direct, type ChatModel, type DirectOptions } from "../../shared/engines/direct.ts";
 import type { Engine, EngineEvent, EngineRequest, ModelListing, SpecialistSet, ToolSet } from "../../shared/engines/engine.ts";
 import { anthropic_engine_id, anthropic_manifest, openai_engine_id, openai_manifest } from "../../shared/engines/manifests.ts";
 import { AnthropicModel } from "./anthropic.ts";
@@ -80,6 +80,19 @@ export function direct_engine(
   list?: ModelLister,
 ): Engine {
   const model = () => String(settings().model ?? "").trim();
+  // The loop's options from the plugin's settings now; failures are explained with where the engine is.
+  const options_of = (values: SettingValues): DirectOptions => {
+    const endpoint = String(values.endpoint ?? "").trim();
+    const where = { endpoint, default_endpoint: default_endpoints[label] ?? "", model: model() };
+    return {
+      ...direct_defaults,
+      context_size: Number(values.context_size) || direct_defaults.context_size,
+      tool_set: tool_set_of(values.tool_set),
+      specialists: specialists_of(values.specialists),
+      calibration_key: `${label}\n${endpoint}\n${model()}`,
+      explain: (error: unknown) => explain_failure(error, where),
+    };
+  };
   return {
     label,
     model,
@@ -87,6 +100,7 @@ export function direct_engine(
     // A hosted engine takes several calls at once; a model on this computer or the user's network takes one.
     concurrent_calls: () => (is_local(settings()) ? 1 : hosted_concurrent_calls),
     ...(list ? { list_models: (signal: AbortSignal) => listed_models(plugin_id, settings(), list, read, signal) } : {}),
+    history_room: (request) => history_room(request, options_of(settings())),
     async *run(request: EngineRequest, signal: AbortSignal): AsyncGenerator<EngineEvent> {
       const values = settings();
       if (!model()) {
@@ -100,18 +114,7 @@ export function direct_engine(
         yield { type: "error", ...key_command_failure(error) };
         return;
       }
-      const context_size = Number(values.context_size) || direct_defaults.context_size;
-      const endpoint = String(values.endpoint ?? "").trim();
-      const where = { endpoint, default_endpoint: default_endpoints[label] ?? "", model: model() };
-      const options = {
-        ...direct_defaults,
-        context_size,
-        tool_set: tool_set_of(values.tool_set),
-        specialists: specialists_of(values.specialists),
-        calibration_key: `${label}\n${endpoint}\n${model()}`,
-        explain: (error: unknown) => explain_failure(error, where),
-      };
-      for await (const event of run_direct(make(values, api_key), request, signal, options)) yield without_key(event, api_key);
+      for await (const event of run_direct(make(values, api_key), request, signal, options_of(values))) yield without_key(event, api_key);
     },
   };
 }

@@ -169,13 +169,14 @@ function context_part(database: SqlDatabase, context_id: string, conversation_id
 
 // The instructions with the sources whose items they hold, so a run knows whether it starts having read outside content.
 // Global's notes come first in every other context, as the user's standing guidance; null or none open means Global.
-// With specialists, what is said of CODEX's own calls is left to theirs.
+// With specialists, what is said of CODEX's own calls is left to theirs. An empty `today` leaves the date out, for a run
+// that sends it with the user's message instead.
 export function screened_instructions(database: SqlDatabase, given_context: string | null, conversation_id: string | null, today: string, screen: Screen, with_specialists = false): Screened<string> {
   if (conversation_id !== null) conversation_row(database, conversation_id);
   const context_id = context_or_global(given_context);
   const context = context_part(database, context_id, conversation_id, screen);
   const guidance = context_id === global_context_id ? "" : global_guidance(database);
-  return { ...context, value: [identity_of(with_specialists), fill(prompts.conversation.today, { today }), guidance, context.value].filter(Boolean).join("\n\n") };
+  return { ...context, value: [identity_of(with_specialists), today ? fill(prompts.conversation.today, { today }) : "", guidance, context.value].filter(Boolean).join("\n\n") };
 }
 
 export function build_instructions(database: SqlDatabase, context_id: string | null, today: string, screen: Screen = local_screen(), conversation_id: string | null = null, with_specialists = false): string {
