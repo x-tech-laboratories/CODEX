@@ -26,6 +26,8 @@ the same loop of thinking, acting and reviewing, with the steps a mode has no us
 - Reviews recent events.
 - Reviews memories: prunes what is stale or wrong, merges and links what belongs together, adds what is missing, and
   researches.
+- Summarises each sitting of the global conversation, and each action conversation that has ended
+  ([Long term memory](long-term-memory.md#filling-ltm)).
 - Answers scheduled jobs and outside events ([Jobs and background runs](jobs-and-background-runs.md)).
 - Floats what is relevant to the user: at once, in the page or by a notification, or at the next open conversation.
 - **It does not act.** Acting means changing something outside CODEX: an item in another app, or anything sent out.
@@ -41,7 +43,8 @@ the same loop of thinking, acting and reviewing, with the steps a mode has no us
 
 ### Open conversation
 
-- There is one global conversation. It is not a context's, and it goes on from one sitting to the next.
+- There is one global conversation. It is not a context's, and it goes on from one sitting to the next. A sitting is a
+  stretch of talk between idle gaps; when one ends, background mode writes its summary into long term memory.
 - It reviews recent memory when the talk calls for it.
 - It brings up what the background floated: recent events; changes to memory (something found by research, something
   linked or pruned); and what jobs and outside events did or want said, such as a reminder.

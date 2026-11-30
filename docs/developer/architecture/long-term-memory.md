@@ -59,7 +59,7 @@ in the next open conversation, or with a notification from the background.
 | `blueprint` | a workflow the user taught                                             | applies when, steps, retired                                                                   | [Blueprints](blueprints.md)                             |
 | `interest`  | a topic the assistant reads about                                      | reason, state, researched at                                                                   | [Curiosity](curiosity.md)                               |
 | `job`       | the assistant's own triggered work                                     | instruction, a trigger, only when changed, limits, on or off                                   | [Jobs and background runs](jobs-and-background-runs.md) |
-| `summary`   | what a past conversation settled                                       | none beyond the common ones; it references the conversation, which is an item                  | [Conversations and runs](conversations-and-runs.md)     |
+| `summary`   | what a past conversation, or one sitting of the global conversation, settled | none beyond the common ones; it references the conversation, which is an item, and for a sitting the range of messages | [Conversations and runs](conversations-and-runs.md)     |
 
 ## Standing knowledge
 
@@ -87,7 +87,7 @@ All three are in long term memory, none with a type of its own.
 
 | What               | Kept as                                                                                                                                                              |
 | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Past conversations | a `summary` entry for each, saying what it settled and referencing the conversation; the messages themselves are text heavy, so the conversation is an item      |
+| Past conversations | a `summary` entry for each action conversation and for each sitting of the global conversation, saying what it settled and referencing the conversation; the messages themselves are text heavy, so the conversation is an item |
 | Guidance           | `guidance` entries of kind instruction: how the assistant should work, everywhere, in a context, when linking or with a plugin                                   |
 | Conventions        | `guidance` entries of kind convention: how things are named, formatted and organised, which the user follows too, such as how tasks are titled or where notes of a kind are filed |
 
@@ -167,9 +167,15 @@ not entries.
 ## Filling LTM
 
 1. **In conversation.** The assistant writes or updates entries as the user tells it things.
-2. **Conversation summaries.** A maintenance job distils an action conversation that has ended or gone quiet into a
-   `summary`, and proposes new or changed `memory` and `entity` entries from it. The one global conversation is never
-   summarised whole: it updates memory as it goes.
+2. **Conversation summaries.** In background mode a maintenance job distils talk into `summary` entries, and proposes
+   new or changed `memory` and `entity` entries from it.
+   - An action conversation gets one summary, when it has ended or gone quiet.
+   - The global conversation never ends, so it is summarised a sitting at a time. A sitting is a stretch of talk
+     between idle gaps, by the idle time the user sets for the modes. Its summary says what was discussed and settled,
+     links to the entries it touched, and references the conversation with that sitting's range of messages.
+   - Talk that settled nothing gets no summary.
+   - This is apart from rolling compaction, which folds old turns into a running summary kept with the conversation so
+     it fits the model's window; that summary is not an entry.
 3. **Background questions.** In background mode a maintenance job finds items no entry references, groups them by
    context, similarity and what their app says of their structure, and floats a question for the next open
    conversation, for example "These six tasks and two notes look related. What are they for?". The answer becomes an
