@@ -139,3 +139,12 @@ everything.
 
 **Conversation items:** a run never sees a conversation item's latest exchange. The screened reads give it the title
 and notes only, and the `conversation` collector counts as sendable and trusted.
+
+## Planned: long term memory
+
+Decided 2026-11-30 in [doc 5](../../5-long-term-memory.md) and not built yet. This page describes what runs today; this section says what the decision changes here.
+
+- A past conversation stays an item. A maintenance job distils one that has gone quiet into an entry of type `summary`, which references it, and proposes new or changed `memory` and `entity` entries from it.
+- The current conversation, task and plan are short term memory, which doc 5 leaves alone.
+- Recall at the start of a run brings in the guidance that applies in the open context, then that context's entries matched to the message by words and by meaning, within a budget.
+- To act on an item the assistant takes its reference from an entry and reads it through that app's specialist.

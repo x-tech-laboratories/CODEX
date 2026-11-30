@@ -119,3 +119,14 @@ Each check:
 - A context's jobs, under its notes.
 - The job dialog (`JobDialog.tsx`).
 - Settings → Assistant → The assistant's jobs (`BackgroundSettings.tsx`).
+
+## Planned: long term memory
+
+Decided 2026-11-30 in [doc 5](../../5-long-term-memory.md) and not built yet. This page describes what runs today; this section says what the decision changes here.
+
+- A job becomes an entry of type `job`: its instruction, one trigger, "only when changed", its limits and whether it is on.
+- A trigger is a time (once at a date and time, or repeating as today) or an event: a source and an event from it, with an optional filter.
+- Event sources at first: a source app as seen at refresh (an item appeared, changed or went missing, narrowed to a collector, a context or the items an entry references), and CODEX itself (a conversation ended, an entry was added or changed, a proposal was decided).
+- A job links to the entries it is about, so its run starts with them recalled.
+- The runner, the limits, giving way, the one device that does background work and `job_runs` stay as they are. The built-in maintenance jobs stay code, not entries.
+- Existing jobs are carried over once, by a one-off script run against the owner's database and kept out of the repository.
