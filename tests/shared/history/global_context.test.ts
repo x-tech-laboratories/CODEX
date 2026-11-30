@@ -60,7 +60,12 @@ function paths_to_root(database: DatabaseSync): string[] {
   });
 }
 
-const tree_tables = ["SELECT * FROM entries WHERE type = 'context' ORDER BY id", "SELECT * FROM entry_attributes ORDER BY id", "SELECT * FROM context_items ORDER BY context_id, item_id"];
+// The attributes by key, as sync may leave their keys in another order on each device.
+const tree_tables = [
+  "SELECT id, type, title, body, status, made_by, created_at, changed_at, retired_at, is_fixed FROM entries WHERE type = 'context' ORDER BY id",
+  "SELECT entry.id, attribute.key, attribute.value FROM entries AS entry, json_each(entry.attributes) AS attribute WHERE entry.type = 'context' ORDER BY entry.id, attribute.key",
+  "SELECT * FROM context_items ORDER BY context_id, item_id",
+];
 
 describe("Global", () => {
   it("starts a new store with Global alone, a fixed context entry, where conversations, blueprints and items go when no context is named", () => {
@@ -79,8 +84,7 @@ describe("Global", () => {
   it("is put back at the root, unarchived and in use, whatever sync brings", () => {
     const { database, calls } = new_device();
     const garden = calls.add_context("Garden");
-    database.prepare("INSERT INTO entry_attributes (id, entry_id, key, value) VALUES ('global:parent_id', 'global', 'parent_id', ?)").run(JSON.stringify(garden));
-    database.prepare("UPDATE entry_attributes SET value = 'true' WHERE id = 'global:archived'").run();
+    database.prepare("UPDATE entries SET attributes = json_set(attributes, '$.parent_id', ?, '$.archived', json('true')) WHERE id = 'global'").run(garden);
     database.prepare("UPDATE entries SET retired_at = '2026-11-30T00:00:00.000Z' WHERE id = 'global'").run();
     open_store(database);
     expect(calls.get_entry("global").entry).toMatchObject({ retired_at: "", attributes: { archived: false, position: 0, notes: "" } });
@@ -137,7 +141,7 @@ describe("Global under sync", () => {
     const laptop = new_device();
     const phone = new_device();
     const shed = phone.calls.add_context("Shed");
-    phone.database.prepare("DELETE FROM entry_attributes WHERE id = ?").run(`${shed}:parent_id`);
+    phone.database.prepare("UPDATE entries SET attributes = json_remove(attributes, '$.parent_id') WHERE id = ?").run(shed);
     push(phone.database, laptop.database);
 
     expect(laptop.calls.list_contexts().find((context) => context.id === shed)?.parent_id).toBe("global");

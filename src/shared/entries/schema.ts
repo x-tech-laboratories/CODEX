@@ -6,7 +6,7 @@ import { index, integer, sqliteTable, text } from "@x-tech-laboratories/x-app/dr
 
 // ── Tables ───────────────────────────────────────────────────────────────────
 
-// Something CODEX itself knows or does, of a registered type; its type's attributes are rows of entry_attributes.
+// Something CODEX itself knows or does, of a registered type, with its type's attributes in one JSON object.
 export const entries = sqliteTable(
   "entries",
   {
@@ -16,6 +16,9 @@ export const entries = sqliteTable(
     title: text().notNull(),
     // Short Markdown, capped on write.
     body: text().notNull().default(""),
+    // The type's attributes as one JSON object, checked against the shape the type registered; a sync map column, so
+    // two devices changing different attributes of one entry both keep theirs.
+    attributes: text().notNull().default("{}"),
     // "proposed", "accepted" or "rejected".
     status: text().notNull(),
     // Who made it: "user", "rule", "engine" or "program"; with the rule's name, or the engine and model.
@@ -38,20 +41,6 @@ export const entries = sqliteTable(
     is_fixed: integer().notNull().default(0),
   },
   (table) => [index("entries_by_type").on(table.type), index("entries_by_status").on(table.status)],
-);
-
-// One of an entry's attributes, a row each so two devices changing different attributes of one entry both keep theirs.
-export const entry_attributes = sqliteTable(
-  "entry_attributes",
-  {
-    // "<entry id>:<key>", so two devices setting the same attribute make the same row.
-    id: text().primaryKey(),
-    entry_id: text().notNull(),
-    key: text().notNull(),
-    // The value as JSON, checked with the rest against the shape the entry's type registered.
-    value: text().notNull(),
-  },
-  (table) => [index("entry_attributes_by_entry").on(table.entry_id)],
 );
 
 // A typed link between two entries.
@@ -99,4 +88,7 @@ export const entry_references = sqliteTable(
   (table) => [index("entry_references_by_entry").on(table.entry_id), index("entry_references_by_item").on(table.item_id)],
 );
 
-export const entries_tables = [entries, entry_attributes, entry_links, entry_references];
+export const entries_tables = [entries, entry_links, entry_references];
+
+// The columns sync merges key by key rather than as one value.
+export const entries_map_columns = { entries: ["attributes"] };

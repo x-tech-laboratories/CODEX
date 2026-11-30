@@ -19,5 +19,14 @@ export const migrations: DrizzleMigration[] = [
       "CREATE INDEX `entry_references_by_entry` ON `entry_references` (`entry_id`);",
       "CREATE INDEX `entry_references_by_item` ON `entry_references` (`item_id`);"
     ]
+  },
+  {
+    "name": "20261130183300_attributes_column",
+    "statements": [
+      "ALTER TABLE `entries` ADD `attributes` text DEFAULT '{}' NOT NULL;",
+      "-- Each entry's attribute rows become one JSON object in its new column, keys in order.\nUPDATE `entries` SET `attributes` = (\n  SELECT json_group_object(`key`, CASE WHEN json_valid(`value`) THEN json(`value`) ELSE NULL END)\n  FROM (SELECT `key`, `value` FROM `entry_attributes` WHERE `entry_id` = `entries`.`id` ORDER BY `key`)\n) WHERE `id` IN (SELECT `entry_id` FROM `entry_attributes`);",
+      "DROP INDEX `entry_attributes_by_entry`;",
+      "DROP TABLE `entry_attributes`;"
+    ]
   }
 ];

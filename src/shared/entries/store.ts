@@ -13,7 +13,7 @@ import { define_feature } from "../feature.ts";
 import { migrations } from "./migrations/index.ts";
 import { entry_link_types, entry_statuses, longest_entry_body, longest_entry_title, longest_reference_note, type EntryDecisionReport } from "./model.ts";
 import { default_entry_limit, get_entry, list_entries, list_entry_proposals, list_entry_types, most_entries, search_entries } from "./reading.ts";
-import { entries_tables } from "./schema.ts";
+import { entries_map_columns, entries_tables } from "./schema.ts";
 import { add_entry, add_entry_reference, change_entry, decide_entries, link_entries, remove_dangling, remove_entry, remove_entry_reference, restore_entry, retire_entry, unlink_entries } from "./writing.ts";
 
 // ── Specs ────────────────────────────────────────────────────────────────────
@@ -54,7 +54,7 @@ const filter_schema = {
 export const entries_feature = define_feature({
   id: "entries",
   migrations: migrations.map((migration) => migration.statements),
-  tables: synced_tables(entries_tables),
+  tables: synced_tables(entries_tables, { map_columns: entries_map_columns }),
   methods: {
     list_entry_types,
     list_entries,

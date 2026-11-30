@@ -107,14 +107,13 @@ All three are in long term memory, none with a type of its own.
 
 ## The store
 
-One feature, `src/shared/entries/`, low in the layers, holds four synced tables. Each type's behaviour (the job runner,
+One feature, `src/shared/entries/`, low in the layers, holds three synced tables. Each type's behaviour (the job runner,
 blueprint recall, the context tree) is in its own feature, which registers its type and the shape of its attributes
 with `entries`.
 
 | Table                | Holds                                                                                                                                                                  |
 | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `entries`          | type, title, a short Markdown body, and the common columns below                                                                                                       |
-| `entry_attributes` | one row for each attribute of an entry: the entry, the attribute's name and its value, checked against the shape its type registered                                   |
+| `entries`          | type, title, a short Markdown body, its attributes as one JSON object checked against the shape its type registered, and the common columns below                     |
 | `entry_links`      | a typed link between two entries (`about`, `related_to`, `part_of`, `depends_on`, `same_as`), an optional label, the common columns, and from when until when it held |
 | `entry_references` | an entry, an item id, a few words on what the item is to the entry, and whether the item was found when last checked                                                   |
 
@@ -122,8 +121,8 @@ Common columns: who made it (`user`, `rule`, `engine` with its model, `program`)
 `accepted`, `rejected`), and the sources its maker had read. Screening for hosted engines and the fencing of outside
 text work on those columns for every type.
 
-- Attributes are rows and not one JSON column because sync merges a row column by column: two devices changing
-  different attributes of one entry both keep their change.
+- Attributes are one JSON object in a map column on `entries`: sync merges each attribute on its own because the
+  column is a map column, so two devices changing different attributes of one entry both keep their change.
 - An entry's body has a length cap, so it cannot grow into a copy of what it points to.
 - An entry belongs to a context by a `part_of` link, and may belong to several.
 - A reference does not need the item to be shown in any context.

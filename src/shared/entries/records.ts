@@ -25,7 +25,7 @@ import {
   type EntryReference,
   type EntryStatus,
 } from "./model.ts";
-import { entries, entry_attributes, entry_links, entry_references } from "./schema.ts";
+import { entries, entry_links, entry_references } from "./schema.ts";
 
 export type EntryRow = typeof entries.$inferSelect;
 export type EntryLinkRow = typeof entry_links.$inferSelect;
@@ -52,12 +52,24 @@ export function sources_json(...lists: string[][]): string {
   return JSON.stringify([...new Set(lists.flat())].sort());
 }
 
-function parse_value(json: string): unknown {
+// An entry's attributes as kept in its JSON column, keys in order; anything unreadable counts as none.
+export function parse_attributes(json: string): Record<string, unknown> {
   try {
-    return JSON.parse(json);
+    const value: unknown = JSON.parse(json);
+    if (value && typeof value === "object" && !Array.isArray(value)) return sorted_keys(value as Record<string, unknown>);
   } catch {
-    return null;
+    // Read below as none.
   }
+  return {};
+}
+
+// Attributes as their column keeps them, keys in order so every device writes the same text.
+export function attributes_json(attributes: Record<string, unknown>): string {
+  return JSON.stringify(sorted_keys(attributes));
+}
+
+function sorted_keys(attributes: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(attributes).sort(([first], [second]) => first.localeCompare(second)));
 }
 
 // A link is open while it has no end, or its end is still to come.
@@ -143,30 +155,27 @@ export function links_touching(database: SqlDatabase, ids: string[]): EntryLinkR
     .all();
 }
 
-// Each entry's attributes as one object, by entry id, from their rows.
+// Each entry's attributes as one object, by entry id, from its column.
 export function attributes_of(database: SqlDatabase, ids: string[]): Map<string, Record<string, unknown>> {
-  const found = new Map<string, Record<string, unknown>>();
-  if (ids.length === 0) return found;
-  const rows = drizzle_of(database).select().from(entry_attributes).where(inArray(entry_attributes.entry_id, [...new Set(ids)])).all();
-  for (const row of rows.sort((first, second) => first.key.localeCompare(second.key))) found.set(row.entry_id, { ...found.get(row.entry_id), [row.key]: parse_value(row.value) });
-  return found;
+  if (ids.length === 0) return new Map();
+  const rows = drizzle_of(database).select({ id: entries.id, attributes: entries.attributes }).from(entries).where(inArray(entries.id, [...new Set(ids)])).all();
+  return new Map(rows.map((row) => [row.id, parse_attributes(row.attributes)]));
 }
 
 // ── As read ──────────────────────────────────────────────────────────────────
 
 // The entries as read, each with its attributes.
-export function as_entries(database: SqlDatabase, rows: EntryRow[]): Entry[] {
-  const attributes = attributes_of(database, rows.map((row) => row.id));
-  return rows.map((row) => as_entry(row, attributes.get(row.id) ?? {}));
+export function as_entries(rows: EntryRow[]): Entry[] {
+  return rows.map(as_entry);
 }
 
-export function as_entry(row: EntryRow, attributes: Record<string, unknown>): Entry {
+export function as_entry(row: EntryRow): Entry {
   return {
     id: row.id,
     type: row.type,
     title: row.title,
     body: row.body,
-    attributes,
+    attributes: parse_attributes(row.attributes),
     status: row.status as EntryStatus,
     made_by: row.made_by as EntryMaker,
     rule: row.rule,
