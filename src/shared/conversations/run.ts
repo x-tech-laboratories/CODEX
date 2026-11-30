@@ -23,10 +23,11 @@ import { open_plugin_tools } from "../collectors/tool_plugins.ts";
 import { reply_ended, reply_started } from "../activity.ts";
 import type { AssistantHost } from "./host.ts";
 import { assistant_host } from "../host.ts";
-import { screened_instructions, sources_part } from "./instructions.ts";
+import { answer_instructions, screened_instructions, sources_part } from "./instructions.ts";
 import { declarations } from "../declared/current.ts";
 import { add_message, list_messages } from "./messages.ts";
-import { add_thinking, keep_thinking_setting, type ConversationMessage, type AssistantStatus, type EngineSummary, type RunState, type ThinkingPiece, type ToolCallRecord } from "./model.ts";
+import { add_thinking, keep_thinking_setting, plan_first_setting, type ConversationMessage, type AssistantStatus, type EngineSummary, type RunState, type ThinkingPiece, type ToolCallRecord } from "./model.ts";
+import { plan_engine } from "./plan_run.ts";
 import { specialist_limits, stream_throttle, type Nest } from "./specialists.ts";
 import { fill, prompts } from "../prompts/prompts.ts";
 import { add_conversation_record, conversation_ids_in, conversation_row, has_conversation, summaries_of } from "./records.ts";
@@ -280,7 +281,19 @@ export async function start_run(database: SqlDatabase, context_id: string | null
     on_decided: (name, record) => note_decision(run, name, record),
   });
   const request = { instructions: instructions.value, ...(with_specialists ? { instructions_with_specialists: with_specialists } : {}), conversation: replayed.turns, tools, ...(options.limits ? { limits: { max_rounds: options.limits.max_rounds } } : {}) };
-  run.done = drive(run, found.running.run(request, run.abort.signal), host);
+  // With Plan first on, a conversation's reply plans the message and runs the plan's steps as fresh calls of the engine.
+  const plan_first = presence === "conversation" && !isolated && !options.tools && read_setting(database, plan_first_setting) === true;
+  const today = new Date().toISOString().slice(0, 10);
+  const engine = plan_first
+    ? plan_engine(found.running, {
+        conversation_id,
+        user_message: text.trim(),
+        today,
+        answer_instructions: answer_instructions(today, mood?.value ?? ""),
+        show: (steps) => void Promise.resolve(host.call("set_conversation_task_list", [conversation_id, steps], "engine")).catch(() => undefined),
+      })
+    : found.running;
+  run.done = drive(run, engine.run(request, run.abort.signal), host);
   host.emit({ conversation_id, run_id: state.run_id, type: "started", engine: state.engine, model: state.model });
   for (const notice of notices) host.emit({ conversation_id, run_id: state.run_id, type: "notice", text: notice });
   return { conversation_id, run_id: state.run_id };

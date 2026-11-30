@@ -653,8 +653,9 @@ function renamed_refs(value: unknown, id: string, field: string): unknown {
 }
 
 // The plan with the slips small models make most, as measured in docs/done/research-planner-measurement.md, put right
-// before it is checked, and a line for each: a question written as a specialist named ask_user, gives on a question
-// (whose later references then read its answer), a list op's parts written in args, and no answer step at the end.
+// before it is checked, and a line for each: a question or a think step written as a specialist of that name, a step
+// with no gives (which then gives its result as text), gives on a question (whose later references then read its
+// answer), a list op's parts written in args, and no answer step at the end.
 // What it cannot read as a plan it gives back as it came.
 export function mend_plan(given: unknown): { plan: unknown; mended: string[] } {
   if (!is_record(given) || !Array.isArray(given.steps)) return { plan: given, mended: [] };
@@ -669,6 +670,16 @@ export function mend_plan(given: unknown): { plan: unknown; mended: string[] } {
       delete each.agent;
       delete each.task;
       mended.push(fill(t.question, { id }));
+    }
+    if (each.agent === "think" && !("think" in each)) {
+      each.think = typeof each.task === "string" ? each.task : "";
+      delete each.agent;
+      delete each.task;
+      mended.push(fill(t.think, { id }));
+    }
+    if (("agent" in each || "think" in each) && !("gives" in each)) {
+      each.gives = { result: "text" };
+      mended.push(fill(t.no_gives, { id }));
     }
     if ("ask_user" in each && "gives" in each) {
       delete each.gives;

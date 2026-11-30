@@ -204,6 +204,8 @@ async function ask_specialist(state: ToolRun, id: string, group: SpecialistGroup
   const host = context.specialists!;
   const name = group.name;
   const request = given && typeof given === "object" && typeof given.request === "string" ? given.request.trim() : "";
+  // A plan's step: its brief alone, and no task list, since the plan is the list.
+  const plan_step = given && typeof given === "object" && given.plan_step === true;
   if (!request) return decided(state, name, { outcome: "failed" }, { result: fill(prompts.tool_results.missing_argument, { names: "request" }), is_error: true });
   const nest: Nest = host.nest?.(name, group.label) ?? { calls: [], thought: () => undefined, wrote: () => undefined, changed: () => undefined };
   const child: ToolContext = {
@@ -218,12 +220,13 @@ async function ask_specialist(state: ToolRun, id: string, group: SpecialistGroup
     hit_call_limit: false,
   };
   delete child.specialists;
+  if (plan_step) child.task_list = false;
   if (group.collector) child.bound_collector = group.collector.id;
   const tools = engine_tools(child);
   const signal = context.signal ?? new AbortController().signal;
   // A specialist doing the job keeps the conversation's task list too, told what it holds so far.
   const list_part = child.task_list ? [work_line, task_list_part(read_task_list(context.database(), context.conversation_id))].filter(Boolean).join("\n\n") : "";
-  const answer = await run_specialist(host, specialist_request(group, host, request, tools, group.tools.length > 0 ? plugin_tools_part(group.tools) : "", list_part), signal, nest);
+  const answer = await run_specialist(host, specialist_request(group, host, request, tools, group.tools.length > 0 ? plugin_tools_part(group.tools) : "", list_part, plan_step), signal, nest);
   // What the specialist read lowers this run as it lowered the specialist's, and a plugin's or app's answer counts as
   // that plugin's or app's; CODEX's own specialists' state.reads are already noted by their sources.
   if (child.has_outside_content) context.has_outside_content = true;

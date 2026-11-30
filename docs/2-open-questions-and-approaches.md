@@ -100,7 +100,7 @@ A project uses domains rather than being one: in a fitness project, "research a 
 
 ## How does it plan a job?
 
-Designed 2026-11-28 (doc 3, "Planning"); the checker is built (`conversations/plan.ts`), the fresh calls and the executor are not. Today the orchestrator plans in its head and keeps a flat task list (`conversations/task_list.ts`): steps as prose with a status and a note, which the model works through itself. Two planning tests with inkling-2-mini showed what prose plans get wrong: a tool named wrongly mid-plan, a loop written as a re-read, a duplicate check whose result fed nothing, and "once" or "for each" fields that disagreed with the briefs. The plan schema below lets the harness, not the model, drive the calls: the model writes the plan once, the harness checks it, runs it step by step, and shows it as the task list.
+Designed 2026-11-28 (doc 3, "Planning"); built 2026-11-30 behind the **Plan first** setting: the checker and mending in `conversations/plan.ts`, the planner, fresh calls and executor in `conversations/plan_run.ts` (doc 1, "Plan-first runs"). Today the orchestrator plans in its head and keeps a flat task list (`conversations/task_list.ts`): steps as prose with a status and a note, which the model works through itself. Two planning tests with inkling-2-mini showed what prose plans get wrong: a tool named wrongly mid-plan, a loop written as a re-read, a duplicate check whose result fed nothing, and "once" or "for each" fields that disagreed with the briefs. The plan schema below lets the harness, not the model, drive the calls: the model writes the plan once, the harness checks it, runs it step by step, and shows it as the task list.
 
 ### Decided shape
 
@@ -177,7 +177,7 @@ Built 2026-11-28 (`check_plan` in `conversations/plan.ts`, its words under `plan
 
 ### Running it
 
-Not built. Steps run wave by wave (`plan_waves`). Steps in one wave may run at once on an engine that allows it; with one local model behind one lock they run one after another in any order, so "parallel" means independent, not simultaneous. A change waits for approval as any change does, and its step shows `waiting`; a step that depends on it waits too. The plan's record keeps each step's status and its output's pointers, so a reply that stops short carries on from the open step, as the task list does now.
+Built, but for what doc 1 lists as not yet. Steps run wave by wave (`plan_waves`). Steps in one wave may run at once on an engine that allows it; with one local model behind one lock they run one after another in any order, so "parallel" means independent, not simultaneous. A change waits for approval as any change does, and its step shows `waiting`; a step that depends on it waits too. The plan's record keeps each step's status and its output's pointers, so a reply that stops short carries on from the open step, as the task list does now.
 
 The task list becomes the plan's rendering: each step a `TaskStep` whose text is its task or instruction and whose note is a short form of its output, with `waiting` and `failed` added to the statuses. The pane and the reminders keep working.
 

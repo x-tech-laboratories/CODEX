@@ -44,7 +44,7 @@ duplicate check fed nothing and its `runs` fields disagreed with its briefs. Two
 requests of different shapes (one step, parallel reads, a loop over items, a step that must ask the user). Measure
 how much of the instructions each part takes, since the 4B model's window is 6,144 tokens.
 
-### Plan schema and fresh context (checker built, planner measured)
+### Plan schema and fresh context (built behind Plan first)
 
 A plan the harness parses into calls, so the harness rather than the model drives specialist calls, loops over items
 and parallel steps, every model call starts with fresh context, and the task list (`task_list.ts`) becomes its
@@ -53,16 +53,18 @@ the planner's instructions for `set_plan`. In order:
 
 1. ~~Parser and checker~~ (built 2026-11-28: `check_plan`, `plan_waves`, `step_tokens` and `shape_schema` in
    `conversations/plan.ts`, with tests built from the two planning tests' plans and the insurance example).
-2. **Fresh-call builders**, one per step kind, each with a test that it holds exactly what doc 2's table gives it and
-   nothing else; a brief carries no user message.
+2. ~~Fresh-call builders~~ (built 2026-11-30 in `conversations/plan_run.ts`; tests hold each call to what doc 2's
+   table gives it: the brief alone, a think step's values, the answer's findings).
 3. ~~Measure the planner alone~~ (done 2026-11-30, [planner measurement](done/research-planner-measurement.md)):
    Bonsai 9B kept 6 / 24 plans at once and 17 after repair, Inkling-2-Mini 12 and 20, every kept plan of the right
    shape but Inkling's no_mail. The five fixes it named are built (`mend_plan`, yes/no words, the planner's
-   instructions): Bonsai then kept 15 / 24 at once and 22 after repair, 2 refused. Left: mend a step with no `gives`
-   (12 first tries) and `"agent": "think"`, then measure again.
-4. **Executor:** waves, `for_each`, `when`, skipped and failed steps, approvals as `waiting`, values in memory and
-   pointers in the plan's record.
-5. **Plan-first runs behind a setting**, compared with the orchestrator loop on the same requests.
+   instructions): Bonsai then kept 15 / 24 at once and 22 after repair, 2 refused. A step with no `gives` and
+   `"agent": "think"` are mended too since (2026-11-30); not measured again yet.
+4. ~~Executor~~ (built 2026-11-30: `for_each`, `when`, `compute`, `stop_if_empty`, `on_fail`, questions that pause the
+   plan, later plans; doc 1, "Plan-first runs"). Left: steps of one wave at once on an engine that allows it, a waiting
+   plan kept across restarts, `waiting` and `failed` in the task list, sizing each call before it runs.
+5. **Plan-first runs behind a setting** (built 2026-11-30, **Plan first**, off by default). Left: compare it with the
+   orchestrator loop on the same requests, live, on Inkling-2-Mini and a small model.
 
 ## Reactive assistant
 

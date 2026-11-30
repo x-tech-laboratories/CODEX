@@ -1,0 +1,496 @@
+// A plan-first run: the engine plans the user's message with set_plan, the plan is checked, and its steps then run one
+// by one, each model call with fresh context: a specialist gets its brief alone, a think step only the values it reads,
+// the answer only the user's message and what the steps found. Values pass between steps through the harness, never
+// through a model's context, and text from other apps reaches a call only inside the untrusted fence. Wrapped around
+// the engine the settings name, so every call still goes through the run's tools and the action policy, and the run
+// records and streams it as it does any engine's (doc 2, "How does it plan a job?").
+
+// ── Imports ──────────────────────────────────────────────────────────────────
+
+import type { JsonSchema } from "@x-tech-laboratories/x-app/api_spec";
+import { untrusted_block } from "@x-tech-laboratories/x-app/untrusted_text";
+
+import type { Engine, EngineEvent, EngineRequest, EngineTools, EngineTurn, ToolDefinition, ToolOutcome } from "../engines/engine.ts";
+import { fill, prompts } from "../prompts/prompts.ts";
+import { check_plan, deepest_plan, planner_instructions, refused_plan_text, set_plan_tool, shape_schema, yes_no_of, type CompareOp, type Condition, type Plan, type PlannerAgent, type PlanStep, type Shape } from "./plan.ts";
+import type { TaskStep } from "./task_list.ts";
+
+// ── Host ─────────────────────────────────────────────────────────────────────
+
+// What the run lends a plan: whose conversation it is, what the user wrote, today, who answers, and where the plan shows.
+export interface PlanHost {
+  conversation_id: string;
+  user_message: string;
+  today: string;
+  // Identity, rules and mood for the answer step alone.
+  answer_instructions: string;
+  // Shows the plan's steps as the conversation's task list.
+  show(steps: TaskStep[]): void;
+}
+
+// A plan stopped on a question to the user, carried on by the user's next message in that conversation.
+interface Waiting {
+  plan: Plan;
+  values: Map<string, unknown>;
+  // The question's step, whose answer the next message is.
+  at: number;
+  statuses: Map<string, string>;
+}
+
+const waiting = new Map<string, Waiting>();
+
+// Whether a plan in this conversation waits for the user's answer to its question.
+export function is_waiting(conversation_id: string): boolean {
+  return waiting.has(conversation_id);
+}
+
+export function forget_waiting(conversation_id?: string): void {
+  if (conversation_id === undefined) waiting.clear();
+  else waiting.delete(conversation_id);
+}
+
+// ── Values ───────────────────────────────────────────────────────────────────
+
+// A value read into a shape as a model wrote it: text, numbers and dates taken from their usual spellings, yes/no from
+// the words, a missing field left empty; null when it cannot be read as the shape at all.
+export function conform(value: unknown, shape: Shape): unknown {
+  if (shape === "text") return typeof value === "string" ? value : typeof value === "number" || typeof value === "boolean" ? String(value) : null;
+  if (shape === "number") {
+    if (typeof value === "number" && Number.isFinite(value)) return value;
+    const parsed = typeof value === "string" ? Number(value.replace(/[^0-9.+-]/g, "")) : Number.NaN;
+    return typeof value === "string" && value.trim() !== "" && Number.isFinite(parsed) ? parsed : null;
+  }
+  if (shape === "date") return typeof value === "string" && /^\d{4}-\d{2}-\d{2}/.test(value) ? value.slice(0, 10) : null;
+  if (shape === "yes/no") return yes_no_of(value) ?? null;
+  if ("list" in shape) return Array.isArray(value) ? value.map((each) => conform(each, shape.list)).filter((each) => each !== null) : null;
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+  const given = value as Record<string, unknown>;
+  return Object.fromEntries(Object.entries(shape.fields).map(([name, inner]) => [name, name in given ? (conform(given[name], inner) ?? empty_of(inner)) : empty_of(inner)]));
+}
+
+// What an empty value of a shape is: no text, no number, no date, no answer, no items.
+function empty_of(shape: Shape): unknown {
+  return shape === "text" ? "" : typeof shape !== "string" && "list" in shape ? [] : typeof shape !== "string" ? conform({}, shape) : null;
+}
+
+export function is_empty(value: unknown): boolean {
+  return value === undefined || value === null || value === "" || (Array.isArray(value) && value.length === 0);
+}
+
+// The last JSON object in a text, such as a specialist's answer ending with the values asked for; undefined when none parses.
+export function last_json(text: string): unknown {
+  for (let end = text.lastIndexOf("}"); end >= 0; end = text.lastIndexOf("}", end - 1)) {
+    let depth = 0;
+    for (let start = end; start >= 0; start--) {
+      const char = text[start];
+      if (char === "}") depth += 1;
+      else if (char === "{") depth -= 1;
+      if (depth === 0) {
+        try {
+          return JSON.parse(text.slice(start, end + 1));
+        } catch {
+          break;
+        }
+      }
+    }
+  }
+  return undefined;
+}
+
+// A reference read from the values found so far: request is the user's message, item the item a loop is on.
+export function resolve(ref: string, values: ReadonlyMap<string, unknown>, user_message: string, item?: unknown): unknown {
+  const [head, ...path] = ref.split(".");
+  let value: unknown = head === "request" ? user_message : head === "item" ? item : values.get(head ?? "");
+  for (const field of path) value = typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>)[field] : undefined;
+  return value;
+}
+
+function value_text(value: unknown): string {
+  return typeof value === "string" ? value : value === undefined ? "" : JSON.stringify(value);
+}
+
+// A step's text with each reference named instead of filled in, and the values it named, from `from` too, fenced below
+// it as other apps' text; the user's own words go in as they are.
+export function rendered(text: string, refs: readonly string[], values: ReadonlyMap<string, unknown>, user_message: string, item?: unknown): string {
+  const named: string[] = [];
+  const body = text.replace(/\{\{\s*([^{}]*?)\s*\}\}/g, (_whole, ref: string) => {
+    if (ref === "request") return user_message;
+    if (!named.includes(ref)) named.push(ref);
+    return `“${ref}”`;
+  });
+  for (const ref of refs) if (ref !== "request" && !named.includes(ref)) named.push(ref);
+  if (named.length === 0) return body;
+  const lines = named.map((ref) => `${ref}: ${value_text(resolve(ref, values, user_message, item))}`);
+  return `${body}\n\n${prompts.plan_run.values_heading}\n${untrusted_block(lines.join("\n"))}`;
+}
+
+// One comparison of a value with an op and a value written in the plan.
+function compares(found: unknown, op: CompareOp, value: unknown): boolean {
+  if (op === "empty") return is_empty(found);
+  if (op === "not_empty") return !is_empty(found);
+  if (op === "contains") return typeof found === "string" ? found.includes(String(value)) : Array.isArray(found) && found.includes(value);
+  if (op === "eq") return found === value;
+  if (op === "ne") return found !== value;
+  if (found === undefined || found === null) return false;
+  const [left, right] = typeof found === "number" ? [found, Number(value)] : [String(found), String(value)];
+  return op === "gt" ? left > right : op === "gte" ? left >= right : op === "lt" ? left < right : left <= right;
+}
+
+// Whether a step's condition holds of the values found so far; a skipped step's value reads as empty.
+export function holds(condition: Condition, values: ReadonlyMap<string, unknown>, user_message: string, item?: unknown): boolean {
+  if ("all" in condition) return condition.all.every((part) => holds(part, values, user_message, item));
+  if ("any" in condition) return condition.any.some((part) => holds(part, values, user_message, item));
+  return compares(resolve(condition.field, values, user_message, item), condition.op, condition.value);
+}
+
+// A computation's result as its step gives it: one field holding the number or the list worked out.
+export function computed(step: PlanStep, values: ReadonlyMap<string, unknown>, user_message: string, item?: unknown): Record<string, unknown> {
+  const compute = step.compute!;
+  const read = (given: unknown) => (typeof given === "string" && !/^\d{4}-\d{2}-\d{2}$/.test(given) ? resolve(given, values, user_message, item) : given);
+  const number = (given: unknown) => Number(read(given) ?? 0);
+  const list = (ref: string | null) => {
+    const found = ref === null ? [] : resolve(ref, values, user_message, item);
+    return Array.isArray(found) ? (found as Record<string, unknown>[]) : [];
+  };
+  const field = (each: Record<string, unknown>) => Number(each[compute.field ?? ""] ?? 0);
+  const [a, b] = compute.args;
+  let result: unknown;
+  switch (compute.op) {
+    case "add":
+      result = number(a) + number(b);
+      break;
+    case "subtract":
+      result = number(a) - number(b);
+      break;
+    case "multiply":
+      result = number(a) * number(b);
+      break;
+    case "divide":
+      result = number(b) === 0 ? null : number(a) / number(b);
+      break;
+    case "round": {
+      const places = 10 ** (typeof b === "number" ? b : 0);
+      result = Math.round(number(a) * places) / places;
+      break;
+    }
+    case "days_between":
+      result = Math.round((Date.parse(String(read(b))) - Date.parse(String(read(a)))) / 86_400_000);
+      break;
+    case "count":
+      result = list(compute.list).length;
+      break;
+    case "sum":
+      result = list(compute.list).reduce((sum, each) => sum + field(each), 0);
+      break;
+    case "min":
+    case "max": {
+      const numbers = list(compute.list).map(field);
+      result = numbers.length === 0 ? null : compute.op === "min" ? Math.min(...numbers) : Math.max(...numbers);
+      break;
+    }
+    case "filter": {
+      const where = compute.where!;
+      result = list(compute.list).filter((each) => compares(each[where.field], where.op, where.value));
+      break;
+    }
+    case "difference": {
+      const key = compute.key ?? "";
+      const taken = new Set(list(compute.other).map((each) => value_text(each[key])));
+      result = list(compute.list).filter((each) => !taken.has(value_text(each[key])));
+      break;
+    }
+  }
+  const name = step.gives !== null && typeof step.gives !== "string" && "fields" in step.gives ? (Object.keys(step.gives.fields)[0] ?? "result") : "result";
+  return { [name]: result };
+}
+
+// A shape written back as the example the planner wrote it as, for a specialist to fill in.
+export function shape_example(shape: Shape): unknown {
+  if (typeof shape === "string") return shape;
+  if ("list" in shape) return [shape_example(shape.list)];
+  return Object.fromEntries(Object.entries(shape.fields).map(([name, inner]) => [name, shape_example(inner)]));
+}
+
+// ── Running ──────────────────────────────────────────────────────────────────
+
+// The first sentence of a tool's description, as the one line the planner is shown for its specialist.
+function first_sentence(text: string): string {
+  const end = text.search(/[.!?](\s|$)/);
+  const line = end >= 0 ? text.slice(0, end + 1) : text;
+  return line.length > 200 ? `${line.slice(0, 199)}…` : line;
+}
+
+// The conversation before the user's message, each answer cut short, for the planner to read follow-ups by.
+function earlier_turns(conversation: EngineTurn[]): string {
+  const before = conversation.slice(0, -1).slice(-4);
+  return before.map((turn) => `${turn.role === "user" ? "User" : "Assistant"}: ${turn.text.length > 400 ? `${turn.text.slice(0, 399)}…` : turn.text}`).join("\n");
+}
+
+type StepResult = { ok: true; value: unknown } | { ok: false; why: string };
+
+class PlanRun {
+  readonly agents: PlannerAgent[];
+  // Each specialist's ask_ tool by the label the planner names it with.
+  readonly asks = new Map<string, string>();
+  statuses = new Map<string, string>();
+  shown: Plan | null = null;
+  replanned = false;
+  calls = 0;
+
+  readonly inner: Engine;
+  readonly host: PlanHost;
+  readonly request: EngineRequest;
+  readonly signal: AbortSignal;
+
+  constructor(inner: Engine, host: PlanHost, request: EngineRequest, signal: AbortSignal, asks: ToolDefinition[]) {
+    this.inner = inner;
+    this.host = host;
+    this.request = request;
+    this.signal = signal;
+    this.agents = asks.map((ask) => ({ label: ask.name.slice("ask_".length), use: first_sentence(ask.description) }));
+    for (const ask of asks) this.asks.set(ask.name.slice("ask_".length), ask.name);
+  }
+
+  // A fresh call of the inner engine, its events passed on with their call ids kept apart from every other call's, and
+  // its text and end left to the caller; stops at `until`.
+  async *fresh(tag: string, request: EngineRequest, until: () => boolean, on_done?: (text: string) => void): AsyncGenerator<EngineEvent, string> {
+    let failed = "";
+    for await (const event of this.inner.run(request, this.signal)) {
+      if (event.type === "reasoning" || event.type === "usage" || event.type === "notice") yield event;
+      else if (event.type === "tool_call") yield { ...event, id: `${tag}:${event.id}` };
+      else if (event.type === "tool_result") {
+        yield { ...event, id: `${tag}:${event.id}` };
+        if (until()) break;
+      } else if (event.type === "done") {
+        on_done?.(event.text);
+        break;
+      } else if (event.type === "error") {
+        failed = event.message;
+        break;
+      }
+    }
+    return failed;
+  }
+
+  // The plan for a goal, checked with one repair turn through the engine's own tool loop; null when none was kept.
+  async *make_plan(goal: string, depth: number): AsyncGenerator<EngineEvent, Plan | null> {
+    let kept: Plan | null = null;
+    let tries = 0;
+    const offer = { agents: this.agents.map((agent) => agent.label), calls: [], depth };
+    const tools: EngineTools = {
+      definitions: [set_plan_tool as unknown as ToolDefinition],
+      call: async (_name, given): Promise<ToolOutcome> => {
+        tries += 1;
+        const checked = check_plan(given, offer);
+        if (checked.plan) {
+          kept = checked.plan;
+          return { result: prompts.plan_run.plan_kept, is_error: false };
+        }
+        return { result: refused_plan_text(checked.problems), is_error: true };
+      },
+    };
+    const earlier = earlier_turns(this.request.conversation);
+    const instructions = [planner_instructions(this.agents), fill(prompts.plan_run.today, { today: this.host.today }), earlier ? fill(prompts.plan_run.earlier, { turns: earlier }) : ""].filter(Boolean).join("\n\n");
+    yield* this.fresh(`plan${++this.calls}`, { instructions, conversation: [{ role: "user", text: goal }], tools, limits: { max_rounds: 3 } }, () => kept !== null || tries >= 2);
+    return kept;
+  }
+
+  // A value in a shape from a fresh call that may call only give.
+  async *give(tag: string, prompt: string, shape: Shape): AsyncGenerator<EngineEvent, unknown> {
+    let got: unknown = undefined;
+    const give: ToolDefinition = { name: "give", description: "Gives the result, in exactly the shape its schema says, once you have it.", parameters: shape_schema(shape) as JsonSchema };
+    const tools: EngineTools = {
+      definitions: [give],
+      call: async (_name, given): Promise<ToolOutcome> => {
+        const value = conform(given, shape);
+        if (value === null) return { result: prompts.plan_run.give_wrong, is_error: true };
+        got = value;
+        return { result: prompts.plan_run.given, is_error: false };
+      },
+    };
+    let said = "";
+    yield* this.fresh(tag, { instructions: prompts.plan_run.think_instructions, conversation: [{ role: "user", text: prompt }], tools, limits: { max_rounds: 2 } }, () => got !== undefined, (text) => (said = text));
+    if (got === undefined && said) {
+      const found = conform(last_json(said), shape);
+      if (found !== null) got = found;
+    }
+    return got ?? null;
+  }
+
+  // One run of an agent step, on the item when it goes through a list: its specialist through the run's ask_ tool with
+  // the brief alone, its answer read as the step's shape, or read out of the answer by a fresh call when it is not.
+  async *agent(step: PlanStep, values: Map<string, unknown>, id: string, item?: unknown): AsyncGenerator<EngineEvent, StepResult> {
+    const name = this.asks.get(step.agent ?? "")!;
+    const brief = `${rendered(step.text, step.from, values, this.host.user_message, item)}\n\n${fill(prompts.plan_run.give_line, { example: JSON.stringify(shape_example(step.gives!)) })}`;
+    yield { type: "tool_call", id, name, arguments: { request: brief } };
+    const outcome = await this.request.tools.call(name, { request: brief, plan_step: true }, id);
+    yield { type: "tool_result", id, result: outcome.result, is_error: outcome.is_error };
+    if (outcome.is_error) return { ok: false, why: outcome.result.length > 300 ? `${outcome.result.slice(0, 299)}…` : outcome.result };
+    const read = conform(last_json(outcome.result), step.gives!);
+    if (read !== null) return { ok: true, value: read };
+    const extracted = yield* this.give(`${id}:read`, fill(prompts.plan_run.extract, { task: step.text, answer: untrusted_block(outcome.result) }), step.gives!);
+    return extracted === null ? { ok: false, why: prompts.plan_run.failed_answer } : { ok: true, value: extracted };
+  }
+
+  // One step run once, or once per item of its list, giving its output.
+  async *step(step: PlanStep, values: Map<string, unknown>): AsyncGenerator<EngineEvent, StepResult> {
+    const items = step.for_each === null ? [undefined] : ((resolve(step.for_each, values, this.host.user_message) as unknown[] | undefined) ?? []);
+    const outputs: unknown[] = [];
+    for (const [at, item] of items.entries()) {
+      if (this.signal.aborted) return { ok: false, why: "stopped" };
+      const id = step.for_each === null ? step.id : `${step.id}.${at + 1}`;
+      let result: StepResult;
+      if (step.kind === "agent") result = yield* this.agent(step, values, id, item);
+      else if (step.kind === "think") {
+        const value = yield* this.give(id, rendered(step.text, step.from, values, this.host.user_message, item), step.gives!);
+        result = value === null ? { ok: false, why: prompts.plan_run.failed_think } : { ok: true, value };
+      } else if (step.kind === "compute") result = { ok: true, value: computed(step, values, this.host.user_message, item) };
+      else result = { ok: false, why: prompts.plan_run.failed_call };
+      if (!result.ok) return result;
+      outputs.push(result.value);
+    }
+    return { ok: true, value: step.for_each === null ? outputs[0] : outputs };
+  }
+
+  status_lines(plan: Plan): string {
+    const words = prompts.plan_run;
+    return plan.steps
+      .filter((step) => step.kind !== "answer" && step.kind !== "plan")
+      .map((step) => fill(words.step_line, { id: step.id, what: step.agent ? `${step.kind} ${step.agent}` : step.kind, status: this.statuses.get(step.id) ?? words.status_not_run }))
+      .join("\n");
+  }
+
+  show(plan: Plan, doing?: string): void {
+    this.shown = plan;
+    const words = prompts.plan_run;
+    this.host.show(
+      plan.steps.map((step) => {
+        const status = this.statuses.get(step.id);
+        const text = step.text || (step.compute ? `${step.compute.op} ${step.compute.list ?? step.compute.args.join(", ")}` : step.id);
+        return {
+          step: text,
+          status: step.id === doing ? "doing" : status === undefined ? "todo" : status === words.status_done ? "done" : "skipped",
+          note: status === undefined || status === words.status_done ? "" : status,
+        };
+      }),
+    );
+  }
+
+  // The answer to the user from a fresh call: the user's message, what each step came to and the values it reads.
+  async *answer(plan: Plan, instruction: string, from: readonly string[], values: Map<string, unknown>): AsyncGenerator<EngineEvent, void> {
+    const reads = from.length > 0 ? from : plan.steps.filter((step) => step.output !== null && values.has(step.id)).map((step) => step.id);
+    const prompt = rendered(fill(prompts.plan_run.answer_prompt, { request: this.host.user_message, steps: this.status_lines(plan), instruction }), reads, values, this.host.user_message);
+    const tools: EngineTools = { definitions: [], call: async () => ({ result: "", is_error: true }) };
+    for await (const event of this.inner.run({ instructions: this.host.answer_instructions, conversation: [{ role: "user", text: prompt }], tools }, this.signal)) {
+      yield event;
+      if (event.type === "done" || event.type === "error") return;
+    }
+  }
+
+  // The plan's steps from `start` on, ending with its answer, a question to the user, or a later plan run in its place.
+  async *execute(plan: Plan, values: Map<string, unknown>, start: number, depth: number): AsyncGenerator<EngineEvent, void> {
+    const words = prompts.plan_run;
+    const end = plan.steps.at(-1)!;
+    for (let at = start; at < plan.steps.length; at++) {
+      const step = plan.steps[at]!;
+      if (this.signal.aborted) return;
+      if (step.kind === "answer") {
+        this.show(plan);
+        yield* this.answer(plan, step.text, step.from, values);
+        return;
+      }
+      if (step.kind === "plan") {
+        if (depth + 1 > deepest_plan) break;
+        const goal = fill(words.later_plan, { goal: rendered(step.text, step.from, values, this.host.user_message) });
+        const later = yield* this.make_plan(goal, depth + 1);
+        if (!later) break;
+        this.statuses = new Map();
+        this.show(later);
+        yield* this.execute(later, new Map(), 0, depth + 1);
+        return;
+      }
+      if (step.when !== null && !holds(step.when, values, this.host.user_message)) {
+        this.statuses.set(step.id, words.status_skipped);
+        continue;
+      }
+      if (step.kind === "ask_user") {
+        const question = rendered(step.text, step.from, values, this.host.user_message);
+        this.statuses.set(step.id, words.status_not_run);
+        this.show(plan, step.id);
+        waiting.set(this.host.conversation_id, { plan, values, at, statuses: this.statuses });
+        yield { type: "text", text: question };
+        yield { type: "done", text: question };
+        return;
+      }
+      this.show(plan, step.id);
+      const result = yield* this.step(step, values);
+      if (result.ok) {
+        values.set(step.id, result.value);
+        if (step.stop_if_empty !== null && is_empty((result.value as Record<string, unknown> | undefined)?.[step.stop_if_empty])) {
+          this.statuses.set(step.id, fill(words.status_stopped, { field: step.stop_if_empty }));
+          break;
+        }
+        this.statuses.set(step.id, words.status_done);
+        continue;
+      }
+      this.statuses.set(step.id, fill(words.status_failed, { why: result.why }));
+      if (step.on_fail === "skip") continue;
+      if (step.on_fail === "replan" && !this.replanned) {
+        this.replanned = true;
+        const again = yield* this.make_plan(fill(words.replan, { request: this.host.user_message, steps: this.status_lines(plan) }), depth);
+        if (again) {
+          this.statuses = new Map();
+          this.show(again);
+          yield* this.execute(again, new Map(), 0, depth);
+          return;
+        }
+      }
+      this.show(plan);
+      yield* this.answer(plan, step.on_fail === "ask_user" ? words.asked_how : end.kind === "answer" ? end.text : words.answer_default, [], values);
+      return;
+    }
+    // Stopped early, or a later plan could not be made: answer from what was found.
+    this.show(plan);
+    yield* this.answer(plan, end.kind === "answer" ? end.text : words.answer_default, [], values);
+  }
+}
+
+// The run of one message: carry on a plan waiting for this answer, or plan anew, falling back to the engine's own loop
+// when no plan is kept or no specialists are offered.
+async function* run_planned(inner: Engine, host: PlanHost, request: EngineRequest, signal: AbortSignal): AsyncGenerator<EngineEvent> {
+  const asks = (request.tools.specialists?.definitions ?? []).filter((definition) => definition.name.startsWith("ask_"));
+  if (asks.length === 0) {
+    yield* inner.run(request, signal);
+    return;
+  }
+  const run = new PlanRun(inner, host, request, signal, asks);
+  const resumed = waiting.get(host.conversation_id);
+  if (resumed) {
+    waiting.delete(host.conversation_id);
+    const question = resumed.plan.steps[resumed.at]!;
+    resumed.values.set(question.id, { answer: host.user_message });
+    run.statuses = resumed.statuses;
+    run.statuses.set(question.id, prompts.plan_run.status_done);
+    yield { type: "notice", text: prompts.plan_run.resumed };
+    yield* run.execute(resumed.plan, resumed.values, resumed.at + 1, 0);
+    return;
+  }
+  const plan = yield* run.make_plan(host.user_message, 0);
+  if (!plan) {
+    yield { type: "notice", text: prompts.plan_run.no_plan };
+    yield* inner.run(request, signal);
+    return;
+  }
+  yield { type: "notice", text: fill(prompts.plan_run.planned, { count: plan.steps.length }) };
+  yield* run.execute(plan, new Map(), 0, 0);
+}
+
+// The engine the settings name, wrapped to plan each message first and run the plan's steps as fresh calls of it.
+export function plan_engine(inner: Engine, host: PlanHost): Engine {
+  return {
+    label: inner.label,
+    model: () => inner.model(),
+    ...(inner.is_local ? { is_local: () => inner.is_local!() } : {}),
+    run: (request, signal) => run_planned(inner, host, request, signal),
+  };
+}

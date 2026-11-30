@@ -683,6 +683,41 @@ into a job with none, to write one. Every run's and specialist's instructions sa
 decide on one entry of a list before reading the next. A reply that stops short with steps open says to send "carry
 on". The pane shows the list above the message box, with Clear.
 
+#### Plan-first runs
+
+Built 2026-11-30 on doc 2, "How does it plan a job?". With the synced setting `plan_first` on (off unless true;
+Settings → Assistant → Engine → **Plan first**), a conversation's reply that is neither a background job's, isolated nor
+kept to named tools runs through `plan_engine` (`conversations/plan_run.ts`), which wraps the engine the settings name
+and makes every model call a fresh call of it; `drive` records and streams its events as it does any engine's, and
+every specialist call still goes through the run's tools and the action policy.
+
+- **Plan.** The engine is asked with `planner_instructions` (the run's `ask_` tools as labels, each with its
+  description's first sentence), today and the last four turns cut to 400 characters, the user's message alone as the
+  conversation, and `set_plan` its only tool. `check_plan` mends and checks what it sends (`mend_plan` puts right a
+  missing answer step, a question or think step written as a specialist, a step with no `gives`, `gives` on a question
+  and a list op's parts in `args`); a refused plan goes back as the tool's error, so the repair is the engine's own
+  next round, at most three. With no plan kept, or no `ask_` tools offered, the reply runs the engine's own loop, with
+  a notice.
+- **Steps**, in order, each kept as a task-list entry (`show`). An `agent` step calls its `ask_` tool with the brief
+  alone (`plan_step`: no user's message pinned, no task list for the specialist) and the step's shape as the JSON to end
+  its answer with; the last JSON object in the answer is read into the shape (`conform`), or, failing that, read out
+  of it by a fresh call. A `think` step is a fresh call with only its instruction and the values it reads, answering
+  through a `give` tool whose schema is the step's shape. A `compute` step runs in code. A step whose `when` does not
+  hold is skipped, its value read as empty; `for_each` runs a step once per item, its output the list of theirs. A
+  reference in a step's text is named, not filled in (`“note.title”`), and the values it reads go below it inside the
+  untrusted fence, so text from other apps never mixes with the step's own words; the user's own words go in as written
+  through `{{request}}`.
+- **Ends.** The `answer` step is a fresh call with `answer_instructions` (identity, today, mood), no tools, and the
+  user's message, one line per step on what it came to, and the values it reads. `stop_if_empty` and a failed step
+  (`on_fail` `stop`, the default) end the plan there and answer from what was found; `skip` reads the step as empty;
+  `ask_user` answers asking how to go on; `replan` plans once more from the steps' statuses. A `plan` step plans the
+  rest from its values, at most three plans deep. An `ask_user` step ends the reply with its question; the plan waits
+  in memory for that conversation, and the user's next message there is its answer and carries the plan on.
+
+Not yet: steps in one wave run one after another, never at once; a waiting plan is lost when the store restarts; the
+plan keeps no record beyond the task list; a step's call is not sized before it runs; a `call` step fails, since the
+planner is offered no direct tools; the task list shows a failed or waiting step as skipped, with why in its note.
+
 ### Tools and the action policy
 
 The tools are the contexts feature's calls (contexts, items, collectors and feeds, `move_item` and
