@@ -5,7 +5,7 @@ import { calibrate, chars_per_token, count_tokens, default_chars_per_token, drop
 
 afterEach(() => forget_calibrations());
 
-const at = (context_size: number, max_tokens = 1024) => ({ context_size, max_tokens, chars_per_token: default_chars_per_token });
+const at = (window_size: number, max_tokens = 1024) => ({ window_size, max_tokens, chars_per_token: default_chars_per_token });
 
 describe("fitting a request", () => {
   it("sends a conversation that fits as it is, asking for the most wanted reply", () => {
@@ -48,7 +48,7 @@ describe("fitting a request", () => {
 
     expect(fit.fits).toBe(true);
     if (!fit.fits) return;
-    expect(fit.messages[3]!.content).toBe('[The result of search_index call "a" was dropped to fit the context. To read it again call read_tool_result with call_id "a".]');
+    expect(fit.messages[3]!.content).toBe('[The result of search_index call "a" was dropped to fit the window. To read it again call read_tool_result with call_id "a".]');
   });
 
   it("leaves out whole turns, oldest first, with a note, so a tool result never loses its call", () => {
@@ -99,7 +99,7 @@ describe("fitting a request", () => {
     expect(fit).toMatchObject({ fits: true, left_out: 2, shortened: { length: 20_000 } });
     if (!fit.fits) return;
     const sent = fit.messages.at(-1)!.content;
-    expect(sent).toMatch(/^h+\n\n\[… [\d,]+ characters left out here: the message was too long for this model's context …\]\n\nt+$/);
+    expect(sent).toMatch(/^h+\n\n\[… [\d,]+ characters left out here: the message was too long for this model's window …\]\n\nt+$/);
 
     // A turn of the current round that cannot shrink leaves too little of the message.
     const crowded = fit_request([{ role: "system", content: "s" }, { role: "user", content: "q".repeat(5000) }, { role: "assistant", content: "a".repeat(9000) }], undefined, at(4096, 512));
@@ -168,7 +168,7 @@ describe("fitting at the edges", () => {
 });
 
 describe("shortening before leaving out", () => {
-  const marker = /\n\n\[… [\d,]+ characters left out here: the message was too long for this model's context …\]\n\n/;
+  const marker = /\n\n\[… [\d,]+ characters left out here: the message was too long for this model's window …\]\n\n/;
 
   // A conversation of short turns with one huge message in its middle, then a plain greeting.
   function with_huge_middle(): ChatMessage[] {
@@ -234,16 +234,16 @@ describe("shortening before leaving out", () => {
 describe("a conversation's requests over time", () => {
   // Characters per token the simulated engine really counts.
   const real_ratio = 5.8;
-  const context_size = 8192;
+  const window_size = 8192;
   const max_tokens = 4096;
-  const budget = context_size - margin_of(context_size) - Math.min(max_tokens, context_size / 4);
+  const budget = window_size - margin_of(window_size) - Math.min(max_tokens, window_size / 4);
 
   // Sends one request built from the conversation, lets the engine count it, and returns the tokens it counted.
   function send(key: string, messages: ChatMessage[], ratio_reported = real_ratio): number {
-    const fit = fit_request(messages, undefined, { context_size, max_tokens, chars_per_token: chars_per_token(key) });
+    const fit = fit_request(messages, undefined, { window_size, max_tokens, chars_per_token: chars_per_token(key) });
     if (!fit.fits) throw new Error("did not fit");
     const tokens = Math.ceil(fit.prompt_chars / real_ratio);
-    expect(tokens + fit.max_tokens).toBeLessThanOrEqual(context_size);
+    expect(tokens + fit.max_tokens).toBeLessThanOrEqual(window_size);
     calibrate(key, fit.prompt_chars, Math.ceil(fit.prompt_chars / ratio_reported));
     return tokens;
   }

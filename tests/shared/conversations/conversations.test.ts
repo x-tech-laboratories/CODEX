@@ -190,7 +190,7 @@ describe("a conversation", () => {
         return { content: "Read it.", tool_calls: [], finish_reason: "stop", usage: { input_tokens: Math.ceil(chars / 3), output_tokens: 3 } };
       },
     };
-    fixture.set_script((request, signal) => run_direct(model, request, signal, { context_size: 8192, max_tokens: 4096, max_rounds: 4, calibration_key: "poison test" }));
+    fixture.set_script((request, signal) => run_direct(model, request, signal, { window_size: 8192, max_tokens: 4096, max_rounds: 4, calibration_key: "poison test" }));
 
     const id = await talk(fixture, null, "z".repeat(45_000));
     await talk(fixture, null, "And this short one?", id);
@@ -203,7 +203,7 @@ describe("a conversation", () => {
       ["assistant", ""],
     ]);
     expect(messages[0]!.text).toHaveLength(45_000);
-    expect(messages[1]!.notices).toEqual([expect.stringMatching(/^Your message was too long for this model's context/)]);
+    expect(messages[1]!.notices).toEqual([expect.stringMatching(/^Your message was too long for this model's window/)]);
     // The long message is shortened in what the model reads rather than left out.
     expect(messages[3]!.notices).toEqual([expect.stringMatching(/^1 earlier message was shortened in the middle, [\d,]+ characters in all/)]);
     expect(Math.max(...sizes) / 3).toBeLessThan(8192);

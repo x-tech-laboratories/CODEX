@@ -50,7 +50,7 @@ describe("the levels", () => {
 
     // The calls an engine is offered, the entries' once per entry type, then the one only background maintenance makes.
     expect(policy.map((entry) => entry.method)).toEqual(leveled_calls());
-    expect(policy.filter((entry) => split_key(entry.method).type === "memory").map((entry) => entry.method)).toContain("add_entry:memory");
+    expect(policy.filter((entry) => split_key(entry.method).type === "note").map((entry) => entry.method)).toContain("add_entry:note");
     expect(new Set(policy.map((entry) => entry.level))).toEqual(new Set(["proposal"]));
     expect(policy.find((entry) => entry.method === "remove_context")).toMatchObject({ destructive: true, description: expect.stringContaining("Deletes a context") });
     expect(policy.some((entry) => entry.method.startsWith("get_") || entry.method.startsWith("list_"))).toBe(false);
@@ -152,7 +152,7 @@ const allowed_tools = [
   "unlink_entries",
 ];
 
-// The core set a model with a small context is offered, written out the same way.
+// The core set a model with a small window is offered, written out the same way.
 const allowed_core_tools = [
   "add_context",
   "add_entry",
@@ -316,12 +316,12 @@ describe("a run's tools", () => {
       { role: "tool", tool_call_id: "call_8", content: "y".repeat(6000) },
     ];
 
-    const fit = fit_request(messages, tools.definitions.filter((tool) => tool.name === "read_tool_result"), { context_size: 4096, max_tokens: 512, chars_per_token: default_chars_per_token });
+    const fit = fit_request(messages, tools.definitions.filter((tool) => tool.name === "read_tool_result"), { window_size: 4096, max_tokens: 512, chars_per_token: default_chars_per_token });
 
     expect(fit.fits).toBe(true);
     if (!fit.fits) return;
     const marker = fit.messages[3]!.content;
-    expect(marker).toBe('[The result of list_contexts call "call_7" was dropped to fit the context. To read it again call read_tool_result with call_id "call_7".]');
+    expect(marker).toBe('[The result of list_contexts call "call_7" was dropped to fit the window. To read it again call read_tool_result with call_id "call_7".]');
     const call_id = /call_id "([^"]+)"/.exec(marker)![1]!;
     const again = await tools.call("read_tool_result", { call_id });
     expect(again.result).toBe(`${listed.result}\n[Characters 0 to ${listed.result.length} of ${listed.result.length} of list_contexts call "call_7". That is the end.]`);

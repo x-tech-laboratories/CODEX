@@ -351,7 +351,7 @@ async function compacted_history(run: Run, host: AssistantHost, engine: Engine, 
     if (kept > 0) notice("While summarising, the assistant added a lasting note to the guidance given everywhere, as your action policy allows.", true);
     return history;
   } catch (error) {
-    notice(`Summarising earlier messages failed (${error instanceof Error ? error.message : String(error)}), so the model reads the conversation shortened to fit its context, as before.`, true);
+    notice(`Summarising earlier messages failed (${error instanceof Error ? error.message : String(error)}), so the model reads the conversation shortened to fit its window, as before.`, true);
     const turns = screened_turns(host.database(), conversation_id, run.screen).turns;
     return { summary: "", turns, boundary: null, sources: [] };
   }

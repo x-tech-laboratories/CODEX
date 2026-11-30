@@ -263,12 +263,12 @@ describe("the API key command", () => {
 
 describe("the bundled engines", () => {
   it("say how many tokens their model reads and how many calls they take at once, from their settings now", () => {
-    let values: SettingValues = { model: "m", context_size: 6144, endpoint: "http://127.0.0.1:8080/v1" };
+    let values: SettingValues = { model: "m", window_size: 6144, endpoint: "http://127.0.0.1:8080/v1" };
     const engine = direct_engine("OpenAI-compatible", () => values, make_openai, async () => "", (given) => String(given.endpoint).includes("127.0.0.1"));
 
-    expect([engine.context_tokens!(), engine.concurrent_calls!()]).toEqual([6144, 1]);
+    expect([engine.window_tokens!(), engine.concurrent_calls!()]).toEqual([6144, 1]);
     values = { model: "m", endpoint: "https://api.example.org/v1" };
-    expect([engine.context_tokens!(), engine.concurrent_calls!()]).toEqual([8192, hosted_concurrent_calls]);
+    expect([engine.window_tokens!(), engine.concurrent_calls!()]).toEqual([8192, hosted_concurrent_calls]);
   });
 
   let server: FakeOpenAiServer | null = null;
@@ -289,7 +289,7 @@ describe("the bundled engines", () => {
   it("answer through an OpenAI-compatible server, calling a tool, with the key the command printed", async () => {
     server = await start_fake_openai((_body, index) => (index === 0 ? { text: ["Let me look."], tool_calls: [{ name: "list_contexts", arguments: {} }] } : { text: ["You have ", "Kitchen."] }));
     const read = vi.fn(async (command: string[]) => (command.join(" ") === "print-key --for openai" ? "made-up-key" : ""));
-    const engine = await engine_of(openai_plugin(make_openai, read), { endpoint: server.endpoint, model: "fake-model", api_key_command: "print-key --for openai", context_size: 8192 });
+    const engine = await engine_of(openai_plugin(make_openai, read), { endpoint: server.endpoint, model: "fake-model", api_key_command: "print-key --for openai", window_size: 8192 });
     const call = vi.fn(async () => ({ result: '[{"name":"Kitchen"}]', is_error: false }));
     const request: EngineRequest = {
       instructions: "You are CODEX.",

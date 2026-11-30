@@ -94,7 +94,7 @@ export function direct_engine(
     const where = { endpoint, default_endpoint: default_endpoints[label] ?? "", model: model() };
     return {
       ...direct_defaults,
-      context_size: Number(values.context_size) || direct_defaults.context_size,
+      window_size: Number(values.window_size) || direct_defaults.window_size,
       tool_set: tool_set_of(values.tool_set),
       specialists: specialists_of(values.specialists),
       calibration_key: `${label}\n${endpoint}\n${model()}`,
@@ -107,7 +107,7 @@ export function direct_engine(
     is_local: () => is_local(settings()),
     // A hosted engine takes several calls at once; a model on this computer or the user's network takes one.
     concurrent_calls: () => (is_local(settings()) ? 1 : hosted_concurrent_calls),
-    context_tokens: () => Number(settings().context_size) || direct_defaults.context_size,
+    window_tokens: () => Number(settings().window_size) || direct_defaults.window_size,
     ...(list ? { list_models: (signal: AbortSignal) => listed_models(plugin_id, settings(), list, read, signal) } : {}),
     history_room: (request) => history_room(request, options_of(settings())),
     async *run(request: EngineRequest, signal: AbortSignal): AsyncGenerator<EngineEvent> {

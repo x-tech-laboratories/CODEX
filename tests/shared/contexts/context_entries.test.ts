@@ -2,7 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 
 import { describe, expect, it } from "vitest";
 
-import { memory_type } from "../../../src/shared/entries/model.ts";
+import { note_type } from "../../../src/shared/entries/model.ts";
 import { leveled_calls } from "../../../src/shared/policy/policy.ts";
 import { bind_methods, open_store } from "../../fixtures/store.ts";
 
@@ -44,7 +44,7 @@ describe("a context as an entry", () => {
     expect(() => store.remove_entry("global")).toThrow("one CODEX keeps");
     expect(store.list_contexts().map((context) => context.id)).toEqual(["global", kitchen]);
 
-    const tidying = store.add_entry(memory_type, "Tidying");
+    const tidying = store.add_entry(note_type, "Tidying");
     store.link_entries(tidying, kitchen, "part_of");
     expect(store.get_entry(kitchen).links.map((link) => [link.other.id, link.direction])).toEqual([[tidying, "in"]]);
 
@@ -59,12 +59,12 @@ describe("a context as an entry", () => {
     const kitchen = store.add_context("Kitchen");
     const tiles = store.add_context("Tiles", kitchen);
     const garden = store.add_context("Garden");
-    const [cleaning, grout, watering, waiting, ended] = ["Cleaning", "Grout", "Watering", "Waiting", "Ended"].map((title) => store.add_entry(memory_type, title));
+    const [cleaning, grout, watering, waiting, ended] = ["Cleaning", "Grout", "Watering", "Waiting", "Ended"].map((title) => store.add_entry(note_type, title));
     store.link_entries(cleaning!, kitchen, "part_of");
     store.link_entries(grout!, tiles, "part_of");
     store.link_entries(watering!, garden, "part_of");
     store.link_entries(cleaning!, garden, "related_to");
-    const proposed = program.add_entry(memory_type, "Proposed");
+    const proposed = program.add_entry(note_type, "Proposed");
     program.link_entries(proposed, kitchen, "part_of");
     store.unlink_entries(store.link_entries(ended!, kitchen, "part_of"));
     void waiting;
@@ -87,7 +87,7 @@ describe("a context as an entry", () => {
     const kitchen = store.add_context("Kitchen");
     const tiles = store.add_context("Tiles", kitchen);
     store.add_item([kitchen], "links", { source_id: "https://example.org/tiles", kind: "link", title: "Tile shop", uri: "https://example.org/tiles" }, "where to buy");
-    const tidying = store.add_entry(memory_type, "Tidying");
+    const tidying = store.add_entry(note_type, "Tidying");
     store.link_entries(tidying, kitchen, "part_of");
     const before = store.list_item_history("context", kitchen).length;
 

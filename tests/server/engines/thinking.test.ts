@@ -250,7 +250,7 @@ describe("the conversation an engine is sent", () => {
         return { content, tool_calls: [], finish_reason: "stop", usage: { input_tokens: 1, output_tokens: 1 } };
       },
     };
-    const settings = { endpoint: "http://127.0.0.1:9/v1", model: "small-model", context_size: 16384, max_task_depth: 0, max_task_nodes: 1, tool_set: "all" };
+    const settings = { endpoint: "http://127.0.0.1:9/v1", model: "small-model", window_size: 16384, max_task_depth: 0, max_task_nodes: 1, tool_set: "all" };
     const engine = harness_engine(() => settings, { make: () => model, read: async () => "" });
 
     const events = await collect(engine.run({ ...request, tools: no_tools }, new AbortController().signal));

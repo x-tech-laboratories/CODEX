@@ -267,7 +267,7 @@ describe("the assistant's pane", () => {
   it("puts a failure in plain words with its raw detail behind Details, and shows what was left out to fit", async () => {
     const fixture = open_page();
     fixture.set_script(async function* () {
-      yield { type: "notice", text: "Your message was too long for this model's context, so 30,000 of its 45,000 characters, from the middle, were left out of what the model read. Your message is kept whole." };
+      yield { type: "notice", text: "Your message was too long for this model's window, so 30,000 of its 45,000 characters, from the middle, were left out of what the model read. Your message is kept whole." };
       yield { type: "error", message: "The engine at 127.0.0.1:8080 cannot be reached.", detail: "Connection error. (ECONNREFUSED)" };
     });
     render(<AssistantPane context_id={null} />);
@@ -279,7 +279,7 @@ describe("the assistant's pane", () => {
     const details = screen.getByText("Details").closest("details")!;
     expect(details.open).toBe(false);
     expect(within(details).getByText("Connection error. (ECONNREFUSED)")).toBeTruthy();
-    expect(screen.getByRole("note").textContent).toMatch(/^Your message was too long for this model's context/);
+    expect(screen.getByRole("note").textContent).toMatch(/^Your message was too long for this model's window/);
     await waitFor(() => expect(moods).toContain("sad"));
   });
 

@@ -26,7 +26,7 @@ afterEach(async () => {
 // The size of the request before CODEX's own calls became specialists, measured on this same setup.
 const tokens_before = 7001;
 
-const odin = { context_size: 32_768, tool_set: "core", specialists: "auto" } as const;
+const odin = { window_size: 32_768, tool_set: "core", specialists: "auto" } as const;
 
 // A server with as many tools as given, each described and shaped like an X-app's MCP tool.
 function server_like(id: string, label: string, count: number): ContextPlugin {
@@ -59,8 +59,8 @@ describe("the orchestrator's request", () => {
     await wait_for_runs();
 
     const request = fixture.requests[0]!;
-    const chosen = chosen_request(request, odin.specialists, odin.context_size);
-    const offered = offered_tools(chosen.tools, odin.tool_set, odin.context_size, chosen.instructions);
+    const chosen = chosen_request(request, odin.specialists, odin.window_size);
+    const offered = offered_tools(chosen.tools, odin.tool_set, odin.window_size, chosen.instructions);
     const names = offered.map((tool) => tool.name);
     expect(names.filter((name) => !name.startsWith("ask_"))).toEqual(["set_mood", "set_task_list", "read_tool_result"]);
     expect(names).toEqual(expect.arrayContaining(["ask_contexts", "ask_graph", "ask_guidance", "ask_interests", "ask_jobs", "ask_web", "ask_x_fitness", "ask_x_tasks", "ask_trilium"]));
@@ -79,7 +79,7 @@ describe("the orchestrator's request", () => {
     await fixture.calls.send_message(null, "Hello");
     await wait_for_runs();
     const request = fixture.requests[0]!;
-    const names = (context_size: number) => chosen_request(request, "auto", context_size).tools.definitions.map((tool) => tool.name);
+    const names = (window_size: number) => chosen_request(request, "auto", window_size).tools.definitions.map((tool) => tool.name);
     expect(names(32_768).filter((name) => !name.startsWith("ask_"))).toEqual(["set_mood", "set_task_list", "read_tool_result"]);
     expect(names(200_000)).toContain("add_item");
     expect(chosen_request(request, "off", 32_768).instructions).toBe(request.instructions);

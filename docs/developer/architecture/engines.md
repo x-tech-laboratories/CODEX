@@ -32,7 +32,7 @@ The request holds:
 
 - CODEX's instructions;
 - the conversation so far, as user and assistant turns;
-- the tools: their definitions, a `core` set of the same calls for a small context, and a `call(name, args)`.
+- the tools: their definitions, a `core` set of the same calls for a small window, and a `call(name, args)`.
 
 An engine may run its own tool loop, as long as every tool call goes through that `call`. The `engine` setting names
 the one that answers, by the id it is provided under.
@@ -51,9 +51,14 @@ pre-merge assistant. The loop:
 | `codex.anthropic` | Claude, through the official SDK | never sends a temperature; never asks for thinking, so streams no reasoning; turns a refusal into an error |
 | `codex.openai`    | any OpenAI-compatible endpoint   | streams a reasoning model's `reasoning_content` as reasoning                                             |
 
-Each plugin's settings hold its model, context size, the tools offered and an API key command. The command's first
+Each plugin's settings hold its model, window size, the tools offered and an API key command. The command's first
 line of output is the key; it is read for each run and kept nowhere. The engines need Node, so they are bundled where
 the store runs, by `load_collectors`, and never in the page.
+
+The window size, the tokens the model reads at once, is the setting `window_size`. It was `context_size` until
+2026-11-30: a value stored or declared under that key is read as `window_size` unless that has one of its own
+(`with_renamed_settings` in `engines/manifests.ts`), and the next write of the plugins' settings keeps it under the new
+key, after which a device not yet updated reads its default context size until it updates.
 
 ## Calls being written
 
@@ -75,15 +80,15 @@ direct loop (`CallsBeingWritten` in `direct.ts`) tells each call as it is writte
 These events are for showing alone: nothing keeps them, logs them or sends them to a model. `codex.smartharness`
 does not send them, since its task tree makes its calls through its own bridge.
 
-## Fitting a request into the context
+## Fitting a request into the window
 
 `src/shared/engines/fitting.ts` runs before every round.
 
-**The room for the conversation** is the context size, less:
+**The room for the conversation** is the window size, less:
 
 - the instructions;
 - the tool definitions as sent;
-- a reserve for the reply: the most wanted, 4,096 tokens, or a quarter of the context, never under 512;
+- a reserve for the reply: the most wanted, 4,096 tokens, or a quarter of the window, never under 512;
 - a margin: 5%, at least 256 tokens.
 
 **Estimating tokens:**
@@ -109,7 +114,7 @@ does not send them, since its task tree makes its calls through its own bridge.
 The reply asked for is the most wanted, capped by what is left.
 
 **When nothing is sent:** below 512 tokens left, or when the newest message would keep under 200 characters. The user
-is told to raise the context size or start a new conversation.
+is told to raise the window size or start a new conversation.
 
 **When the engine still refuses:** a request refused as too large is fitted again once, with the size the engine
 counted (or a quarter fewer characters a token). The loop tells the user, as notices, what was shortened and what was
@@ -153,7 +158,7 @@ calibrated ratio.
 
 The engine offers the core set (`core_tools` in `policy.ts`) when either:
 
-- every offered call's definition and the instructions would take half the context or more (estimated as
+- every offered call's definition and the instructions would take half the window or more (estimated as
   `fitting.ts` does); or
 - the plugin's **Tools offered** is **Core set**.
 

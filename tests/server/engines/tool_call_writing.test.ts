@@ -216,7 +216,7 @@ describe("an OpenAI-compatible engine", () => {
     server = await start_fake_openai((_body, index) =>
       index === 0 ? { tool_calls: [{ name: "search_entries", arguments: { query: "walls made-up-key-1234" } }], argument_chunk: 4, delay_ms: 80 } : { text: ["Found it."] },
     );
-    const engine = await engine_of({ endpoint: server.endpoint, model: "fake-model", api_key_command: "print-key", context_size: 8192 });
+    const engine = await engine_of({ endpoint: server.endpoint, model: "fake-model", api_key_command: "print-key", window_size: 8192 });
 
     const events = await collect(engine.run(request_with(answered), new AbortController().signal));
 

@@ -6,12 +6,12 @@
 
 import { z } from "zod";
 
-import { entry_calls_kept_by_type, memory_type, type EntryTypeInfo } from "./model.ts";
+import { current_type_name, entry_calls_kept_by_type, note_type, type EntryTypeInfo } from "./model.ts";
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
 export interface EntryType {
-  // Lower-case words joined by underscores, such as "memory" or "blueprint".
+  // Lower-case words joined by underscores, such as "note" or "blueprint".
   name: string;
   description: string;
   // The shape of the type's attributes; an entry's attributes are checked against it when added and changed.
@@ -55,9 +55,9 @@ export function entry_types(): EntryType[] {
   return [...registered.values()];
 }
 
-// The type a name gives, refusing one never registered.
+// The type a name gives, a renamed type's old name included, refusing one never registered.
 export function entry_type(name: unknown): EntryType {
-  const type = typeof name === "string" ? registered.get(name) : undefined;
+  const type = typeof name === "string" ? registered.get(current_type_name(name)) : undefined;
   if (!type) throw new Error(`There is no entry type ${JSON.stringify(name)}; the types are ${[...registered.keys()].join(", ")}.`);
   return type;
 }
@@ -75,11 +75,11 @@ export function type_info(type: EntryType): EntryTypeInfo {
   return { name: type.name, description: type.description, attributes: z.toJSONSchema(type.attributes, { unrepresentable: "any", io: "input" }) as Record<string, unknown> };
 }
 
-// ── Memory ───────────────────────────────────────────────────────────────────
+// ── Note ─────────────────────────────────────────────────────────────────────
 
 // The general type: what a group of items is for, where each is found and what CODEX should do about them.
 register_entry_type({
-  name: memory_type,
+  name: note_type,
   description: "What CODEX knows about a group of items: what they are for, where each is found, how they relate and what to do about them; never what an item says or whether a task is done.",
   attributes: z.strictObject({}),
 });

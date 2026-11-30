@@ -197,7 +197,7 @@ export const own_specialists: readonly OwnSpecialist[] = [
       "add_entry_reference",
       "remove_entry_reference",
     ],
-    use: "Use it to read or write what you remember between conversations: entries such as memories and entities (people, organisations, topics, places), how they link to each other and to contexts, the items each references, and what waits for the user.",
+    use: "Use it to read or write what you remember between conversations: entries such as notes and entities (people, organisations, topics, places), how they link to each other and to contexts, the items each references, and what waits for the user.",
     guidance: `${fill(prompts.specialists.own_guidance.memory, { boundary: prompts.memory.boundary })} ${prompts.specialists.own_guidance.graph}`,
   },
   {

@@ -11,7 +11,7 @@ export const entries = sqliteTable(
   "entries",
   {
     id: text().primaryKey(),
-    // A registered type, such as "memory".
+    // A registered type, such as "note".
     type: text().notNull(),
     title: text().notNull(),
     // Short Markdown, capped on write.

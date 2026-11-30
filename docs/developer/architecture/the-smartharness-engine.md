@@ -23,8 +23,8 @@ Built 2026-11-27 on doc 4's step 9.
 on (`enabled_by_default: false`). It provides the engine `smartharness`, labelled SmartHarness. Its settings:
 
 - endpoint and model, as for `codex.openai`;
-- context size;
-- the longest step (`max_tokens`, at most half the context);
+- window size (`window_size`; a stored or declared `context_size` is read as it);
+- the longest step (`max_tokens`, at most half the window);
 - levels of subtasks, most tasks and tool calls a task, each held within what SmartHarness accepts (`harness_limits`);
 - the tools offered;
 - an API key command, read for each run as for the others.
@@ -65,8 +65,8 @@ and knowledge store from its settings. It is given:
 - **request:** the newest user message;
 - **`instructions`:** CODEX's instructions, the summary, as many earlier turns as fit (newest kept first, each
   shortened to 1,500 characters), and what holds for this message alone (`harness_input`). Both take at most 40% of
-  the context at 2.5 characters a token.
-  Instructions alone over that are an error asking for a larger context; a notice says when turns are left out;
+  the window at 2.5 characters a token.
+  Instructions alone over that are an error asking for a larger window; a notice says when turns are left out;
 - **knowledge store:** none (`null`), so it recalls, records and queues nothing;
 - **agents:** none;
 - **mode** `auto`, **trust** `user` (CODEX's policy lowers a tainted run itself);

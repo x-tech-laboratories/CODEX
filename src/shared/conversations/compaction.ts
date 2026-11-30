@@ -220,7 +220,7 @@ export async function prepare_history(host: HistoryHost): Promise<History> {
   const cap = summary_cap(room);
   const count = fold_count(turns, current?.summary.length ?? 0, room, fold_marks(database), cap);
   if (count === 0) return history();
-  host.notice(`Summarising ${count_words(count)} to fit the model's context…`, false);
+  host.notice(`Summarising ${count_words(count)} to fit the model's window…`, false);
   const notes = global_notes(database);
   const limit = Math.max(2_000, Math.floor(room * 0.6) - cap);
   let folded = 0;
@@ -232,7 +232,7 @@ export async function prepare_history(host: HistoryHost): Promise<History> {
     const error = got.error || (got.text.length > cap * 1.5 ? "the summary came back far longer than asked" : "");
     if (error) {
       const done = folded > 0 ? ` after folding ${count_words(folded)}` : "";
-      host.notice(`Summarising earlier messages failed${done} (${error}), so the model reads the rest of the conversation shortened to fit its context, as before.`, true);
+      host.notice(`Summarising earlier messages failed${done} (${error}), so the model reads the rest of the conversation shortened to fit its window, as before.`, true);
       return history();
     }
     const last = piece.at(-1)!;

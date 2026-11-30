@@ -312,7 +312,7 @@ function GraphBody({ view, label, tools, selected, selected_link, focus_id, quer
             }}
             tools={tools}
             empty_title="Nothing in the graph here yet."
-            empty_hint="What CODEX remembers shows here: memories, entities and the rest, as you or the assistant add and link them."
+            empty_hint="What CODEX remembers shows here: notes, entities and the rest, as you or the assistant add and link them."
             height={460}
           />
           {(view.hidden_nodes > 0 || view.hidden_links > 0) && (
