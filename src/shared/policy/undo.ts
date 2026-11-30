@@ -9,7 +9,7 @@ import { eq } from "@x-tech-laboratories/x-app/drizzle";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import type { ChangeUndo, ConversationMessage, ToolCallRecord } from "../conversations/model.ts";
-import { contexts } from "../contexts/schema.ts";
+import { contexts } from "../contexts/tree.ts";
 import { entries } from "../entries/schema.ts";
 import { calls_with_paths } from "../conversations/messages.ts";
 import { drizzle_of } from "../feature.ts";
@@ -82,9 +82,11 @@ function snapshot_of(database: SqlDatabase, item_kind: UndoKind, uid: string): {
   return row ? { item_id: row.item_id, kind: row.kind, snapshot: JSON.parse(row.snapshot) as Snapshot } : null;
 }
 
-// A context's own rows, without its links, which rules and the user may change without touching the context.
-function own_rows(snapshot: Snapshot): string {
-  const { graph_links: _links, ...rest } = snapshot;
+// An item's own rows: a context's without its links, which rules, the user and other entries may change without
+// touching the context, and which restoring it leaves in place; an entry's with its links, which restore with it.
+function own_rows(kind: UndoKind, snapshot: Snapshot): string {
+  if (kind === "entry") return JSON.stringify(snapshot);
+  const { graph_links: _graph_links, entry_links: _entry_links, ...rest } = snapshot;
   return JSON.stringify(rest);
 }
 
@@ -104,7 +106,7 @@ export function undo_state(database: SqlDatabase, call: ToolCallRecord): { state
     const newest = newest_version(database, kind, step.item_id);
     const now = newest ? snapshot_of(database, kind, newest) : null;
     // A version with the same rows counts as unchanged, such as one an undo of a later change restored, unless one of them is a deletion.
-    const unchanged = newest === step.made || (now !== null && (now.kind === "deleted") === (made.kind === "deleted") && own_rows(now.snapshot) === own_rows(made.snapshot));
+    const unchanged = newest === step.made || (now !== null && (now.kind === "deleted") === (made.kind === "deleted") && own_rows(kind, now.snapshot) === own_rows(kind, made.snapshot));
     if (!unchanged) return { state: "impossible", reason: `${name_in(made.snapshot)} has changed since, so undoing this would undo that too.` };
     if (step.before && !snapshot_of(database, kind, step.before)) return { state: "impossible", reason: "History no longer keeps the version from before this change." };
   }

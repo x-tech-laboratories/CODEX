@@ -5,6 +5,10 @@
 // Global, the root of the tree: it always exists, every other context sits under it, and its notes reach every conversation.
 export const global_context_id = "global";
 
+// The entry type a context is kept as: its title is the context's name, its body its purpose, and its place in the tree,
+// notes and view are attributes.
+export const context_type = "context";
+
 // The context an id names, where null, empty or left out means Global, as calls made before Global existed sent for "none".
 export function context_or_global(id: string | null | undefined): string {
   return id || global_context_id;

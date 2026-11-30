@@ -8,7 +8,8 @@ import { and, asc, desc, eq, inArray, sql } from "@x-tech-laboratories/x-app/dri
 import { in_transaction, type SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { context_or_global, global_context_id } from "../contexts/model.ts";
-import { context_items, contexts, items } from "../contexts/schema.ts";
+import { context_items, items } from "../contexts/schema.ts";
+import { contexts } from "../contexts/tree.ts";
 import { drizzle_of, new_id } from "../feature.ts";
 import { parse_sources } from "../privacy/sources.ts";
 import {

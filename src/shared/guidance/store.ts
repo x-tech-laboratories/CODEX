@@ -17,7 +17,7 @@ import { blueprint_collector } from "../blueprints/model.ts";
 import { blueprints_feature } from "../blueprints/store.ts";
 import { open_tool_plugins } from "../collectors/tool_plugins.ts";
 import { global_context_id } from "../contexts/model.ts";
-import { contexts } from "../contexts/schema.ts";
+import { contexts } from "../contexts/tree.ts";
 import { contexts_feature } from "../contexts/store.ts";
 import { conversation_collector } from "../conversations/model.ts";
 import { define_feature, drizzle_of } from "../feature.ts";

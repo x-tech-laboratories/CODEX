@@ -1,17 +1,40 @@
-// Contexts and the items they hold: the tree of contexts, items added from collectors or pushed in by another app,
-// and a refresh that asks each collector what became of its items. Items are only ever pointers to another app's data.
+// Contexts and the items they hold: the tree of contexts, each an entry of type `context`, items added from collectors
+// or pushed in by another app, and a refresh that asks each collector what became of its items. Items are only ever
+// pointers to another app's data.
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { eq, synced_tables } from "@x-tech-laboratories/x-app/drizzle";
+import { synced_tables } from "@x-tech-laboratories/x-app/drizzle";
 import type { MigrationStep, SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { id_of, text } from "../api_schemas.ts";
-import { define_feature, drizzle_of } from "../feature.ts";
+import { define_feature } from "../feature.ts";
 import { migrations } from "./migrations/index.ts";
-import { global_context_id, type CardPlace, type ContextView } from "./model.ts";
-import { context_seeds, context_tables, contexts } from "./schema.ts";
-import { add_context, add_item, add_item_to_contexts, add_manual_item, checked_places, context_row, ensure_global, get_context, hand_global_moves_to_ensure_global, get_item, global_fixed, list_contexts, move_context, move_item, remove_context, remove_item, save_view, search_kept_items, set_item_note } from "./records.ts";
+import type { CardPlace, ContextView } from "./model.ts";
+import { context_tables } from "./schema.ts";
+import {
+  add_context,
+  add_item,
+  add_item_to_contexts,
+  add_manual_item,
+  checked_places,
+  ensure_global,
+  get_context,
+  get_item,
+  hand_global_moves_to_ensure_global,
+  list_contexts,
+  move_context,
+  move_item,
+  remove_context,
+  remove_item,
+  rename_context,
+  save_view,
+  search_kept_items,
+  set_context_archived,
+  set_context_notes,
+  set_item_note,
+  set_seed,
+} from "./records.ts";
 import { add_contexts_from_feed_group, add_contexts_from_feeds, follow_feed, get_source_content, get_source_item, list_collector_feeds, list_collectors, list_feed_group_news, refresh_items, search_collector, unfollow_feed } from "./feeds.ts";
 import { export_contexts, import_contexts } from "./transfer.ts";
 
@@ -59,20 +82,9 @@ export const contexts_feature = define_feature({
     list_feed_group_news,
     export_contexts,
     add_context,
-    rename_context: (database: SqlDatabase, id: string, name: string): void => {
-      if (!name.trim()) throw new Error("Give the context a name.");
-      context_row(database, id);
-      drizzle_of(database).update(contexts).set({ name: name.trim() }).where(eq(contexts.id, id)).run();
-    },
-    set_context_notes: (database: SqlDatabase, id: string, notes: string): void => {
-      context_row(database, id);
-      drizzle_of(database).update(contexts).set({ notes }).where(eq(contexts.id, id)).run();
-    },
-    set_context_archived: (database: SqlDatabase, id: string, is_archived: boolean): void => {
-      context_row(database, id);
-      if (id === global_context_id) throw new Error(global_fixed);
-      drizzle_of(database).update(contexts).set({ is_archived: is_archived ? 1 : 0 }).where(eq(contexts.id, id)).run();
-    },
+    rename_context,
+    set_context_notes,
+    set_context_archived,
     move_context,
     remove_context,
     add_item,
@@ -86,15 +98,12 @@ export const contexts_feature = define_feature({
       if (view !== "list" && view !== "cards" && view !== "grouped" && view !== "graph") throw new Error('A context shows its items as "list", "cards", "grouped" or "graph".');
       save_view(database, id, { view });
     },
-    set_card_places: (database: SqlDatabase, id: string, places: CardPlace[]): void => save_view(database, id, { card_places: JSON.stringify(checked_places(places)) }),
+    set_card_places: (database: SqlDatabase, id: string, places: CardPlace[]): void => save_view(database, id, { card_places: checked_places(Array.isArray(places) ? places : []) }),
     follow_feed,
     unfollow_feed,
     add_contexts_from_feeds,
     add_contexts_from_feed_group,
-    stop_feed_group_news: (database: SqlDatabase, id: string): void => {
-      context_row(database, id);
-      drizzle_of(database).delete(context_seeds).where(eq(context_seeds.context_id, id)).run();
-    },
+    stop_feed_group_news: (database: SqlDatabase, id: string): void => set_seed(database, id, null),
     import_contexts,
   },
   api: {

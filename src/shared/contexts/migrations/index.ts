@@ -1,4 +1,4 @@
-// Written by x-libs-bundle-migrations from the migration folders beside it; run it again after drizzle-kit generate.
+// Written by x-app-bundle-migrations from the migration folders beside it; run it again after drizzle-kit generate.
 
 import type { DrizzleMigration } from "@x-tech-laboratories/x-app/drizzle";
 
@@ -40,6 +40,25 @@ export const migrations: DrizzleMigration[] = [
       "UPDATE `contexts` SET `parent_id` = NULL, `is_archived` = 0 WHERE `id` = 'global';",
       "UPDATE `contexts` SET `parent_id` = 'global' WHERE `parent_id` IS NULL AND `id` <> 'global';",
       "INSERT OR IGNORE INTO `context_items` (`context_id`, `item_id`, `note`, `position`, `added_at`, `via`)\n  SELECT 'global', `id`, '', 0, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), '' FROM `items`\n  WHERE `collector` IN ('conversation', 'blueprint') AND `status` <> 'missing' AND `id` NOT IN (SELECT `item_id` FROM `context_items`);"
+    ]
+  },
+  {
+    "name": "20261130181232_context_entries",
+    "statements": [
+      "PRAGMA foreign_keys=OFF;",
+      "CREATE TABLE `__new_context_feeds` (\n\t`context_id` text NOT NULL,\n\t`collector` text NOT NULL,\n\t`feed_id` text NOT NULL,\n\t`label` text NOT NULL,\n\t`added_at` text NOT NULL,\n\tCONSTRAINT `context_feeds_pk` PRIMARY KEY(`context_id`, `collector`, `feed_id`)\n);",
+      "INSERT INTO `__new_context_feeds`(`context_id`, `collector`, `feed_id`, `label`, `added_at`) SELECT `context_id`, `collector`, `feed_id`, `label`, `added_at` FROM `context_feeds`;",
+      "DROP TABLE `context_feeds`;",
+      "ALTER TABLE `__new_context_feeds` RENAME TO `context_feeds`;",
+      "PRAGMA foreign_keys=ON;",
+      "PRAGMA foreign_keys=OFF;",
+      "CREATE TABLE `__new_context_items` (\n\t`context_id` text NOT NULL,\n\t`item_id` text NOT NULL,\n\t`note` text DEFAULT '' NOT NULL,\n\t`position` real DEFAULT 0 NOT NULL,\n\t`added_at` text NOT NULL,\n\t`via` text DEFAULT '' NOT NULL,\n\tCONSTRAINT `context_items_pk` PRIMARY KEY(`context_id`, `item_id`),\n\tCONSTRAINT `fk_context_items_item_id_items_id_fk` FOREIGN KEY (`item_id`) REFERENCES `items`(`id`) ON DELETE CASCADE\n);",
+      "INSERT INTO `__new_context_items`(`context_id`, `item_id`, `note`, `position`, `added_at`, `via`) SELECT `context_id`, `item_id`, `note`, `position`, `added_at`, `via` FROM `context_items`;",
+      "DROP TABLE `context_items`;",
+      "ALTER TABLE `__new_context_items` RENAME TO `context_items`;",
+      "PRAGMA foreign_keys=ON;",
+      "CREATE INDEX `context_items_by_item` ON `context_items` (`item_id`);",
+      "-- Contexts are entries of type `context` from here on; the old `contexts`, `context_views` and `context_seeds` tables stay in the database, unused, for the owner's one-off copy.\nCREATE VIEW `context_tree` AS\n  SELECT\n    `entry`.`id` AS `id`,\n    CASE WHEN `entry`.`id` = 'global' THEN NULL\n      ELSE COALESCE((SELECT json_extract(`value`, '$') FROM `entry_attributes` WHERE `id` = `entry`.`id` || ':parent_id'), 'global') END AS `parent_id`,\n    `entry`.`title` AS `name`,\n    COALESCE((SELECT json_extract(`value`, '$') FROM `entry_attributes` WHERE `id` = `entry`.`id` || ':notes'), '') AS `notes`,\n    CAST(COALESCE((SELECT json_extract(`value`, '$') FROM `entry_attributes` WHERE `id` = `entry`.`id` || ':position'), 0) AS REAL) AS `position`,\n    CASE WHEN `entry`.`id` = 'global' THEN 0\n      ELSE COALESCE((SELECT json_extract(`value`, '$') FROM `entry_attributes` WHERE `id` = `entry`.`id` || ':archived'), 0) END AS `is_archived`,\n    `entry`.`created_at` AS `created_at`\n  FROM `entries` AS `entry`\n  WHERE `entry`.`type` = 'context';"
     ]
   }
 ];

@@ -1,5 +1,6 @@
 // How History keeps the entries: an entry's versions hold its row, its attributes, its links and its references, so a
-// removed entry comes back with them, each link only while the entry at its other end exists.
+// removed entry comes back with them, each link only while the entry at its other end exists. A context is kept by
+// History's own kind "context", with its memberships, so it is left out here.
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
@@ -7,6 +8,7 @@ import { eq, or } from "@x-tech-laboratories/x-app/drizzle";
 import type { HistoryWatch } from "@x-tech-laboratories/x-app/history";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
+import { context_type } from "../contexts/model.ts";
 import { drizzle_of } from "../feature.ts";
 import { insert_row } from "../rows.ts";
 import { entries, entry_attributes, entry_links, entry_references } from "./schema.ts";
@@ -50,7 +52,7 @@ export const entry_history: EntryHistoryKind = {
   ],
   read: (database, id) => {
     const row = database.prepare("SELECT * FROM entries WHERE id = ?").get(id) as Row | undefined;
-    if (!row) return null;
+    if (!row || row.type === context_type) return null;
     return {
       entries: [{ ...row }],
       entry_attributes: (database.prepare(attributes_of).all(id) as Row[]).map((attribute) => ({ ...attribute })),

@@ -55,8 +55,14 @@ its attributes as a [Zod](https://zod.dev) schema. Adding a type never edits thi
   fit are refused in plain words.
 - `change_entry` sets attributes key by key, a key given as `null` removed, and checks what results as a whole.
 - `list_entry_types` gives each type's shape as JSON Schema (`z.toJSONSchema`).
-- Step 1 registers `memory`, with no attributes of its own. Later steps register `context`, `entity`, `guidance`,
-  `blueprint`, `interest`, `job` and `summary` from their own features.
+- Step 1 registers `memory`, with no attributes of its own. Step 2 registers `context` from the contexts feature
+  ([Contexts and items](contexts-and-items.md)). Later steps register `entity`, `guidance`, `blueprint`, `interest`,
+  `job` and `summary` from their own features.
+- A type may name its own calls (`own_calls`), as `context` does. The generic `add_entry`, `change_entry`,
+  `retire_entry`, `restore_entry`, `remove_entry`, `add_entry_reference` and `remove_entry_reference` then refuse its
+  entries, naming those calls, so the feature's rules cannot be bypassed; links to and from them are made as to any
+  entry. `set_entry_attributes`, `insert_entry` and `delete_entry_rows` (`writing.ts`) are what such a feature writes
+  with.
 
 ## Who decides
 
@@ -79,7 +85,7 @@ The caller (`src/shared/caller.ts`) decides, as in [the knowledge graph](the-kno
 | Call                                                   | What it does                                                                                              |
 | ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
 | `list_entry_types()`                                 | The types, each with its attributes' shape                                                                |
-| `list_entries(filter?, limit?)`                      | By type and status; rejected and retired left out unless asked                                            |
+| `list_entries(filter?, limit?)`                      | By type and status, or by context (`context_id`, with `include_beneath` for the contexts under it): entries with an accepted, open `part_of` link to it; rejected and retired left out unless asked |
 | `get_entry(id)`                                      | One entry with its links, of any status, open or closed, and its references                               |
 | `search_entries(query, type?, limit?)`               | Every word in the title or body, in any case, by plain SQL; the search index covers entries in a later step |
 | `list_entry_proposals(type?, limit?, after?)`        | What waits, entries then links, a page at a time                                                          |
@@ -99,7 +105,7 @@ After every write, attributes, links and references whose entry is gone (such as
 
 Every call but the two page-only ones is offered to engines, through the graph's specialist (`ask_graph`, whose
 guidance gains `own_guidance.memory` in `prompts.json`). A specialist of its own would not fit the orchestrator's size
-budget (`orchestrator_size.test.ts`), and the graph moves onto entries in step 2.
+budget (`orchestrator_size.test.ts`), and the graph moves onto entries in step 3.
 
 ### The action policy
 
@@ -108,7 +114,7 @@ Each change has a level per entry type, kept in `action_policy` under `<call>:<t
 
 - The type comes from the call's arguments: the type given to `add_entry`, or the type of the entry the call names.
 - Every level starts at `proposal`, the policy's default, `memory` included.
-- Settings lists one row per call and registered type, such as "Add entry (memory)".
+- Settings lists one row per call and registered type that call takes, such as "Add entry (memory)".
 - Each change has a plain-words summary naming the entries (`summaries.ts`).
 - A run that read outside content, or a background run, still waits whatever the level.
 
@@ -142,7 +148,8 @@ below the privacy feature, so they rely on the entry being withheld whole from a
 
 ## History
 
-Entries are one History kind, `entry` (`entries/history.ts`). A version holds the entry's row, its attributes, every
+Entries are one History kind, `entry` (`entries/history.ts`), except contexts, which keep the kind `context` with their
+memberships ([Contexts and items](contexts-and-items.md#history-and-undo)). A version holds the entry's row, its attributes, every
 link touching it and its references. So a removed entry comes back with all of them, each link only while the entry
 at its other end exists.
 

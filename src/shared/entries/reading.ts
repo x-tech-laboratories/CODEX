@@ -2,9 +2,10 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { and, asc, eq, ne, sql } from "@x-tech-laboratories/x-app/drizzle";
+import { and, asc, eq, inArray, ne, or, sql } from "@x-tech-laboratories/x-app/drizzle";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
+import { contexts } from "../contexts/tree.ts";
 import { drizzle_of } from "../feature.ts";
 import type { Entry, EntryDetail, EntryFilter, EntryProposals, EntryTypeInfo, ProposedEntryLink } from "./model.ts";
 import { as_entries, as_link, as_reference, checked_status, ends_of, entry_row, links_touching } from "./records.ts";
@@ -27,9 +28,33 @@ function checked_limit(limit: unknown): number {
   return Number.isInteger(given) && given > 0 ? Math.min(given, most_entries) : default_entry_limit;
 }
 
-// The conditions a filter names: a type, one status or every status but rejected, and in use unless retired ones are asked for.
-function filter_conditions(filter: EntryFilter) {
+// The context given and, when asked, every context beneath it, refusing an id that is no context.
+function contexts_named(database: SqlDatabase, id: string, include_beneath: boolean): string[] {
+  const tree = drizzle_of(database).select({ id: contexts.id, parent_id: contexts.parent_id }).from(contexts).all();
+  if (!tree.some((row) => row.id === id)) throw new Error(`There is no context ${id}.`);
+  const found = [id];
+  if (include_beneath) for (let index = 0; index < found.length; index++) for (const row of tree) if (row.parent_id === found[index] && !found.includes(row.id)) found.push(row.id);
+  return found;
+}
+
+// The conditions a filter names: a type, one status or every status but rejected, in use unless retired ones are
+// asked for, and part of a context, or of it and those beneath it, by an accepted link still open.
+function filter_conditions(database: SqlDatabase, filter: EntryFilter) {
   const conditions = [];
+  if (typeof filter.context_id === "string" && filter.context_id !== "") {
+    const parts = drizzle_of(database)
+      .select({ id: entry_links.from_id })
+      .from(entry_links)
+      .where(
+        and(
+          eq(entry_links.type, "part_of"),
+          eq(entry_links.status, "accepted"),
+          inArray(entry_links.to_id, contexts_named(database, filter.context_id, filter.include_beneath === true)),
+          or(eq(entry_links.valid_until, ""), sql`${entry_links.valid_until} > ${new Date().toISOString()}`),
+        ),
+      );
+    conditions.push(inArray(entries.id, parts));
+  }
   if (filter.type !== undefined && filter.type !== null && filter.type !== "") conditions.push(eq(entries.type, entry_type(filter.type).name));
   if (filter.status !== undefined && filter.status !== null) conditions.push(eq(entries.status, checked_status(filter.status)));
   else conditions.push(ne(entries.status, "rejected"));
@@ -42,7 +67,7 @@ export function list_entries(database: SqlDatabase, filter: EntryFilter = {}, li
   const rows = drizzle_of(database)
     .select()
     .from(entries)
-    .where(and(...filter_conditions(filter ?? {})))
+    .where(and(...filter_conditions(database, filter ?? {})))
     .orderBy(sql`${entries.changed_at} DESC`, asc(entries.id))
     .limit(checked_limit(limit))
     .all();
@@ -78,7 +103,7 @@ export function search_entries(database: SqlDatabase, query: string, type: strin
   const rows = drizzle_of(database)
     .select()
     .from(entries)
-    .where(and(...filter_conditions({ type: type ?? undefined }), ...words.map((word) => sql`instr(${text}, ${word}) > 0`)))
+    .where(and(...filter_conditions(database, { type: type ?? undefined }), ...words.map((word) => sql`instr(${text}, ${word}) > 0`)))
     .orderBy(sql`${entries.changed_at} DESC`, asc(entries.id))
     .limit(checked_limit(limit))
     .all();

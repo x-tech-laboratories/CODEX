@@ -892,7 +892,7 @@ describe("dangling links", () => {
     link(node_key("context", other), node_key("entity", fern));
     link(node_key("entity", gone), node_key("item", seeds));
     const chat = link(node_key("item", conversation_item_id("chat")), node_key("entity", fern));
-    fixture.database.prepare("DELETE FROM contexts WHERE id = ?").run(other);
+    fixture.database.prepare("DELETE FROM entries WHERE id = ?").run(other);
     fixture.database.prepare("DELETE FROM graph_entities WHERE id = ?").run(gone);
     fixture.database.prepare("UPDATE items SET status = 'missing' WHERE id = ?").run(seeds);
 

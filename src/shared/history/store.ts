@@ -11,6 +11,7 @@ import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 import { id_of, text } from "../api_schemas.ts";
 import { define_feature } from "../feature.ts";
 import { blueprint_history } from "../blueprints/history.ts";
+import { context_type, global_context_id } from "../contexts/model.ts";
 import { entry_history } from "../entries/history.ts";
 import { entity_history, link_ends_exist, link_history } from "../graph/history.ts";
 import { guidance_history } from "../guidance/history.ts";
@@ -66,25 +67,62 @@ function apply_snapshot(database: SqlDatabase, levels: Level[], item_id: string,
 
 // ── Contexts ─────────────────────────────────────────────────────────────────
 
-const context_levels: Level[] = [
-  { table: "contexts", column: "id" },
-  { table: "context_items", column: "context_id", from: { level: 0, column: "id" } },
-  { table: "context_feeds", column: "context_id", from: { level: 0, column: "id" } },
-];
-
+// A context's versions hold its entry and the attributes History keeps, its memberships and feeds, the links to it,
+// entries' and the graph's, and its row as the tree reads it (`contexts`), which readers of History show. Its view and
+// card places are left out, so moving a card leaves no version.
+const unversioned = "'view', 'card_places'";
 const context_links = "SELECT * FROM graph_links WHERE (from_kind = 'context' AND from_id = ?) OR (to_kind = 'context' AND to_id = ?) ORDER BY id";
 
-// A context's rows with the graph's links to it, so a removed context comes back with them.
-function read_context(database: SqlDatabase, id: string): Snapshot | null {
-  const snapshot = read_snapshot(database, context_levels, id);
-  if (!snapshot?.contexts?.length) return null;
-  return { ...snapshot, graph_links: (database.prepare(context_links).all(id, id) as Record<string, unknown>[]).map((row) => ({ ...row })) };
+function rows_of(database: SqlDatabase, sql: string, ...values: string[]): Record<string, unknown>[] {
+  return (database.prepare(sql).all(...values) as Record<string, unknown>[]).map((row) => ({ ...row }));
 }
 
-// Puts a context's rows back, and each of its links that is gone while both its ends exist; a link still there, as the
-// user may have decided it since, is left as it is.
+function read_context(database: SqlDatabase, id: string): Snapshot | null {
+  const entry = rows_of(database, "SELECT * FROM entries WHERE id = ? AND type = ?", id, context_type);
+  if (entry.length === 0) return null;
+  return {
+    contexts: rows_of(database, "SELECT * FROM context_tree WHERE id = ?", id),
+    entries: entry,
+    entry_attributes: rows_of(database, `SELECT * FROM entry_attributes WHERE entry_id = ? AND key NOT IN (${unversioned}) ORDER BY id`, id),
+    context_items: rows_of(database, "SELECT * FROM context_items WHERE context_id = ? ORDER BY rowid", id),
+    context_feeds: rows_of(database, "SELECT * FROM context_feeds WHERE context_id = ? ORDER BY rowid", id),
+    entry_links: rows_of(database, "SELECT * FROM entry_links WHERE from_id = ? OR to_id = ? ORDER BY id", id, id),
+    graph_links: rows_of(database, context_links, id, id),
+  };
+}
+
+// The entry rows a version puts back: its own, or for a version kept before contexts were entries, made from its
+// `contexts` row as they are now.
+function context_entry_rows(snapshot: Snapshot): { entries: Record<string, unknown>[]; entry_attributes: Record<string, unknown>[] } {
+  if (snapshot.entries) return { entries: snapshot.entries, entry_attributes: snapshot.entry_attributes ?? [] };
+  const row = snapshot.contexts?.[0];
+  if (!row) return { entries: [], entry_attributes: [] };
+  const id = String(row.id);
+  const is_global = id === global_context_id;
+  const attributes = { ...(is_global ? {} : { parent_id: row.parent_id ?? global_context_id, archived: Number(row.is_archived) === 1 }), position: Number(row.position ?? 0), notes: String(row.notes ?? "") };
+  return {
+    entries: [{ id, type: context_type, title: String(row.name ?? ""), body: "", status: "accepted", made_by: "user", created_at: row.created_at, changed_at: new Date().toISOString(), is_fixed: is_global ? 1 : 0 }],
+    entry_attributes: Object.entries(attributes).map(([key, value]) => ({ id: `${id}:${key}`, entry_id: id, key, value: JSON.stringify(value) })),
+  };
+}
+
+// Puts a context's entry, attributes, memberships and feeds back, and each of its links that is gone while both its
+// ends exist; a link still there, as the user may have decided it since, is left as it is.
 function apply_context(database: SqlDatabase, id: string, snapshot: Snapshot): void {
-  apply_snapshot(database, context_levels, id, snapshot);
+  const own = context_entry_rows(snapshot);
+  database.prepare("DELETE FROM context_items WHERE context_id = ?").run(id);
+  database.prepare("DELETE FROM context_feeds WHERE context_id = ?").run(id);
+  database.prepare(`DELETE FROM entry_attributes WHERE entry_id = ? AND key NOT IN (${unversioned})`).run(id);
+  database.prepare("DELETE FROM entries WHERE id = ?").run(id);
+  for (const row of own.entries) insert_row(database, "entries", row);
+  for (const row of own.entry_attributes) insert_row(database, "entry_attributes", row);
+  for (const row of snapshot.context_items ?? []) insert_row(database, "context_items", row);
+  for (const row of snapshot.context_feeds ?? []) insert_row(database, "context_feeds", row);
+  const entry_exists = (entry_id: unknown) => database.prepare("SELECT 1 FROM entries WHERE id = ?").get(String(entry_id)) !== undefined;
+  for (const row of snapshot.entry_links ?? []) {
+    if (database.prepare("SELECT 1 FROM entry_links WHERE id = ?").get(String(row.id))) continue;
+    if (entry_exists(row.from_id) && entry_exists(row.to_id)) insert_row(database, "entry_links", row);
+  }
   for (const row of snapshot.graph_links ?? []) {
     if (database.prepare("SELECT 1 FROM graph_links WHERE id = ?").get(String(row.id))) continue;
     if (link_ends_exist(database, row)) insert_row(database, "graph_links", row);
@@ -117,14 +155,18 @@ export const item_kinds: ItemKind[] = [
   {
     kind: "context",
     label: "Context",
-    item_table: "contexts",
+    // The view of the tree, so only contexts keep their newest version when older ones are pruned.
+    item_table: "context_tree",
     read: read_context,
     apply: apply_context,
-    // A link noted by an end that is not a context reads as nothing here, and keeps no version.
+    // An entry or link end that is not a context reads as nothing here, and keeps no version; nor does a change to a
+    // context's view or card places.
     watches: [
-      { table: "contexts", item_columns: ["id"] },
+      { table: "entries", item_columns: ["id"] },
+      { table: "entry_attributes", item_lookup: (row) => `CASE WHEN ${row}.key IN (${unversioned}) THEN NULL ELSE ${row}.entry_id END` },
       { table: "context_items", item_columns: ["context_id"] },
       { table: "context_feeds", item_columns: ["context_id"] },
+      { table: "entry_links", item_columns: ["from_id", "to_id"] },
       { table: "graph_links", item_columns: ["from_id", "to_id"] },
     ],
     name_of: (snapshot) => String(first(snapshot, "contexts")?.name ?? "Context"),

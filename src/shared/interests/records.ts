@@ -7,7 +7,9 @@ import { and, asc, eq, inArray, ne } from "@x-tech-laboratories/x-app/drizzle";
 import { in_transaction, type SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { item_id_of } from "../collectors/collector.ts";
-import { context_items, contexts, items } from "../contexts/schema.ts";
+import { context_items, items } from "../contexts/schema.ts";
+import { contexts } from "../contexts/tree.ts";
+import { add_context } from "../contexts/records.ts";
 import { conversations } from "../conversations/schema.ts";
 import { drizzle_of, new_id } from "../feature.ts";
 import { parse_sources } from "../privacy/sources.ts";
@@ -164,13 +166,6 @@ function context_exists(database: SqlDatabase, id: string): boolean {
   return id !== "" && drizzle_of(database).select({ id: contexts.id }).from(contexts).where(eq(contexts.id, id)).get() !== undefined;
 }
 
-function new_context(database: SqlDatabase, name: string, parent_id: string | null): string {
-  const db = drizzle_of(database);
-  const siblings = db.select({ position: contexts.position, parent_id: contexts.parent_id }).from(contexts).all().filter((row) => row.parent_id === parent_id);
-  const id = new_id();
-  db.insert(contexts).values({ id, parent_id, name, position: siblings.reduce((most, row) => Math.max(most, row.position + 1), 0), created_at: new Date().toISOString() }).run();
-  return id;
-}
 
 // The context holding an interest's findings, inside the assistant's own, each made when first needed and made again
 // when the user removed it.
@@ -178,10 +173,10 @@ export function findings_context(database: SqlDatabase, interest: InterestRow): 
   if (context_exists(database, interest.context_id)) return interest.context_id;
   let root = String(read_setting(database, interest_settings.context) ?? "");
   if (!context_exists(database, root)) {
-    root = new_context(database, interests_context_name, null);
+    root = add_context(database, interests_context_name, null);
     write_setting(database, interest_settings.context, root);
   }
-  const id = new_context(database, interest.topic.slice(0, 80), root);
+  const id = add_context(database, interest.topic.slice(0, 80), root);
   update_interest(database, interest.id, { context_id: id });
   return id;
 }

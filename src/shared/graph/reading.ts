@@ -7,7 +7,8 @@ import { and, eq, inArray } from "@x-tech-laboratories/x-app/drizzle";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { scope_of as context_scope } from "../contexts/model.ts";
-import { context_items, contexts } from "../contexts/schema.ts";
+import { context_items } from "../contexts/schema.ts";
+import { contexts } from "../contexts/tree.ts";
 import { drizzle_of } from "../feature.ts";
 import { context_tree, subtree } from "../search/documents.ts";
 import { node_key, parse_node_key, type GraphEntity, type GraphFilter, type GraphLink, type GraphNode, type GraphProposals, type GraphStatus, type GraphView, type NodeLinks, type ProposedLink } from "./model.ts";

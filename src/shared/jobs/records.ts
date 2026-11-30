@@ -7,7 +7,7 @@ import { start_of_day } from "@x-tech-laboratories/x-app/dates";
 import { and, desc, eq, gte, inArray, like, ne, not } from "@x-tech-laboratories/x-app/drizzle";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
-import { contexts } from "../contexts/schema.ts";
+import { contexts } from "../contexts/tree.ts";
 import { context_or_global } from "../contexts/model.ts";
 import { device_id_of } from "../devices.ts";
 import { drizzle_of } from "../feature.ts";

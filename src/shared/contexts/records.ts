@@ -1,19 +1,51 @@
-// The rows behind contexts and their items: reading the tree and what each context holds, writing them, and keeping
-// Global at the top of the tree.
+// The rows behind contexts and their items: each context an entry of type `context`, its place in the tree, notes and
+// view its attributes; reading the tree and what each context holds, writing them, and keeping Global at the top of
+// the tree.
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { and, asc, count, desc, eq, inArray, isNull, like, ne, notInArray, or, sql } from "@x-tech-laboratories/x-app/drizzle";
+import { and, asc, count, desc, eq, inArray, like, ne, notInArray, or, sql } from "@x-tech-laboratories/x-app/drizzle";
 import { in_transaction, type SqlDatabase } from "@x-tech-laboratories/x-app/sql";
+import { z } from "zod";
 
 import { feed_key, item_id_of, type FoundItem } from "../collectors/collector.ts";
 import { blueprint_collector } from "../blueprints/model.ts";
 import { conversation_collector } from "../conversations/model.ts";
 import { finding_collector } from "../interests/model.ts";
-import { drizzle_of, new_id } from "../feature.ts";
-import { context_or_global, global_context_id, type CardPlace, type ContextDetail, type ContextItem, type ContextSummary, type ContextView, type FollowedFeed, type Item, type KeptItem, type SeededFrom } from "./model.ts";
-import { context_feeds, context_items, context_seeds, context_views, contexts, items } from "./schema.ts";
+import { current_caller } from "../caller.ts";
+import { attributes_of, checked_title } from "../entries/records.ts";
+import { entries } from "../entries/schema.ts";
+import { register_entry_type } from "../entries/types.ts";
+import { delete_entry_rows, ensure_fixed_entry, insert_entry, set_entry_attributes } from "../entries/writing.ts";
+import { drizzle_of } from "../feature.ts";
+import { context_or_global, context_type, global_context_id, type CardPlace, type ContextDetail, type ContextItem, type ContextSummary, type ContextView, type FollowedFeed, type Item, type KeptItem, type SeededFrom } from "./model.ts";
+import { context_feeds, context_items, items } from "./schema.ts";
+import { contexts, type ContextRow } from "./tree.ts";
 import { collector_of } from "./feeds.ts";
+
+// ── The entry type ───────────────────────────────────────────────────────────
+
+const context_views = ["list", "cards", "grouped", "graph"] as const;
+const cells = (least: number) => z.number().int().min(least).max(1000);
+
+// A context's attributes: where it sits in the tree, its notes until guidance holds them, how its page shows its items,
+// and the group in another app its children were made from. Every one may be missing, as a row not yet synced is, and
+// reads as its default; Global has no parent.
+register_entry_type({
+  name: context_type,
+  description:
+    "A project or area of life in the tree rooted at Global, holding items from other apps; its body says what it is for, and other entries belong to it by a part_of link. Its place in the tree, notes and view are attributes, written only with the context calls.",
+  attributes: z.strictObject({
+    parent_id: z.string().optional(),
+    position: z.number().optional(),
+    archived: z.boolean().optional(),
+    notes: z.string().optional(),
+    view: z.enum(context_views).optional(),
+    card_places: z.array(z.strictObject({ id: z.string(), x: cells(0), y: cells(0), w: cells(1), h: cells(1) })).optional(),
+    seeded_from: z.strictObject({ collector: z.string(), group_id: z.string(), label: z.string(), added_at: z.string() }).optional(),
+  }),
+  own_calls: "the context calls (add_context, rename_context, set_context_notes, move_context, set_context_archived, remove_context and the rest)",
+});
 
 // ── Reading ──────────────────────────────────────────────────────────────────
 
@@ -45,16 +77,12 @@ export function list_contexts(database: SqlDatabase, include_archived = false): 
     .where(include_archived ? undefined : eq(contexts.is_archived, 0))
     .orderBy(asc(contexts.position), asc(contexts.name))
     .all()
-    .map((row) => ({ id: row.id, parent_id: parent_of_row(row), name: row.name, position: row.position, is_archived: row.is_archived === 1, item_count: counts.get(row.id) ?? 0 }));
+    .map((row) => ({ id: row.id, parent_id: row.parent_id, name: row.name, position: row.position, is_archived: row.is_archived === 1, item_count: counts.get(row.id) ?? 0 }));
 }
 
-// Global has no parent; any other context with none, as an older device may sync in, sits under Global.
-function parent_of_row(row: { id: string; parent_id: string | null }): string | null {
-  return row.id === global_context_id ? null : (row.parent_id ?? global_context_id);
-}
-
-export function context_row(database: SqlDatabase, id: string) {
-  const row = drizzle_of(database).select().from(contexts).where(eq(contexts.id, id)).get();
+// A context as the tree reads it, Global with no parent and any other with none, as a row not yet synced, under Global.
+export function context_row(database: SqlDatabase, id: string): ContextRow {
+  const row = drizzle_of(database).select().from(contexts).where(eq(contexts.id, String(id ?? ""))).get();
   if (!row) throw new Error(`There is no context ${id}.`);
   return row;
 }
@@ -95,7 +123,7 @@ export function get_context(database: SqlDatabase, id: string): ContextDetail {
   }));
   return {
     id: row.id,
-    parent_id: parent_of_row(row),
+    parent_id: row.parent_id,
     name: row.name,
     notes: row.notes,
     position: row.position,
@@ -109,29 +137,31 @@ export function get_context(database: SqlDatabase, id: string): ContextDetail {
   };
 }
 
+function context_attributes(database: SqlDatabase, context_id: string): Record<string, unknown> {
+  return attributes_of(database, [context_id]).get(context_id) ?? {};
+}
+
 export function seed_of(database: SqlDatabase, context_id: string): SeededFrom | null {
-  const row = drizzle_of(database).select().from(context_seeds).where(eq(context_seeds.context_id, context_id)).get();
-  return row ? { collector: row.collector, group_id: row.group_id, label: row.label } : null;
+  const seed = context_attributes(database, context_id).seeded_from as Partial<SeededFrom> | undefined;
+  return seed && typeof seed === "object" ? { collector: String(seed.collector ?? ""), group_id: String(seed.group_id ?? ""), label: String(seed.label ?? "") } : null;
 }
 
-function view_of(database: SqlDatabase, context_id: string): { view: ContextView; card_places: CardPlace[] } {
-  const row = drizzle_of(database).select().from(context_views).where(eq(context_views.context_id, context_id)).get();
-  let card_places: CardPlace[] = [];
-  try {
-    card_places = row ? (JSON.parse(row.card_places) as CardPlace[]) : [];
-  } catch {
-    card_places = [];
-  }
-  return { view: row?.view === "cards" || row?.view === "grouped" || row?.view === "graph" ? row.view : "list", card_places };
-}
-
-export function save_view(database: SqlDatabase, context_id: string, values: { view?: ContextView; card_places?: string }): void {
+// The group in another app a context's children were made from, or null to forget it.
+export function set_seed(database: SqlDatabase, context_id: string, seed: (SeededFrom & { added_at: string }) | null): void {
   context_row(database, context_id);
-  drizzle_of(database)
-    .insert(context_views)
-    .values({ context_id, ...values })
-    .onConflictDoUpdate({ target: context_views.context_id, set: values })
-    .run();
+  set_entry_attributes(database, context_id, { seeded_from: seed });
+}
+
+export function view_of(database: SqlDatabase, context_id: string): { view: ContextView; card_places: CardPlace[] } {
+  const attributes = context_attributes(database, context_id);
+  const view = (context_views as readonly unknown[]).includes(attributes.view) ? (attributes.view as ContextView) : "list";
+  return { view, card_places: Array.isArray(attributes.card_places) ? (attributes.card_places as CardPlace[]) : [] };
+}
+
+// How the page shows a context's items: attributes that leave the context's row, and so its History, as they are.
+export function save_view(database: SqlDatabase, context_id: string, values: { view?: ContextView; card_places?: CardPlace[] }): void {
+  context_row(database, context_id);
+  set_entry_attributes(database, context_id, values);
 }
 
 // A place is whole cells within reason; anything else is refused before it reaches other devices.
@@ -178,31 +208,65 @@ export function now(): string {
   return new Date().toISOString();
 }
 
-function next_position(database: SqlDatabase, parent_id: string | null): number {
+function next_position(database: SqlDatabase, parent_id: string): number {
   const row = drizzle_of(database)
     .select({ last: sql<number | null>`max(${contexts.position})` })
     .from(contexts)
-    .where(parent_id === null ? sql`${contexts.parent_id} IS NULL` : eq(contexts.parent_id, parent_id))
+    .where(eq(contexts.parent_id, parent_id))
     .get();
-  return (row?.last ?? -1) + 1;
+  return Number(row?.last ?? -1) + 1;
+}
+
+// Who a context is recorded as made by: the user at the page, or the engine or program that called. A context is
+// accepted whoever makes it, under the context calls' own levels.
+function context_maker(): "user" | "engine" | "program" {
+  const caller = current_caller();
+  return caller === "engine" || caller === "program" ? caller : "user";
+}
+
+// Marks a context's entry as changed, with its new title when given.
+function touch(database: SqlDatabase, id: string, set: { title?: string } = {}): void {
+  drizzle_of(database)
+    .update(entries)
+    .set({ ...set, changed_at: now() })
+    .where(eq(entries.id, id))
+    .run();
+}
+
+function checked_name(name: unknown): string {
+  if (!String(name ?? "").trim()) throw new Error("Give the context a name.");
+  return checked_title(name);
 }
 
 // Every context goes under another; null or none given puts it directly under Global.
 export function add_context(database: SqlDatabase, name: string, given_parent: string | null = null): string {
-  const trimmed = name.trim();
-  if (!trimmed) throw new Error("Give the context a name.");
+  const title = checked_name(name);
   const parent_id = context_or_global(given_parent);
   context_row(database, parent_id);
-  const id = new_id();
-  drizzle_of(database).insert(contexts).values({ id, parent_id, name: trimmed, position: next_position(database, parent_id), created_at: now() }).run();
-  return id;
+  return insert_entry(database, { type: context_type, title, body: "", attributes: { parent_id, position: next_position(database, parent_id), archived: false, notes: "" }, status: "accepted", made_by: context_maker() });
+}
+
+export function rename_context(database: SqlDatabase, id: string, name: string): void {
+  const title = checked_name(name);
+  if (context_row(database, id).name !== title) touch(database, id, { title });
+}
+
+export function set_context_notes(database: SqlDatabase, id: string, notes: string): void {
+  context_row(database, id);
+  if (set_entry_attributes(database, id, { notes: String(notes ?? "") })) touch(database, id);
+}
+
+export function set_context_archived(database: SqlDatabase, id: string, is_archived: boolean): void {
+  context_row(database, id);
+  if (id === global_context_id) throw new Error(global_fixed);
+  if (set_entry_attributes(database, id, { archived: is_archived === true })) touch(database, id);
 }
 
 // The ids of a context and every context inside it.
 export function subtree_of(database: SqlDatabase, id: string): string[] {
   const all = drizzle_of(database).select({ id: contexts.id, parent_id: contexts.parent_id }).from(contexts).all();
   const found = [id];
-  for (let index = 0; index < found.length; index++) for (const row of all) if (row.parent_id === found[index]) found.push(row.id);
+  for (let index = 0; index < found.length; index++) for (const row of all) if (row.parent_id === found[index] && !found.includes(row.id)) found.push(row.id);
   return found;
 }
 
@@ -214,11 +278,7 @@ export function move_context(database: SqlDatabase, id: string, given_parent: st
   const parent_id = context_or_global(given_parent);
   if (subtree_of(database, id).includes(parent_id)) throw new Error("A context cannot go inside itself.");
   context_row(database, parent_id);
-  drizzle_of(database)
-    .update(contexts)
-    .set({ parent_id, position: position ?? next_position(database, parent_id) })
-    .where(eq(contexts.id, id))
-    .run();
+  if (set_entry_attributes(database, id, { parent_id, position: position ?? next_position(database, parent_id) })) touch(database, id);
 }
 
 // Told, after contexts are removed, which items they left in no context at all, such as CODEX's own conversations,
@@ -238,7 +298,9 @@ export function remove_context(database: SqlDatabase, id: string): void {
   const db = drizzle_of(database);
   const held = db.select({ item_id: context_items.item_id }).from(context_items).where(inArray(context_items.context_id, removed)).all().map((row) => row.item_id);
   const elsewhere = new Set(held.length > 0 ? db.select({ item_id: context_items.item_id }).from(context_items).where(and(inArray(context_items.item_id, held), notInArray(context_items.context_id, removed))).all().map((row) => row.item_id) : []);
-  db.delete(contexts).where(inArray(contexts.id, removed)).run();
+  db.delete(context_items).where(inArray(context_items.context_id, removed)).run();
+  db.delete(context_feeds).where(inArray(context_feeds.context_id, removed)).run();
+  for (const each of removed) delete_entry_rows(database, each);
   const left = [...new Set(held)].filter((item_id) => !elsewhere.has(item_id));
   if (left.length > 0) for (const listener of items_left_listeners) listener(database, left);
 }
@@ -362,16 +424,24 @@ export function hand_global_moves_to_ensure_global(database: SqlDatabase): void 
   database.prepare(`UPDATE contexts SET parent_id = NULL WHERE parent_id = ?${last_seen_on_top}`).run(global_context_id);
 }
 
-// Makes and keeps Global the root, after the migrations so sync sends it and History keeps it: there, at the top and
-// never archived, every other top-level context under it, and CODEX's own conversations and blueprints in no context held by it. A device not yet updated can
-// sync in a context at the top level or a conversation in none, so this runs on every open and write; the fixed id and
-// the memberships' keys make every device write the same rows, so sync merges them. It writes only what is out of place.
+// Makes and keeps Global the root, after the migrations so sync sends it and History keeps it: the fixed entry
+// `global`, accepted, never retired, with no parent and never archived; every other context with no parent, a parent
+// that is gone, or caught in a cycle that two devices' moves made, under it; and CODEX's own conversations and
+// blueprints in no context held by it. Sync can bring any of these, so this runs on every open and write; the fixed id,
+// the attribute rows' ids and the memberships' keys make every device write the same rows, so sync merges them. It
+// writes only what is out of place.
 export function ensure_global(database: SqlDatabase): void {
+  ensure_fixed_entry(database, { id: global_context_id, type: context_type, title: "Global", attributes: { position: 0, archived: false, notes: "" } });
   const db = drizzle_of(database);
-  const global = db.select().from(contexts).where(eq(contexts.id, global_context_id)).get();
-  if (!global) db.insert(contexts).values({ id: global_context_id, parent_id: null, name: "Global", position: 0, created_at: now() }).run();
-  else if (global.parent_id !== null || global.is_archived !== 0) db.update(contexts).set({ parent_id: null, is_archived: 0 }).where(eq(contexts.id, global_context_id)).run();
-  db.update(contexts).set({ parent_id: global_context_id }).where(and(isNull(contexts.parent_id), ne(contexts.id, global_context_id))).run();
+  const global = db.select().from(entries).where(eq(entries.id, global_context_id)).get()!;
+  if (global.type === context_type && (global.status !== "accepted" || global.retired_at !== "" || global.is_fixed !== 1)) {
+    db.update(entries).set({ status: "accepted", retired_at: "", is_fixed: 1 }).where(eq(entries.id, global_context_id)).run();
+  }
+  const ids = db.select({ id: entries.id }).from(entries).where(eq(entries.type, context_type)).all().map((row) => row.id);
+  const attributes = attributes_of(database, ids);
+  const own = attributes.get(global_context_id) ?? {};
+  if ("parent_id" in own || own.archived === true) set_entry_attributes(database, global_context_id, { parent_id: null, ...(own.archived === true ? { archived: false } : {}) });
+  for (const id of out_of_tree(ids, attributes)) set_entry_attributes(database, id, { parent_id: global_context_id });
   const held = db.selectDistinct({ item_id: context_items.item_id }).from(context_items);
   const loose = db
     .select({ id: items.id })
@@ -379,4 +449,70 @@ export function ensure_global(database: SqlDatabase): void {
     .where(and(inArray(items.collector, [conversation_collector, blueprint_collector]), ne(items.status, "missing"), notInArray(items.id, held)))
     .all();
   for (const row of loose) db.insert(context_items).values({ context_id: global_context_id, item_id: row.id, note: "", added_at: now() }).onConflictDoNothing().run();
+}
+
+// The contexts other than Global whose way up does not reach it: one with no parent, a parent that is no context, or
+// every context of a cycle, so each device moves the same ones.
+function out_of_tree(ids: string[], attributes: Map<string, Record<string, unknown>>): string[] {
+  const parent_of = new Map(ids.map((id) => [id, attributes.get(id)?.parent_id]));
+  const out = new Set<string>();
+  for (const id of ids) {
+    if (id === global_context_id) continue;
+    const parent = parent_of.get(id);
+    if (typeof parent !== "string" || !parent_of.has(parent)) {
+      out.add(id);
+      continue;
+    }
+    const path: string[] = [];
+    for (let at: string | undefined = id; at !== undefined && at !== global_context_id; at = parent_of.get(at) as string | undefined) {
+      const seen = path.indexOf(at);
+      if (seen >= 0) {
+        for (const member of path.slice(seen)) out.add(member);
+        break;
+      }
+      path.push(at);
+      if (typeof parent_of.get(at) !== "string" || !parent_of.has(parent_of.get(at) as string)) break;
+    }
+  }
+  return [...out].sort();
+}
+
+// ── Carrying over ────────────────────────────────────────────────────────────
+
+// A context as an export holds it: the columns contexts were kept in before they became entries.
+export interface ContextExportRow {
+  id: string;
+  parent_id?: string | null;
+  name: string;
+  notes?: string;
+  position?: number;
+  is_archived?: number | boolean;
+  created_at?: string;
+}
+
+// Writes a context under the id given, as an import or the owner's one-off copy brings it: made when it is not there,
+// otherwise set to what is given. Global keeps its place at the root.
+export function put_context(database: SqlDatabase, row: ContextExportRow, extra: { view?: ContextView; card_places?: CardPlace[]; seeded_from?: SeededFrom & { added_at: string } } = {}): "added" | "changed" | "same" {
+  const id = String(row.id ?? "").trim();
+  if (!id) throw new Error("A context needs an id.");
+  const title = checked_name(row.name);
+  const is_global = id === global_context_id;
+  const attributes: Record<string, unknown> = {
+    ...(is_global ? {} : { parent_id: row.parent_id || global_context_id, archived: row.is_archived === true || Number(row.is_archived) === 1 }),
+    position: Number(row.position ?? 0) || 0,
+    notes: String(row.notes ?? ""),
+    ...((context_views as readonly unknown[]).includes(extra.view) ? { view: extra.view } : {}),
+    ...(extra.card_places ? { card_places: checked_places(extra.card_places) } : {}),
+    ...(extra.seeded_from ? { seeded_from: extra.seeded_from } : {}),
+  };
+  const existing = drizzle_of(database).select().from(entries).where(eq(entries.id, id)).get();
+  if (existing && existing.type !== context_type) throw new Error(`${id} is already a ${existing.type} entry, not a context.`);
+  if (!existing) {
+    insert_entry(database, { id, type: context_type, title, body: "", attributes, status: "accepted", made_by: context_maker(), ...(row.created_at ? { created_at: String(row.created_at) } : {}) });
+    return "added";
+  }
+  const changed = set_entry_attributes(database, id, attributes);
+  if (!changed && existing.title === title) return "same";
+  touch(database, id, { title });
+  return "changed";
 }

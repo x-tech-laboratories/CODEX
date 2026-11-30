@@ -11,7 +11,7 @@ import { asc, eq } from "@x-tech-laboratories/x-app/drizzle";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { global_context_id } from "../contexts/model.ts";
-import { contexts } from "../contexts/schema.ts";
+import { contexts } from "../contexts/tree.ts";
 import type { Engine, EngineRequest, EngineTools, EngineTurn } from "../engines/engine.ts";
 import { framing_chars } from "../engines/fitting.ts";
 import { drizzle_of, new_id } from "../feature.ts";

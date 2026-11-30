@@ -43,6 +43,8 @@ const filter_schema = {
     type: type_schema,
     status: { type: "string", enum: [...entry_statuses], description: "Only entries in this state; every state but rejected unless given." },
     include_retired: { type: "boolean", description: "Retired entries too." },
+    context_id: text("Only entries that belong to this context, by an accepted part_of link to it; its id from list_contexts."),
+    include_beneath: { type: "boolean", description: "With context_id, entries belonging to any context beneath it too." },
   },
   description: "Which entries; every type when left out.",
 } as const;
@@ -78,7 +80,7 @@ export const entries_feature = define_feature({
       params: [],
     },
     list_entries: {
-      description: "Lists entries, newest changed first, each with its type, title, Markdown body, attributes, status, who made it and the sources it carries; of one type or status when given, and leaving out rejected and retired ones unless asked.",
+      description: "Lists entries, newest changed first, each with its type, title, Markdown body, attributes, status, who made it and the sources it carries; of one type or status when given, or those belonging to a context (and, when asked, the contexts beneath it) by an accepted part_of link, and leaving out rejected and retired ones unless asked. A context is itself an entry of type context.",
       params: [
         { name: "filter", schema: filter_schema, optional: true },
         { name: "limit", schema: limit_schema("entries"), optional: true },

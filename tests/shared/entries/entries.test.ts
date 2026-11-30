@@ -95,7 +95,7 @@ describe("entries the user writes", () => {
     fixture.calls.retire_entry(id);
     expect(() => fixture.calls.retire_entry(id)).toThrow("already retired");
     expect(fixture.calls.list_entries({ type: memory_type }).map((entry) => entry.title)).toEqual(["Full"]);
-    expect(fixture.calls.list_entries({ include_retired: true }).map((entry) => entry.title).sort()).toEqual(["Full", "Tidying"]);
+    expect(fixture.calls.list_entries({ type: memory_type, include_retired: true }).map((entry) => entry.title).sort()).toEqual(["Full", "Tidying"]);
     expect(fixture.calls.search_entries("08:00")).toEqual([]);
     fixture.calls.restore_entry(id);
     expect(() => fixture.calls.restore_entry(id)).toThrow("not retired");
@@ -139,7 +139,7 @@ describe("who decides", () => {
     expect(waiting.entries.map((entry) => entry.id)).toEqual([proposed]);
     expect(fixture.calls.reject_entry_proposals([proposed, mine, "nothing"])).toEqual({ accepted: 0, rejected: 1, skipped: [mine, "nothing"] });
     // A rejected proposal stays, kept out of lists, and is never proposed again.
-    expect(fixture.calls.list_entries().map((entry) => entry.id)).toEqual([mine]);
+    expect(fixture.calls.list_entries({ type: memory_type }).map((entry) => entry.id)).toEqual([mine]);
     expect(fixture.calls.list_entries({ status: "rejected" }).map((entry) => entry.id)).toEqual([proposed]);
     expect(() => program.add_entry(memory_type, "Seeds")).toThrow("The user rejected the memory entry “Seeds” before");
     expect(() => fixture.calls.change_entry(proposed, { body: "x" })).toThrow("was rejected");
@@ -160,13 +160,13 @@ describe("who decides", () => {
       { name: "get_item", arguments: { id: shop } },
       { name: "add_entry", arguments: { type: memory_type, title: "Seed orders", body: "Seeds come from the seed shop." } },
     ]);
-    const [entry] = fixture.calls.list_entries();
+    const [entry] = fixture.calls.list_entries({ type: memory_type });
     expect(entry).toMatchObject({ title: "Seed orders", status: "accepted", made_by: "engine", engine: "fake", model: "fake-model", sources: ["links"] });
 
     // A hosted engine is not sent an entry carrying a source not marked for one; the user's own carries none.
     const own = fixture.calls.add_entry(memory_type, "Watering");
     const screen = await open_screen(fixture.database, true);
-    const screened = screen_result(fixture.database, screen, "list_entries", [], fixture.calls.list_entries());
+    const screened = screen_result(fixture.database, screen, "list_entries", [], fixture.calls.list_entries({ type: memory_type }));
     expect((screened.value as { id: string }[]).map((each) => each.id)).toEqual([own]);
     expect(screened.withheld.get("links")).toBe(1);
     const one = screen_result(fixture.database, screen, "get_entry", [entry!.id], fixture.calls.get_entry(entry!.id));
@@ -358,7 +358,7 @@ describe("the action policy", () => {
     const undos = fixture.calls.list_change_undos(conversation_id);
     expect(undos).toEqual([{ message_id, call_id: "t1", state: "possible", reason: "" }]);
     fixture.calls.undo_change(message_id, "t1");
-    expect(fixture.calls.list_entries().map((entry) => entry.id)).toEqual([home]);
+    expect(fixture.calls.list_entries({ type: memory_type }).map((entry) => entry.id)).toEqual([home]);
 
     // A link and a reference are undone by putting both entries back as they were.
     const second = await by_engine(fixture, [
