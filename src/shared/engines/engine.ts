@@ -7,6 +7,8 @@
 import type { JsonSchema } from "@x-tech-laboratories/x-app/api_spec";
 import type { ModelListing } from "@x-tech-laboratories/x-app/endpoint_models";
 
+import type { PlanRecord } from "../conversations/model.ts";
+
 import { fill, prompts } from "../prompts/prompts.ts";
 
 // ── Request ──────────────────────────────────────────────────────────────────
@@ -92,6 +94,8 @@ export type EngineEvent =
   | { type: "tool_call"; id: string; name: string; arguments: Record<string, unknown> }
   | { type: "tool_result"; id: string; result: string; is_error: boolean }
   | { type: "usage"; input_tokens: number; output_tokens: number }
+  // The record of a plan-first reply so far, each time it changes; kept with the reply.
+  | { type: "plan"; record: PlanRecord }
   | { type: "done"; text: string }
   // A plain message saying what happened and what to do, and the raw detail behind it when there is one.
   | { type: "error"; message: string; detail?: string };

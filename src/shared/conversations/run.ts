@@ -458,6 +458,8 @@ async function drive(run: Run, events: AsyncIterable<EngineEvent>, host: Assista
       } else if (event.type === "usage") {
         // A background job stops at its limits, whatever the engine would do next.
         if (count_usage(run, event.input_tokens, event.output_tokens)) break;
+      } else if (event.type === "plan") {
+        state.plan = event.record;
       } else if (event.type === "done") {
         final_text = event.text;
         break;
@@ -523,6 +525,7 @@ async function drive(run: Run, events: AsyncIterable<EngineEvent>, host: Assista
       input_tokens,
       output_tokens,
       sources: read_sources(run.screen),
+      ...(state.plan ? { plan: state.plan } : {}),
     });
   } finally {
     host.emit({ ...base, type: "finished", error, ...(error_detail ? { error_detail } : {}) });

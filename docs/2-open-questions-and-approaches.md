@@ -139,7 +139,6 @@ Each step has an `id` (letters, digits and `_`, unique in the plan) and exactly 
 | Key | What the harness does |
 | --- | --- |
 | `agent` | Calls the specialist with that label (`car` for `ask_car`) with `task`, its references filled in. A label not offered is an error. |
-| `call` | Calls an offered tool directly with `args`, for a run that holds direct tools. |
 | `think` | Makes one model call with fresh context: the instruction and only the values named in `from` or referenced in it. For extracting, comparing or judging text already in hand; no tools. |
 | `compute` | Works out a value in code with no model (below). |
 | `ask_user` | Asks the user the question, pauses the plan, and gives `{ "answer": "text" }`, read as `step.answer`. |
@@ -148,7 +147,7 @@ Each step has an `id` (letters, digits and `_`, unique in the plan) and exactly 
 
 Any step may also carry:
 
-- `gives`: the output's shape, written as an example (below). Needed by `agent`, `call`, `think` and `compute`; the other kinds take none.
+- `gives`: the output's shape, written as an example (below). Needed by `agent`, `think` and `compute`; the other kinds take none.
 - `from`: values the step reads that are not referenced in its text, such as the inputs of a `think` or `answer`.
 - `depends_on`: optional ids to wait for. The harness adds every step a step references and rejects a dependency on itself or a later step; `depends_on` is needed only for order with no data between, such as one change that must follow another.
 - `for_each`: a reference to a list. The step runs once per item, with `{{item.field}}` for the item's values; its output is the list of each run's output.
@@ -159,7 +158,7 @@ Any step may also carry:
 
 **Output shapes.** `gives` is an object whose values are `text`, `number`, `date`, `yes/no`, or a one-item list such as `[{ "id": "text", "title": "text" }]` for a list of that shape. The harness turns it into a JSON Schema and has a specialist or `think` step give its final answer in that shape, through structured output where the engine has it and a checked parse with one repair turn where it does not. Values from a specialist stay outside data: a value filled into a later brief goes inside the untrusted fence.
 
-**References.** `{{step.field}}` or `{{step.field.sub}}` inside `task`, `think`, `ask_user`, `plan`, `answer` and the texts in `args`; `{{item.field}}` inside a `for_each` step; `{{request}}` for the user's message. Inside `from`, `for_each`, `when` and a computation's arguments a reference is written bare (`s1.monthly_premium`); a bare step id reads its whole output. A reference may name only an earlier step, so the list's order is always one the steps can run in and a plan can hold no cycle. A list is read whole or gone through with `for_each`, never by a field inside it.
+**References.** `{{step.field}}` or `{{step.field.sub}}` inside `task`, `think`, `ask_user`, `plan` and `answer`; `{{item.field}}` inside a `for_each` step; `{{request}}` for the user's message. Inside `from`, `for_each`, `when` and a computation's arguments a reference is written bare (`s1.monthly_premium`); a bare step id reads its whole output. A reference may name only an earlier step, so the list's order is always one the steps can run in and a plan can hold no cycle. A list is read whole or gone through with `for_each`, never by a field inside it.
 
 **Batch or per item.** A `for_each` step runs per item. A step whose text references the whole list (`{{found.tasks}}`) runs once with the list, so a plan cannot say "for each" while its brief sends the batch.
 
@@ -173,7 +172,7 @@ Any step may also carry:
 
 ### Checks before it runs
 
-Built 2026-11-28 (`check_plan` in `conversations/plan.ts`, its words under `plan` in `prompts/prompts.json`). The plan is checked whole before any step runs, and every problem goes back at once in plain words, with one repair turn: ids unique and not `item` or `request`; one kind per step and no field that kind cannot have (so a stray `after` is caught); each `agent` a label offered and each `call` a tool offered, the offered ones named; every reference to an earlier step and a field its output declares; `for_each` on a list, and a `for_each` step reading its item (else it is a batch written as a loop); `parallel` only with `for_each`; `when` fields declared, ops fitting their shapes and values fitting the op; a computation's arguments fitting its op and its `gives` fitting its result; `stop_if_empty` on a field the step gives; at most 40 steps; `plan` steps nested at most 3 deep (EffGen's cap, same research); the plan ending with one `answer` or `plan` step and having no other; and, given a budget, each step's call fitting before values go in. It also works out each step's dependencies and its wave, the steps that may run together.
+Built 2026-11-28 (`check_plan` in `conversations/plan.ts`, its words under `plan` in `prompts/prompts.json`). The plan is checked whole before any step runs, and every problem goes back at once in plain words, with one repair turn: ids unique and not `item` or `request`; one kind per step and no field that kind cannot have (so a stray `after` is caught); each `agent` a label offered, the offered ones named; every reference to an earlier step and a field its output declares; `for_each` on a list, and a `for_each` step reading its item (else it is a batch written as a loop); `parallel` only with `for_each`; `when` fields declared, ops fitting their shapes and values fitting the op; a computation's arguments fitting its op and its `gives` fitting its result; `stop_if_empty` on a field the step gives; at most 40 steps; `plan` steps nested at most 3 deep (EffGen's cap, same research); the plan ending with one `answer` or `plan` step and having no other; and, given a budget, each step's call fitting before values go in. It also works out each step's dependencies and its wave, the steps that may run together.
 
 ### Running it
 

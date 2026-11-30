@@ -14,6 +14,7 @@ import { count_tokens, default_chars_per_token, reply_floor } from "../engines/f
 import type { Engine, EngineEvent, EngineRequest, EngineTools, EngineTurn, ToolDefinition, ToolOutcome } from "../engines/engine.ts";
 import { fill, prompts } from "../prompts/prompts.ts";
 import { check_plan, deepest_plan, planner_instructions, refused_plan_text, set_plan_tool, shape_schema, yes_no_of, type CompareOp, type Condition, type Plan, type PlannerAgent, type PlanStep, type Shape } from "./plan.ts";
+import type { PlanRecord, PlanRecordPlan } from "./model.ts";
 import type { PlanState } from "./plan_state.ts";
 import type { TaskStep, TaskStatus } from "./task_list.ts";
 
@@ -238,6 +239,10 @@ class PlanRun {
   statuses = new Map<string, string>();
   // The references whose values were cut to fit, noted to the user once the step has been built.
   cuts: string[] = [];
+  // What this reply planned and what became of it, kept with the reply; the plan being run is the last one.
+  record: PlanRecord = { plans: [] };
+  // What the checker put right in the plan last kept.
+  last_mended: string[] = [];
   replanned = false;
   calls = 0;
 
@@ -288,6 +293,7 @@ class PlanRun {
         const checked = check_plan(given, offer);
         if (checked.plan) {
           kept = checked.plan;
+          this.last_mended = checked.mended;
           return { result: prompts.plan_run.plan_kept, is_error: false };
         }
         return { result: refused_plan_text(checked.problems), is_error: true };
@@ -414,21 +420,43 @@ class PlanRun {
   // the plan has ended every step it did not run is skipped.
   show(plan: Plan, doing: readonly string[] = [], waiting = "", ended = false): void {
     const words = prompts.plan_run;
-    this.host.show(
-      plan.steps.map((step) => {
-        const said = this.statuses.get(step.id);
-        const text = step.text || (step.compute ? `${step.compute.op} ${step.compute.list ?? step.compute.args.join(", ")}` : step.id);
-        let status: TaskStatus;
-        if (step.id === waiting) status = "waiting";
-        else if (ended && step.kind === "answer") status = "done";
-        else if (doing.includes(step.id)) status = "doing";
-        else if (said === undefined || said === words.status_not_run) status = ended ? "skipped" : "todo";
-        else if (said === words.status_done || said.startsWith("stopped")) status = "done";
-        else status = said.startsWith("failed") ? "failed" : "skipped";
-        const note = status === "doing" || status === "waiting" || said === words.status_done || (status === "done" && step.kind === "answer") ? "" : (said ?? (ended ? words.status_not_run : ""));
-        return { step: text, status, note };
-      }),
-    );
+    const steps: TaskStep[] = plan.steps.map((step) => {
+      const said = this.statuses.get(step.id);
+      const text = step.text || (step.compute ? `${step.compute.op} ${step.compute.list ?? step.compute.args.join(", ")}` : step.id);
+      let status: TaskStatus;
+      if (step.id === waiting) status = "waiting";
+      else if (ended && step.kind === "answer") status = "done";
+      else if (doing.includes(step.id)) status = "doing";
+      else if (said === undefined || said === words.status_not_run) status = ended ? "skipped" : "todo";
+      else if (said === words.status_done || said.startsWith("stopped")) status = "done";
+      else status = said.startsWith("failed") ? "failed" : "skipped";
+      const note = status === "doing" || status === "waiting" || said === words.status_done || (status === "done" && step.kind === "answer") ? "" : (said ?? (ended ? words.status_not_run : ""));
+      return { step: text, status, note };
+    });
+    this.host.show(steps);
+    const current = this.record.plans.at(-1);
+    if (current && current.steps.length === steps.length) for (const [at, shown] of steps.entries()) Object.assign(current.steps[at]!, { status: shown.status, note: shown.note });
+  }
+
+  // Starts the record of a plan about to run.
+  begin(plan: Plan, reason: PlanRecordPlan["reason"]): void {
+    this.record.plans.push({
+      reason,
+      mended: this.last_mended,
+      steps: plan.steps.map((step) => ({ id: step.id, kind: step.kind, agent: step.agent, text: step.text || (step.compute ? `${step.compute.op} ${step.compute.list ?? step.compute.args.join(", ")}` : ""), status: "todo", note: "", started_at: null, ended_at: null })),
+    });
+    this.last_mended = [];
+  }
+
+  // Notes when the steps named started or ended in the plan being run.
+  stamp(ids: readonly string[], when: "started_at" | "ended_at"): void {
+    const now = new Date().toISOString();
+    for (const step of this.record.plans.at(-1)?.steps ?? []) if (ids.includes(step.id)) step[when] = now;
+  }
+
+  // The record as it stands, for the reply to keep.
+  async *report(): AsyncGenerator<EngineEvent, void> {
+    yield { type: "plan", record: structuredClone(this.record) };
   }
 
   // The answer to the user from a fresh call: the user's message, what each step came to and the values it reads.
@@ -448,7 +476,7 @@ class PlanRun {
 
   // What became of a step that ran, kept as its value and its status: ok, stopped (the plan ends here, as the field it
   // was to stop on is empty) or failed.
-  record(step: PlanStep, result: StepResult, values: Map<string, unknown>): "ok" | "stopped" | "failed" {
+  record_step(step: PlanStep, result: StepResult, values: Map<string, unknown>): "ok" | "stopped" | "failed" {
     const words = prompts.plan_run;
     if (!result.ok) {
       this.statuses.set(step.id, fill(words.status_failed, { why: result.why }));
@@ -495,6 +523,7 @@ class PlanRun {
       if (this.signal.aborted) return;
       if (step.kind === "answer") {
         this.show(plan, [], "", true);
+        yield* this.report();
         yield* this.answer(plan, step.text, step.from, values);
         return;
       }
@@ -505,7 +534,9 @@ class PlanRun {
         const later = yield* this.make_plan(goal, depth + 1);
         if (!later) break;
         this.statuses = new Map();
+        this.begin(later, "later");
         this.show(later);
+        yield* this.report();
         yield* this.execute(later, new Map(), 0, depth + 1);
         return;
       }
@@ -518,16 +549,23 @@ class PlanRun {
         yield* this.cut_notices();
         this.statuses.set(step.id, words.status_not_run);
         this.show(plan, [], step.id);
+        yield* this.report();
         this.host.save_waiting({ plan, values: [...values], at, statuses: [...this.statuses] });
         yield { type: "text", text: question };
         yield { type: "done", text: question };
         return;
       }
       const group = this.group_from(plan, at, values);
-      this.show(plan, group.steps.map((each) => each.id));
+      const ids = group.steps.map((each) => each.id);
+      this.show(plan, ids);
+      this.stamp(ids, "started_at");
+      yield* this.report();
       const runs = group.steps.map((each) => this.step(each, values));
       const results = runs.length === 1 ? [yield* runs[0]!] : yield* interleaved(runs);
-      const outcomes = group.steps.map((each, k) => this.record(each, results[k]!, values));
+      const outcomes = group.steps.map((each, k) => this.record_step(each, results[k]!, values));
+      this.stamp(ids, "ended_at");
+      this.show(plan);
+      yield* this.report();
       at = group.next - 1;
       let stopped = false;
       for (const [k, outcome] of outcomes.entries()) {
@@ -543,12 +581,15 @@ class PlanRun {
           const again = yield* this.make_plan(fill(words.replan, { request: this.host.user_message, steps: this.status_lines(plan) }), depth);
           if (again) {
             this.statuses = new Map();
+            this.begin(again, "replan");
             this.show(again);
+            yield* this.report();
             yield* this.execute(again, new Map(), 0, depth);
             return;
           }
         }
         this.show(plan, [], "", true);
+        yield* this.report();
         yield* this.answer(plan, failed.on_fail === "ask_user" ? words.asked_how : end.kind === "answer" ? end.text : words.answer_default, [], values);
         return;
       }
@@ -556,6 +597,7 @@ class PlanRun {
     }
     // Stopped early, or a later plan could not be made: answer from what was found.
     this.show(plan, [], "", true);
+    yield* this.report();
     yield* this.answer(plan, end.kind === "answer" ? end.text : words.answer_default, [], values);
   }
 }
@@ -596,6 +638,7 @@ async function* run_planned(inner: Engine, host: PlanHost, request: EngineReques
     run.statuses = new Map(resumed.statuses);
     run.statuses.set(question.id, prompts.plan_run.status_done);
     yield { type: "notice", text: prompts.plan_run.resumed };
+    run.begin(resumed.plan, "resumed");
     yield* run.execute(resumed.plan, values, resumed.at + 1, 0);
     return;
   }
@@ -606,6 +649,7 @@ async function* run_planned(inner: Engine, host: PlanHost, request: EngineReques
     return;
   }
   yield { type: "notice", text: fill(prompts.plan_run.planned, { count: plan.steps.length }) };
+  run.begin(plan, "message");
   yield* run.execute(plan, new Map(), 0, 0);
 }
 

@@ -330,6 +330,56 @@ describe("a plan-first reply", () => {
   });
 });
 
+// ── Record ───────────────────────────────────────────────────────────────────
+
+describe("the record a plan-first reply keeps", () => {
+  it("keeps each plan's steps with what became of them and when, and what the checker mended, but none of the values", async () => {
+    const fixture = plan_first();
+    scripted(fixture, {
+      plans: [{ steps: [list_contexts, { id: "judge", think: "Pick one.", from: ["found.names"], gives: { which: "text" }, when: { field: "found.names", op: "empty" } }] }],
+      specialist: () => '{"names": ["Kitchen", "Garden"]}',
+    });
+    const conversation_id = await send(fixture, "Which contexts?");
+
+    const record = reply_of(fixture, conversation_id).plan!;
+    expect(record.plans).toHaveLength(1);
+    expect(record.plans[0]!.reason).toBe("message");
+    expect(record.plans[0]!.mended).toEqual([expect.stringMatching(/no answer step, so reply was added/)]);
+    expect(record.plans[0]!.steps.map((step) => [step.id, step.kind, step.agent, step.status])).toEqual([
+      ["found", "agent", "contexts", "done"],
+      ["judge", "think", null, "skipped"],
+      ["reply", "answer", null, "done"],
+    ]);
+    const found = record.plans[0]!.steps[0]!;
+    expect(Date.parse(found.ended_at!)).toBeGreaterThanOrEqual(Date.parse(found.started_at!));
+    expect(record.plans[0]!.steps[1]!.started_at).toBeNull();
+    expect(JSON.stringify(record)).not.toContain("Kitchen");
+  });
+
+  it("keeps the question's plan waiting on the reply that asks it, and the plan carried on on the reply after", async () => {
+    const fixture = plan_first();
+    scripted(fixture, {
+      plans: [{ steps: [{ id: "which", ask_user: "Which context?" }, { id: "rename", agent: "contexts", task: "Rename {{which.answer}} to Food.", gives: { done: "yes/no" } }, { id: "reply", answer: "Say it was renamed." }] }],
+      specialist: () => '{"done": true}',
+    });
+    const conversation_id = await send(fixture, "Rename a context.");
+    expect(reply_of(fixture, conversation_id).plan!.plans[0]!.steps.map((step) => step.status)).toEqual(["waiting", "todo", "todo"]);
+
+    await send(fixture, "Kitchen", conversation_id);
+    const record = reply_of(fixture, conversation_id).plan!;
+    expect(record.plans.map((plan) => plan.reason)).toEqual(["resumed"]);
+    expect(record.plans[0]!.steps.map((step) => step.status)).toEqual(["done", "done", "done"]);
+  });
+
+  it("keeps no record on a reply written without a plan", async () => {
+    const fixture = start_fixture();
+    scripted(fixture, { plans: [] });
+    const conversation_id = await send(fixture, "Hello");
+
+    expect(reply_of(fixture, conversation_id).plan).toBeUndefined();
+  });
+});
+
 // ── Size and concurrency ─────────────────────────────────────────────────────
 
 describe("what a call is given and what runs at once", () => {

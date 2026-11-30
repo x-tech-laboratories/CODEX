@@ -6,7 +6,7 @@
 import { item_link } from "@x-tech-laboratories/x-app/items";
 
 import type { Proposal } from "../policy/model.ts";
-import type { TaskStep } from "./task_list.ts";
+import type { TaskStatus, TaskStep } from "./task_list.ts";
 
 // ── Messages ─────────────────────────────────────────────────────────────────
 
@@ -123,6 +123,34 @@ export interface ConversationMessage {
   input_tokens: number;
   output_tokens: number;
   created_at: string;
+  // What a plan-first reply planned and what became of each step; absent on a reply written without a plan.
+  plan?: PlanRecord;
+}
+
+// One step of a plan as kept with its reply: what it was, what became of it, and when it ran.
+export interface PlanRecordStep {
+  id: string;
+  kind: string;
+  agent: string | null;
+  text: string;
+  status: TaskStatus;
+  note: string;
+  started_at: string | null;
+  ended_at: string | null;
+}
+
+// One plan a reply made: why (the user's message, a replan after a failure, a later plan, or a plan carried on after the
+// user's answer), what the checker put right in it, and its steps.
+export interface PlanRecordPlan {
+  reason: "message" | "replan" | "later" | "resumed";
+  mended: string[];
+  steps: PlanRecordStep[];
+}
+
+// The record of a plan-first reply: each plan in the order it ran. It holds the steps' own words and statuses, never
+// the values they found, which stay with the items they came from.
+export interface PlanRecord {
+  plans: PlanRecordPlan[];
 }
 
 // ── Runs ─────────────────────────────────────────────────────────────────────
@@ -139,6 +167,8 @@ export interface RunState {
   thinking: ThinkingPiece[];
   tool_calls: ToolCallRecord[];
   notices: string[];
+  // The plan record so far, on a plan-first reply.
+  plan?: PlanRecord;
 }
 
 // ── Conversations ────────────────────────────────────────────────────────────
