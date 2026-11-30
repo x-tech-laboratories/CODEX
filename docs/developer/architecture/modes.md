@@ -99,7 +99,7 @@ it in Act.
 
 | Kind                                 | Who decides | When                                                                                                    |
 | ------------------------------------ | ----------- | ------------------------------------------------------------------------------------------------------- |
-| Recall from long term memory         | the harness | before the first Think of every run: it searches the entries for what the user said and puts the matches in the instructions |
+| Recall from long term memory         | the harness | before the first Think of every run: it searches the entries for what the user said and puts the matches with the user's message |
 | A deeper look in long term memory    | the model   | in Act, as a call that searches or reads entries, when what was recalled is not enough                  |
 | Reading an item or searching the web | the model   | in Act, as a tool call through a specialist, its permission checked by the harness                      |
 | A question to the user               | the model   | in Act, as a step that stops the run until the user answers; a step that fails may also fall back to one |
