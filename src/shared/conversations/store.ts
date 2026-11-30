@@ -130,7 +130,7 @@ export const conversations_feature = define_feature({
       params: [conversation_param, { name: "steps", schema: set_task_list_tool.parameters.properties.steps }],
     },
   },
-  settings: { ...settings_of({ [engine_setting]: "" }, { user_only: true }), ...settings_of({ [keep_thinking_setting]: true, [plan_first_setting]: false }) },
+  settings: { ...settings_of({ [engine_setting]: "" }, { user_only: true }), ...settings_of({ [keep_thinking_setting]: true, [plan_first_setting]: true }) },
   // Every conversation kept before conversations were items, and any a device still on that shape syncs in, becomes one.
   on_open: (database) => void adopt_stray_conversations(database),
   after_write: (database) => void adopt_stray_conversations(database),

@@ -685,7 +685,7 @@ on". The pane shows the list above the message box, with Clear.
 
 #### Plan-first runs
 
-Built 2026-11-30 on doc 2, "How does it plan a job?". With the synced setting `plan_first` on (off unless true;
+Built 2026-11-30 on doc 2, "How does it plan a job?". With the synced setting `plan_first` on (on unless false;
 Settings → Assistant → Engine → **Plan first**), a conversation's reply that is neither a background job's, isolated nor
 kept to named tools runs through `plan_engine` (`conversations/plan_run.ts`), which wraps the engine the settings name
 and makes every model call a fresh call of it; `drive` records and streams its events as it does any engine's, and

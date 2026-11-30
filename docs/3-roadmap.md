@@ -63,7 +63,7 @@ the planner's instructions for `set_plan`. In order:
 4. ~~Executor~~ (built 2026-11-30: `for_each`, `when`, `compute`, `stop_if_empty`, `on_fail`, questions that pause the
    plan, later plans; doc 1, "Plan-first runs"). Left: steps of one wave at once on an engine that allows it, a waiting
    plan kept across restarts, `waiting` and `failed` in the task list, sizing each call before it runs.
-5. **Plan-first runs behind a setting** (built 2026-11-30, **Plan first**, off by default). Left: compare it with the
+5. **Plan-first runs behind a setting** (built 2026-11-30, **Plan first**, on by default). Left: compare it with the
    orchestrator loop on the same requests, live, on Inkling-2-Mini and a small model.
 
 ## Reactive assistant
