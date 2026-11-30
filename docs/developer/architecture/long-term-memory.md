@@ -139,8 +139,11 @@ text work on those columns for every type.
 - **Writing an entry is a change like any other the assistant makes**, under the action policy and nothing else
   ([Tools and the action policy](tools-and-the-action-policy.md)). The user sets each write, per entry type, to
   restricted (never), proposal (waits for the user), auto (done at once with an undo) or background. Every type starts
-  at proposal, as other changes do. Anything written in the background, or after the run read outside content, waits
-  as the policy has it. There is no separate trust or review step for entries the assistant wrote.
+  at proposal, as other changes do. There is no separate trust or review step for entries the assistant wrote.
+- **In background mode a write is made by itself only at the `background` level.** At `auto` or `proposal` it waits as
+  a proposal, since `auto` is for changes made while the user is there to see and undo them. Once a run has read
+  outside content, such as web research, every write it asks for waits, whatever the level. The proposals of one
+  background pass are floated together as one review, not one at a time ([Modes and the loop](modes.md)).
 - **Recall at the start of a run:** the standing knowledge above; then the entries of the open context matched to the
   message by words and by meaning, within a budget. The assistant fetches more with the calls.
 - **Acting on an item:** the entry gives the reference, and the app's specialist (`ask_<plugin>`) reads or changes the
