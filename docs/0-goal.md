@@ -22,6 +22,8 @@ CODEX is a personable personal assistant that runs on the user's own computer. I
 - `2-open-questions-and-approaches.md`: the assistant's open questions, and the unbuilt approaches that answer them.
 - `3-roadmap.md`: order, status, and how to measure each step.
 - `4-merge-with-x-context.md`: the plan to make CODEX, on X-Context's code, a knowledge base as well as an assistant; newer than docs 0–3 where they disagree.
+- `developer/architecture-overview.md`: a high-level map of CODEX's components, features and integrations for developers.
+- `user/overview.md`: the same map for people using CODEX.
 - `done/`: finished designs, reports and research, kept for their reasoning.
 
 SmartHarness keeps the same four docs for the harness itself.
