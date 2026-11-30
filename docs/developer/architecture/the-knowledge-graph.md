@@ -8,17 +8,7 @@ typed links. Rules make links at once; similarity, the assistant and other progr
 **Code:** `src/shared/graph/` (`schema.ts`, `records.ts`, `reading.ts`, `rules.ts`, `similarity.ts`, `history.ts`),
 `src/shared/caller.ts`, `src/shared/policy/policy.ts`, `src/web/graph/`
 
-```mermaid
-flowchart LR
-  User["User at the page"] -- "accepted" --> G[("graph_entities<br/>graph_links")]
-  Rule["Rules"] -- "accepted" --> G
-  Sim["Similarity"] -- "proposed" --> G
-  Engine["Engine"] -- "proposed" --> G
-  Program["Program<br/>token or MCP"] -- "proposed" --> G
-  G -- "accept / reject<br/>page only" --> Dec[("graph_decisions")]
-  G --> Hist["History"]
-  G --> Index["Search index<br/>entity documents"]
-```
+![The knowledge graph](../../diagrams/architecture/the-knowledge-graph-1.png)
 
 Built 2026-11-26 on [doc 4](../../4-merge-with-x-context.md)'s "Knowledge graph".
 

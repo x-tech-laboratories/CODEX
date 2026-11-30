@@ -10,38 +10,14 @@ reaches CODEX's data only through CODEX's own calls, under the action policy.
 
 Built 2026-11-26 on [doc 4](../../4-merge-with-x-context.md)'s decisions 4 and 5.
 
-```mermaid
-sequenceDiagram
-  participant P as Page
-  participant R as Run (conversations/run.ts)
-  participant S as Screen (privacy)
-  participant E as Engine
-  participant Po as Policy
-  participant St as Store
-
-  P->>R: send_message
-  R->>S: instructions and turns, screened for the engine
-  R->>E: run(request, signal)
-  loop each round (at most 20)
-    E->>R: tool call through call(name, args)
-    alt read
-      R->>St: run the call
-      St-->>S: result screened, fenced, run maybe tainted
-      S-->>E: result
-    else change
-      R->>Po: level, or proposal if the run read outside content
-      Po-->>E: done, waiting, or refused
-    end
-  end
-  E-->>R: text, reasoning, notices, usage, done
-  R-->>P: conversation events, answer kept at the end
-```
+![The assistant](../../diagrams/architecture/assistant-1.png)
 
 ## Its parts
 
 - [Engines](engines.md)
 - [The SmartHarness engine](the-smartharness-engine.md)
 - [Conversations and runs](conversations-and-runs.md)
+- [Rolling compaction](rolling-compaction.md)
 - [Sources: privacy and trust](sources-privacy-and-trust.md)
 - [Tools and the action policy](tools-and-the-action-policy.md)
 - [Tool plugins](tool-plugins.md)

@@ -8,18 +8,7 @@ save what they find as items in a context of their own.
 
 **Code:** `src/shared/interests/`, `src/shared/maintenance/research.ts`, `src/web/interests/InterestSettings.tsx`.
 
-```mermaid
-stateDiagram-v2
-  [*] --> proposed: propose_interest
-  [*] --> accepted: add_interest
-  proposed --> accepted: accept_interest
-  proposed --> dropped: set_interest_state
-  accepted --> paused: set_interest_state
-  paused --> proposed: set_interest_state
-  accepted --> dropped: set_interest_state
-  paused --> dropped: set_interest_state
-  accepted --> accepted: research run saves findings
-```
+![Curiosity](../../diagrams/architecture/curiosity-1.png)
 
 ## Interests
 

@@ -7,16 +7,7 @@ nudge it. It can colour the tone of replies, but never changes what the assistan
 
 **Code:** `src/shared/mood/` (`mood.ts`), `engine_tools`, `src/web/mood/MoodSettings.tsx`.
 
-```mermaid
-flowchart LR
-  Reply["set_mood<br/>(strength 1)"] --> Stored["mood.current"]
-  Event["Events<br/>(0.4)"] --> Stored
-  Stored --> Fade["Fades to half<br/>each 60 min"]
-  Dates["Listed date<br/>(0.9)"] --> InForce{"Stronger wins;<br/>under 0.25 neutral"}
-  Fade --> InForce
-  InForce --> Face["The face"]
-  InForce --> Tone["Tone line in<br/>instructions"]
-```
+![Mood](../../diagrams/architecture/mood-1.png)
 
 ## The record
 

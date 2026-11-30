@@ -15,7 +15,9 @@ import { define_feature } from "../feature.ts";
 import { list_proposals_of } from "../policy/proposals.ts";
 import { list_messages } from "./messages.ts";
 import { migrations } from "./migrations/index.ts";
-import { conversation_of_item, keep_thinking_setting, plan_first_setting, type AssistantStatus, type Conversation, type ConversationSummary } from "./model.ts";
+import { boundary_of, list_compactions } from "./compaction.ts";
+import { conversation_of_item, fold_at_setting, fold_defaults, fold_to_setting, keep_thinking_setting, plan_first_setting, type AssistantStatus, type Conversation, type ConversationSummary } from "./model.ts";
+import { earlier_description, earlier_params, read_earlier, type EarlierRead } from "./replay.ts";
 import { adopt_stray_conversations, conversation_ids_in, conversation_row, delete_conversation_records, rename_conversation_record, summaries_of } from "./records.ts";
 import { find_engine, is_running, run_state, start_run, stop_run_of } from "./run.ts";
 import { conversation_tables } from "./schema.ts";
@@ -31,7 +33,13 @@ function list_conversations(database: SqlDatabase, context_id: string | null = n
 function get_conversation(database: SqlDatabase, id: string): Conversation {
   conversation_row(database, id);
   const [summary] = summaries_of(database, [id], is_running);
-  return { ...summary!, messages: list_messages(database, id), proposals: list_proposals_of(database, id), run: run_state(id), task_list: read_task_list(database, id) };
+  return { ...summary!, messages: list_messages(database, id), compactions: list_compactions(database, id), proposals: list_proposals_of(database, id), run: run_state(id), task_list: read_task_list(database, id) };
+}
+
+// The messages folded into the conversation's latest summary, word for word; they stay in the conversation too.
+function list_earlier_messages(database: SqlDatabase, id: string, query?: string, offset?: number, limit?: number): EarlierRead {
+  conversation_row(database, id);
+  return read_earlier(database, id, boundary_of(list_compactions(database, id).at(-1) ?? null), { query: query ?? "", offset: offset ?? 0, limit: limit ?? 0 });
 }
 
 function set_conversation_task_list(database: SqlDatabase, id: string, steps: unknown): TaskStep[] {
@@ -82,7 +90,7 @@ export const conversations_feature = define_feature({
   id: "conversations",
   migrations: migrations.map((migration) => migration.statements),
   tables: synced_tables(conversation_tables),
-  methods: { list_conversations, get_conversation, get_assistant_status, send_message, stop_reply, rename_conversation, delete_conversation, set_conversation_task_list, suggest_links },
+  methods: { list_conversations, get_conversation, list_earlier_messages, get_assistant_status, send_message, stop_reply, rename_conversation, delete_conversation, set_conversation_task_list, suggest_links },
   api: {
     suggest_links: {
       description: "Starts a conversation in a context asking the assistant to propose entities and links from its items and the entities and links it already has, and to propose dropping wrong ones, offering it only the proposal tools and three reads for a few rounds; answers at once with the conversation's id and the run's id.",
@@ -95,8 +103,12 @@ export const conversations_feature = define_feature({
     },
     get_conversation: {
       description:
-        "Gets one conversation with the assistant: every message oldest first, each answer with the engine and model that wrote it, the tool calls it made and what a reasoning model thought, where it happened, the changes proposed in it, the reply being written now, if any, and the assistant's task list for the job in hand.",
+        "Gets one conversation with the assistant: every message oldest first, each answer with the engine and model that wrote it, the tool calls it made and what a reasoning model thought, where it happened, each fold of its oldest messages into the summary the assistant reads in their place, the changes proposed in it, the reply being written now, if any, and the assistant's task list for the job in hand.",
       params: [conversation_param],
+    },
+    list_earlier_messages: {
+      description: `${earlier_description} The assistant reads them with the same call, without what it may not be sent.`,
+      params: [conversation_param, ...earlier_params],
     },
     get_assistant_status: {
       description: "Says which engine answers the conversations and with which model, or why none does, and lists every engine running.",
@@ -130,7 +142,7 @@ export const conversations_feature = define_feature({
       params: [conversation_param, { name: "steps", schema: set_task_list_tool.parameters.properties.steps }],
     },
   },
-  settings: { ...settings_of({ [engine_setting]: "" }, { user_only: true }), ...settings_of({ [keep_thinking_setting]: true, [plan_first_setting]: true }) },
+  settings: { ...settings_of({ [engine_setting]: "" }, { user_only: true }), ...settings_of({ [keep_thinking_setting]: true, [plan_first_setting]: true, [fold_at_setting]: fold_defaults.at, [fold_to_setting]: fold_defaults.to }) },
   // Every conversation kept before conversations were items, and any a device still on that shape syncs in, becomes one.
   on_open: (database) => void adopt_stray_conversations(database),
   after_write: (database) => void adopt_stray_conversations(database),

@@ -9,18 +9,7 @@ page.
 **Code:** `src/shared/privacy/` (`screen.ts`, `results.ts`), `src/shared/page_api.ts`,
 `src/shared/conversations/task_list.ts`, `src/shared/conversations/plan_run.ts`
 
-```mermaid
-flowchart TB
-  Read["A read's result"] --> Hosted{"Hosted engine?"}
-  Hosted -- "yes" --> Send{"Source marked<br/>send_to_hosted?"}
-  Send -- "no" --> Withheld["Withheld, with a line<br/>saying how many"]
-  Send -- "yes" --> Kept["Let through"]
-  Hosted -- "no" --> Kept
-  Kept --> Trust{"Source marked<br/>trusted?"}
-  Trust -- "no" --> Tainted["Fenced; run has read<br/>outside content"]
-  Trust -- "yes" --> Plain["Not fenced"]
-  Withheld --> Log["hosted_sends log"]
-```
+![Sources: privacy and trust](../../diagrams/architecture/sources-privacy-and-trust-1.png)
 
 ## The two marks
 
@@ -147,16 +136,7 @@ first**), a conversation's reply that is neither a background job's, isolated no
 - `drive` records and streams its events as it does any engine's.
 - Every specialist call still goes through the run's tools and the action policy.
 
-```mermaid
-flowchart LR
-  Msg["User's message"] --> Plan["Plan<br/>set_plan, up to 3 repairs"]
-  Plan -- "no plan" --> Loop["Engine's own loop"]
-  Plan --> Steps["Steps in waves<br/>agent · think · compute"]
-  Steps -- "ask_user" --> Wait["Question; plan_state kept"]
-  Steps -- "plan / replan" --> Plan
-  Steps --> Answer["answer step"]
-  Wait -- "next message" --> Steps
-```
+![Sources: privacy and trust: Plan-first runs](../../diagrams/architecture/sources-privacy-and-trust-2.png)
 
 **1. Plan.** The engine is asked with:
 

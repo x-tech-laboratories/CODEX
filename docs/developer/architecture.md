@@ -10,27 +10,7 @@ This doc describes what runs today. CODEX runs on X-Context's code, which merged
 
 ## At a glance
 
-```mermaid
-flowchart TB
-  Page["Page (src/web)<br/>browser or desktop window"]
-  subgraph Host["Server or desktop daemon"]
-    Store["Store (src/shared)<br/>features in layers"]
-    Services["codex_services<br/>collectors · index · maintenance · jobs · assistant"]
-  end
-  Index[("Search index<br/>per device")]
-  Peers[("Paired peers<br/>sync")]
-  Apps["Other apps<br/>via collectors"]
-  Models["Engines and embedders"]
-  Programs["Programs<br/>REST · MCP · item calls"]
-
-  Page -- "store calls" --> Store
-  Programs --> Store
-  Services --> Store
-  Services --> Index
-  Store <-.-> Peers
-  Services --> Apps
-  Services --> Models
-```
+![How CODEX is put together: At a glance](../diagrams/architecture/architecture-1.png)
 
 | Part                   | What it holds                                                                                                             | Section                                          |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
@@ -69,6 +49,7 @@ flowchart TB
 - [Engines](architecture/engines.md)
 - [The SmartHarness engine](architecture/the-smartharness-engine.md)
 - [Conversations and runs](architecture/conversations-and-runs.md)
+- [Rolling compaction](architecture/rolling-compaction.md)
 - [Sources: privacy and trust](architecture/sources-privacy-and-trust.md)
 - [Tools and the action policy](architecture/tools-and-the-action-policy.md)
 - [Tool plugins](architecture/tool-plugins.md)

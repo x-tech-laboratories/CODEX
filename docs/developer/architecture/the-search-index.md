@@ -8,19 +8,7 @@ a cache: never synced, never backed up, and rebuilt whenever it is lost.
 **Code:** `src/shared/search/` (`documents.ts`, `indexer.ts`, `search.ts`, `store.ts`), `src/shared/embedders/embedder.ts`,
 `src/server/embedders/openai.ts`, `src/shared/conversations/activity.ts`
 
-```mermaid
-flowchart LR
-  Write["Store write<br/>after_write"] --> Docs["documents.ts<br/>contexts · items · messages · entities"]
-  Content["collector.content"] --> Docs
-  Docs --> Indexer["indexer.ts<br/>hash changed?"]
-  Indexer --> FTS[("FTS5 pieces<br/>1200 chars, 200 overlap")]
-  Indexer --> Embed["Embed documents job<br/>batches of 16"]
-  Embed --> Vec[("Vectors<br/>Float32, length one")]
-  Query["search_index"] --> FTS
-  Query --> Vec
-  FTS --> Fuse["Reciprocal rank fusion<br/>k = 60"]
-  Vec -- "meaning_floor" --> Fuse
-```
+![The search index](../../diagrams/architecture/the-search-index-1.png)
 
 ## Where it lives
 

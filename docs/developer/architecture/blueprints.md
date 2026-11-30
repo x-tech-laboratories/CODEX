@@ -15,13 +15,7 @@ Built 2026-11-26 on doc 4's "Blueprints".
 
 Three synced tables (`schema.ts`):
 
-```mermaid
-erDiagram
-  blueprints ||--o{ blueprint_changes : "proposed versions"
-  blueprints ||--o{ blueprint_uses : "runs given it"
-  blueprints ||--|| items : "kept as item"
-  items ||--o{ context_items : "where it applies"
-```
+![Blueprints: Tables](../../diagrams/architecture/blueprints-1.png)
 
 | Table                 | Holds                                                                                                                                                                                                                                                                         |
 | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

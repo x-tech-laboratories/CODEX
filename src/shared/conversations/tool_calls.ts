@@ -26,6 +26,7 @@ import { collector_read_calls, type SpecialistGroup } from "./specialist_groups.
 import { note_nested, run_specialist, specialist_limits, specialist_request, type Nest } from "./specialists.ts";
 import { fill, prompts } from "../prompts/prompts.ts";
 import { read_kept, read_result_name, result_id, shown_result, type KeptResult, type KeptResults } from "./results.ts";
+import { earlier_name, read_earlier } from "./replay.ts";
 import { calls_before_nudge, engine_set_answer, no_list_reminder, read_task_list, set_task_list_tool, task_list_part, task_list_reminder, type TaskStep } from "./task_list.ts";
 import type { ToolContext } from "./tools.ts";
 import { engine_tools, read_sources } from "./tools.ts";
@@ -220,6 +221,7 @@ async function ask_specialist(state: ToolRun, id: string, group: SpecialistGroup
     hit_call_limit: false,
   };
   delete child.specialists;
+  delete child.earlier;
   if (plan_step) child.task_list = false;
   if (group.collector) child.bound_collector = group.collector.id;
   const tools = engine_tools(child);
@@ -251,6 +253,27 @@ async function ask_specialist(state: ToolRun, id: string, group: SpecialistGroup
     return decided(state, name, { outcome: "failed" }, { result: `${fill(words.could_not_finish, { label: group.label, error: answer.error })}${partial}`, is_error: true });
   }
   return decided(state, name, { outcome: "ran" }, { result: kept_answer(answer.text || words.no_answer), is_error: false });
+}
+
+// The words for a message's role in a list of folded messages.
+const role_words: Record<string, string> = { user: prompts.compaction.role_user, assistant: prompts.compaction.role_assistant, event: prompts.compaction.role_event };
+
+// A page of the messages folded into the summary, screened as replay is, each message's sources noted as read again.
+function read_folded(state: ToolRun, given: Record<string, unknown>): ToolOutcome {
+  const { context } = state;
+  const words = prompts.compaction;
+  const query = typeof given.query === "string" ? given.query.trim() : "";
+  const read = read_earlier(context.database(), context.conversation_id, context.earlier ?? null, { query, offset: Number(given.offset) || 0, limit: Number(given.limit) || 0, screen: state.screen });
+  if (taints(state.screen, [...state.screen.included.keys()])) context.has_outside_content = true;
+  let text: string;
+  if (read.total === 0) text = query ? fill(words.earlier_no_match, { total: read_earlier(context.database(), context.conversation_id, context.earlier ?? null).total, query }) : words.earlier_none;
+  else {
+    const to = read.offset + read.messages.length;
+    const lines = read.messages.map((message, at) => fill(words.earlier_line, { number: read.offset + at + 1, role: role_words[message.role] ?? message.role, at: message.created_at.slice(0, 16).replace("T", " "), text: message.text }));
+    const more = read.total - to;
+    text = [fill(words.earlier_heading, { from: read.offset + 1, to, total: read.total, matching: query ? fill(words.earlier_matching, { query }) : "" }), ...lines, ...(more > 0 ? [fill(words.earlier_more, { more, offset: to })] : [])].join("\n\n");
+  }
+  return decided(state, earlier_name, { outcome: "ran" }, { result: text, is_error: false });
 }
 
 // A slice of a result this context kept, which lowers the run and counts as a read just as the call that gave it did.
@@ -289,6 +312,8 @@ async function call_tool(state: ToolRun, id: string, name: string, given: Record
       return decided(state, name, { outcome: "failed" }, { result: fill(prompts.tool_results.error_as_said, { message: (error as Error).message }), is_error: true });
     }
   }
+  // The folded messages are read through the run's screen, and what they carried counts as read again.
+  if (context.earlier && name === earlier_name) return read_folded(state, given && typeof given === "object" && !Array.isArray(given) ? given : {});
   // The mood changes nothing of the user's, so it is kept at once, with the call recorded in the reply.
   if (name === set_mood_tool.name && (!state.only || state.only.has(name))) {
     const set = engine_set_mood(context.database(), given && typeof given === "object" ? given : {}, { conversation_id: context.conversation_id, run_id: context.run_id ?? "", sources: read_sources(state.screen) }, Date.now());

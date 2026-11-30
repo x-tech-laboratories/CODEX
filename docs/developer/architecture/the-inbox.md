@@ -6,18 +6,7 @@ One list of everything waiting for the user's decision, gathered from the other 
 
 **Code:** `src/shared/inbox/`, `src/web/inbox/`.
 
-```mermaid
-flowchart LR
-  Policy["Policy proposals"] --> Inbox["list_inbox"]
-  Graph["Graph proposals"] --> Inbox
-  Blue["Blueprint proposals"] --> Inbox
-  Int["Proposed interests"] --> Inbox
-  Runs["Failed or limited runs"] --> Inbox
-  Digest["Daily digest"] --> Inbox
-  Inbox --> Page["Inbox page"]
-  Page --> Decide["Feature's own<br/>page-only call"]
-  Inbox --> Count["Sidebar and<br/>tray count"]
-```
+![The Inbox](../../diagrams/architecture/the-inbox-1.png)
 
 ## What it lists
 

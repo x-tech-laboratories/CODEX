@@ -7,6 +7,8 @@
 import type { JsonSchema } from "@x-tech-laboratories/x-app/api_spec";
 import type { ModelListing } from "@x-tech-laboratories/x-app/endpoint_models";
 
+import { fill, prompts } from "../prompts/prompts.ts";
+
 // ── Request ──────────────────────────────────────────────────────────────────
 
 // One turn of the conversation so far; tool calls stay with CODEX and are not replayed.
@@ -41,15 +43,39 @@ export interface EngineTools {
 }
 
 export interface EngineRequest {
-  // Who the engine is, today's date, the open context and the rules, written by CODEX.
+  // Who the engine is, the open context and the rules, written by CODEX; the same from message to message, so a model
+  // that keeps the prompt it read before reads it again from its cache.
   instructions: string;
   // The same for when the engine offers the specialists view, saying less of the tools that are then the specialists'.
   instructions_with_specialists?: string;
+  // The rolling summary of the earlier turns folded out of `conversation`, sent after the instructions; empty or left
+  // out when none were folded.
+  summary?: string;
   // Oldest first, ending with the user's new message.
   conversation: EngineTurn[];
+  // What changes from message to message, such as today's date, the mood, the task list and the blueprints recalled,
+  // sent with the user's new message so everything before it stays as it was; empty or left out for none.
+  volatile?: string;
   tools: EngineTools;
   // Set for a background job: the most rounds of model calls the reply may take.
   limits?: { max_rounds?: number };
+}
+
+// The rolling summary as the engine reads it, after the instructions; empty when there is none.
+export function summary_text(summary: string | undefined): string {
+  return summary?.trim() ? fill(prompts.conversation.summary, { summary: summary.trim() }) : "";
+}
+
+// The user's new message with what holds for it alone put before it; the message as it is when there is none.
+export function message_with_volatile(message: string, volatile: string | undefined): string {
+  return volatile?.trim() ? fill(prompts.conversation.with_volatile, { heading: prompts.conversation.volatile_heading, volatile: volatile.trim(), message }) : message;
+}
+
+// The turns with the volatile part put into the last one, the user's new message.
+export function turns_with_volatile(conversation: EngineTurn[], volatile: string | undefined): EngineTurn[] {
+  const last = conversation.at(-1);
+  if (!volatile?.trim() || !last || last.role !== "user") return conversation;
+  return [...conversation.slice(0, -1), { ...last, text: message_with_volatile(last.text, volatile) }];
 }
 
 // ── Events ───────────────────────────────────────────────────────────────────
@@ -88,6 +114,10 @@ export interface Engine {
   list_models?(signal: AbortSignal): Promise<ModelListing>;
   // Ends with one done or error event; stops soon after the signal aborts.
   run(request: EngineRequest, signal: AbortSignal): AsyncIterable<EngineEvent>;
+  // The characters the summary and the turns of this request may take, by the engine's own estimate, once its
+  // instructions, tools, the new message's volatile part and a reply are counted; an engine that leaves this out is
+  // never asked to fold its history.
+  history_room?(request: EngineRequest): number;
 }
 
 // Whether an engine is hosted: every engine is, unless it says it is local.

@@ -7,16 +7,7 @@ app, holding only what that app last said about it. Contexts hold items, each wi
 
 **Code:** `src/shared/contexts/` (`schema.ts`, `model.ts`, `records.ts`, migrations), `tests/global_context.test.ts`
 
-```mermaid
-flowchart LR
-  Global["contexts row<br/>Global (id global)"] --> Home["Home"]
-  Home --> Kitchen["Kitchen"]
-  Kitchen -- "context_items<br/>note · via" --> Task["items row<br/>x-tasks:#lt;task id#gt;"]
-  Home -- "context_items" --> Mail["items row<br/>email:#lt;Message-ID#gt;"]
-  Kitchen -- "context_items" --> Conv["items row<br/>kind conversation"]
-  Task -. "opens in" .-> XT["X-Tasks"]
-  Mail -. "opens in" .-> TB["Thunderbird"]
-```
+![Contexts and items](../../diagrams/architecture/contexts-and-items-1.png)
 
 ## The tables
 

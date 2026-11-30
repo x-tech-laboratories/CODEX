@@ -7,15 +7,7 @@ calls; CODEX adds its own background services beside it.
 
 **Code:** `src/app.ts`, `src/server/services.ts`, `src/shared/host.ts`, `tests/shared/layers.test.ts`
 
-```mermaid
-flowchart TB
-  Store["store.ts"] --> L5["5: maintenance · inbox · items"]
-  L5 --> L4["4: policy · conversations · mood · jobs · tools · graph · history"]
-  L4 --> L3["3: privacy · search · blueprints · interests · mcp · sources · guidance"]
-  L3 --> L2["2: contexts · declared · collectors · embedders · engines"]
-  L2 --> L1["1: prompts"]
-  L1 --> Base["Base modules<br/>host.ts · devices.ts · activity.ts · rows.ts · settings.ts"]
-```
+![The hosts](../../diagrams/architecture/the-hosts-1.png)
 
 ## What the base app does
 

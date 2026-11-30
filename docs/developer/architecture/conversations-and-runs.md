@@ -8,14 +8,7 @@ streams the reply to every open page and keeps the answer when it ends.
 **Code:** `src/shared/conversations/` (`records.ts`, `run.ts`, `instructions.ts`, `model.ts`, `specialists.ts`,
 `task_list.ts`)
 
-```mermaid
-erDiagram
-  conversations ||--o{ conversation_messages : holds
-  conversations ||--|| items : "is item conversation:id"
-  items ||--o{ context_items : "placed in"
-  contexts ||--o{ context_items : holds
-  conversations ||--o{ proposals : "waits in"
-```
+![Conversations and runs](../../diagrams/architecture/conversations-and-runs-1.png)
 
 ## Tables and items
 
@@ -123,7 +116,8 @@ open. Opening the store, and every write after, adopts any messages or proposals
 
 `instructions.ts` builds what each run is told, in this order:
 
-1. Who the engine is, and today's date.
+1. Who the engine is. Today's date goes with the user's message instead, so the instructions stay the same from
+   message to message.
 2. In any context but Global: Global's notes, as the user's standing guidance for every conversation.
 3. The context the pane is open on: its name, its place in the tree and its notes.
 4. The contexts inside it: at most 20, in 1,000 characters.

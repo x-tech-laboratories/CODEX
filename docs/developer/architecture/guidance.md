@@ -8,17 +8,7 @@ where it takes effect; the Guidance page, a context's page and Plugins are porta
 **Code:** `src/shared/guidance/` (`model.ts`, `history.ts`), `src/shared/policy/policy.ts`, `summaries.ts`,
 `src/shared/prompts/prompts.json`, `src/web/guidance/GuidancePage.tsx`. Built 2026-11-30.
 
-```mermaid
-flowchart LR
-  Page["Guidance page"] --> Set["set_guidance"]
-  Ctx["Context's Notes"] --> Set
-  Plug["Plugins dialogs"] --> Set
-  Engine["Assistant<br/>(action policy)"] --> Set
-  Set --> Notes["Global and<br/>context notes"]
-  Set --> Settings["linking_guidance,<br/>plugin_guidance"]
-  Notes --> Conv["Conversation<br/>instructions"]
-  Settings --> Spec["Specialists,<br/>Suggest links"]
-```
+![Guidance](../../diagrams/architecture/guidance-1.png)
 
 ## Targets
 

@@ -9,16 +9,7 @@ collector says about each item; an item's full content is read on demand and nev
 `src/shared/conversations/collector.ts`, `src/shared/sources/`, `src/web/plugins/plugins.tsx`,
 `src/web/sources/ItemSources.tsx`
 
-```mermaid
-flowchart LR
-  Add["Add dialog"] -- "search · manual" --> C["Collector"]
-  Refresh["Refresh items job"] -- "feeds, then resolve" --> C
-  Index["Search index"] -- "content" --> C
-  Run["Assistant run"] -- "read, via get_source_content" --> C
-  C --> App["Its app"]
-  C -- "what it last said" --> Items[("items table")]
-  C -. "read: never stored" .-> Run
-```
+![Collectors](../../diagrams/architecture/collectors-1.png)
 
 ## The collector contract
 

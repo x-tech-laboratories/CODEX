@@ -9,16 +9,7 @@ only CODEX's tools, under the same policy, and keeps nothing of its own.
 
 Built 2026-11-27 on doc 4's step 9.
 
-```mermaid
-flowchart LR
-  Run["CODEX run"] --> Tree["TaskTreeRun<br/>no knowledge store"]
-  Tree -- "harness_model" --> Client["make_openai client"]
-  Client --> Endpoint[("llama.cpp / Ollama")]
-  Tree -- "mcp__codex__name" --> Bridge["tool_bridge.ts<br/>MCP on 127.0.0.1"]
-  Bridge -- "call" --> Run
-  Run --> Policy["Action policy,<br/>screen, hosted log"]
-  Tree -. "refused" .-> Builtins["no_builtin_toolbox"]
-```
+![The SmartHarness engine](../../diagrams/architecture/the-smartharness-engine-1.png)
 
 | Piece  | CODEX gives it                                           | SmartHarness's own, not used          |
 | ------ | -------------------------------------------------------- | ------------------------------------- |
@@ -72,8 +63,9 @@ The run is SmartHarness's exported `TaskTreeRun`, not `executeTaskTree`, which a
 and knowledge store from its settings. It is given:
 
 - **request:** the newest user message;
-- **`instructions`:** CODEX's instructions, followed by as many earlier turns as fit, newest kept first and each
-  shortened to 1,500 characters (`harness_input`). Both take at most 40% of the context at 2.5 characters a token.
+- **`instructions`:** CODEX's instructions, the summary, as many earlier turns as fit (newest kept first, each
+  shortened to 1,500 characters), and what holds for this message alone (`harness_input`). Both take at most 40% of
+  the context at 2.5 characters a token.
   Instructions alone over that are an error asking for a larger context; a notice says when turns are left out;
 - **knowledge store:** none (`null`), so it recalls, records and queues nothing;
 - **agents:** none;

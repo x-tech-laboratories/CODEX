@@ -7,13 +7,7 @@ and entities. The tasks, notes and files it points to are not its items.
 
 **Code:** `src/shared/items/`
 
-```mermaid
-flowchart LR
-  Caller["Another app or assistant<br/>read-only token"] --> Calls["Item calls<br/>scheme codex"]
-  Calls --> Ctx["context:#lt;id#gt;<br/>changes from History"]
-  Calls --> Ent["entity:#lt;id#gt;<br/>changes from History"]
-  Calls --> Conv["conversation:#lt;id#gt;<br/>changes from item_marks"]
-```
+![Items for other apps](../../diagrams/architecture/items-for-other-apps-1.png)
 
 ## What it serves
 

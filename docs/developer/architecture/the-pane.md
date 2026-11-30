@@ -12,15 +12,7 @@ Assistant category to Settings.
 
 `src/web/assistant/` is the Shell's `side_pane`, titled Assistant, its open state kept by `use_side_pane`.
 
-```mermaid
-flowchart TB
-  Head["Head<br/>face · mood button · engine/model"] --> Switch["Switcher<br/>conversations · jobs' conversations"]
-  Switch --> Reply["Reply<br/>text · Thinking · notices"]
-  Reply --> Tree["Call tree<br/>own calls · ask rows"]
-  Tree --> Detail["Detail of picked row<br/>args · result · specialist's work"]
-  Reply --> Cards["Proposal cards<br/>Approve · Reject"]
-  Reply --> Box["Message box<br/>(Enter sends)"]
-```
+![The pane: The pane itself](../../diagrams/architecture/the-pane-1.png)
 
 | Part      | Shows                                              | Code                          |
 | --------- | -------------------------------------------------- | ----------------------------- |

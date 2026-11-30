@@ -9,17 +9,7 @@ engine's model.
 **Code:** `src/shared/declared/` (`model.ts`, `current.ts`), `src/server/declared.ts`, `src/shared/engines/choices.ts`,
 `src/web/declared/declared.tsx`
 
-```mermaid
-flowchart LR
-  Nix["programs.codex.declared"] --> File["declared.json"]
-  File -- "read at start,<br/>watch_config on change" --> Read["read_declarations<br/>checks against manifests"]
-  Read -- "problems" --> Page["get_declared_config<br/>page only"]
-  Read --> Use["use_declared"]
-  Secrets["Secret files"] -- "read_secret_from,<br/>each use" --> Use
-  Use --> Plugins["Plugin host<br/>with_declared overlay"]
-  Use --> Choice["find_engine · find_embedder"]
-  Use --> MCP["codex.mcp<br/>cfg-#lt;id#gt; servers"]
-```
+![Declared configuration](../../diagrams/architecture/declared-configuration-1.png)
 
 Built 2026-11-27.
 

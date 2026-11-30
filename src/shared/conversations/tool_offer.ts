@@ -16,6 +16,7 @@ import { ask_definition, collector_groups, collector_read_calls, linked_keys, ow
 import { fill, prompts } from "../prompts/prompts.ts";
 import { read_result_tool } from "./results.ts";
 import { set_task_list_brief, set_task_list_tool } from "./task_list.ts";
+import { earlier_description, earlier_name, earlier_params } from "./replay.ts";
 import type { ToolContext } from "./tools.ts";
 
 // ── Descriptions ──────────────────────────────────────────────────────────
@@ -74,6 +75,11 @@ export function plugin_tools_part(tools: OpenedTool[], asks = false): string {
   return lines.join("\n");
 }
 
+// list_earlier_messages as a run offers it: the store's call for the run's own conversation.
+export const earlier_tool: ToolDefinition = { name: earlier_name, description: earlier_description, parameters: input_schema({ description: earlier_description, params: earlier_params }) };
+
+const earlier_brief = "Reads the messages folded into the summary word for word, by words or page.";
+
 // ── Offer ─────────────────────────────────────────────────────────────────
 
 // What a run offers its engine, and what each name stands for when called.
@@ -106,6 +112,7 @@ export function offer_tools(context: ToolContext): ToolOffer {
     ...(context.own_tools ?? []).map((tool) => ({ name: tool.name, description: tool.description, parameters: tool.parameters })),
     ...[...plugin_tools.values()].map((tool) => ({ name: tool.name, description: plugin_description(tool, longest_tool_description), parameters: tool.tool.parameters })),
     ...(context.task_list ? [{ name: set_task_list_tool.name, description: set_task_list_tool.description, parameters: set_task_list_tool.parameters as JsonSchema }] : []),
+    ...(context.earlier ? [earlier_tool] : []),
     read_result_tool,
   ];
   // Each part of CODEX's own calls behind one ask_ tool, each plugin's tools behind another and each source app's read
@@ -134,6 +141,7 @@ export function offer_tools(context: ToolContext): ToolOffer {
           .map(([name, description]) => ({ name, description, parameters: brief_schema(input_schema(offered_api[name]!)) })),
         { name: set_mood_tool.name, description: set_mood_brief, parameters: brief_schema(set_mood_tool.parameters as JsonSchema) },
         ...(context.task_list ? [{ name: set_task_list_tool.name, description: set_task_list_brief, parameters: brief_schema(set_task_list_tool.parameters as JsonSchema) }] : []),
+        ...(context.earlier ? [{ ...earlier_tool, description: earlier_brief, parameters: brief_schema(earlier_tool.parameters) }] : []),
         read_result_tool,
         ...[...plugin_tools.values()]
           .filter((tool) => tool.small)

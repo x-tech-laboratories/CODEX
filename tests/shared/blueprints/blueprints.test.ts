@@ -270,7 +270,9 @@ describe("recall", () => {
 
     const { conversation_id } = await fixture.calls.send_message(kitchen, "Please sort my mail");
     await wait_for_runs();
-    const instructions = fixture.requests[0]!.instructions;
+    // Recalled for this message, so they go with it rather than in the instructions, which stay the same.
+    const instructions = fixture.requests[0]!.volatile ?? "";
+    expect(fixture.requests[0]!.instructions).not.toContain("Blueprints to follow.");
     expect(instructions).toContain("Blueprints to follow.");
     expect(instructions).toContain(`Blueprint “Sort the mail” (id ${sort})\nApplies when: ${sorting.applies_when}\n${sorting.body}`);
     expect(instructions).toContain("begin your answer by saying which blueprint you are following");
@@ -278,7 +280,7 @@ describe("recall", () => {
     expect(instructions).not.toContain("old way");
     expect(instructions).not.toContain("Skip.");
     expect(instructions.slice(instructions.indexOf("Blueprints to follow."))).not.toContain("<untrusted-data>");
-    expect(instructions).toContain("offer to save them as a blueprint");
+    expect(fixture.requests[0]!.instructions).toContain("offer to save them as a blueprint");
 
     const answer = fixture.calls.get_conversation(conversation_id).messages[1]!;
     expect(answer.notices).toEqual(["Recalled the blueprint “Sort the mail” for this message."]);
@@ -298,7 +300,7 @@ describe("recall", () => {
 
     await fixture.calls.send_message(garden, "What is on my calendar?");
     await wait_for_runs();
-    expect(fixture.requests.at(-1)!.instructions).not.toContain("Blueprints to follow.");
+    expect(fixture.requests.at(-1)!.volatile).not.toContain("Blueprints to follow.");
   });
 
   it("is capped by count and by characters, cutting the last one short", async () => {

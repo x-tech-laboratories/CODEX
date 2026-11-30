@@ -20,14 +20,7 @@ orchestrator holds only `ask_` tools, `set_mood` and `set_task_list`.
 - SmartHarness measured the same split on a 4B model: 0/66 tasks with one flat list of 116 tools, against 54/66 with
   specialists (its doc 1, "Agents").
 
-```mermaid
-flowchart TB
-  O["Orchestrator<br/>ask_ tools · set_mood · set_task_list"]
-  O -- "ask_x_budget(request)" --> P["Plugin specialist<br/>that plugin's tools"]
-  O -- "ask_x_tasks(request)" --> A["Source-app specialist<br/>the app's reads (+ linked MCP server)"]
-  O -- "ask_contexts / ask_graph /<br/>ask_guidance / ask_interests / ask_jobs" --> C["CODEX specialist<br/>that part's own calls"]
-  P & A & C -- "fenced answer" --> O
-```
+![Specialists: Why](../../diagrams/architecture/specialists-1.png)
 
 ## Plugin asks
 

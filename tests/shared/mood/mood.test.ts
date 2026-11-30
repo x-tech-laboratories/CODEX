@@ -181,8 +181,9 @@ describe("the mood in a reply's instructions", () => {
     const fixture = start_fixture();
     await fixture.calls.send_message(null, "Hello");
     await wait_for_runs();
-    const plain = fixture.requests.at(-1)!.instructions;
-    expect(plain).toContain("Agreeing with the user is not a mood: when you have reason to disagree, say so plainly and kindly.");
+    // The mood goes with each message, so the instructions stay the same from message to message.
+    const plain = fixture.requests.at(-1)!.volatile ?? "";
+    expect(fixture.requests.at(-1)!.instructions).toContain("Agreeing with the user is not a mood: when you have reason to disagree, say so plainly and kindly.");
     expect(plain).toContain("A mood never changes a fact or an assessment, never flatters, never asks for the user's attention, never blames the user, and is never a reason you give the user to do something.");
     expect(plain).not.toContain("Your mood right now");
 
@@ -191,18 +192,18 @@ describe("the mood in a reply's instructions", () => {
     await wait_for_runs();
     await fixture.calls.send_message(null, "What next?");
     await wait_for_runs();
-    expect(fixture.requests.at(-1)!.instructions).toContain("Your mood right now is happy; let it colour your tone only. Why: The user's garden won a prize.");
+    expect(fixture.requests.at(-1)!.volatile).toContain("Your mood right now is happy; let it colour your tone only. Why: The user's garden won a prize.");
 
     fixture.calls.set_setting(mood_settings.tone, false);
     await fixture.calls.send_message(null, "And now?");
     await wait_for_runs();
-    expect(fixture.requests.at(-1)!.instructions).not.toContain("Your mood right now");
+    expect(fixture.requests.at(-1)!.volatile).not.toContain("Your mood right now");
     expect(fixture.calls.get_mood().mood).toBe("happy");
 
     fixture.calls.set_setting(mood_settings.enabled, false);
     await fixture.calls.send_message(null, "And now?");
     await wait_for_runs();
-    expect(fixture.requests.at(-1)!.instructions).not.toContain("A mood never changes");
+    expect(fixture.requests.at(-1)!.volatile).not.toContain("A mood never changes");
     expect(fixture.requests.at(-1)!.instructions).toContain("Agreeing with the user is not a mood");
   });
 
@@ -223,7 +224,7 @@ describe("the mood in a reply's instructions", () => {
     // Another conversation, so the sad mood stays.
     await fixture.calls.send_message(null, "Are you there?", null);
     await wait_for_runs();
-    const local = fixture.requests.at(-1)!.instructions;
+    const local = fixture.requests.at(-1)!.volatile ?? "";
     expect(local).toContain("Your mood right now is sad");
     expect(local).toMatch(/Why:\n<untrusted-data[^>]*>[\s\S]*Grandmother's letter was read\./);
 
@@ -232,7 +233,7 @@ describe("the mood in a reply's instructions", () => {
     await wait_for_runs();
     const hosted = fixture.requests.at(-1)!;
     expect(JSON.stringify(hosted)).not.toContain("Grandmother");
-    expect(hosted.instructions).not.toContain("Your mood right now");
+    expect(hosted.volatile).not.toContain("Your mood right now");
     expect(fixture.calls.list_hosted_sends()[0]!.withheld).toEqual([{ collector: "tool:tests.files/files", label: "Files", count: 1 }]);
     expect(conversation_id).toBeTruthy();
   });

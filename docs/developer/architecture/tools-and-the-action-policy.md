@@ -8,18 +8,7 @@ first until the user sets another. Every change it makes can be undone from the 
 **Code:** `src/shared/policy/` (`policy.ts`, `undo.ts`), `src/shared/conversations/results.ts`,
 `src/shared/page_api.ts`
 
-```mermaid
-flowchart TB
-  Call["Engine asks for a call"] --> Kind{"Read or change?"}
-  Kind -- "read" --> RunRead["Runs at once;<br/>screened and fenced"]
-  Kind -- "change" --> Tainted{"Run read<br/>outside content?"}
-  Tainted -- "yes" --> Proposal["Proposal:<br/>waits for the user"]
-  Tainted -- "no" --> Level{"Level"}
-  Level -- "restricted" --> Refused["Refused"]
-  Level -- "proposal" --> Proposal
-  Level -- "auto / background" --> Applied["Applied, with undo"]
-  Proposal -- "approve" --> Applied
-```
+![Tools and the action policy](../../diagrams/architecture/tools-and-the-action-policy-1.png)
 
 ## Which calls are tools
 

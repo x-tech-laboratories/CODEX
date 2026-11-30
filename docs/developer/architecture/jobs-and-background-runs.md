@@ -8,19 +8,7 @@ own with nobody present, within limits on rounds, tokens and runs a day. Only on
 **Code:** `src/shared/jobs/` (`schema.ts`, `records.ts`, `runner.ts`), `src/shared/caller.ts`, `src/web/jobs/`
 (`JobDialog.tsx`, `BackgroundSettings.tsx`). Built 2026-11-26 on [doc 4](../../4-merge-with-x-context.md)'s decision 8.
 
-```mermaid
-flowchart TD
-  Tick["Check every 30 s"] --> Gate{"Jobs on, not paused,<br/>this device?"}
-  Gate -- no --> Stop["Do nothing"]
-  Gate -- yes --> Due{"A job due,<br/>within caps?"}
-  Due -- no --> Stop
-  Due -- yes --> Live{"Live reply<br/>being written?"}
-  Live -- yes --> Stop
-  Live -- no --> Mark{"Only on change:<br/>same context mark?"}
-  Mark -- yes --> Note["Note in job_checks"]
-  Mark -- no --> Run["start_run in the<br/>job's conversation"]
-  Run --> End["Record applied,<br/>proposed, outcome"]
-```
+![Jobs and background runs](../../diagrams/architecture/jobs-and-background-runs-1.png)
 
 ## Tables
 

@@ -73,20 +73,7 @@ Levels go in `action_policy` under the tool's name.
 
 Every call goes through the same `call` as CODEX's own, so it is recorded with its arguments and result.
 
-```mermaid
-flowchart TB
-  Call["Engine calls a plugin tool"] --> Args{"Required args?"}
-  Args -- no --> Refuse["Refused"]
-  Args -- yes --> Out{"sends_outside and<br/>private read, no after_private?"}
-  Out -- yes --> Refuse
-  Out -- no --> Kind{"Changes something?"}
-  Kind -- "no (read)" --> Run["run_tool<br/>(120 s cap)"]
-  Kind -- yes --> Level{"decide by level"}
-  Level -- "auto / background" --> Run
-  Level -- "proposal, or run read outside text" --> Card["Proposal card"]
-  Level -- "never" --> Refuse
-  Run --> Fence["Fenced result,<br/>source tool:#lt;key#gt;"]
-```
+![Tool plugins: Rules on every call](../../diagrams/architecture/tool-plugins-1.png)
 
 - **Arguments** must be an object holding every `required` field.
 - **Outside-sending after private reads.** A tool with `sends_outside` is refused for the rest of the run once the

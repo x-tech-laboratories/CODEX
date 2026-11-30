@@ -8,17 +8,7 @@ MCP or the settings itself: every tool call goes back through CODEX.
 **Code:** `src/shared/engines/engine.ts`, `src/shared/engines/direct.ts`, `src/shared/engines/fitting.ts`,
 `src/shared/engines/store.ts`, `src/server/engines/`, `src/web/engines/`
 
-```mermaid
-flowchart LR
-  Run["Run"] -- "request: instructions,<br/>turns, tools" --> Fit["fitting.ts<br/>fit to context"]
-  Fit --> Engine["engine.run"]
-  Engine -- "events" --> Run
-  Engine -- "call(name, args)" --> Run
-  Engine --> Direct["direct loop<br/>codex.anthropic · codex.openai"]
-  Engine --> SH["codex.smartharness"]
-  Direct --> Endpoint[("Model endpoint")]
-  SH --> Endpoint
-```
+![Engines](../../diagrams/architecture/engines-1.png)
 
 ## The engine contract
 
@@ -102,6 +92,40 @@ is told to raise the context size or start a new conversation.
 **When the engine still refuses:** a request refused as too large is fitted again once, with the size the engine
 counted (or a quarter fewer characters a token). The loop tells the user, as notices, what was shortened and what was
 left out. The stored messages never change, so an over-long message cannot keep a conversation failing.
+
+**Fitting is the last resort.** A long conversation's oldest turns are folded into its summary before fitting would be
+needed (see [Rolling compaction](rolling-compaction.md)).
+
+### What the request holds
+
+The loop sends, in order (`request_messages`):
+
+1. The instructions, as a system message.
+2. The summary, as a second system message, when there is one.
+3. The turns.
+4. The user's newest message, with what holds for it alone put before it under a line saying CODEX wrote it
+   (`request.volatile`: today's date, the blueprints recalled, the mood and the open task list).
+
+Every leading system message counts as fixed.
+
+| Engine | How it sends the system messages |
+| ------ | -------------------------------- |
+| `codex.openai` | merges the leading system messages into one, instructions first, since many local models' templates take a system message only first |
+| `codex.anthropic` | sends each as a block of `system`, with four `cache_control` breakpoints (below) |
+
+`codex.anthropic`'s breakpoints:
+
+- after the instructions (the tools render before them);
+- after the summary;
+- on the message before the user's newest;
+- on the last message.
+
+So each round and each later turn reads what it shares with the one before from the cache. Its usage counts the cached
+and cache-written tokens as input, so calibration sees the whole prompt.
+
+**`history_room(request)`:** each direct engine gives the characters left for the summary and the turns, once the
+margin, the reply's reserve, the instructions, the tools it would offer and the volatile part are counted, at the
+calibrated ratio.
 
 ## Tools offered: the core set
 

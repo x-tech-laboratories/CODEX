@@ -15,7 +15,7 @@ import { define_plugin, type SettingValues } from "@x-tech-laboratories/x-app/pl
 
 import type { ContextPlugin, ContextPluginApi } from "../../shared/collectors/host.ts";
 import { chosen_request, offered_tools, stopped_message, type ChatMessage, type ChatModel } from "../../shared/engines/direct.ts";
-import type { Engine, EngineEvent, EngineRequest, EngineTurn, ToolDefinition, ToolSet } from "../../shared/engines/engine.ts";
+import { message_with_volatile, summary_text, type Engine, type EngineEvent, type EngineRequest, type EngineTurn, type ToolDefinition, type ToolSet } from "../../shared/engines/engine.ts";
 import { smartharness_engine_id, smartharness_manifest } from "../../shared/engines/manifests.ts";
 import { fill, prompts } from "../../shared/prompts/prompts.ts";
 import { explain_failure, key_command_failure } from "./errors.ts";
@@ -57,11 +57,26 @@ function turn_line(turn: EngineTurn): string {
   return fill(turn.role === "user" ? prompts.smartharness.user_turn : prompts.smartharness.assistant_turn, { text: shortened(turn.text.trim(), longest_earlier_turn) });
 }
 
-// The newest message as the tree's request, and CODEX's instructions followed by as many earlier turns as fit, newest
-// kept first, each shortened to the longest an earlier message is kept.
-export function harness_input(request: Pick<EngineRequest, "instructions" | "conversation">, context_size: number): HarnessInput {
+// What the instructions carry beside the turns: the summary before them and the volatile part after.
+function carried(request: Pick<EngineRequest, "summary" | "volatile">): { summary: string; volatile: string } {
+  const summary = summary_text(request.summary);
+  const volatile = message_with_volatile("", request.volatile).trim();
+  return { summary: summary ? `\n\n${summary}` : "", volatile: volatile ? `\n\n${volatile}` : "" };
+}
+
+// The characters the summary and the turns may take in the tree's instructions: its share of the context less the
+// instructions and the volatile part.
+export function harness_history_room(request: Pick<EngineRequest, "instructions" | "volatile">, context_size: number): number {
+  const { volatile } = carried({ volatile: request.volatile });
+  return Math.max(0, Math.floor(context_size * chars_per_token * instructions_share) - request.instructions.trim().length - volatile.length - prompts.smartharness.history_heading.length - 4);
+}
+
+// The newest message as the tree's request, and CODEX's instructions, the summary, as many earlier turns as fit,
+// newest kept first, each shortened to the longest an earlier message is kept, and what holds for this message alone.
+export function harness_input(request: Pick<EngineRequest, "instructions" | "conversation" | "summary" | "volatile">, context_size: number): HarnessInput {
   const room = Math.floor(context_size * chars_per_token * instructions_share);
-  const instructions = request.instructions.trim();
+  const extra = carried(request);
+  const instructions = `${request.instructions.trim()}${extra.summary}`;
   const newest = request.conversation.at(-1);
   if (!newest || newest.role !== "user" || !newest.text.trim()) return { fits: false, message: "There is no message to answer." };
   if (instructions.length > room) {
@@ -74,7 +89,7 @@ export function harness_input(request: Pick<EngineRequest, "instructions" | "con
   const earlier = request.conversation.slice(0, -1);
   const kept: string[] = [];
   const heading = prompts.smartharness.history_heading;
-  let used = instructions.length + heading.length + 4;
+  let used = instructions.length + extra.volatile.length + heading.length + 4;
   for (const turn of [...earlier].reverse()) {
     if (!turn.text.trim()) continue;
     const line = turn_line(turn);
@@ -83,7 +98,7 @@ export function harness_input(request: Pick<EngineRequest, "instructions" | "con
     used += line.length + 2;
   }
   const history = kept.length > 0 ? `\n\n${heading}\n\n${kept.join("\n\n")}` : "";
-  return { fits: true, prompt: newest.text.trim(), instructions: `${instructions}${history}`.trim(), left_out: earlier.filter((turn) => turn.text.trim()).length - kept.length };
+  return { fits: true, prompt: newest.text.trim(), instructions: `${instructions}${history}${extra.volatile}`.trim(), left_out: earlier.filter((turn) => turn.text.trim()).length - kept.length };
 }
 
 // ── Model ────────────────────────────────────────────────────────────────────
@@ -277,6 +292,11 @@ export function harness_engine(settings: () => SettingValues, options: HarnessEn
     model,
     is_local: () => is_local_endpoint(String(settings().endpoint ?? "")),
     list_models: (signal) => listed_models(smartharness_manifest.id, settings(), list, read, signal),
+    history_room: (request) => {
+      const values = settings();
+      const context_size = harness_limits(values).context_size;
+      return harness_history_room({ instructions: chosen_request(request, specialists_of(values.specialists), context_size).instructions, volatile: request.volatile ?? "" }, context_size);
+    },
     async *run(request: EngineRequest, signal: AbortSignal): AsyncGenerator<EngineEvent> {
       const values = settings();
       if (!model()) {
@@ -299,7 +319,7 @@ export function harness_engine(settings: () => SettingValues, options: HarnessEn
       }
       const limits = harness_limits(values);
       const chosen = chosen_request(request, specialists_of(values.specialists), limits.context_size);
-      const input = harness_input({ instructions: chosen.instructions, conversation: request.conversation }, limits.context_size);
+      const input = harness_input({ instructions: chosen.instructions, conversation: request.conversation, summary: request.summary ?? "", volatile: request.volatile ?? "" }, limits.context_size);
       if (!input.fits) {
         yield { type: "error", message: input.message };
         return;

@@ -2,11 +2,11 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { Select, Switch } from "@x-tech-laboratories/x-app/web/react/controls";
+import { NumberField, Select, Switch } from "@x-tech-laboratories/x-app/web/react/controls";
 import { SettingRow, type SettingsSection } from "@x-tech-laboratories/x-app/web/react/layout";
 import { Loaded } from "@x-tech-laboratories/x-app/web/react/states";
 
-import { keep_thinking_setting, plan_first_setting } from "../../shared/conversations/model.ts";
+import { fold_at_setting, fold_defaults, fold_to_setting, keep_thinking_setting, plan_first_setting } from "../../shared/conversations/model.ts";
 import type { PolicyEntry, PolicyLevel } from "../../shared/policy/model.ts";
 import { attempt, calls, set_setting, succeeds, use_data } from "../api.ts";
 import { use_declared } from "../declared/declared.tsx";
@@ -57,6 +57,23 @@ function PlanFirst({ on }: { on: boolean }) {
   );
 }
 
+// When a long conversation's oldest turns are folded into a summary, and how far down a fold takes it.
+function FoldMarks({ at, to }: { at: number; to: number }) {
+  return (
+    <>
+      <SettingRow
+        label="Summarise history at"
+        hint="When the conversation a reply would send takes more than this share of the room the engine has for it, once its instructions, tools and a reply are counted, its oldest turns are folded into a summary the engine reads in their place, by the same engine. Between folds the conversation sent only grows at its end, so a model that keeps what it read before reads it again from its cache. The messages stay in the conversation, and the assistant can read them again. 100% folds only when nothing else fits."
+      >
+        <NumberField label="Summarise history at" bare unit="%" min={10} max={100} value={at} on_change={(value) => void succeeds(() => set_setting(fold_at_setting, value ?? fold_defaults.at))} />
+      </SettingRow>
+      <SettingRow label="Summarise down to" hint="How much of that room the conversation takes after a fold, summary included; at least five points under the share above.">
+        <NumberField label="Summarise down to" bare unit="%" min={5} max={95} value={to} on_change={(value) => void succeeds(() => set_setting(fold_to_setting, value ?? fold_defaults.to))} />
+      </SettingRow>
+    </>
+  );
+}
+
 export function engine_section(settings: Record<string, unknown>): SettingsSection {
   return {
     id: "engine",
@@ -67,6 +84,7 @@ export function engine_section(settings: Record<string, unknown>): SettingsSecti
         <EngineChoice stored={String(settings.engine ?? "")} />
         <KeepThinking on={settings[keep_thinking_setting] !== false} />
         <PlanFirst on={settings[plan_first_setting] !== false} />
+        <FoldMarks at={typeof settings[fold_at_setting] === "number" ? (settings[fold_at_setting] as number) : fold_defaults.at} to={typeof settings[fold_to_setting] === "number" ? (settings[fold_to_setting] as number) : fold_defaults.to} />
         <EngineRows />
       </>
     ),

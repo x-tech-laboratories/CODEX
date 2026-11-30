@@ -6,12 +6,7 @@ History keeps every version of a context and of the graph's entities and links, 
 
 **Code:** `src/shared/history/store.ts`, `src/shared/graph/history.ts`
 
-```mermaid
-flowchart LR
-  Write["Write to a context,<br/>entity or link"] --> CH["create_history"]
-  CH --> V[("Versions<br/>synced")]
-  V -- "restore" --> Ctx["Context back,<br/>with links whose ends exist"]
-```
+![History](../../diagrams/architecture/history-1.png)
 
 ## What is kept
 

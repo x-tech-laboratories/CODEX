@@ -17,30 +17,7 @@ whatever context you have open, and it only changes what you allow.
 
 ## The parts
 
-```mermaid
-flowchart LR
-  You(["You"])
-
-  subgraph CODEX["CODEX"]
-    Contexts["Contexts<br/>your projects and areas"]
-    Search["Search<br/>by words and meaning"]
-    Graph["Knowledge graph<br/>people, topics, links"]
-    Assistant["Assistant<br/>conversations"]
-    Inbox["Inbox<br/>what waits for you"]
-  end
-
-  Apps["Your apps<br/>X-Tasks · Trilium · Thunderbird<br/>Firefox · files · other X-apps"]
-  Models["A model<br/>on your computer, or a hosted one"]
-
-  You --> Contexts
-  You --> Assistant
-  Apps -- "items" --> Contexts
-  Contexts --> Search
-  Contexts --> Graph
-  Assistant -- "asks before changing" --> Inbox
-  Inbox --> You
-  Assistant <--> Models
-```
+![The parts of CODEX: conversations, Inbox, contexts, search and the knowledge graph, with you, a model and your apps](../diagrams/user-overview.png)
 
 ### Your knowledge
 

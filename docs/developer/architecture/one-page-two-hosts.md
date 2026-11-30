@@ -7,16 +7,7 @@ talks to a local daemon that keeps its own copy of the data and syncs it.
 
 **Code:** `src/web/main.tsx`, `src/web/api.ts`, `src/shared/store.ts`
 
-```mermaid
-flowchart LR
-  View["View<br/>calls() · use_data"] --> Api["PageApi<br/>picked by render_app"]
-  Api -- "web: POST api/call/method" --> Server["Server<br/>SQLite file"]
-  Api -- "desktop: IPC via preload" --> Main["Electron main"]
-  Main -- "HTTP over daemon socket" --> Daemon["Daemon<br/>codex.db"]
-  Daemon <-. "sync_peer" .-> Peers[("Paired devices<br/>and server")]
-  Server -. "data_watch bump" .-> View
-  Daemon -. "data_watch bump" .-> View
-```
+![One page, two hosts](../../diagrams/architecture/one-page-two-hosts-1.png)
 
 ## How the page finds its host
 

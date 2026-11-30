@@ -6,14 +6,7 @@ The add-on that sends emails into contexts lives in X-Mail, not here. It talks t
 
 **Code:** `../X-Mail` (`src/thunderbird/`); here, only the `email` collector
 
-```mermaid
-sequenceDiagram
-  participant T as Add-on popup (X-Mail)
-  participant S as CODEX server API
-  T->>S: list the contexts (token)
-  S-->>T: contexts, the ones holding the email ticked
-  T->>S: add_item, collector email
-```
+![The Thunderbird add-on](../../diagrams/architecture/the-thunderbird-add-on-1.png)
 
 ## How it works
 
