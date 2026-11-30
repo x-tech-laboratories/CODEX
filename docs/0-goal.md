@@ -17,7 +17,7 @@ CODEX is a personable personal assistant that runs on the user's own computer. I
 ## The docs
 
 - `0-goal.md`: this file.
-- `1-architecture.md`: how the app is put together since X-Context's code became its skeleton; the pre-merge assistant's design is in `done/assistant-architecture.md`.
+- `developer/architecture.md` (with its pages in `developer/architecture/`): how the app is put together since X-Context's code became its skeleton; the pre-merge assistant's design is in `done/assistant-architecture.md`.
 - `1-architecture-diagram.md`: doc 1's modules and how they interact, drawn as diagrams.
 - `2-open-questions-and-approaches.md`: the assistant's open questions, and the unbuilt approaches that answer them.
 - `3-roadmap.md`: order, status, and how to measure each step.

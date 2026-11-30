@@ -6,7 +6,7 @@ sidebar:
 
 A high-level map of CODEX for people who build, host, extend or contribute to it: its parts, its features and what it
 talks to. It points into the detailed docs rather than repeating them:
-[`1-architecture.md`](../1-architecture.md) describes each part in depth,
+[`architecture.md`](architecture.md) describes each part in depth,
 [`1-architecture-diagram.md`](../1-architecture-diagram.md) draws the modules, and
 [`4-merge-with-x-context.md`](../4-merge-with-x-context.md) says where the work is going. For using the app, see the
 [user overview](../user/overview.md).
@@ -154,6 +154,6 @@ legacy/        the pre-merge assistant, not built; port from it, do not revive
 
 - Building and running: the **Running it** section of the [README](../../README.md).
 - Rules for changing code: [`CLAUDE.md`](../../CLAUDE.md).
-- Each part in depth: [`1-architecture.md`](../1-architecture.md).
+- Each part in depth: [`architecture.md`](architecture.md).
 - Open questions and plans: [`2-open-questions-and-approaches.md`](../2-open-questions-and-approaches.md),
   [`3-roadmap.md`](../3-roadmap.md), [`4-merge-with-x-context.md`](../4-merge-with-x-context.md).

@@ -1,0 +1,141 @@
+# Conversations and runs
+
+[How CODEX is put together](../architecture.md) › [The assistant](assistant.md)
+
+A conversation is an item like a task or a note, kept in one or more contexts. Sending a message starts a run that
+streams the reply to every open page and keeps the answer when it ends.
+
+**Code:** `src/shared/conversations/` (`records.ts`, `run.ts`, `instructions.ts`, `model.ts`, `specialists.ts`,
+`task_list.ts`)
+
+![Conversations and runs](../../diagrams/architecture/conversations-and-runs-1.png)
+
+## Tables and items
+
+`src/shared/conversations/` keeps two synced tables:
+
+- `conversations`: an id, the title the user gave (empty while it goes by its first message clipped to 80
+  characters), and when it was made;
+- `conversation_messages`.
+
+Each conversation is an item (`records.ts`):
+
+| Where             | What it holds                                                                                                                                                                                                                                                                         |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `items`         | `conversation:<id>` from the `conversation` collector, kind `conversation`; its title; its latest exchange clipped as the snippet; `codex://conversation/<id>` as where it opens; when it was last used, in its detail. Rewritten whenever a message is kept or it is renamed |
+| `context_items` | its place in each context, with a note                                                                                                                                                                                                                                                |
+
+So every view, History, "also in" and search take it as they take any item. One started with no context named is
+Global's.
+
+A message is one of:
+
+- the user's;
+- an answer, with the engine, model, tool calls with their results, thinking, an error in plain words and its raw
+  detail, notices and token counts;
+- an event, such as an approved change.
+
+## Thinking
+
+**While it streams:** a reasoning model's thinking streams to open pages as `reasoning` events and gathers in the
+run's state as `thinking`, a list of stretches `{ text, text_at, calls_before }` (`ThinkingPiece` in `model.ts`).
+
+- A new stretch begins whenever text or a tool call came since the last one (`add_thinking`, which the page's
+  `next_run` uses too).
+- Each stretch keeps how far into the reply's text it came, as a call's `text_at` does, and how many of the reply's
+  calls came before it, which orders it among calls made at the same place.
+
+**When the run ends:** the stretches are kept on the answer's `thinking` column (a JSON list, migration
+`20261127230412_thinking`).
+
+- They are moved back by the spaces the kept text lost at its start (`thinking_placed_in`).
+- They are kept whole and with no size cap, so they sync with the message and go wherever it goes.
+- The synced setting `keep_thinking` (on unless set to false; Settings → Assistant → Engine → **Keep thinking**) turns
+  that off: thinking still streams and stands in the run, but the answer keeps none.
+
+**A specialist's thinking** is kept the same way on its `ask_` call's own `thinking`, placed among its nested calls. Its
+text is not kept, so `text_at` is 0. While it runs:
+
+- open pages hear it start (`specialist_started`, with its label);
+- its thinking and text stream to them as `specialist_reasoning` and `specialist_text` events, tagged with the ask
+  call's id and how many of its calls came before;
+- `stream_throttle` (`specialists.ts`) joins the pieces and sends them at most every 200 ms. The thinking is kept on
+  the ask's call as each piece is sent, and all of it is sent before the ask's next `tool_result`, so a page loading
+  the run and the events after it agree;
+- the text only ever reaches the page: nothing of it is stored or sent to an engine.
+
+**Thinking is never sent back:**
+
+- `screened_turns` builds every engine's conversation from the messages' text alone, which a test holds for the
+  Anthropic, OpenAI-compatible and SmartHarness engines.
+- It is not indexed for search.
+- Being the model's own text derived from the conversation, it carries the answer's `sources` like the text beside it.
+
+## The calls
+
+| Call                                                    | What it does                                                                                                              | Notes                                         |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| `list_conversations(context_id?)`                     | a context's conversations (Global's for null), most recently used first, each with whether a reply is being written in it | read                                          |
+| `get_conversation(id)`                                | the messages, the proposals and the run still going                                                                       | read; a page opened mid-reply catches up      |
+| `send_message(context_id, message, conversation_id?)` | keeps the user's message and starts a run (`run.ts`), answering at once with both ids                                   | see below                                     |
+| `stop_reply`                                          | stops the reply being written                                                                                             |                                               |
+| `rename_conversation`                                 | renames it                                                                                                                | an empty title goes back to the first message |
+| `delete_conversation`                                 | takes it out of every context, with its messages and proposals, and keeps its item marked missing                         | so History can still put a context back       |
+
+For `send_message`:
+
+- `context_id` is the context the user has open, which the engine is told about.
+- The conversation is the one named; for null, a new one in that context (Global for a null context); left out, the
+  context's most recently used one that is not a background job's.
+
+## A run
+
+1. There is one run at a time per conversation, held in memory where the store runs.
+2. As the engine streams, the run sends `conversation` events on the host's event stream: the server's `api/events`
+   for a browser, and the daemon's, which the main process passes to the window as a `conversation` event
+   (`PageApi.on_conversation`).
+3. When the run ends, its answer is kept (unless the conversation was deleted meanwhile) and `changed` is announced.
+
+## Removing a context
+
+Removing a context removes the conversations no other context holds, with their messages, proposals and any reply
+being written there. `when_items_left` in the contexts store tells the conversations feature which items a removal left
+in no context. A conversation also held elsewhere stays. History brings a context back without the deleted ones.
+
+## Conversations from before items
+
+Before conversations were items, there was one per context, keyed by the context's id, and `general` for when none was
+open. Opening the store, and every write after, adopts any messages or proposals whose conversation has no row
+(`adopt_stray_conversations`):
+
+- each becomes a conversation under the same id, in the context of that id when it exists, or in Global;
+- so the general one and those of removed contexts are kept, and empty ones were never rows;
+- the same adoption takes in what a device still on that shape syncs.
+
+## The instructions
+
+`instructions.ts` builds what each run is told, in this order:
+
+1. Who the engine is. Today's date goes with the user's message instead, so the instructions stay the same from
+   message to message.
+2. In any context but Global: Global's notes, as the user's standing guidance for every conversation.
+3. The context the pane is open on: its name, its place in the tree and its notes.
+4. The contexts inside it: at most 20, in 1,000 characters.
+5. Its items: at most 30, in 3,000 characters.
+6. Its other conversations, by title alone, as CODEX's own items.
+
+**Listings:** each listing ends with how many more there are and which call lists them. Item titles, snippets and notes
+go inside an `<untrusted-data>` fence (X-App's `untrusted_text`, which also blanks sentences that give orders).
+
+**Global:** with no context named, the context is Global, described as the root from which search and the tools cover
+everything.
+
+**Notes:** Global's notes and the open context's notes are the user's text, so they go outside the fence.
+
+- Global's notes past 1,500 characters (`longest_global_notes`) are cut, with a line saying `get_context` with id
+  `global` gives the rest. This holds in Global itself as well, so long notes still fit.
+- The open context's own notes go in the same way (`context_notes_of`): whole up to 1,500 characters, otherwise cut
+  with a line naming `get_context` and its id. This holds since 2026-11-30; before, they went in whole however long.
+
+**Conversation items:** a run never sees a conversation item's latest exchange. The screened reads give it the title
+and notes only, and the `conversation` collector counts as sendable and trusted.
