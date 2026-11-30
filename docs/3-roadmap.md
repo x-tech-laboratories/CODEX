@@ -87,6 +87,7 @@ work on short term memory or the open questions above.
 | What background mode may change                      | what is inside CODEX: entries of every type under the action policy, and what is floated; updating long term memory is not acting          |
 | The sandbox                                          | for tools the model writes itself and plugins that run code; a call to another app has nothing to sandbox                                 |
 | Mood                                                 | background research can set it; an entity may carry moods with strengths, and the mood shown compounds those relevant to the conversation, weighted by relevance and fading with time |
+| Where the loop lives                                 | in CODEX's harness, for every engine; an engine answers single calls and runs no loop of its own |
 | The loop                                             | think and plan, act, observe and review, repeated until the goal is met or attempts run out, verified throughout; open conversation thinks, reads or writes memory and replies, with no plan or verification; background runs every step but never acts outside CODEX; action runs the whole loop |
 
 ### What exists already
@@ -120,11 +121,7 @@ Not started. Each step is a pull request that leaves the app working.
 
 ### Open questions
 
-For the owner. It is not decided (M1 to M4, M6 and M7 were decided 2026-11-30 and are in the architecture).
-
-| #   | Question                                                                                                                                                                                                 | Proposal                                                                                                                                                                              |
-| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| M5  | **Where the loop lives.** CODEX's own runs and the SmartHarness engine each have a loop.                                                                                                                 | CODEX's harness owns the loop and the engine answers single calls, as plan-first runs do now.                                                                                         |
+None. M1 to M7 were decided 2026-11-30 and are in the architecture.
 
 ## Background runs: from the first assistant chat
 
