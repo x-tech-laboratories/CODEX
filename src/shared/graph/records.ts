@@ -1,79 +1,53 @@
-// Reading the graph's rows for the calls, the rules and the screens: what a node is, which entities are joined into
-// one, and links and entities as the page reads them.
+// Reading the entries as the graph draws them: which entities are joined into one, each entry as a node, each link with
+// what its evidence is called, and the items an entry references with what CODEX keeps of them.
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { and, eq, inArray, ne } from "@x-tech-laboratories/x-app/drizzle";
+import { and, eq, inArray } from "@x-tech-laboratories/x-app/drizzle";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
-import { context_items, items } from "../contexts/schema.ts";
-import { contexts } from "../contexts/tree.ts";
-import { blueprint_collector } from "../blueprints/model.ts";
-import { finding_collector } from "../interests/model.ts";
-import { conversation_collector } from "../conversations/model.ts";
-import { item_sources } from "../privacy/screen.ts";
+import { items } from "../contexts/schema.ts";
 import { conversation_messages } from "../conversations/schema.ts";
+import type { EntryStatus } from "../entries/model.ts";
+import { as_link as as_entry_link, as_reference, is_open, parse_attributes, parse_sources, type EntryLinkRow, type EntryReferenceRow, type EntryRow } from "../entries/records.ts";
+import { entries, entry_links } from "../entries/schema.ts";
 import { drizzle_of } from "../feature.ts";
-import { app_link } from "../links.ts";
-import { parse_sources } from "../privacy/sources.ts";
-import { node_key, parse_node_key, type EntityKind, type GraphEntity, type GraphEvidence, type GraphLink, type GraphNode, type GraphStatus, type LinkType, type MadeBy, type NodeKind } from "./model.ts";
-import { graph_entities, graph_links } from "./schema.ts";
-
-export type LinkRow = typeof graph_links.$inferSelect;
-export type EntityRow = typeof graph_entities.$inferSelect;
-
-// ── Values ───────────────────────────────────────────────────────────────────
-
-export function now(): string {
-  return new Date().toISOString();
-}
-
-export function parse_names(json: string): string[] {
-  try {
-    const value: unknown = JSON.parse(json);
-    return Array.isArray(value) ? value.filter((each): each is string => typeof each === "string") : [];
-  } catch {
-    return [];
-  }
-}
-
-// A link is open while it has no end, or its end is still to come.
-export function is_open(row: Pick<LinkRow, "valid_until">, at: string = now()): boolean {
-  return row.valid_until === "" || row.valid_until > at;
-}
-
-// A name as it is compared: trimmed, its spaces folded, and in lower case.
-export function name_key(name: string): string {
-  return name.replace(/\s+/g, " ").trim().toLowerCase();
-}
-
-export function from_key(row: Pick<LinkRow, "from_kind" | "from_id">): string {
-  return node_key(row.from_kind as NodeKind, row.from_id);
-}
-
-export function to_key(row: Pick<LinkRow, "to_kind" | "to_id">): string {
-  return node_key(row.to_kind as NodeKind, row.to_id);
-}
+import { entity_type, type GraphLink, type GraphNode, type NodeReference } from "./model.ts";
+import { entity_names } from "./entity.ts";
 
 // ── Joined entities ──────────────────────────────────────────────────────────
 
 export interface Joins {
   // The entity each one is read as: the earliest made of those joined to it, itself when joined to none.
-  rep_of: (entity_id: string) => string;
+  rep_of: (entry_id: string) => string;
   // The entities read as each one, the representative first.
-  members_of: (entity_id: string) => string[];
-  // The accepted same_as links joining entities, by link id.
+  members_of: (entry_id: string) => string[];
+  // The accepted, open same_as links joining entities, by link id.
   join_links: Set<string>;
 }
 
 // Entities joined by accepted, open same_as links read as one: the one made first.
 export function read_joins(database: SqlDatabase): Joins {
-  const rows = drizzle_of(database)
+  const db = drizzle_of(database);
+  const candidates = db
     .select()
-    .from(graph_links)
-    .where(and(eq(graph_links.type, "same_as"), eq(graph_links.status, "accepted"), eq(graph_links.from_kind, "entity"), eq(graph_links.to_kind, "entity")))
+    .from(entry_links)
+    .where(and(eq(entry_links.type, "same_as"), eq(entry_links.status, "accepted")))
     .all()
     .filter((row) => is_open(row));
+  const involved = [...new Set(candidates.flatMap((row) => [row.from_id, row.to_id]))];
+  const made = new Map(
+    involved.length > 0
+      ? db
+          .select({ id: entries.id, created_at: entries.created_at })
+          .from(entries)
+          .where(and(inArray(entries.id, involved), eq(entries.type, entity_type)))
+          .all()
+          .map((row) => [row.id, row.created_at])
+      : [],
+  );
+  // Only a link between two entities joins them.
+  const rows = candidates.filter((row) => made.has(row.from_id) && made.has(row.to_id));
   const parent = new Map<string, string>();
   const find = (id: string): string => {
     let at = id;
@@ -84,23 +58,12 @@ export function read_joins(database: SqlDatabase): Joins {
     const [first, second] = [find(row.from_id), find(row.to_id)];
     if (first !== second) parent.set(second, first);
   }
-  const involved = [...new Set(rows.flatMap((row) => [row.from_id, row.to_id]))];
-  const made = new Map(
-    involved.length > 0
-      ? drizzle_of(database)
-          .select({ id: graph_entities.id, created_at: graph_entities.created_at })
-          .from(graph_entities)
-          .where(inArray(graph_entities.id, involved))
-          .all()
-          .map((row) => [row.id, row.created_at])
-      : [],
-  );
   const groups = new Map<string, string[]>();
-  for (const id of involved) groups.set(find(id), [...(groups.get(find(id)) ?? []), id]);
+  for (const id of new Set(rows.flatMap((row) => [row.from_id, row.to_id]))) groups.set(find(id), [...(groups.get(find(id)) ?? []), id]);
   const rep = new Map<string, string>();
   const members = new Map<string, string[]>();
   for (const group of groups.values()) {
-    const ordered = group.filter((id) => made.has(id)).sort((first, second) => made.get(first)!.localeCompare(made.get(second)!) || first.localeCompare(second));
+    const ordered = group.sort((first, second) => made.get(first)!.localeCompare(made.get(second)!) || first.localeCompare(second));
     for (const id of ordered) rep.set(id, ordered[0]!);
     members.set(ordered[0]!, ordered);
   }
@@ -111,107 +74,53 @@ export function read_joins(database: SqlDatabase): Joins {
   };
 }
 
-// The node a key names as reads show it: a joined entity as the one it is joined to.
-export function canonical(joins: Joins, key: string): string {
-  const parsed = parse_node_key(key);
-  return parsed?.kind === "entity" ? node_key("entity", joins.rep_of(parsed.id)) : key;
-}
-
 // ── Nodes ────────────────────────────────────────────────────────────────────
-
-function blank_node(kind: NodeKind, id: string): GraphNode {
-  return { key: node_key(kind, id), kind, id, type: kind, label: id, alt_names: [], status: "accepted", uri: "", state: "", sources: [], joined: [], link_count: 0 };
-}
-
-// The nodes the keys name that exist, by key: contexts, items (a deleted conversation is no longer one) and entities.
-export function read_nodes(database: SqlDatabase, keys: Iterable<string>, joins: Joins = read_joins(database)): Map<string, GraphNode> {
-  const wanted: Record<NodeKind, string[]> = { context: [], item: [], entity: [] };
-  for (const key of new Set(keys)) {
-    const parsed = parse_node_key(key);
-    if (parsed) wanted[parsed.kind].push(parsed.id);
-  }
-  const db = drizzle_of(database);
-  const found = new Map<string, GraphNode>();
-  if (wanted.context.length > 0) {
-    for (const row of db.select({ id: contexts.id, name: contexts.name }).from(contexts).where(inArray(contexts.id, wanted.context)).all()) {
-      found.set(node_key("context", row.id), { ...blank_node("context", row.id), label: row.name, uri: app_link(`#/context/${row.id}`) });
-    }
-  }
-  if (wanted.item.length > 0) {
-    for (const row of db.select().from(items).where(inArray(items.id, wanted.item)).all()) {
-      const is_own = row.collector === conversation_collector || row.collector === blueprint_collector;
-      if (is_own && row.status === "missing") continue;
-      // A blueprint written during a run carries what that run read until the user makes it theirs; a finding, the web.
-      const sources = row.collector === blueprint_collector || row.collector === finding_collector ? item_sources({ collector: row.collector, detail: parsed_detail(row.detail) }).slice(1) : is_own ? [] : [row.collector];
-      found.set(node_key("item", row.id), { ...blank_node("item", row.id), type: row.kind, label: row.title, uri: row.uri, state: row.status, sources });
-    }
-  }
-  if (wanted.entity.length > 0) {
-    const all_ids = [...new Set(wanted.entity.flatMap((id) => joins.members_of(id)))];
-    const rows = new Map(db.select().from(graph_entities).where(inArray(graph_entities.id, all_ids)).all().map((row) => [row.id, row]));
-    const join_link_of = join_links_by_entity(database, joins);
-    for (const id of wanted.entity) {
-      const row = rows.get(id);
-      if (!row) continue;
-      const members = joins.members_of(id).filter((member) => member !== id && rows.has(member));
-      const names = [...parse_names(row.alt_names), ...members.flatMap((member) => [rows.get(member)!.name, ...parse_names(rows.get(member)!.alt_names)])];
-      const unique = [...new Map(names.filter((name) => name_key(name) !== name_key(row.name)).map((name) => [name_key(name), name])).values()];
-      found.set(node_key("entity", id), {
-        ...blank_node("entity", id),
-        type: row.kind,
-        label: row.name,
-        alt_names: unique,
-        status: row.status as GraphStatus,
-        sources: [...new Set([row, ...members.map((member) => rows.get(member)!)].flatMap((each) => parse_sources(each.sources)))].sort(),
-        joined: joins.rep_of(id) === id ? members.map((member) => ({ id: member, name: rows.get(member)!.name, link_id: join_link_of.get(member) ?? "" })) : [],
-      });
-    }
-  }
-  return found;
-}
 
 // For each joined entity other than its representative, an accepted same_as link that joins it, to undo.
 function join_links_by_entity(database: SqlDatabase, joins: Joins): Map<string, string> {
   const by_entity = new Map<string, string>();
   if (joins.join_links.size === 0) return by_entity;
-  const rows = drizzle_of(database).select().from(graph_links).where(inArray(graph_links.id, [...joins.join_links])).all();
-  for (const row of rows) {
+  for (const row of drizzle_of(database).select().from(entry_links).where(inArray(entry_links.id, [...joins.join_links])).all()) {
     for (const id of [row.from_id, row.to_id]) if (joins.rep_of(id) !== id && !by_entity.has(id)) by_entity.set(id, row.id);
   }
   return by_entity;
 }
 
-export function node_exists(database: SqlDatabase, key: string): boolean {
-  return read_nodes(database, [key]).has(key);
+function others_of(row: EntryRow): string[] {
+  return entity_names({ title: row.title, attributes: parse_attributes(row.attributes) }).slice(1);
 }
 
-// The node text names: a node key, or a bare context, item or entity id, which an engine may give from what it read.
-export function resolve_node(database: SqlDatabase, text: string): string {
-  const given = String(text ?? "").trim();
-  if (!given) throw new Error("Name a node: a context, item or entity, by its id.");
-  const parsed = parse_node_key(given);
-  const candidates = parsed ? [given] : [node_key("context", given), node_key("item", given), node_key("entity", given)];
-  const found = read_nodes(database, candidates);
-  const key = candidates.find((candidate) => found.has(candidate));
-  if (!key) throw new Error(`There is no context, item or entity ${given}.`);
-  return key;
-}
-
-// The contexts, the items they hold and the conversations and blueprints still kept: what the whole graph draws besides entities.
-function parsed_detail(text: string): Record<string, string> {
-  try {
-    const value: unknown = JSON.parse(text);
-    return value && typeof value === "object" ? (value as Record<string, string>) : {};
-  } catch {
-    return {};
+// The entries the ids name that exist, as nodes by id; an entity carries the names and sources of those joined to it.
+export function read_nodes(database: SqlDatabase, ids: Iterable<string>, joins: Joins = read_joins(database)): Map<string, GraphNode> {
+  const wanted = [...new Set(ids)];
+  if (wanted.length === 0) return new Map();
+  const all_ids = [...new Set(wanted.flatMap((id) => joins.members_of(id)))];
+  const rows = new Map(drizzle_of(database).select().from(entries).where(inArray(entries.id, all_ids)).all().map((row) => [row.id, row]));
+  const join_link_of = join_links_by_entity(database, joins);
+  const found = new Map<string, GraphNode>();
+  for (const id of wanted) {
+    const row = rows.get(id);
+    if (!row) continue;
+    const is_entity = row.type === entity_type;
+    const members = is_entity ? joins.members_of(id).filter((member) => member !== id && rows.has(member)) : [];
+    const names = is_entity ? [...others_of(row), ...members.flatMap((member) => [rows.get(member)!.title, ...others_of(rows.get(member)!)])] : [];
+    const fold = (name: string) => name.replace(/\s+/g, " ").trim().toLowerCase();
+    const other_names = [...new Map(names.filter((name) => fold(name) !== fold(row.title)).map((name) => [fold(name), name])).values()];
+    found.set(id, {
+      id,
+      type: row.type,
+      kind: is_entity ? String(parse_attributes(row.attributes).kind ?? "other") : "",
+      label: row.title,
+      body: row.body,
+      other_names,
+      own_other_names: is_entity ? others_of(row) : [],
+      status: row.status as EntryStatus,
+      sources: [...new Set([row, ...members.map((member) => rows.get(member)!)].flatMap((each) => parse_sources(each.sources)))].sort(),
+      joined: is_entity && joins.rep_of(id) === id ? members.map((member) => ({ id: member, name: rows.get(member)!.title, link_id: join_link_of.get(member) ?? "" })) : [],
+      link_count: 0,
+    });
   }
-}
-
-export function held_item_ids(database: SqlDatabase): Set<string> {
-  const db = drizzle_of(database);
-  const held = new Set(db.selectDistinct({ item_id: context_items.item_id }).from(context_items).all().map((row) => row.item_id));
-  for (const row of db.select({ id: items.id }).from(items).where(and(inArray(items.collector, [conversation_collector, blueprint_collector]), ne(items.status, "missing"))).all()) held.add(row.id);
-  return held;
+  return found;
 }
 
 // ── Evidence ─────────────────────────────────────────────────────────────────
@@ -235,76 +144,20 @@ export function evidence_labels(database: SqlDatabase, refs: Iterable<string>): 
   return labels;
 }
 
-function evidence_of(row: { evidence_ref: string; evidence_excerpt: string }, labels: Map<string, string>): GraphEvidence {
-  return { ref: row.evidence_ref, excerpt: row.evidence_excerpt, label: labels.get(row.evidence_ref) ?? "" };
+// A link as the graph reads it: each end the entity it is joined to, and its evidence named.
+export function as_link(row: EntryLinkRow, joins: Joins, labels: Map<string, string>): GraphLink {
+  const link = as_entry_link(row);
+  return { ...link, from: joins.rep_of(link.from), to: joins.rep_of(link.to), evidence: { ...link.evidence, label: labels.get(link.evidence.ref) ?? "" } };
 }
 
-// ── Rows as read ─────────────────────────────────────────────────────────────
+// ── References ───────────────────────────────────────────────────────────────
 
-export function as_link(row: LinkRow, joins: Joins, labels: Map<string, string>): GraphLink {
-  return {
-    id: row.id,
-    from: canonical(joins, from_key(row)),
-    to: canonical(joins, to_key(row)),
-    type: row.type as LinkType,
-    label: row.label,
-    status: row.status as GraphStatus,
-    made_by: row.made_by as MadeBy,
-    rule: row.rule,
-    engine: row.engine,
-    model: row.model,
-    evidence: evidence_of(row, labels),
-    valid_from: row.valid_from,
-    valid_until: row.valid_until,
-    recorded_at: row.recorded_at,
-    decided_at: row.decided_at,
-    sources: parse_sources(row.sources),
-  };
-}
-
-export function as_entity(row: EntityRow, labels: Map<string, string>): GraphEntity {
-  return {
-    id: row.id,
-    kind: row.kind as EntityKind,
-    name: row.name,
-    alt_names: parse_names(row.alt_names),
-    status: row.status as GraphStatus,
-    made_by: row.made_by as MadeBy,
-    rule: row.rule,
-    engine: row.engine,
-    model: row.model,
-    evidence: evidence_of(row, labels),
-    sources: parse_sources(row.sources),
-    created_at: row.created_at,
-    decided_at: row.decided_at,
-  };
-}
-
-export function link_row(database: SqlDatabase, id: string): LinkRow {
-  const row = drizzle_of(database).select().from(graph_links).where(eq(graph_links.id, id)).get();
-  if (!row) throw new Error(`There is no link ${id}.`);
-  return row;
-}
-
-export function entity_row(database: SqlDatabase, id: string): EntityRow {
-  const row = drizzle_of(database).select().from(graph_entities).where(eq(graph_entities.id, id)).get();
-  if (!row) throw new Error(`There is no entity ${id}.`);
-  return row;
-}
-
-// Every link with an end at one of the nodes given, of any status.
-export function links_touching(database: SqlDatabase, keys: string[]): LinkRow[] {
-  if (keys.length === 0) return [];
-  const by_kind = new Map<string, string[]>();
-  for (const key of keys) {
-    const parsed = parse_node_key(key);
-    if (parsed) by_kind.set(parsed.kind, [...(by_kind.get(parsed.kind) ?? []), parsed.id]);
-  }
-  const db = drizzle_of(database);
-  const found = new Map<string, LinkRow>();
-  for (const [kind, ids] of by_kind) {
-    for (const row of db.select().from(graph_links).where(and(eq(graph_links.from_kind, kind), inArray(graph_links.from_id, ids))).all()) found.set(row.id, row);
-    for (const row of db.select().from(graph_links).where(and(eq(graph_links.to_kind, kind), inArray(graph_links.to_id, ids))).all()) found.set(row.id, row);
-  }
-  return [...found.values()];
+// An entry's references, each with what CODEX keeps of its item when it keeps it.
+export function references_of(database: SqlDatabase, rows: EntryReferenceRow[]): NodeReference[] {
+  const ids = [...new Set(rows.map((row) => row.item_id))];
+  const kept = new Map(ids.length > 0 ? drizzle_of(database).select().from(items).where(inArray(items.id, ids)).all().map((row) => [row.id, row]) : []);
+  return rows.map((row) => {
+    const item = kept.get(row.item_id);
+    return { ...as_reference(row), title: item?.title ?? "", kind: item?.kind ?? "", collector: item?.collector ?? "", source_id: item?.source_id ?? "", uri: item?.uri ?? "" };
+  });
 }

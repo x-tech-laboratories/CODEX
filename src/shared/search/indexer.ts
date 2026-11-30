@@ -2,8 +2,7 @@
 // rebuilt from the store and the sources whenever it is lost. It holds each document's text in an FTS5 table, the text
 // cut into overlapping pieces, and a vector for each piece from the embedder in use, tagged with that embedder and
 // model. Only what changed is indexed again, by a hash of its text; embedding runs in batches, waits while a reply is
-// written, and makes no call when nothing is new. Each pass notes the documents it wrote and embedded, for the
-// maintenance jobs that make links from what changed.
+// written, and makes no call when nothing is new.
 //
 // The index is a derived cache rather than a store feature, so it is reached with SQL of its own, which FTS5 and
 // vector blobs need, rather than through Drizzle.
@@ -21,7 +20,7 @@ import { embedder_setting } from "../embedders/embedder.ts";
 import { read_setting } from "../settings.ts";
 import { host as current_host, use_host } from "../host.ts";
 import { read_documents, type SourceDocument } from "./documents.ts";
-import { index_host, meta_of, note_changed, set_meta } from "./index_tables.ts";
+import { index_host, meta_of, set_meta } from "./index_tables.ts";
 import { embed_pending } from "./embedding.ts";
 
 // ── Host ─────────────────────────────────────────────────────────────────────
@@ -30,15 +29,6 @@ export interface IndexHost {
   // The store's database, and the index's own.
   database: () => SqlDatabase;
   index: () => SqlDatabase;
-}
-
-// What one pass did, as the rules and similarity read it: the documents written because their text changed, whether
-// every document was, and the documents given vectors, with the embedder that made them.
-export interface IndexPass {
-  written: string[];
-  all: boolean;
-  embedded: string[];
-  embedder: { id: string; model: string } | null;
 }
 
 // ── Indexing ─────────────────────────────────────────────────────────────────
@@ -124,8 +114,6 @@ export async function sync_documents(database: SqlDatabase, index: SqlDatabase, 
     const present = new Set(documents.map((document) => document.key));
     const gone = [...indexed.keys()].filter((key) => !present.has(key));
     for (const key of gone) remove_document(index, key);
-    // A document written or gone may change the rules' links, from it or to it.
-    note_changed(index, "rules", [...written_keys, ...gone]);
     index.exec("COMMIT");
     return { written: written_keys.length, removed: gone.length, written_keys, was_empty: indexed.size === 0, waiting: later.size };
   } catch (error) {

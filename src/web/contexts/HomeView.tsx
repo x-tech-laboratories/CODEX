@@ -17,13 +17,14 @@ import { conversation_of_item, conversation_route } from "../../shared/conversat
 import type { HitKind, SearchHit } from "../../shared/search/model.ts";
 import { open_conversation } from "../assistant/selection.ts";
 import { use_data } from "../api.ts";
+import { graph_href } from "../graph/GraphPage.tsx";
 import { context_href, new_context } from "./actions.tsx";
 import { seed_dialog } from "./FeedDialogs.tsx";
 import { look_of } from "./kinds.tsx";
 
 // ── Search ───────────────────────────────────────────────────────────────────
 
-const hit_icons: Record<Exclude<HitKind, "item">, IconGlyph> = { context: Layers, message: MessageSquare, entity: Shapes };
+const hit_icons: Record<Exclude<HitKind, "item">, IconGlyph> = { context: Layers, message: MessageSquare, entry: Shapes };
 
 function go_to(context_id: string): void {
   window.location.hash = context_href(context_id).slice(1);
@@ -129,6 +130,8 @@ function Hit({ hit }: { hit: SearchHit }) {
       </a>
     ) : hit.kind === "context" ? (
       <a href={context_href(hit.id)}>{hit.title}</a>
+    ) : hit.kind === "entry" ? (
+      <a href={graph_href(hit.id)}>{hit.title}</a>
     ) : (
       <span>{hit.kind === "message" ? `${hit.title}, in a conversation` : hit.title}</span>
     );

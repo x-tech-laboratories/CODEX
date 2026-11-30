@@ -27,7 +27,7 @@ import { open_topic_dialog } from "../interests/InterestSettings.tsx";
 
 // ── Deciding ─────────────────────────────────────────────────────────────────
 
-const icons: Record<InboxKind, IconGlyph> = { change: MessageSquare, link: Waypoints, entity: Shapes, blueprint: ScrollText, blueprint_change: ScrollText, interest: Lightbulb, job_run: CalendarClock, digest: Newspaper };
+const icons: Record<InboxKind, IconGlyph> = { change: MessageSquare, link: Waypoints, entry: Shapes, blueprint: ScrollText, blueprint_change: ScrollText, interest: Lightbulb, job_run: CalendarClock, digest: Newspaper };
 
 // Entries that are only read, then set aside: a run that ended badly, and the daily digest.
 const read_only_kinds: InboxKind[] = ["job_run", "digest"];
@@ -53,9 +53,9 @@ export async function decide(entries: InboxEntry[], yes: boolean): Promise<numbe
     await calls().resolve_proposal(id, yes ? "approve" : "reject");
     decided++;
   }
-  const graph = of(["link", "entity"]);
-  if (graph.length) {
-    const report = yes ? await calls().accept_graph_proposals(graph) : await calls().reject_graph_proposals(graph);
+  const waiting = of(["link", "entry"]);
+  if (waiting.length) {
+    const report = yes ? await calls().accept_entry_proposals(waiting) : await calls().reject_entry_proposals(waiting);
     decided += report.accepted + report.rejected;
   }
   const blueprints = of(["blueprint", "blueprint_change"]);

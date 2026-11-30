@@ -1,5 +1,5 @@
 // The Inbox: everything across CODEX that waits on the user, newest first: the changes conversations and jobs proposed,
-// with their evidence, and those background maintenance proposed; the graph's proposed links and entities; proposed
+// with their evidence, and those background maintenance proposed; the entries and links proposed by a program or a rule; proposed
 // blueprints and changes to them; the interests the assistant proposed; the background runs that ended in an error or
 // at a limit; and the daily digest of background work. It only reads; deciding stays with each feature's page-only calls.
 
@@ -13,7 +13,7 @@ import { blueprints_feature } from "../blueprints/store.ts";
 import { conversation_route } from "../conversations/model.ts";
 import { summaries_of } from "../conversations/records.ts";
 import { define_feature, drizzle_of } from "../feature.ts";
-import { list_graph_proposals } from "../graph/reading.ts";
+import { list_entry_proposals } from "../entries/reading.ts";
 import { parse_target, target_text, type GuidanceProposal } from "../guidance/model.ts";
 import { current_guidance } from "../guidance/store.ts";
 import { list_interest_rows } from "../interests/records.ts";
@@ -29,7 +29,6 @@ import type { InboxEntry } from "./model.ts";
 function maker(row: { made_by: string; engine: string; model: string; rule?: string }): string {
   if (row.made_by === "engine") return ["the assistant", [row.engine, row.model].filter(Boolean).join(" · ")].filter(Boolean).join(", ");
   if (row.made_by === "program") return "a program";
-  if (row.made_by === "similarity") return "similarity of meaning";
   if (row.made_by === "rule") return `the rule ${row.rule ?? ""}`.trim();
   return "you";
 }
@@ -67,18 +66,20 @@ function list_inbox(database: SqlDatabase): InboxEntry[] {
 
   for (const proposal of list_proposals_of(database, null, "waiting")) {
     conversation_ids.add(proposal.conversation_id);
-    // One in background maintenance's own conversation was proposed by it, about the graph.
+    // One in background maintenance's own conversation was proposed by it.
     const by_maintenance = proposal.conversation_id === maintenance_conversation_id;
     entries.push({ key: `change:${proposal.id}`, kind: "change", id: proposal.id, title: proposal.summary, detail: reason_words[proposal.reason], made_by: by_maintenance ? "background maintenance" : proposal.evidence.proposed_by ? maker({ made_by: "engine", ...proposal.evidence.proposed_by }) : "the assistant", created_at: proposal.created_at, conversation_id: proposal.conversation_id, conversation_title: "", job_title: job_conversations.get(proposal.conversation_id) ?? "", route: conversation_route(proposal.conversation_id), proposal, ...with_guidance(guidance_proposal(database, proposal)) });
   }
 
-  const graph = list_graph_proposals(database);
-  for (const link of graph.links) {
-    const words = `${link.from_node.label} ${link.type.replace("_", " ")}${link.label ? ` (${link.label})` : ""} ${link.to_node.label}`;
+  // What a program or a rule proposed among the entries; an engine's changes wait as changes above.
+  const waiting = list_entry_proposals(database);
+  for (const link of waiting.links) {
+    const words = `${link.from_entry.title} ${link.type.replace("_", " ")}${link.label ? ` (${link.label})` : ""} ${link.to_entry.title}`;
     entries.push({ key: `link:${link.id}`, kind: "link", id: link.id, title: `Link: ${words}`, detail: link.evidence.excerpt ? `“${link.evidence.excerpt}”` : "", made_by: maker(link), created_at: link.recorded_at, conversation_id: "", conversation_title: "", job_title: "", route: `#/graph/${encodeURIComponent(link.from)}`, link });
   }
-  for (const entity of graph.entities) {
-    entries.push({ key: `entity:${entity.id}`, kind: "entity", id: entity.id, title: `New ${entity.kind}: ${entity.name}`, detail: entity.evidence.excerpt ? `“${entity.evidence.excerpt}”` : "", made_by: maker(entity), created_at: entity.created_at, conversation_id: "", conversation_title: "", job_title: "", route: `#/graph/${encodeURIComponent(`entity:${entity.id}`)}`, entity });
+  for (const entry of waiting.entries) {
+    const what = typeof entry.attributes.kind === "string" ? entry.attributes.kind : entry.type;
+    entries.push({ key: `entry:${entry.id}`, kind: "entry", id: entry.id, title: `New ${what}: ${entry.title}`, detail: entry.evidence.excerpt ? `“${entry.evidence.excerpt}”` : "", made_by: maker(entry), created_at: entry.created_at, conversation_id: "", conversation_title: "", job_title: "", route: `#/graph/${encodeURIComponent(entry.id)}`, entry });
   }
 
   for (const blueprint of blueprints_feature.methods.list_blueprint_proposals(database, null)) {
@@ -130,7 +131,7 @@ export const inbox_feature = define_feature({
   api: {
     list_inbox: {
       description:
-        "Lists everything that waits for the user, newest first: changes the assistant proposed in conversations and background jobs, with their evidence, a change to the user's guidance with the text as it reads now and as it would; proposed links and entities of the graph; proposed blueprints and changes to them; interests the assistant proposed to research, each accepted only after reading its exact topic; background runs that ended in an error or at a limit; and the daily digest of what background maintenance did. Each names what it is, who made it and where it opens.",
+        "Lists everything that waits for the user, newest first: changes the assistant proposed in conversations and background jobs, with their evidence, a change to the user's guidance with the text as it reads now and as it would; entries and links between them that a program or a rule proposed; proposed blueprints and changes to them; interests the assistant proposed to research, each accepted only after reading its exact topic; background runs that ended in an error or at a limit; and the daily digest of what background maintenance did. Each names what it is, who made it and where it opens.",
       params: [],
     },
     get_inbox_count: { description: "Counts what waits for the user in the Inbox.", params: [] },

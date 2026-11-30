@@ -8,8 +8,6 @@ where it takes effect; the Guidance page, a context's page and Plugins are porta
 **Code:** `src/shared/guidance/` (`model.ts`, `history.ts`), `src/shared/policy/policy.ts`, `summaries.ts`,
 `src/shared/prompts/prompts.json`, `src/web/guidance/GuidancePage.tsx`. Built 2026-11-30.
 
-![Guidance](../../diagrams/architecture/guidance-1.png)
-
 ## Targets
 
 A target names each piece (`parse_target` in `model.ts`).
@@ -18,7 +16,7 @@ A target names each piece (`parse_target` in `model.ts`).
 | ------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `global`          | Global's `notes`                                                                      | every conversation's instructions, cut past 1,500 characters                                                                                            |
 | `context:<id>`    | that context's `notes`                                                                | its conversations' instructions, cut the same way                                                                                                       |
-| `linking`         | the synced, user-only setting `linking_guidance` (Markdown, at most 4,000 characters) | the graph's specialist and Suggest links, foreground and background, whole; a run's own instructions shortened to 300 characters, as plugin guidance is |
+| `linking`         | the synced, user-only setting `linking_guidance` (Markdown, at most 4,000 characters) | the graph's specialist whole; a run's own instructions shortened to 300 characters, as plugin guidance is |
 | `plugin:<source>` | `plugin_guidance` by source (a collector's id, or `tool:` and a tool plugin's key)  | that app's or plugin's specialist whole, the run shortened ([Specialists](specialists.md))                                                                 |
 
 - Linking guidance is a setting of its own rather than a reserved key in `plugin_guidance`. That setting is keyed by

@@ -13,6 +13,7 @@ import { symmetric_entry_link_types, type EntryChanges, type EntryDecisionReport
 import {
   attributes_json,
   attributes_of,
+  parse_attributes,
   checked_body,
   checked_link_type,
   checked_moment,
@@ -31,8 +32,8 @@ import {
   type EntryLinkRow,
   type EntryRow,
 } from "./records.ts";
-import { entries, entry_links, entry_references } from "./schema.ts";
-import { checked_attributes, entry_type, guard_own_calls } from "./types.ts";
+import { entries, entry_decisions, entry_links, entry_references } from "./schema.ts";
+import { checked_attributes, entry_type, guard_own_calls, identity_of, type EntryType } from "./types.ts";
 
 // ── Who decides ──────────────────────────────────────────────────────────────
 
@@ -63,15 +64,38 @@ function with_maker_sources(row: EntryRow, maker: EntryMakerInput | undefined): 
 
 // ── Entries ──────────────────────────────────────────────────────────────────
 
-// The entries of a type with this title, of any status.
-function same_entries(database: SqlDatabase, type: string, title: string): EntryRow[] {
-  const key = title_key(title);
+// The entries of a type that are the same thing as the one given, of any status: those of its group sharing a name with
+// it, which without a type's own identity is the same title.
+function same_entries(database: SqlDatabase, type: EntryType, entry: { title: string; attributes: Record<string, unknown> }): EntryRow[] {
+  const given = identity_of(type, entry);
+  const names = new Set(given.names);
   return drizzle_of(database)
     .select()
     .from(entries)
-    .where(eq(entries.type, type))
+    .where(eq(entries.type, type.name))
     .all()
-    .filter((row) => title_key(row.title) === key);
+    .filter((row) => {
+      const other = identity_of(type, { title: row.title, attributes: parse_attributes(row.attributes) });
+      return other.group === given.group && other.names.some((name) => names.has(name));
+    });
+}
+
+// Another entry in use of the type and group under this title, which a change may not give a second.
+function title_taken(database: SqlDatabase, type: EntryType, title: string, attributes: Record<string, unknown>, id: string): EntryRow | undefined {
+  const group = identity_of(type, { title, attributes }).group;
+  return drizzle_of(database)
+    .select()
+    .from(entries)
+    .where(eq(entries.type, type.name))
+    .all()
+    .find(
+      (row) =>
+        row.id !== id &&
+        row.status === "accepted" &&
+        row.retired_at === "" &&
+        title_key(row.title) === title_key(title) &&
+        identity_of(type, { title: row.title, attributes: parse_attributes(row.attributes) }).group === group,
+    );
 }
 
 export interface NewEntry {
@@ -171,19 +195,22 @@ export function ensure_fixed_entry(database: SqlDatabase, entry: { id: string; t
 
 // The user's own entry, accepted at once, and one proposed or once rejected of that type and title is accepted instead;
 // an engine's is applied as its own; a program's is proposed, one already waiting given back and one the user rejected
-// refused.
+// refused. For a type with an identity of its own, such as an entity, one in use already known by a name it goes by is
+// given back to an engine or a program instead of a second.
 export function add_entry(database: SqlDatabase, type: string, title: string, body = "", attributes: Record<string, unknown> = {}, evidence: EntryEvidenceInput | null = null, maker?: EntryMakerInput): string {
   const kind = entry_type(type);
   guard_own_calls(kind.name, "add_entry");
   const checked = { title: checked_title(title), body: checked_body(body), attributes: checked_attributes(kind, attributes) };
-  const same = same_entries(database, kind.name, checked.title);
+  const same = same_entries(database, kind, checked);
   const in_use = same.find((row) => row.status === "accepted" && row.retired_at === "");
+  const made = made_now(maker);
+  if (in_use && kind.identity && made.made_by !== "user") return in_use.id;
   if (in_use) throw new Error(`There is already a ${kind.name} entry titled “${in_use.title}” (${in_use.id}); change that one instead.`);
   const proposed = same.find((row) => row.status === "proposed");
   const rejected = same.find((row) => row.status === "rejected");
-  const made = made_now(maker);
   if (made.made_by === "user" && (proposed ?? rejected)) {
     const earlier = (proposed ?? rejected)!;
+    record_decision(database, "entry", earlier, "accepted");
     const at = now();
     drizzle_of(database)
       .update(entries)
@@ -206,11 +233,7 @@ export function change_entry(database: SqlDatabase, id: string, changes: EntryCh
   guard_program(row, "an entry");
   const given = changes && typeof changes === "object" ? changes : {};
   const set: Partial<typeof entries.$inferInsert> = {};
-  if (given.title !== undefined) {
-    set.title = checked_title(given.title);
-    const clash = same_entries(database, row.type, set.title).find((each) => each.id !== row.id && each.status === "accepted" && each.retired_at === "");
-    if (clash) throw new Error(`There is already a ${row.type} entry titled “${clash.title}” (${clash.id}).`);
-  }
+  if (given.title !== undefined) set.title = checked_title(given.title);
   if (given.body !== undefined) set.body = checked_body(given.body);
   // Attributes are set key by key, a key given as null removed, and what results is checked whole against the type.
   let attributes: Record<string, unknown> | null = null;
@@ -222,6 +245,11 @@ export function change_entry(database: SqlDatabase, id: string, changes: EntryCh
       else merged[key] = value;
     }
     attributes = checked_attributes(entry_type(row.type), merged);
+  }
+  // A new title, or attributes moving it to another group, such as an entity's kind, may not clash with one in use.
+  if (set.title !== undefined || attributes !== null) {
+    const clash = title_taken(database, entry_type(row.type), set.title ?? row.title, attributes ?? parse_attributes(row.attributes), row.id);
+    if (clash) throw new Error(`There is already a ${row.type} entry titled “${clash.title}” (${clash.id}).`);
   }
   if (Object.keys(set).length === 0 && attributes === null) return;
   drizzle_of(database)
@@ -277,7 +305,20 @@ function set_link_status(database: SqlDatabase, id: string, status: EntryStatus)
 
 // Entries at the ends of a link the user accepts or makes are the user's too.
 function accept_end_entries(database: SqlDatabase, ids: string[]): void {
-  for (const id of ids) if (entry_row(database, id).status === "proposed") set_entry_status(database, id, "accepted");
+  for (const id of ids) {
+    const row = entry_row(database, id);
+    if (row.status !== "proposed") continue;
+    set_entry_status(database, id, "accepted");
+    record_decision(database, "entry", row, "accepted");
+  }
+}
+
+// Notes how the user decided a proposal, by who made it: kept when the entry or link goes, the signal later work learns from.
+function record_decision(database: SqlDatabase, target: "entry" | "link", row: Pick<EntryRow | EntryLinkRow, "id" | "made_by" | "rule" | "engine" | "model">, decision: "accepted" | "rejected"): void {
+  drizzle_of(database)
+    .insert(entry_decisions)
+    .values({ id: new_id(), target, target_id: row.id, made_by: row.made_by, rule: row.rule, engine: row.engine, model: row.model, decision, decided_at: now() })
+    .run();
 }
 
 // The user's own link, accepted at once, and one proposed or once rejected between the same entries is accepted
@@ -299,6 +340,7 @@ export function link_entries(database: SqlDatabase, from: string, to: string, ty
     const earlier = proposed ?? rejected;
     if (earlier) {
       set_link_status(database, earlier.id, "accepted");
+      record_decision(database, "link", earlier, "accepted");
       if (trimmed) drizzle_of(database).update(entry_links).set({ label: trimmed }).where(eq(entry_links.id, earlier.id)).run();
       return earlier.id;
     }
@@ -337,6 +379,20 @@ export function unlink_entries(database: SqlDatabase, id: string, until = ""): v
   const when = checked_moment(until, "When it stopped being true") || now();
   if (row.valid_from && when < row.valid_from) throw new Error("A link cannot stop being true before it became true.");
   drizzle_of(database).update(entry_links).set({ valid_until: when }).where(eq(entry_links.id, row.id)).run();
+}
+
+// The user's own link goes, and so does a program's own while it waits; one another maker made is kept as rejected,
+// so it is never made or proposed again. Removing a same_as link undoes a join.
+export function remove_entry_link(database: SqlDatabase, id: string): void {
+  const row = link_row(database, id);
+  guard_program(row, "a link");
+  if (row.made_by === "user" || current_caller() === "program") {
+    drizzle_of(database).delete(entry_links).where(eq(entry_links.id, row.id)).run();
+    return;
+  }
+  if (row.status === "rejected") return;
+  set_link_status(database, row.id, "rejected");
+  record_decision(database, "link", row, "rejected");
 }
 
 // ── References ───────────────────────────────────────────────────────────────
@@ -387,14 +443,17 @@ export function decide_entries(database: SqlDatabase, ids: string[], decision: "
     const link = entry ? undefined : db.select().from(entry_links).where(eq(entry_links.id, id)).get();
     if (entry?.status === "proposed") {
       set_entry_status(database, id, decision);
+      record_decision(database, "entry", entry, decision);
       if (decision === "rejected") {
         for (const row of links_touching(database, [id]).filter((each) => each.status === "proposed")) {
           set_link_status(database, row.id, "rejected");
+          record_decision(database, "link", row, "rejected");
           report.rejected += 1;
         }
       }
     } else if (link?.status === "proposed") {
       set_link_status(database, id, decision);
+      record_decision(database, "link", link, decision);
       if (decision === "accepted") accept_end_entries(database, [link.from_id, link.to_id]);
     } else {
       report.skipped.push(id);

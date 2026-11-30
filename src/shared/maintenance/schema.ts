@@ -27,12 +27,4 @@ export const maintenance_checks = sqliteTable(
   (table) => [primaryKey({ columns: [table.job, table.device] })],
 );
 
-// What each context held when Suggest links last ran on it in the background, and the conversation it ran in.
-export const maintenance_contexts = sqliteTable("maintenance_contexts", {
-  context_id: text().primaryKey(),
-  context_mark: text().notNull(),
-  conversation_id: text().notNull().default(""),
-  suggested_at: text().notNull(),
-});
-
-export const maintenance_tables = [maintenance_checks, maintenance_contexts];
+export const maintenance_tables = [maintenance_checks];

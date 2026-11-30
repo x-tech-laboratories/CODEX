@@ -7,9 +7,9 @@ import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { contexts } from "../contexts/tree.ts";
 import { drizzle_of } from "../feature.ts";
-import type { Entry, EntryDetail, EntryFilter, EntryProposals, EntryTypeInfo, ProposedEntryLink } from "./model.ts";
+import type { Entry, EntryDecisionCount, EntryDetail, EntryFilter, EntryMaker, EntryProposals, EntryTypeInfo, ProposedEntryLink } from "./model.ts";
 import { as_entries, as_link, as_reference, checked_status, ends_of, entry_row, links_touching } from "./records.ts";
-import { entries, entry_links, entry_references } from "./schema.ts";
+import { entries, entry_decisions, entry_links, entry_references } from "./schema.ts";
 import { entry_type, entry_types, type_info } from "./types.ts";
 
 // ── Types ────────────────────────────────────────────────────────────────────
@@ -139,4 +139,19 @@ export function list_entry_proposals(database: SqlDatabase, type: string | null 
     links: waiting_links.filter((link) => page.has(link.id)),
     left: Math.max(0, all.length - start - size),
   };
+}
+
+// ── Decisions ────────────────────────────────────────────────────────────────
+
+// How many proposals the user accepted and rejected, by who made them: the rule, or the engine and model.
+export function list_entry_decision_counts(database: SqlDatabase): EntryDecisionCount[] {
+  const counts = new Map<string, EntryDecisionCount>();
+  for (const row of drizzle_of(database).select().from(entry_decisions).all()) {
+    const key = JSON.stringify([row.made_by, row.rule, row.engine, row.model]);
+    const count = counts.get(key) ?? { made_by: row.made_by as EntryMaker, rule: row.rule, engine: row.engine, model: row.model, accepted: 0, rejected: 0 };
+    if (row.decision === "accepted") count.accepted += 1;
+    else if (row.decision === "rejected") count.rejected += 1;
+    counts.set(key, count);
+  }
+  return [...counts.values()].sort((first, second) => first.made_by.localeCompare(second.made_by) || first.engine.localeCompare(second.engine) || first.model.localeCompare(second.model) || first.rule.localeCompare(second.rule));
 }

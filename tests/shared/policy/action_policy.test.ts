@@ -51,7 +51,6 @@ describe("the levels", () => {
     // The calls an engine is offered, the entries' once per entry type, then the one only background maintenance makes.
     expect(policy.map((entry) => entry.method)).toEqual(leveled_calls());
     expect(policy.filter((entry) => split_key(entry.method).type === "memory").map((entry) => entry.method)).toContain("add_entry:memory");
-    expect(policy.at(-1)).toMatchObject({ method: "close_graph_link", description: expect.stringMatching(/^Background maintenance: /) });
     expect(new Set(policy.map((entry) => entry.level))).toEqual(new Set(["proposal"]));
     expect(policy.find((entry) => entry.method === "remove_context")).toMatchObject({ destructive: true, description: expect.stringContaining("Deletes a context") });
     expect(policy.some((entry) => entry.method.startsWith("get_") || entry.method.startsWith("list_"))).toBe(false);
@@ -110,7 +109,6 @@ const allowed_tools = [
   "get_entry",
   "get_guidance",
   "get_item",
-  "get_node_links",
   "get_source_content",
   "get_source_item",
   "link_entries",
@@ -122,7 +120,6 @@ const allowed_tools = [
   "list_entry_proposals",
   "list_entry_types",
   "list_feed_group_news",
-  "list_graph_proposals",
   "list_guidance",
   "list_interests",
   "list_jobs",
@@ -130,13 +127,9 @@ const allowed_tools = [
   "move_item",
   "propose_blueprint",
   "propose_blueprint_change",
-  "propose_entity",
   "propose_interest",
-  "propose_link",
-  "propose_link_drop",
   "read_tool_result",
   "refresh_items",
-  "reject_graph_proposals",
   "remove_context",
   "remove_entry",
   "remove_entry_reference",
@@ -162,32 +155,31 @@ const allowed_tools = [
 // The core set a model with a small context is offered, written out the same way.
 const allowed_core_tools = [
   "add_context",
+  "add_entry",
   "add_item",
   "add_item_to_contexts",
   "get_blueprint",
   "get_context",
+  "get_entry",
   "get_item",
-  "get_node_links",
   "get_source_item",
+  "link_entries",
   "list_contexts",
-  "list_graph_proposals",
   "move_item",
   "propose_blueprint",
   "propose_blueprint_change",
-  "propose_entity",
   "propose_interest",
-  "propose_link",
-  "propose_link_drop",
   "read_tool_result",
-  "reject_graph_proposals",
   "remove_item",
   "rename_context",
   "search_collector",
+  "search_entries",
   "search_index",
   "set_context_notes",
   "set_guidance",
   "set_item_note",
   "set_mood",
+  "unlink_entries",
 ];
 
 describe("a run's tools", () => {
@@ -197,7 +189,7 @@ describe("a run's tools", () => {
     expect(tools.definitions.map((tool) => tool.name).sort()).toEqual(allowed_tools);
     expect(tools.core!.map((tool) => tool.name).sort()).toEqual(allowed_core_tools);
     for (const name of allowed_core_tools) expect(allowed_tools).toContain(name);
-    for (const never of ["set_setting", "get_settings", "set_action_level", "resolve_proposal", "set_source_mark", "accept_graph_proposals", "add_graph_link", "remove_entity", "suggest_links", "accept_blueprint_proposals", "reject_blueprint_proposals", "add_blueprint", "change_blueprint", "retire_blueprint", "restore_blueprint", "place_blueprint", "remove_blueprint", "save_as_blueprint", "list_blueprint_proposals", "set_job_on", "run_job_now", "set_background_device", "set_maintenance_job", "list_maintenance_jobs", "close_graph_link", "dismiss_job_runs", "list_inbox", "get_inbox_count", "get_background_state", "rebuild_index", "import_contexts", "send_message", "list_conversations", "get_conversation", "rename_conversation", "delete_conversation", "set_conversation_task_list", "stop_reply", "list_plugin_tools", "set_tool_plugin_mark", "set_plugin_tool_offer", "set_plugin_tool_level", "list_mcp_servers", "add_mcp_server", "change_mcp_server", "refresh_mcp_server", "remove_mcp_server"]) {
+    for (const never of ["set_setting", "get_settings", "set_action_level", "resolve_proposal", "set_source_mark", "accept_entry_proposals", "reject_entry_proposals", "remove_entry_link", "join_entities", "get_graph", "get_node_links", "suggest_links", "accept_blueprint_proposals", "reject_blueprint_proposals", "add_blueprint", "change_blueprint", "retire_blueprint", "restore_blueprint", "place_blueprint", "remove_blueprint", "save_as_blueprint", "list_blueprint_proposals", "set_job_on", "run_job_now", "set_background_device", "set_maintenance_job", "list_maintenance_jobs", "dismiss_job_runs", "list_inbox", "get_inbox_count", "get_background_state", "rebuild_index", "import_contexts", "send_message", "list_conversations", "get_conversation", "rename_conversation", "delete_conversation", "set_conversation_task_list", "stop_reply", "list_plugin_tools", "set_tool_plugin_mark", "set_plugin_tool_offer", "set_plugin_tool_level", "list_mcp_servers", "add_mcp_server", "change_mcp_server", "refresh_mcp_server", "remove_mcp_server"]) {
       expect(allowed_tools).not.toContain(never);
     }
   });

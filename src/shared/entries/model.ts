@@ -175,6 +175,16 @@ export interface EntryDecisionReport {
   skipped: string[];
 }
 
+// How the user decided the proposals of one maker, the signal later work learns from.
+export interface EntryDecisionCount {
+  made_by: EntryMaker;
+  rule: string;
+  engine: string;
+  model: string;
+  accepted: number;
+  rejected: number;
+}
+
 // A registered type as other programs read it: its name, what it is for, and its attributes as JSON Schema.
 export interface EntryTypeInfo {
   name: string;

@@ -15,7 +15,6 @@ import { toast } from "@x-tech-laboratories/x-app/web/react/toasts";
 
 import { global_context_id, type ContextDetail, type ContextSummary, type ContextView as ViewName } from "../../shared/contexts/model.ts";
 import { guidance_route, notes_target } from "../../shared/guidance/model.ts";
-import { open_conversation } from "../assistant/selection.ts";
 import { attempt, calls, succeeds, use_data } from "../api.ts";
 import { GraphPanel } from "../graph/GraphPanel.tsx";
 import { ContextJobs } from "../jobs/JobsPage.tsx";
@@ -24,7 +23,7 @@ import { context_href, context_menu } from "./actions.tsx";
 import { add_item_dialog } from "./AddItemDialog.tsx";
 import { follow_dialog, report_text } from "./FeedDialogs.tsx";
 import { look_of } from "./kinds.tsx";
-import { ItemRow, LinkCounts } from "./ContextItems.tsx";
+import { ItemRow } from "./ContextItems.tsx";
 import { ItemCards, KindCards, group_by_kind } from "./ContextCards.tsx";
 
 // ── Notes ────────────────────────────────────────────────────────────────────
@@ -107,12 +106,6 @@ function GroupNews({ context }: { context: ContextDetail }) {
   );
 }
 
-// Starts a conversation asking the assistant to propose links, and opens the pane on it.
-async function suggest_links(context_id: string): Promise<void> {
-  const started = await attempt(() => calls().suggest_links(context_id));
-  if (started) open_conversation(started.conversation_id, [context_id], context_id);
-}
-
 async function refresh(context_id: string): Promise<void> {
   const report = await attempt(() => calls().refresh_items(context_id));
   if (!report) return;
@@ -122,7 +115,6 @@ async function refresh(context_id: string): Promise<void> {
 }
 
 function Page({ context, all }: { context: ContextDetail; all: ContextSummary[] }) {
-  const counts = use_data((api) => api.list_link_counts(context.id), [context.id]);
   const summary = all.find((each) => each.id === context.id) ?? { ...context };
   const go_home = () => (window.location.hash = "/overview");
   return (
@@ -148,9 +140,6 @@ function Page({ context, all }: { context: ContextDetail; all: ContextSummary[] 
             </button>
             <button type="button" onClick={() => follow_dialog(context.id, context.name, context.feeds)} title="Gather what a tag or project in another app holds">
               Follow…
-            </button>
-            <button type="button" onClick={() => void suggest_links(context.id)} title="Ask the assistant to read these items and propose people, topics and links">
-              Suggest links
             </button>
             <button type="button" onClick={() => void refresh(context.id)} title="Ask each app what became of these items">
               <Icon icon={RefreshIcon} /> Refresh
@@ -188,7 +177,6 @@ function Page({ context, all }: { context: ContextDetail; all: ContextSummary[] 
         <Notes key={context.id} context={context} />
       </Section>
       <ContextJobs context_id={context.id} />
-      <LinkCounts.Provider value={counts.data ?? {}}>
       {context.view === "graph" && <GraphPanel key={context.id} context_id={context.id} label={`Graph of ${context.name}`} />}
       {context.view !== "graph" && context.items.length === 0 && <Empty title="Nothing here yet" hint="Add tasks, notes, files, emails and links from the apps that keep them, or start a conversation in the Assistant pane." />}
       {context.view === "cards" && context.items.length > 0 && <ItemCards context={context} />}
@@ -202,7 +190,6 @@ function Page({ context, all }: { context: ContextDetail; all: ContextSummary[] 
           </ul>
         </Section>
       ))}
-      </LinkCounts.Provider>
     </>
   );
 }

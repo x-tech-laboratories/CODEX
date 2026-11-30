@@ -146,7 +146,7 @@ function BackgroundRows() {
       </SettingRow>
       <SettingRow
         label="Device that does it"
-        hint={`Only this device asks your apps what changed, keeps the graph tidy, suggests links, writes the digest and runs the assistant's jobs; the others do none of it. Every device keeps its own search index. ${chosen ? "" : "No device is chosen yet. "}This page talks to ${here}.`}
+        hint={`Only this device asks your apps what changed, keeps the graph tidy, researches interests, writes the digest and runs the assistant's jobs; the others do none of it. Every device keeps its own search index. ${chosen ? "" : "No device is chosen yet. "}This page talks to ${here}.`}
       >
         {now.devices.length === 0 ? (
           <span className="muted small">No desktop app or server has started yet.</span>
@@ -165,7 +165,7 @@ function BackgroundRows() {
       </SettingRow>
       <SettingRow
         label="Background work may use a hosted engine"
-        hint="Off, background work uses only an engine on this computer or your own network, and Suggest links waits, saying why, when there is none. On, the per-source marks and the log of what hosted engines were sent still apply."
+        hint="Off, background work uses only an engine on this computer or your own network, and research waits, saying why, when there is none. On, the per-source marks and the log of what hosted engines were sent still apply."
         as_label
       >
         <Switch label="Background work may use a hosted engine" checked={now.hosted_allowed} on_change={(on) => void succeeds(() => set_setting(background_settings.hosted, on))} />

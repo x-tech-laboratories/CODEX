@@ -1,5 +1,5 @@
-// The Graph page: the whole graph, with a search box that finds and centres a node, opened on a node when a link
-// count asked for one, such as "#/graph/item:x-tasks:t1".
+// The Graph page: every entry CODEX keeps and how they link, with a search box that finds and centres one, opened on
+// an entry when a link names it, such as "#/graph/<entry id>".
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
@@ -9,15 +9,15 @@ import { GraphPanel } from "./GraphPanel.tsx";
 
 // ── Page ─────────────────────────────────────────────────────────────────────
 
-export function graph_href(node_key: string): string {
-  return `#/graph/${encodeURIComponent(node_key)}`;
+export function graph_href(entry_id: string): string {
+  return `#/graph/${encodeURIComponent(entry_id)}`;
 }
 
 export function GraphPage({ focus = null }: { focus?: string | null }) {
   return (
     <>
-      <PageHeading title="Graph" subtitle="Everything CODEX holds, the people, places and topics in it, and how they link" />
-      <GraphPanel context_id={null} focus={focus} with_search label="The whole graph" />
+      <PageHeading title="Graph" subtitle="What CODEX remembers: its contexts, memories, people, places and topics, and how they link" />
+      <GraphPanel context_id={null} focus={focus} with_search label="Every entry" />
     </>
   );
 }

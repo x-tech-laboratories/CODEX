@@ -47,7 +47,7 @@ describe("the item calls", () => {
     const blueprint = calls.add_blueprint("Weekly review", "When the user asks for the weekly review.", "1. List open tasks.", null);
     const talk = add_conversation_record(database, kitchen);
     say(database, talk, "user", "A secret message.", "2026-11-20T10:00:00.000Z");
-    const entity = calls.add_entity("person", "Ada");
+    const entity = calls.add_entry("entity", "Ada", "", { kind: "person" });
 
     const ids = [`context:${kitchen}`, `context:${empty}`, `blueprint:${blueprint}`, `conversation:${talk}`, `entity:${entity}`, "context:gone", "nonsense"];
     const texts = await calls.get_item_texts(ids);
@@ -67,7 +67,7 @@ describe("the item calls", () => {
     const talk = add_conversation_record(database, kitchen);
     say(database, talk, "user", "Which garden tiles last longest?\nAnd a secret second line.", "2026-11-20T10:00:00.000Z");
     say(database, talk, "assistant", "Porcelain ones, private words.", "2026-11-20T10:00:05.000Z");
-    const entity = calls.add_entity("place", "Garden centre", ["Plant shop"]);
+    const entity = calls.add_entry("entity", "Garden centre", "", { kind: "place", other_names: ["Plant shop"] });
 
     const found = await calls.search_items("garden");
     expect(found.map((item) => item.id)).toEqual([`context:${garden}`, `conversation:${talk}`, `entity:${entity}`, `context:${kitchen}`]);
@@ -98,7 +98,7 @@ describe("the item calls", () => {
     const child = calls.add_context("Garden", home);
     calls.set_context_archived(child, true);
     const talk = add_conversation_record(database, null);
-    const entity = calls.add_entity("person", "Ada");
+    const entity = calls.add_entry("entity", "Ada", "", { kind: "person" });
     const got = await calls.get_items([`entity:${entity}`, `context:${child}`, `conversation:${talk}`, "context:nope", "x-tasks:t1", "nonsense", "context:"]);
     expect(got.map((item) => item.id)).toEqual([`entity:${entity}`, `context:${child}`, `conversation:${talk}`]);
     expect(got[1]).toMatchObject({ status: "archived", detail: { parent: `context:${home}`, items: "0" } });
@@ -111,7 +111,7 @@ describe("the item calls", () => {
     vi.setSystemTime(new Date("2026-11-20T09:00:00.000Z"));
     const { database, calls } = store();
     const home = calls.add_context("Home");
-    const entity = calls.add_entity("topic", "Boilers");
+    const entity = calls.add_entry("entity", "Boilers", "", { kind: "topic" });
     const talk = add_conversation_record(database, home);
 
     const first = await calls.list_item_changes();
@@ -132,7 +132,7 @@ describe("the item calls", () => {
 
     vi.setSystemTime(new Date("2026-11-20T11:00:00.000Z"));
     calls.delete_conversation(talk);
-    calls.remove_entity(entity);
+    calls.remove_entry(entity);
     const third = await calls.list_item_changes(second.at(-1)!.changed_at);
     expect(third.map((change) => [change.id, change.kind, change.is_deleted]).sort()).toEqual(
       [
@@ -158,8 +158,8 @@ describe("the item calls", () => {
 
 describe("an entity's link", () => {
   it("opens the Graph page on the entity", () => {
-    expect(route_of_link("codex://entity/e1")).toBe(`#/graph/${encodeURIComponent("entity:e1")}`);
-    expect(route_of_link("codex://entity/e1/")).toBe(`#/graph/${encodeURIComponent("entity:e1")}`);
+    expect(route_of_link("codex://entity/e1")).toBe(`#/graph/${encodeURIComponent("e1")}`);
+    expect(route_of_link("codex://entity/e1/")).toBe(`#/graph/${encodeURIComponent("e1")}`);
     expect(route_of_link("codex://conversation/c1")).toBe("#/conversation/c1");
   });
 });

@@ -20,7 +20,7 @@ Each step is a pull request that leaves the app working.
 | ---- | ---------------------------------------------------------------------------------------------------------------------------- | --------------------- |
 | 1    | The `entries` feature: the three tables, the type registry, the calls, History, sync, the policy levels                     | built 2026-11-30      |
 | 2    | `context` as an entry, so every later type can belong to one                                                               | built 2026-11-30      |
-| 3    | `entity` and links on entries; the graph views read entries; item nodes, rule and similarity links and Suggest links removed | not started           |
+| 3    | `entity` and links on entries; the graph views read entries; item nodes, rule and similarity links and Suggest links removed | built 2026-11-30      |
 | 4    | `memory` with references, the reference and restatement checks, and recall widened to entries                              | not started           |
 | 5    | `guidance` as entries                                                                                                      | not started           |
 | 6    | `blueprint` as entries, no longer items                                                                                    | not started           |

@@ -155,7 +155,7 @@ History's install gives Global a first version with the id `first_seen:global`, 
 A context keeps its History kind, `context`, rather than the entries' kind `entry`, which leaves contexts out:
 
 - A version holds the context's entry, its attributes but `view` and `card_places`, its memberships and feeds, the
-  entry links and graph links touching it, and its row as `context_tree` reads it (`contexts`), which the History page
+  entry links touching it, and its row as `context_tree` reads it (`contexts`), which the History page
   and the item calls show.
 - Moving a card or switching the view leaves no version.
 - Restoring a version puts back the entry, those attributes, the memberships and feeds, and each link that is gone
@@ -167,7 +167,7 @@ A context keeps its History kind, `context`, rather than the entries' kind `entr
 
 Undo (`policy/undo.ts`) keeps its two kinds, `context` and `entry`: a context change by the assistant is noted and
 undone through the `context` kind as before, parents before what sits inside them, and a context it made is removed
-with `remove_context`. A context's links are left out when undo checks whether it changed since, as a graph link is.
+with `remove_context`. A context's links are left out when undo checks whether it changed since.
 
 ## Export and import
 

@@ -6,7 +6,7 @@
 // ── Imports ──────────────────────────────────────────────────────────────────
 
 import { and, eq, inArray, like, or, sql } from "@x-tech-laboratories/x-app/drizzle";
-import { item_calls, history_item_changes, type DeletedItem, type ItemFields, type ItemMethods, type ItemTextFields, type ItemTextMethods } from "@x-tech-laboratories/x-app/items";
+import { item_calls, history_item_changes, type DeletedItem, type HistoryItemKind, type ItemFields, type ItemMethods, type ItemTextFields, type ItemTextMethods } from "@x-tech-laboratories/x-app/items";
 import { in_transaction, type SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { blueprints } from "../blueprints/schema.ts";
@@ -16,8 +16,9 @@ import { conversation_collector, conversation_item_id, conversation_kind } from 
 import { summaries_of } from "../conversations/records.ts";
 import { conversations } from "../conversations/schema.ts";
 import { define_feature, drizzle_of } from "../feature.ts";
-import { parse_names } from "../graph/records.ts";
-import { graph_entities } from "../graph/schema.ts";
+import { parse_attributes } from "../entries/records.ts";
+import { entries } from "../entries/schema.ts";
+import { entity_type } from "../graph/model.ts";
 import { history_of, type Snapshot } from "../history/store.ts";
 import { link_scheme } from "../links.ts";
 import { migrations } from "./migrations/index.ts";
@@ -91,14 +92,16 @@ function contexts_as_items(database: SqlDatabase, rows: ContextRow[]): ItemField
 
 // ── Entities ─────────────────────────────────────────────────────────────────
 
-type EntityRow = typeof graph_entities.$inferSelect;
+type EntityRow = typeof entries.$inferSelect;
 
+// An entity entry as other apps see it: its title, kind and other names, never its body.
 function entity_fields(row: Record<string, unknown>): Omit<ItemFields, "id" | "kind" | "changed_at"> {
   const id = String(row.id);
-  const other_names = parse_names(String(row.alt_names ?? "[]"));
-  const kind = String(row.kind ?? "other");
+  const attributes = parse_attributes(String(row.attributes ?? "{}"));
+  const other_names = Array.isArray(attributes.other_names) ? attributes.other_names.map(String) : [];
+  const kind = String(attributes.kind ?? "other");
   return {
-    title: String(row.name ?? ""),
+    title: String(row.title ?? ""),
     snippet: other_names.length ? `A ${kind}, also known as ${other_names.join(", ")}.` : `A ${kind}.`,
     link: link_of("entity", id),
     status: String(row.status ?? ""),
@@ -110,7 +113,7 @@ function entities_as_items(database: SqlDatabase, rows: EntityRow[]): ItemFields
   return rows.map((row) => ({
     id: own_item_id("entity", row.id),
     kind: "entity",
-    changed_at: latest_version_at(database, "entity", row.id, row.decided_at || row.created_at),
+    changed_at: latest_version_at(database, "entry", row.id, row.changed_at),
     ...entity_fields(row),
   }));
 }
@@ -235,7 +238,13 @@ function search(database: SqlDatabase, query: string, limit: number): ItemFields
   const db = drizzle_of(database);
   const text_holds = (columns: Parameters<typeof like>[0][]) => and(...words.map((word) => or(...columns.map((column) => like(column, `%${word}%`)))));
   const found_contexts = db.select().from(contexts).where(text_holds([contexts.name, contexts.notes])).all();
-  const found_entities = db.select().from(graph_entities).where(text_holds([graph_entities.name, graph_entities.alt_names])).all();
+  // An entity is found by its title and other names, never its kind or body.
+  const found_entities = db
+    .select()
+    .from(entries)
+    .where(and(eq(entries.type, entity_type), text_holds([entries.title, entries.attributes])))
+    .all()
+    .filter((row) => contains_all(words, [row.title, ...((parse_attributes(row.attributes).other_names as string[] | undefined) ?? [])].join(" ")));
   // A conversation's title may come from its first message, so titles are matched as they read, with the notes on it.
   const conversation_ids = db.select({ id: conversations.id }).from(conversations).all().map((row) => row.id);
   const notes = new Map<string, string>();
@@ -266,7 +275,7 @@ function get(database: SqlDatabase, item_ids: string[]): ItemFields[] {
   const found = [
     ...contexts_as_items(database, wanted.context.length ? db.select().from(contexts).where(inArray(contexts.id, wanted.context)).all() : []),
     ...conversations_as_items(database, wanted.conversation),
-    ...entities_as_items(database, wanted.entity.length ? db.select().from(graph_entities).where(inArray(graph_entities.id, wanted.entity)).all() : []),
+    ...entities_as_items(database, wanted.entity.length ? db.select().from(entries).where(and(eq(entries.type, entity_type), inArray(entries.id, wanted.entity))).all() : []),
     ...blueprints_as_items(database, wanted.blueprint.length ? db.select().from(blueprints).where(inArray(blueprints.id, wanted.blueprint)).all() : []),
   ];
   const by_id = new Map(found.map((item) => [item.id, item]));
@@ -293,6 +302,11 @@ function texts(database: SqlDatabase, item_ids: string[]): ItemTextFields[] {
 
 // ── Changes ──────────────────────────────────────────────────────────────────
 
+// The entries' versions that are of an entity.
+const entity_versions: HistoryItemKind<Snapshot>["history"] = {
+  read_changed_since: (database, since, limit) => history_of("entry").read_changed_since(database, since, limit).filter((version) => version.snapshot.entries?.[0]?.type === entity_type),
+};
+
 // Contexts, entities and blueprints from their versions in History; a context's version counts its memberships.
 const history_changes = (database: SqlDatabase) =>
   history_item_changes<Snapshot>(
@@ -305,9 +319,9 @@ const history_changes = (database: SqlDatabase) =>
       },
       {
         kind: "entity",
-        history: history_of("entity"),
+        history: entity_versions,
         id: (id) => own_item_id("entity", id),
-        item: (snapshot) => entity_fields(snapshot.graph_entities?.[0] ?? {}),
+        item: (snapshot) => entity_fields(snapshot.entries?.[0] ?? {}),
       },
       {
         kind: "blueprint",

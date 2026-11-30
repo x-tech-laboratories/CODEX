@@ -36,14 +36,15 @@ another:
 | `auto`       | run, recorded on the call as made by the engine at auto                                                          |
 | `background` | as auto; the only level at which a background run, with nobody present, makes the change by itself; at any lower level its change waits as a proposal |
 
-A change to entries has a level per entry type, kept under the call and the type, such as `add_entry:memory`
-([Entries](entries.md#the-action-policy)).
+A change to entries has a level per entry type, kept under the call and the type, such as `add_entry:memory` or
+`link_entries:entity` ([Entries](entries.md#the-action-policy)). An entity and its links are written this way too
+([The knowledge graph](the-knowledge-graph.md#who-decides)); the blueprints' and the interests' proposing calls
+(`proposing_calls`) are the only changes that run without a level, since what they make waits for the user anyway.
 
-Two rules override the level:
+Once a run has read outside content, every change it asks for becomes a proposal, whatever its level.
 
-- Once a run has read outside content, every change it asks for becomes a proposal, whatever its level.
-- A drop of a graph link (`propose_link_drop`, under [Engines and the graph](the-knowledge-graph.md#engines-and-the-graph)) is a proposal at
-  every level, with reason `drop`.
+A proposal kept before the graph moved onto the entries may carry the reason `drop`, for a link the assistant asked
+to drop; approving one whose call is no longer offered says so.
 
 ## Approving and rejecting
 
@@ -95,8 +96,7 @@ A proposal keeps its `evidence` (a JSON column):
 - `asked_by`: the user's message that asked for it;
 - the run;
 - each read the run made before proposing, by its tool call's id, with its name and arguments, the sources it carried,
-  and an excerpt of what came back only when every one of those sources is marked for hosted engines (as graph
-  evidence is kept);
+  and an excerpt of what came back only when every one of those sources is marked for hosted engines;
 - `seen`: the sources whose content the run had in front of it, in its instructions or through a read.
 
 The card folds it under "Why, and from what". Its "From" line names only `seen`, and is left out when that is empty.
@@ -114,7 +114,7 @@ its summary. An entry's step says `kind: "entry"`.
 
 A change cannot be undone:
 
-- once a context or entry it touched has changed since (its own rows; a graph link to a context does not count, and a
+- once a context or entry it touched has changed since (its own rows; a link to a context does not count, and a
   version with the same rows, such as one an undo of a later change restored, counts as unchanged);
 - once History has pruned a version it needs;
 - when it touched nothing History keeps, such as a refresh, which the row says instead of offering Undo.

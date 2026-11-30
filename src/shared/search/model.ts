@@ -2,7 +2,7 @@
 
 // ── Search ───────────────────────────────────────────────────────────────────
 
-export type HitKind = "item" | "context" | "message" | "entity";
+export type HitKind = "item" | "context" | "message" | "entry";
 
 // A context something sits in, by id and name.
 export interface HitPlace {
@@ -12,20 +12,19 @@ export interface HitPlace {
 
 export interface SearchHit {
   kind: HitKind;
-  // The item's, context's, message's or entity's id.
+  // The item's, context's, message's or entry's id.
   id: string;
-  // The item's title, the context's name, who wrote the message, or the entity's name.
+  // The item's title, the context's name, who wrote the message, or the entry's title.
   title: string;
   // A short piece of the text around what matched.
   excerpt: string;
   // For an item: its collector, its kind such as "task", and where it opens; for a message, where its conversation
-  // opens; for an entity, its kind such as "person".
+  // opens; for an entry, its type such as "memory" or "entity".
   collector: string;
   item_kind: string;
   uri: string;
   // Where it is: the contexts holding an item, the context a context sits in, the contexts holding the conversation
-  // a message is in (none for Global itself), or the contexts an entity is
-  // linked to, directly or through their items.
+  // a message is in (none for Global itself), or the contexts an entry is part of.
   where: HitPlace[];
   // The conversation a message is in, by id and title, which its uri opens; null for anything else.
   conversation: { id: string; title: string } | null;

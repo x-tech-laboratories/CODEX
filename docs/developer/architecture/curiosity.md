@@ -51,7 +51,7 @@ answers for it from its own row, and `add_item` refuses it.
 | `detail`       | the interest, topic, addresses, date, run, and `sources` holding the Web plugin's source (`finding_source`) |
 
 - `item_sources` gives a finding that source as well as its own. So the context listing in the instructions, the tool
-  results, search documents and graph nodes fence it as the web's text, and keep it from a hosted engine while Web is
+  results and search documents fence it as the web's text, and keep it from a hosted engine while Web is
   unmarked.
 - `save_finding` puts it in the interest's context inside "The assistant's interests", each made when first needed
   (`findings_context`).

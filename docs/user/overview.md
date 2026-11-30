@@ -30,8 +30,9 @@ whatever context you have open, and it only changes what you allow.
   ones leave on their own.
 - **Search.** The first page searches everything kept: titles, your notes and, where it is cheap to read, the items'
   own text. Add an embedding model under **Settings → Index** and it finds by meaning too.
-- **Knowledge graph.** CODEX links what it holds to the people, organisations, topics and places in it. Links it can
-  be sure of are made at once; the rest are proposed and wait for you to accept or reject.
+- **Knowledge graph.** What CODEX remembers, its contexts, memories and the people, organisations, topics and places
+  your items are about, drawn with the links between them. What the assistant adds asks you first unless you allow it;
+  what other programs add is proposed and waits for you to accept or reject.
 - **History.** Every change to a context is kept, and any version can be restored, a deleted context included.
 
 ### Your assistant

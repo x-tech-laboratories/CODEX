@@ -12,9 +12,9 @@ import { id_of, text } from "../api_schemas.ts";
 import { define_feature } from "../feature.ts";
 import { migrations } from "./migrations/index.ts";
 import { entry_link_types, entry_statuses, longest_entry_body, longest_entry_title, longest_reference_note, type EntryDecisionReport } from "./model.ts";
-import { default_entry_limit, get_entry, list_entries, list_entry_proposals, list_entry_types, most_entries, search_entries } from "./reading.ts";
+import { default_entry_limit, get_entry, list_entries, list_entry_decision_counts, list_entry_proposals, list_entry_types, most_entries, search_entries } from "./reading.ts";
 import { entries_map_columns, entries_tables } from "./schema.ts";
-import { add_entry, add_entry_reference, change_entry, decide_entries, link_entries, remove_dangling, remove_entry, remove_entry_reference, restore_entry, retire_entry, unlink_entries } from "./writing.ts";
+import { add_entry, add_entry_reference, change_entry, decide_entries, link_entries, remove_dangling, remove_entry, remove_entry_link, remove_entry_reference, restore_entry, retire_entry, unlink_entries } from "./writing.ts";
 
 // ── Specs ────────────────────────────────────────────────────────────────────
 
@@ -61,6 +61,7 @@ export const entries_feature = define_feature({
     get_entry,
     search_entries,
     list_entry_proposals,
+    list_entry_decision_counts,
     add_entry,
     change_entry,
     retire_entry,
@@ -68,6 +69,7 @@ export const entries_feature = define_feature({
     remove_entry,
     link_entries,
     unlink_entries,
+    remove_entry_link,
     add_entry_reference,
     remove_entry_reference,
     accept_entry_proposals: (database: SqlDatabase, ids: string[]): EntryDecisionReport => decide_entries(database, ids, "accepted"),
@@ -167,6 +169,16 @@ export const entries_feature = define_feature({
         { name: "id", schema: id_of("link") },
         { name: "until", schema: moment_schema("When it stopped being true; now unless given"), optional: true },
       ],
+    },
+    remove_entry_link: {
+      description:
+        "Removes a link between entries. One the user made goes, and so does a token's or an MCP client's own while it waits; one another maker made is kept as rejected, so it is never made or proposed again. Removing a same_as link undoes a join of two entities.",
+      params: [{ name: "id", schema: id_of("link") }],
+      destructive: true,
+    },
+    list_entry_decision_counts: {
+      description: "Lists how many proposed entries and links the user accepted and rejected, by who made them: the rule, or the engine and model.",
+      params: [],
     },
     add_entry_reference: {
       description: `Notes that an entry is about an item kept in another app, such as a task in X-Tasks or a note in Trilium, by the item's id in CODEX, with a few words (at most ${longest_reference_note} characters) on what the item is to the entry; the item need not be in any context. One the entry already references has its words changed instead. Gives back the reference's id.`,

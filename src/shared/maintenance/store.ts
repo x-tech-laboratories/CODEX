@@ -83,7 +83,7 @@ function set_maintenance_job(database: SqlDatabase, key: MaintenanceKey, changes
 const budget_schema = {
   type: "object",
   description:
-    "Only the parts that change: runs_per_day (0 to 288), items_per_run (1 to 10,000), seconds_per_run (5 to 3,600), for suggest and research model_calls_per_day (1 to 500) and tokens_per_day (1,000 to 2,000,000), and for research web_requests_per_run (1 to 50).",
+    "Only the parts that change: runs_per_day (0 to 288), items_per_run (1 to 10,000), seconds_per_run (5 to 3,600), for research model_calls_per_day (1 to 500) and tokens_per_day (1,000 to 2,000,000), and for research web_requests_per_run (1 to 50).",
   properties: {
     runs_per_day: { type: "integer" },
     items_per_run: { type: "integer" },
@@ -109,7 +109,7 @@ export const maintenance_feature = define_feature({
       page_only: true,
       description: "Turns one maintenance job on or off, or changes its budget. Only the user at CODEX's own page can call this; tokens and MCP clients are refused.",
       params: [
-        { name: "key", schema: { type: "string", enum: maintenance_keys, description: "The job: index, embed, rules, similarity, tidy, suggest, research or digest." } },
+        { name: "key", schema: { type: "string", enum: maintenance_keys, description: "The job: refresh, index, embed, tidy, research or digest." } },
         {
           name: "changes",
           schema: { type: "object", properties: { on: { type: "boolean", description: "true to turn it on." }, budget: budget_schema }, description: "What changes; what is left out stays." },

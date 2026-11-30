@@ -1,4 +1,4 @@
-// Written by x-libs-bundle-migrations from the migration folders beside it; run it again after drizzle-kit generate.
+// Written by x-app-bundle-migrations from the migration folders beside it; run it again after drizzle-kit generate.
 
 import type { DrizzleMigration } from "@x-tech-laboratories/x-app/drizzle";
 
@@ -13,6 +13,22 @@ export const migrations: DrizzleMigration[] = [
       "CREATE INDEX `graph_links_by_from` ON `graph_links` (`from_kind`,`from_id`);",
       "CREATE INDEX `graph_links_by_to` ON `graph_links` (`to_kind`,`to_id`);",
       "CREATE INDEX `graph_links_by_status` ON `graph_links` (`status`);"
+    ]
+  },
+  {
+    "name": "20261130192115_drop_old_graph",
+    "statements": [
+      "DROP INDEX `graph_entities_by_status`;",
+      "DROP INDEX `graph_links_by_from`;",
+      "DROP INDEX `graph_links_by_to`;",
+      "DROP INDEX `graph_links_by_status`;",
+      "DROP TABLE `graph_decisions`;",
+      "DROP TABLE `graph_entities`;",
+      "DROP TABLE `graph_links`;",
+      "-- The versions History kept of the old graph's entities and links, whose kinds are gone.\nDROP TABLE IF EXISTS `entity_history_versions`;",
+      "DROP TABLE IF EXISTS `entity_history_versions_pending`;",
+      "DROP TABLE IF EXISTS `link_history_versions`;",
+      "DROP TABLE IF EXISTS `link_history_versions_pending`;"
     ]
   }
 ];

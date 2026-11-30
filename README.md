@@ -36,7 +36,7 @@ such as its workbench and command line, sits in [`legacy/`](legacy/README.md), w
 
 The search on the first page, and the assistant's `search_index` tool, look through a search index CODEX keeps beside
 its data: every item in a context with your notes on it and, where its app can give it cheaply, its text (plain text
-and Markdown files up to 256 KB, an X-Tasks task's notes, a Trilium text or code note), every context's name and notes,
+and Markdown files up to 256 KB, an X-Tasks task's notes, a Trilium text or code note), every context's name and notes, what CODEX remembers (its entries),
 and the conversations. It finds by words at once. To find by meaning too, run an embedding model, such as Ollama's
 (`ollama pull nomic-embed-text`), and under **Settings → Index** pick **OpenAI-compatible embeddings** as the
 embedder; its row holds the endpoint (`http://localhost:11434/v1` unless changed), the model, its dimensions (768 for
@@ -50,7 +50,7 @@ later attempt gets past it; changing the embedder's settings clears it and is tr
 
 A document counts as found by meaning only when it stands out from how near everything else is to the same search,
 since every model rates unrelated text somewhat near and each on its own scale: a search whose best match does not
-stand clearly above the rest finds nothing by meaning, and words alone answer it. Items, contexts and entities rank
+stand clearly above the rest finds nothing by meaning, and words alone answer it. Items, contexts and entries rank
 ahead of messages that score about the same; the first page gathers a conversation's matching messages under the
 conversation, and the assistant's own search never finds the conversation it is answering in.
 
@@ -59,37 +59,32 @@ server's), never synced and never in backups. It is safe to delete, and **Rebuil
 
 ## The knowledge graph
 
-CODEX keeps a graph of what it holds: contexts, items (conversations among them) and entities, the people,
-organisations, topics and places found in them, joined by typed links (mentions, about, related to, part of, depends
-on, or same as for two entities that are one). Each link says who made it, where it came from, and when it was true; a
-link that stops being true is closed rather than deleted.
+What CODEX remembers between conversations is kept as entries: its contexts, memories, and the people, organisations,
+topics, places and other things your items are about (entities, each with its kind and other names), joined by typed
+links (about, related to, part of, depends on, or same as for two entities that are one). The graph draws those
+entries and their links; the tasks, notes, files and emails themselves are never drawn, and CODEX never links one item
+to another. An entry instead references the items it is about, and opens each in its own app. Each link says who made
+it, where it came from, and when it was true; a link that stops being true is closed rather than deleted.
 
-- **Without a model:** an item whose text holds another kept item's address, or a `codex://` or other app's link to
-  something CODEX holds, is linked to it, and an X-Tasks subtask to its parent task. These links are made in the
-  background for what changed, and accepted at once.
-- **By meaning:** with an embedder set up, items that stand clearly closer to an item than everything else does are
-  proposed as related, a few per item, whatever scale the embedder scores on.
-- **By the assistant:** **Suggest links** on a context starts a conversation asking the assistant to propose entities
-  and links, each with where it found it, from the context's items and the entities and links it already has. It is
-  given only the tools it needs and a few rounds, so a small local model can finish, and ends by saying how many it
-  proposed.
+- **By the assistant:** it adds entities and links with the same calls as any entry, under the Action policy for each
+  call and entry type (such as "Add entry (entity)"), every one asking first until you choose otherwise. Adding an
+  entity already known by that name or another of its names, of the same kind, gives back the one already there.
 - **Yours to decide:** a proposal waits until you accept or reject it, only from CODEX's own page; a rejection is
-  remembered, so the same link is never proposed again. Two entities found to be one are joined, never merged, and
-  the join can be undone.
-- **By other programs:** a link or entity added through a token or MCP is proposed, made by a program, and waits for
-  you like the assistant's; what you add at CODEX's own page is yours and accepted at once.
+  remembered, so the same entry or link is never proposed again. Two entities found to be one are joined, never merged,
+  and the join can be undone; background work only ever proposes a join, for two of one kind that share a name.
+- **By other programs:** an entry or link added through a token or MCP is proposed, made by a program, and waits for
+  you; what you add at CODEX's own page is yours and accepted at once.
 
-**Seeing it:** **Graph** beside List, Cards and Grouped on a context's page draws the context, what it holds, their
-entities and links, with proposed links dashed; **Show everything** widens it to the whole graph, which the **Graph**
-page in the sidebar also draws, with a box to find a node by name. Choosing a node shows what it is and its links
-beside the drawing: open it, link it to another node found by search, close or remove a link, accept or reject a
-proposal, or rename, remove or join an entity (and undo a join). **Proposed links** under the drawing lists what waits,
-with where each came from, to accept or reject one by one or a ticked selection at once. Every node and link is also
-in a list under the drawing, worked by keyboard. An item's row shows how many links it has; the count opens the graph
-on it.
+**Seeing it:** **Graph** beside List, Cards and Grouped on a context's page draws the context, the contexts inside it,
+the entries that are part of them and those linked to them, with proposed links dashed; **Show everything** widens it
+to every entry, which the **Graph** page in the sidebar also draws, with a box to find an entry by name. Contexts are
+squares, entities hexagons and every other entry a circle. Choosing an entry shows its type, title and text beside the
+drawing, its links with who made each, and the items it references, each opening in its app: link it to another entry
+found by search, close or remove a link, accept or reject a proposal, or rename, remove or join an entity (and undo a
+join). **Proposals** under the drawing lists what waits, with where each came from, to accept or reject one by one or a
+ticked selection at once. Every entry and link is also in a list under the drawing, worked by keyboard. **New
+entity…** adds one by hand.
 
-An excerpt of where a proposal came from is kept only when its source is marked **May be sent to a hosted engine**;
-otherwise the proposal names the item without quoting it.
 
 ## Entries
 
@@ -234,8 +229,8 @@ until you accept it, after which it is your own.
 
 **Guidance** in the sidebar shows, in one place, everything you have told the assistant about how to work: Global's
 notes, which go into every conversation; each context's notes, which go into its conversations (cut, with a pointer to
-the rest, past 1,500 characters); how information should be linked together and used, which the graph's specialist and
-Suggest links, in the background too, are given whole and a conversation shortened; each app's and plugin's guidance,
+the rest, past 1,500 characters); how information should be linked together and used, which the graph's specialist is given
+whole and a conversation shortened; each app's and plugin's guidance,
 the same text as under **Settings → Plugins**; and the blueprints, your workflows. Each entry is edited in place and
 changes the same text a context's page or Plugins does; a context's Notes and each guidance field under Plugins have
 **Open in Guidance**, and each entry links back. When you state a standing rule or preference, or answer a question in
@@ -263,7 +258,7 @@ no call to the engine while nothing changed.
 **Background work** keeps CODEX up by itself, under **Settings → Assistant**:
 
 - **One device does it.** Since your data syncs to several devices and a server, only the one named under **Device
-  that does it** asks your apps what changed, keeps the graph tidy, suggests links, writes the digest and runs the
+  that does it** asks your apps what changed, keeps the graph tidy, researches interests, writes the digest and runs the
   assistant's jobs; the others do none of it. The first desktop app or server to start is that device until you choose
   another. Every device still keeps its own search index up to date, since the index never syncs.
 - **Pause background work** stops all of it, on every device, at its next safe point, until you turn it off.
@@ -271,19 +266,16 @@ no call to the engine while nothing changed.
   which calls no model and no app; a job with nothing to do does not run, and Settings shows why it last did nothing
   and how many times today it looked.
 - **Maintenance** lists the built-in jobs, which can be turned off but not removed: **Refresh the index**, **Embed
-  documents**, **Links from rules**, **Similar items**, **Tidy the graph** (ending links to items gone from their apps,
-  keeping them as what was once so, and proposing to join entities that share a name), **Suggest links** (off until
-  you turn it on, since it calls a model), **Research interests** (off until you turn it on; see **Curiosity** below)
+  documents**, **Tidy the graph** (proposing to join entities of one kind that share a name), **Research interests** (off until you turn it on; see **Curiosity** below)
   and a **Daily digest**: one Inbox entry a day saying what
   background work did and what waits for you, written without a model, and none when there is nothing to say.
-- **Budgets.** Each job has its runs a day, the most it handles in one run and its longest run; Suggest links and
-  Research interests also their model calls and tokens a day, and Research interests its web requests in one run. A job that uses up a day's budget waits until the next day, and the digest says so.
+- **Budgets.** Each job has its runs a day, the most it handles in one run and its longest run; Research interests
+  also its model calls and tokens a day and its web requests in one run. A job that uses up a day's budget waits until the next day, and the digest says so.
   Each job's **Open** shows its budget with today's use, its last run and what it did.
 - **Your rules still hold.** Background work changes something only where its level under the Action policy is
-  **Allowed, even in the background**; everything else waits in the Inbox, such as ending a link you made, which waits
-  in the conversation **Background maintenance**. It never writes to another app.
+  **Allowed, even in the background**; everything else waits in the Inbox. It never writes to another app.
 - **A local engine** does background model work unless you turn on **Background work may use a hosted engine**; with
-  it off and no local engine, Suggest links waits and says why. When it is on, the marks on your sources and tool
+  it off and no local engine, Research interests waits and says why. When it is on, the marks on your sources and tool
   plugins, and the log of what hosted engines were sent, still apply.
 
 **Curiosity.** The assistant can keep interests of its own: topics it would like to read about on the public web for
@@ -438,7 +430,7 @@ once the item's `changed_at` moved, and otherwise its snippet; the text stays in
 the synced store. Removing an app leaves the items it brought in their contexts as last seen.
 
 **X-Tasks, both ways.** X-Tasks answers the item calls too, so it can be read either way. The **X-Tasks** collector
-above knows X-Tasks: it offers tags and tasks with subtasks to follow, gives the graph a subtask's parent, and indexes a
+above knows X-Tasks: it offers tags and tasks with subtasks to follow, and indexes a
 task's whole notes. Use it for X-Tasks. Use **Add an app…** for any X-app with no collector of its own; an X-Tasks
 added that way searches and refreshes tasks and indexes their whole notes, but follows nothing. The two keep their items apart (`x-tasks:<id>` and `app.<name>:<id>`), so nothing moves from one to the other.
 
@@ -620,7 +612,7 @@ so another app or an assistant reads it with the same code it reads any X-app wi
 `get_item_texts(ids)`, which gives a context's notes and a blueprint's body as Markdown; conversations and entities
 have no text. CODEX's own
 items are its contexts (name, notes as the snippet, `archived` as the status), its conversations (the title, the
-contexts holding it and when it was last used, never a message) and the entities of its graph (name, kind and other
+contexts holding it and when it was last used, never a message) and its entities (name, kind and other
 names, with `proposed`, `accepted` or `rejected` as the status). Ids carry their kind, such as `context:<id>`, and
 links are `codex://context/<id>`, `codex://conversation/<id>` and `codex://entity/<id>`, which the desktop app opens
 on the context, on the conversation in the pane, or on the Graph page at the entity. The tasks, notes and files a

@@ -50,7 +50,7 @@ In a run offered every call (no `only`), `engine_tools` also groups the offered 
 | Ask               | Calls                                                                                                                      |
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | `ask_contexts`  | every contexts call, `add_item` and the feeds included, and `search_index`                                             |
-| `ask_graph`     | `get_node_links`, `list_graph_proposals`, `propose_entity`, `propose_link`, `propose_link_drop`                  |
+| `ask_graph`     | every entries call an engine is offered: reading, searching, adding, changing, retiring, removing and linking entries, entities among them, and their references (see [The knowledge graph](the-knowledge-graph.md#engines-and-the-graph)) |
 | `ask_guidance`  | the guidance's three calls and the blueprints' four (see [Guidance](guidance.md)); it was `ask_blueprints` until 2026-11-30 |
 | `ask_interests` | the interests' calls                                                                                                       |
 | `ask_jobs`      | the jobs' calls                                                                                                            |
@@ -59,14 +59,13 @@ In a run offered every call (no `only`), `engine_tools` also groups the offered 
   specialist's and not the contexts'.
 - These five names are reserved, so a plugin labelled Contexts gets a hashed name.
 - Each ask's description lists its calls by name and says when to use it. That is where the identity lines on
-  proposing an entity, a blueprint or an interest went.
+  remembering entries, proposing a blueprint or an interest went.
 - Its specialist's instructions say how its part works: proposals wait for the user, interests carry nothing personal,
-  Global is the root.
+  Global is the root, and an entry never says what an item contains, whether a task is done or a date its app holds.
 - All their calls leave the `specialists` view and join `delegated`. The view holds only the asks and `set_mood`, which
   stays with the orchestrator since the mood is its own reply's.
 - A source app's ask then says to have `ask_contexts` add what it found.
-- A run offered few calls, such as Suggest links or a research run, keeps CODEX's calls as they are and only its plugin
-  and app asks.
+- A run offered few calls, such as a research run, keeps CODEX's calls as they are and only its plugin and app asks.
 
 ## Instructions with specialists
 
@@ -78,7 +77,7 @@ direct loop and SmartHarness).
   recalled blueprints and the mood.
 - **Adds:** once, that each `ask_` tool hands one request to a specialist that sees only the user's latest message and
   the request. The `ask_` descriptions no longer repeat it.
-- **Leaves out:** the lines on the graph, blueprint and interest calls, the plugin tools' line, and the plugins' and
+- **Leaves out:** the lines on the entries, blueprint and interest calls, the plugin tools' line, and the plugins' and
   apps' shortened guidance, which their specialists are given whole.
 
 ## Source apps

@@ -8,20 +8,21 @@ store of [long term memory](long-term-memory.md), step 1 of [its plan](../../5-l
 
 **Code:** `src/shared/entries/` (`schema.ts`, `types.ts`, `records.ts`, `reading.ts`, `writing.ts`, `history.ts`,
 `store.ts`), `src/shared/policy/policy.ts`, `summaries.ts`, `undo.ts`, `src/shared/privacy/results.ts`. Built
-2026-11-30. No page shows entries yet.
+2026-11-30. The Graph page and a context's Graph view draw them ([The knowledge graph](the-knowledge-graph.md)).
 
 The feature sits in the second layer, beside contexts (`tests/shared/layers.test.ts`), so every feature that registers
 a type can import it. Its own code imports only `src/shared/` helpers and other features' `model.ts` and `schema.ts`.
 
 ## The tables
 
-Three synced tables (`schema.ts`).
+Four synced tables (`schema.ts`).
 
 | Table                | Holds                                                                                                                                                       |
 | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `entries`          | An entry's type, title (at most 200 characters), a Markdown body (at most `longest_entry_body`, 2,000 characters), its attributes as one JSON object (`attributes`), the common columns, `retired_at` and `is_fixed` |
 | `entry_links`      | A typed link between two entries (`about`, `related_to`, `part_of`, `depends_on`, `same_as`), an optional label, the common columns, `valid_from` and `valid_until` |
 | `entry_references` | An entry, an item id such as `x-tasks:<id>`, a few words (at most 200 characters) on what the item is to the entry, `found` and `checked_at`           |
+| `entry_decisions`  | Each accept and reject the user made of a proposed entry or link, with who made what was decided (`made_by`, `rule`, `engine`, `model`); kept when the entry or link goes, a log outside memory |
 
 - **Attributes are one JSON object** in the column `attributes`, declared to sync as a map column
   (`synced_tables(entries_tables, { map_columns: entries_map_columns })` in `store.ts`). X-App's sync engine keeps a
@@ -30,14 +31,15 @@ Three synced tables (`schema.ts`).
   so every device writes the same text.
 - **The body cap** is enforced on every write, so an entry says what items are for and never grows into a copy of them.
 - **A reference** does not need the item to be in `items` or in any context. `found` stays empty until the reference
-  check (step 3) looks.
-- **A link** that stops being true is closed by setting `valid_until`, never deleted, as the graph's are.
+  check (a later step) looks.
+- **A link** that stops being true is closed by setting `valid_until`. `remove_entry_link` deletes only the user's own
+  link, or a program's own while it waits; one another maker made is kept as rejected.
 - **A fixed entry** (`is_fixed`) is one CODEX makes under an id every device gives alike (`ensure_fixed_entry`), such as
   the user's own entity later. It cannot be removed, and it is never proposed, so never rejected.
 
 ### The common columns
 
-Entries and links carry the graph's columns.
+Entries and links carry these columns.
 
 | Column                                | Meaning                                                                                       |
 | ------------------------------------- | --------------------------------------------------------------------------------------------- |
@@ -57,7 +59,8 @@ its attributes as a [Zod](https://zod.dev) schema. Adding a type never edits thi
 - `change_entry` sets attributes key by key, a key given as `null` removed, and checks what results as a whole.
 - `list_entry_types` gives each type's shape as JSON Schema (`z.toJSONSchema`).
 - Step 1 registers `memory`, with no attributes of its own. Step 2 registers `context` from the contexts feature
-  ([Contexts and items](contexts-and-items.md)). Later steps register `entity`, `guidance`, `blueprint`, `interest`,
+  ([Contexts and items](contexts-and-items.md)). Step 3 registers `entity` from the graph feature
+  ([The knowledge graph](the-knowledge-graph.md#entities)). Later steps register `guidance`, `blueprint`, `interest`,
   `job` and `summary` from their own features.
 - A type may name its own calls (`own_calls`), as `context` does. The generic `add_entry`, `change_entry`,
   `retire_entry`, `restore_entry`, `remove_entry`, `add_entry_reference` and `remove_entry_reference` then refuse its
@@ -67,7 +70,8 @@ its attributes as a [Zod](https://zod.dev) schema. Adding a type never edits thi
 
 ## Who decides
 
-The caller (`src/shared/caller.ts`) decides, as in [the knowledge graph](the-knowledge-graph.md#who-decides).
+The caller (`src/shared/caller.ts`) decides: `page`, unless the server's call route sees a bearer token or the call came
+through MCP, which is a `program`; an engine's run calls as `engine`.
 
 | Caller                                      | What it writes                                                                                                      |
 | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
@@ -80,6 +84,12 @@ The caller (`src/shared/caller.ts`) decides, as in [the knowledge graph](the-kno
 - `accept_entry_proposals` and `reject_entry_proposals` are page-only. Accepting a link accepts the proposed entries at
   its ends; rejecting an entry rejects the links proposed to it.
 - An entry of a type and title already in use is refused; the caller changes that one instead.
+- A type may register an identity (`identity` in `types.ts`): a group its entries are compared within and the names
+  each goes by, such as an entity's kind, title and other names. An entry of the same group sharing a name is then the
+  same one: the user is refused as above, and an engine or a program is given its id back instead of a second. A change
+  of title is refused when another in use of that group has the title.
+- Each accept and reject the user makes of a proposal, and each link of another maker the user removes, is kept in
+  `entry_decisions`; `list_entry_decision_counts` totals them per maker.
 
 ## Calls
 
@@ -88,7 +98,7 @@ The caller (`src/shared/caller.ts`) decides, as in [the knowledge graph](the-kno
 | `list_entry_types()`                                 | The types, each with its attributes' shape                                                                |
 | `list_entries(filter?, limit?)`                      | By type and status, or by context (`context_id`, with `include_beneath` for the contexts under it): entries with an accepted, open `part_of` link to it; rejected and retired left out unless asked |
 | `get_entry(id)`                                      | One entry with its links, of any status, open or closed, and its references                               |
-| `search_entries(query, type?, limit?)`               | Every word in the title or body, in any case, by plain SQL; the search index covers entries in a later step |
+| `search_entries(query, type?, limit?)`               | Every word in the title or body, in any case, by plain SQL; `search_index` finds entries by words and meaning too |
 | `list_entry_proposals(type?, limit?, after?)`        | What waits, entries then links, a page at a time                                                          |
 | `add_entry(type, title, body?, attributes?, evidence?)` | Adds one                                                                                               |
 | `change_entry(id, changes)`                          | Title, body, attributes                                                                                   |
@@ -96,18 +106,20 @@ The caller (`src/shared/caller.ts`) decides, as in [the knowledge graph](the-kno
 | `remove_entry(id)`                                   | Removes one with its attributes, links and references                                                     |
 | `link_entries(from, to, type, label?, valid_from?, evidence?)` | Links two                                                                                     |
 | `unlink_entries(id, until?)`                         | Closes a link                                                                                             |
+| `remove_entry_link(id)`                              | Removes a link: the user's own goes, another maker's is kept as rejected; removing a `same_as` link undoes a join |
 | `add_entry_reference(entry_id, item_id, note?)`      | References an item; adding one already there changes its words                                            |
 | `remove_entry_reference(id)`                         | Removes a reference                                                                                       |
 | `accept_entry_proposals(ids)`, `reject_entry_proposals(ids)` | Page-only                                                                                       |
+| `list_entry_decision_counts()`                       | How many proposals the user accepted and rejected, by who made them                                       |
 
 After every write, links and references whose entry is gone (such as one removed on another device) go too; an
 entry's attributes go with its row.
 
 ## Engines
 
-Every call but the two page-only ones is offered to engines, through the graph's specialist (`ask_graph`, whose
-guidance gains `own_guidance.memory` in `prompts.json`). A specialist of its own would not fit the orchestrator's size
-budget (`orchestrator_size.test.ts`), and the graph moves onto entries in step 3.
+Every call but the two page-only ones, `remove_entry_link` and `list_entry_decision_counts` is offered to engines,
+through the graph's specialist (`ask_graph`, whose guidance is `own_guidance.memory` and `own_guidance.graph` in
+`prompts.json`). The graph draws the entries, so its specialist is theirs ([The knowledge graph](the-knowledge-graph.md#engines-and-the-graph)).
 
 ### The action policy
 
@@ -145,8 +157,8 @@ screened by `sources` (`privacy/results.ts`):
 
 `list_entry_types` gives back only CODEX's own words.
 
-An evidence excerpt is kept as given. The graph keeps one only when its sources may reach a hosted engine. Entries sit
-below the privacy feature, so they rely on the entry being withheld whole from a hosted engine instead.
+An evidence excerpt is kept as given. Entries sit below the privacy feature, so they rely on the entry or link being
+withheld whole from a hosted engine instead.
 
 ## History
 
@@ -154,11 +166,11 @@ Entries are one History kind, `entry` (`entries/history.ts`), except contexts, w
 memberships ([Contexts and items](contexts-and-items.md#history-and-undo)). A version holds the entry's row with its attributes, every
 link touching it and its references. A version kept while attributes were rows of the old table `entry_attributes`
 holds them beside the row, and is restored with them folded into the column. So a removed entry comes back with all of them, each link only while the entry
-at its other end exists.
+at its other end exists. An entity is an entry like the rest, kept under this kind.
 
 ## Sync
 
-The three tables sync as rows like the rest, `attributes` key by key as a map column. Two devices changing different
+The four tables sync as rows like the rest, `attributes` key by key as a map column. Two devices changing different
 attributes of one entry both keep their change. A removal on one device takes the entry's attributes, links and
 references along on the other.
 
@@ -167,4 +179,5 @@ references along on the other.
 The entries' step `attributes_column` adds the column, copies each entry's rows of `entry_attributes` into it, and drops
 that table; the contexts' step `context_tree_attributes` makes the view `context_tree` read the column. Contexts'
 steps run before the entries', so on a new store the view is made before `entries` exists, which SQLite allows.
-This is tested in `tests/shared/entries/attributes_column.test.ts`.
+This is tested in `tests/shared/entries/attributes_column.test.ts`. The entries' step `entry_decisions` adds the log of
+decisions; the old graph's own decisions are dropped with its tables ([History](history.md)).

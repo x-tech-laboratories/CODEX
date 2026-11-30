@@ -30,13 +30,12 @@ vi.mock("force-graph", () => ({
 import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
 import { index_now, settle_index } from "../../../src/shared/search/indexer.ts";
 import { open_index } from "../../../src/shared/search/index_tables.ts";
-import type { ContextMethods } from "../../fixtures/store.ts";
+import { bind_methods, type ContextMethods } from "../../fixtures/store.ts";
 import { set_page_api } from "../../../src/web/api.ts";
-import { wanted_conversation } from "../../../src/web/assistant/selection.ts";
 import { ContextView } from "../../../src/web/contexts/ContextView.tsx";
 import { GraphPage, graph_href } from "../../../src/web/graph/GraphPage.tsx";
 import { drawn, kinds_of, maker_text, type_name } from "../../../src/web/graph/look.ts";
-import { open_node } from "../../../src/web/graph/NodePanel.tsx";
+import { open_node, opens_page } from "../../../src/web/graph/NodePanel.tsx";
 import { start_fixture, type Fixture } from "../../fixtures/assistant_fixture.ts";
 import { use_host } from "../../../src/shared/host.ts";
 
@@ -62,19 +61,25 @@ function open_page(): Fixture {
   return fixture;
 }
 
-// A garden with a task, a seed shop and Ada, an engine's proposals among them.
-async function garden_of(fixture: Fixture) {
+// A garden with a bed inside it, a memory of seed orders referencing a task, Ada, and a program's proposals among them.
+function garden_of(fixture: Fixture) {
+  const program = bind_methods(() => fixture.database, () => undefined, "program");
   const garden = fixture.calls.add_context("Garden");
-  const seeds = fixture.calls.add_item([garden], "x-tasks", { source_id: "t1", kind: "task", title: "Order seeds", uri: "x-tasks://task/t1" });
+  const beds = fixture.calls.add_context("Beds", garden);
+  const task = fixture.calls.add_item([garden], "x-tasks", { source_id: "t1", kind: "task", title: "Order seeds", uri: "x-tasks://task/t1" });
   const shop = fixture.calls.add_item([garden], "links", { source_id: "https://example.org/seeds", kind: "link", title: "Seed shop", uri: "https://example.org/seeds" });
-  const ada = fixture.calls.add_entity("person", "Ada");
-  fixture.calls.add_graph_link(seeds, `entity:${ada}`, "mentions");
-  const maker = { engine: "fake", model: "fake-model", sources: [] };
-  const company = await fixture.calls.propose_entity("organisation", "Seed Co", [], { item_id: shop, excerpt: "Seeds from Seed Co" }, maker);
-  const about = await fixture.calls.propose_link(shop, `entity:${company.id}`, "about", "", { item_id: shop }, maker);
-  const related = await fixture.calls.propose_link(seeds, shop, "related_to", "", null, maker);
+  const seeds = fixture.calls.add_entry("memory", "Seed orders", "Where the **seed orders** are kept.");
+  fixture.calls.link_entries(seeds, garden, "part_of");
+  fixture.calls.add_entry_reference(seeds, task, "the order");
+  const tools = fixture.calls.add_entry("memory", "Tools");
+  fixture.calls.link_entries(tools, beds, "part_of");
+  const ada = fixture.calls.add_entry("entity", "Ada", "", { kind: "person" });
+  fixture.calls.link_entries(seeds, ada, "about");
+  const company = program.add_entry("entity", "Seed Co", "", { kind: "organisation" }, { item_id: shop, excerpt: "Seeds from Seed Co" });
+  const about = program.link_entries(seeds, company, "about", "", "", { item_id: shop });
+  const related = program.link_entries(seeds, tools, "related_to");
   fixture.calls.set_context_view(garden, "graph");
-  return { garden, seeds, shop, ada, company: company.id, about: about.id, related: related.id };
+  return { garden, beds, task, shop, seeds, tools, ada, company, about, related };
 }
 
 // What the drawing was last given.
@@ -92,27 +97,28 @@ function callback(name: string): (...args: unknown[]) => void {
 }
 
 describe("a context's Graph view", () => {
-  it("draws the context, its items, their entities and links, proposed ones dashed, with the proposals and their evidence", async () => {
+  it("draws the context, the contexts in it, its entries and those linked to them, proposed ones dashed, with the proposals and their evidence", async () => {
     const fixture = open_page();
-    const { garden, about } = await garden_of(fixture);
+    const { garden, about } = garden_of(fixture);
     render(<ContextView id={garden} />);
     await drawing_ready();
     expect(screen.getByRole("radio", { name: "Graph" }).getAttribute("aria-checked")).toBe("true");
     const labels = drawn_data().nodes.map((node) => node.data.label).sort();
-    expect(labels).toEqual(["Ada", "Garden", "Order seeds", "Seed Co", "Seed shop"]);
+    expect(labels).toEqual(["Ada", "Beds", "Garden", "Seed Co", "Seed orders", "Tools"]);
     expect(drawn_data().links.find((link) => link.id === about)!.data.style).toBe("dashed");
     expect(screen.getByRole("img", { name: "Graph of Garden" })).toBeTruthy();
+    // Items are never drawn, and the page offers no Suggest links nor a count of links on an item.
+    expect(labels).not.toContain("Order seeds");
+    expect(screen.queryByRole("button", { name: "Suggest links" })).toBeNull();
 
-    const proposed = screen.getByRole("list", { name: "Proposed links" });
+    const proposed = screen.getByRole("list", { name: "Proposals" });
     expect(within(proposed).getAllByRole("listitem")).toHaveLength(3);
-    expect(proposed.textContent).toContain("By fake (fake-model); from Seed shop");
-    // The shop is not marked to leave this computer, so its excerpt was not kept.
-    expect(proposed.textContent).not.toContain("Seeds from Seed Co");
+    expect(proposed.textContent).toContain("By a program, through a token or MCP; from an item: “Seeds from Seed Co”");
   });
 
   it("accepts a link from the graph and rejects one from the list, and accepts the rest after asking", async () => {
     const fixture = open_page();
-    const { garden, seeds, about, related, company } = await garden_of(fixture);
+    const { garden, seeds, about, related, company } = garden_of(fixture);
     render(
       <>
         <ContextView id={garden} />
@@ -125,45 +131,49 @@ describe("a context's Graph view", () => {
     fireEvent.click(within(chosen).getByRole("button", { name: "Accept" }));
     await waitFor(() => expect(fixture.calls.get_node_links(seeds).links.find((link) => link.id === related)!.status).toBe("accepted"));
 
-    const proposed = await screen.findByRole("list", { name: "Proposed links" });
+    const proposed = await screen.findByRole("list", { name: "Proposals" });
     await waitFor(() => expect(within(proposed).getAllByRole("listitem")).toHaveLength(2));
     const row = within(proposed).getAllByRole("listitem").find((each) => each.textContent!.includes("about"))!;
     fireEvent.click(within(row).getByRole("button", { name: "Reject" }));
-    await waitFor(() => expect(fixture.calls.list_graph_proposals(garden).links).toHaveLength(0));
+    await waitFor(() => expect(fixture.calls.list_entry_proposals().links).toHaveLength(0));
     expect(fixture.calls.get_node_links(company).links.find((link) => link.id === about)!.status).toBe("rejected");
 
-    await waitFor(() => expect(within(screen.getByRole("list", { name: "Proposed links" })).getAllByRole("listitem")).toHaveLength(1));
+    await waitFor(() => expect(within(screen.getByRole("list", { name: "Proposals" })).getAllByRole("listitem")).toHaveLength(1));
     fireEvent.click(screen.getByRole("checkbox", { name: "Choose Seed Co" }));
     fireEvent.click(screen.getByRole("button", { name: "Accept all" }));
     const dialog = await screen.findByRole("dialog");
     expect(dialog.textContent).toContain("Accept 1 proposal?");
     fireEvent.click(within(dialog).getByRole("button", { name: "Accept" }));
-    await waitFor(() => expect(fixture.calls.list_graph_proposals()).toEqual({ links: [], entities: [], left: 0 }));
-    expect(fixture.calls.list_graph_decision_counts()).toMatchObject([{ engine: "fake", accepted: 2, rejected: 1 }]);
+    await waitFor(() => expect(fixture.calls.list_entry_proposals()).toEqual({ entries: [], links: [], left: 0 }));
+    expect(fixture.calls.list_entry_decision_counts()).toMatchObject([{ made_by: "program", accepted: 2, rejected: 1 }]);
     await screen.findByText("Nothing is waiting for you.");
   });
 
-  it("filters by kind of node, type and status of link, and shows everything when asked", async () => {
+  it("filters by entry type, type and status of link, and shows everything when asked", async () => {
     const fixture = open_page();
-    const { garden } = await garden_of(fixture);
+    const { garden } = garden_of(fixture);
     const kitchen = fixture.calls.add_context("Kitchen");
-    fixture.calls.add_item([kitchen], "links", { source_id: "https://example.org/tiles", kind: "link", title: "Tiles" });
+    const tiles = fixture.calls.add_entry("memory", "Tiles");
+    fixture.calls.link_entries(tiles, kitchen, "part_of");
     render(<ContextView id={garden} />);
     await drawing_ready();
-    fireEvent.click(screen.getByRole("checkbox", { name: "Entities" }));
-    await waitFor(() => expect(drawn_data().nodes.map((node) => node.data.label)).not.toContain("Ada"));
+    await waitFor(() => expect((screen.getByLabelText("Entries") as HTMLSelectElement).options.length).toBeGreaterThan(2));
+    fireEvent.change(screen.getByLabelText("Entries"), { target: { value: "memory" } });
+    await waitFor(() => expect(drawn_data().nodes.map((node) => node.data.label).sort()).toEqual(["Seed orders", "Tools"]));
+    fireEvent.change(screen.getByLabelText("Entries"), { target: { value: "all" } });
     fireEvent.click(screen.getByRole("radio", { name: "Accepted" }));
     await waitFor(() => expect(drawn_data().links.every((link) => link.data.style !== "dashed")).toBe(true));
-    fireEvent.change(screen.getByLabelText("Links"), { target: { value: "mentions" } });
+    expect(drawn_data().nodes.map((node) => node.data.label)).not.toContain("Seed Co");
+    fireEvent.change(screen.getByLabelText("Links"), { target: { value: "part_of" } });
     fireEvent.click(screen.getByRole("switch", { name: "Show everything" }));
     await waitFor(() => expect(drawn_data().nodes.map((node) => node.data.label)).toContain("Tiles"));
   });
 
-  it("shows what a node is in the workspace, links it to another picked through search, and works an entity", async () => {
+  it("shows an entry in the workspace with its body and references, links it to another picked through search, and works an entity", async () => {
     const fixture = open_page();
-    const { garden, seeds, ada } = await garden_of(fixture);
-    const bob = fixture.calls.add_entity("person", "Bob");
-    fixture.calls.add_graph_link(seeds, `entity:${bob}`, "mentions");
+    const { garden, seeds, ada } = garden_of(fixture);
+    const bob = fixture.calls.add_entry("entity", "Bob", "", { kind: "person" });
+    fixture.calls.link_entries(seeds, bob, "about");
     await index_now();
     render(
       <>
@@ -172,60 +182,55 @@ describe("a context's Graph view", () => {
       </>,
     );
     await drawing_ready();
-    // Opening an entity, which has nowhere to open, shows it beside the drawing.
-    act(() => callback("onNodeClick")({ id: `entity:${ada}` }, { detail: 2 }));
+    // Opening a memory shows it beside the drawing, with the items it references opening in their apps.
+    act(() => callback("onNodeClick")({ id: seeds }, { detail: 2 }));
+    const memory = await screen.findByRole("region", { name: "About Seed orders" });
+    expect(memory.textContent).toContain("Memory");
+    expect(memory.querySelector("strong")!.textContent).toBe("seed orders");
+    const references = within(memory).getByRole("list", { name: "Items it references" });
+    expect(within(references).getByRole("link", { name: "Order seeds" }).getAttribute("href")).toBe("x-tasks://task/t1");
+    expect(references.textContent).toContain("the order");
+
+    act(() => callback("onNodeClick")({ id: ada }, { detail: 2 }));
     const about = await screen.findByRole("region", { name: "About Ada" });
     expect(about.textContent).toContain("Person");
-    expect(about.textContent).toContain("Order seeds");
+    expect(about.textContent).toContain("Seed orders");
 
     // Join with Bob, found by search, then undo the join.
     fireEvent.click(within(about).getByRole("button", { name: "Join with…" }));
     fireEvent.change(within(about).getByLabelText("Find the entity it is the same as"), { target: { value: "bob" } });
     fireEvent.click(await within(about).findByRole("button", { name: "Bob" }));
-    await waitFor(() => expect(fixture.calls.get_node_links(bob).node.key).toBe(`entity:${ada}`));
+    await waitFor(() => expect(fixture.calls.get_node_links(bob).node.id).toBe(ada));
     fireEvent.click(await screen.findByRole("button", { name: "Undo join" }));
-    await waitFor(() => expect(fixture.calls.get_node_links(bob).node.key).toBe(`entity:${bob}`));
+    await waitFor(() => expect(fixture.calls.get_node_links(bob).node.id).toBe(bob));
 
-    // Link to the seed shop, picked through search.
+    // Link to the tools, picked through search.
     const panel = await screen.findByRole("region", { name: "About Ada" });
-    fireEvent.change(within(panel).getByLabelText("Find what to link to"), { target: { value: "seed shop" } });
-    fireEvent.click(await within(panel).findByRole("button", { name: "Seed shop" }));
-    await waitFor(() => expect(fixture.calls.get_node_links(ada).links.map((link) => link.other.label).sort()).toEqual(["Order seeds", "Seed shop"]));
+    fireEvent.change(within(panel).getByLabelText("Find what to link to"), { target: { value: "tools" } });
+    fireEvent.click(await within(panel).findByRole("button", { name: "Tools" }));
+    await waitFor(() => expect(fixture.calls.get_node_links(ada).links.map((link) => link.other.label).sort()).toEqual(["Seed orders", "Tools"]));
 
     // Close a link, rename the entity, then remove it after asking.
-    const row = (await within(panel).findAllByRole("listitem")).find((each) => each.textContent!.includes("Seed shop") && each.querySelector("button"))!;
+    const row = (await within(panel).findAllByRole("listitem")).find((each) => each.textContent!.includes("Tools") && each.querySelector("button"))!;
     fireEvent.click(within(row).getByRole("button", { name: "Close" }));
-    await waitFor(() => expect(fixture.calls.get_node_links(ada).links.find((link) => link.other.label === "Seed shop")!.valid_until).not.toBe(""));
+    await waitFor(() => expect(fixture.calls.get_node_links(ada).links.find((link) => link.other.label === "Tools")!.valid_until).not.toBe(""));
     fireEvent.click(within(panel).getByRole("button", { name: "Rename…" }));
     const rename = await screen.findByRole("dialog");
     fireEvent.change(within(rename).getByLabelText("Name"), { target: { value: "Ada L" } });
     fireEvent.change(within(rename).getByLabelText("Other names, with commas between"), { target: { value: "Ada, Countess" } });
     fireEvent.click(within(rename).getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(fixture.calls.get_node_links(ada).node).toMatchObject({ label: "Ada L", alt_names: ["Ada", "Countess"] }));
+    await waitFor(() => expect(fixture.calls.get_node_links(ada).node).toMatchObject({ label: "Ada L", other_names: ["Ada", "Countess"] }));
     fireEvent.click(within(await screen.findByRole("region", { name: "About Ada L" })).getAllByRole("button", { name: "Remove" })[0]!);
     const confirm = await screen.findByRole("dialog");
     fireEvent.click(within(confirm).getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(() => fixture.calls.get_node_links(ada)).toThrow());
   });
-
-  it("puts a link count on each linked item, opening the graph on it, and Suggest links opens the pane on its run", async () => {
-    const fixture = open_page();
-    const { garden, seeds } = await garden_of(fixture);
-    fixture.calls.set_context_view(garden, "list");
-    render(<ContextView id={garden} />);
-    const counts = await screen.findAllByRole("link", { name: "2 links" });
-    expect(counts.map((count) => count.getAttribute("href"))).toContain(graph_href(`item:${seeds}`));
-    fireEvent.click(screen.getByRole("button", { name: "Suggest links" }));
-    await waitFor(() => expect(wanted_conversation()).toMatchObject({ context_id: garden }));
-    const conversation = fixture.calls.get_conversation(wanted_conversation()!.id);
-    expect(conversation.messages[0]!.text).toContain("Suggest links for this context.");
-  });
 });
 
 describe("working the graph by hand", () => {
-  it("adds an entity, opens a node from the list, chooses a link's end, and rejects a ticked selection after asking", async () => {
+  it("adds an entity, accepts a proposed one from its panel, chooses a link's end, and rejects a ticked selection after asking", async () => {
     const fixture = open_page();
-    const { garden, seeds, related } = await garden_of(fixture);
+    const { garden, beds, company, related } = garden_of(fixture);
     render(
       <>
         <ContextView id={garden} />
@@ -239,72 +244,83 @@ describe("working the graph by hand", () => {
     fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Allotment" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
     expect(await screen.findByRole("region", { name: "About Allotment" })).toBeTruthy();
-    expect(fixture.calls.get_graph(null, { node_types: ["place"] }).nodes.map((node) => node.label)).toEqual(["Allotment"]);
+    expect(fixture.calls.list_entries({ type: "entity" }).find((each) => each.title === "Allotment")!.attributes).toEqual({ kind: "place", other_names: [] });
     fireEvent.click(within(screen.getByRole("region", { name: "About Allotment" })).getByRole("button", { name: "Close" }));
-    await screen.findByText("Choose a node or a link to see what it is and what it is linked to.");
+    await screen.findByText("Choose an entry or a link to see what it is and what it is linked to.");
 
-    // A link's end, chosen from the link, shows that node; a structure line chooses nothing.
-    act(() => callback("onLinkClick")({ id: `structure:context:${garden}>item:${seeds}` }));
+    // A link's end, chosen from the link, shows that entry; a structure line chooses nothing.
+    act(() => callback("onLinkClick")({ id: `structure:${garden}>${beds}` }));
     act(() => callback("onLinkClick")({ id: related }));
     const chosen = await screen.findByRole("region", { name: "The link chosen" });
-    fireEvent.click(within(chosen).getByRole("button", { name: "Seed shop" }));
-    expect(await screen.findByRole("region", { name: "About Seed shop" })).toBeTruthy();
+    fireEvent.click(within(chosen).getByRole("button", { name: "Tools" }));
+    expect(await screen.findByRole("region", { name: "About Tools" })).toBeTruthy();
     act(() => callback("onLinkClick")({ id: related }));
     fireEvent.click(within(await screen.findByRole("region", { name: "The link chosen" })).getByRole("button", { name: "Close" }));
 
-    // Every proposal ticked at once, then rejected together after asking.
-    fireEvent.click(screen.getByRole("checkbox", { name: "Choose Seed Co" }));
+    // A proposed entity is decided from its own panel.
+    act(() => callback("onNodeClick")({ id: company }, { detail: 1 }));
+    act(() => callback("onNodeClick")({ id: company }, { detail: 2 }));
+    const proposed = await screen.findByRole("region", { name: "About Seed Co" });
+    fireEvent.click(within(proposed).getAllByRole("button", { name: "Accept" })[0]!);
+    await waitFor(() => expect(fixture.calls.get_entry(company).entry.status).toBe("accepted"));
+
+    // Every proposal left ticked at once, then rejected together after asking.
+    await waitFor(() => expect(within(screen.getByRole("list", { name: "Proposals" })).getAllByRole("listitem")).toHaveLength(2));
+    fireEvent.click(screen.getAllByRole("checkbox", { name: /^Choose Seed orders/ })[0]!);
     fireEvent.click(screen.getByRole("button", { name: /select all/i }));
     fireEvent.click(screen.getByRole("button", { name: "Reject all" }));
     const confirm = await screen.findByRole("dialog");
-    expect(confirm.textContent).toContain("Reject 3 proposals?");
+    expect(confirm.textContent).toContain("Reject 2 proposals?");
     fireEvent.click(within(confirm).getByRole("button", { name: "Reject" }));
-    await waitFor(() => expect(fixture.calls.list_graph_proposals()).toEqual({ links: [], entities: [], left: 0 }));
-    expect(fixture.calls.list_graph_decision_counts()).toMatchObject([{ rejected: 3 }]);
+    await waitFor(() => expect(fixture.calls.list_entry_proposals()).toEqual({ entries: [], links: [], left: 0 }));
+    expect(fixture.calls.list_entry_decision_counts()).toMatchObject([{ accepted: 1, rejected: 2 }]);
   });
 });
 
 describe("the Graph page", () => {
-  it("draws the whole graph, finds a node by name and shows it, opening on a node asked for", async () => {
+  it("draws every entry, finds one by name and shows it, opening on one asked for", async () => {
     const fixture = open_page();
-    const { seeds } = await garden_of(fixture);
+    const { seeds } = garden_of(fixture);
     fixture.calls.add_context("Kitchen");
-    render(<GraphPage focus={`item:${seeds}`} />);
+    render(<GraphPage focus={seeds} />);
     await drawing_ready();
-    expect(drawn_data().nodes.map((node) => node.data.label)).toContain("Kitchen");
-    expect(await screen.findByRole("region", { name: "About Order seeds" })).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Find a node"), { target: { value: "seed c" } });
-    fireEvent.keyDown(screen.getByLabelText("Find a node"), { key: "Enter" });
+    expect(drawn_data().nodes.map((node) => node.data.label)).toEqual(expect.arrayContaining(["Global", "Kitchen", "Seed orders"]));
+    expect(await screen.findByRole("region", { name: "About Seed orders" })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Find an entry"), { target: { value: "seed c" } });
+    fireEvent.keyDown(screen.getByLabelText("Find an entry"), { key: "Enter" });
     expect(await screen.findByRole("region", { name: "About Seed Co" })).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Find a node"), { target: { value: "nothing like it" } });
-    expect(screen.getByText("No node by that name is shown.")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Find an entry"), { target: { value: "nothing like it" } });
+    expect(screen.getByText("No entry by that name is shown.")).toBeTruthy();
+    expect(graph_href(seeds)).toBe(`#/graph/${seeds}`);
   });
 });
 
 describe("how graph things are named", () => {
-  it("names kinds and makers, and draws structure as plain lines", async () => {
-    expect(type_name({ kind: "context", type: "context" })).toBe("Context");
-    expect(type_name({ kind: "entity", type: "organisation" })).toBe("Organisation");
-    expect(type_name({ kind: "item", type: "task" })).toBe("Task");
+  it("names types and makers, shapes each type, and draws the tree as plain lines", () => {
+    expect(type_name({ type: "context", kind: "" })).toBe("Context");
+    expect(type_name({ type: "entity", kind: "organisation" })).toBe("Organisation");
+    expect(type_name({ type: "entity", kind: "" })).toBe("Entity");
+    expect(type_name({ type: "test_thing", kind: "" })).toBe("Test thing");
     expect(maker_text({ made_by: "user", rule: "", engine: "", model: "" })).toBe("you");
     expect(maker_text({ made_by: "program", rule: "", engine: "", model: "" })).toBe("a program, through a token or MCP");
-    expect(maker_text({ made_by: "rule", rule: "parent", engine: "", model: "" })).toBe("a rule: its app names its parent");
+    expect(maker_text({ made_by: "rule", rule: "same_name", engine: "", model: "" })).toBe("a rule: they share a name");
     expect(maker_text({ made_by: "rule", rule: "new", engine: "", model: "" })).toBe("a rule (new)");
-    expect(maker_text({ made_by: "similarity", rule: "", engine: "e", model: "m" })).toBe("similarity of meaning (m)");
-    expect(maker_text({ made_by: "engine", rule: "", engine: "", model: "" })).toBe("a program");
+    expect(maker_text({ made_by: "engine", rule: "", engine: "fake", model: "m" })).toBe("fake (m)");
+    expect(maker_text({ made_by: "engine", rule: "", engine: "", model: "" })).toBe("the assistant");
     const fixture = open_page();
-    const { garden } = await garden_of(fixture);
+    const { garden } = garden_of(fixture);
     const view = fixture.calls.get_graph(garden);
-    expect(kinds_of(view.nodes).map((kind) => kind.label)).toEqual(["Context", "Link", "Task", "Organisation", "Person"]);
+    const kinds = kinds_of(view.nodes);
+    expect(kinds.map((kind) => [kind.label, kind.shape, kind.tone])).toEqual([
+      ["Context", "square", "accent"],
+      ["Memory", "circle", "series-3"],
+      ["Organisation", "hexagon", "series-2"],
+      ["Person", "hexagon", "success"],
+    ]);
     expect(drawn(view).links.filter((link) => link.id.startsWith("structure:")).every((link) => link.tone === "neutral")).toBe(true);
-
-    const opened: string[] = [];
-    vi.spyOn(window, "open").mockImplementation((url) => (opened.push(String(url)), null));
-    open_node({ kind: "context", id: garden, type: "context", uri: "" });
+    expect(opens_page({ type: "context" })).toBe(true);
+    expect(opens_page({ type: "memory" })).toBe(false);
+    open_node({ id: garden, type: "context" });
     expect(window.location.hash).toBe(`#/context/${garden}`);
-    open_node({ kind: "item", id: "conversation:c1", type: "conversation", uri: "" });
-    expect(window.location.hash).toBe("#/conversation/c1");
-    open_node({ kind: "item", id: "links:x", type: "link", uri: "https://example.org" });
-    expect(opened).toEqual(["https://example.org"]);
   });
 });

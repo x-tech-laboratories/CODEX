@@ -22,8 +22,8 @@ Application Standard.
 Two rules shape everything else:
 
 - **Pointers, not copies.** An item is a row saying what its collector last saw (title, snippet, where it opens, a
-  state). CODEX never owns another app's content. What it derives from items (the search index, embeddings, graph
-  links) can be thrown away and rebuilt.
+  state). CODEX never owns another app's content. What it derives from items (the search index and embeddings)
+  can be thrown away and rebuilt.
 - **The assistant proposes; the user decides.** Every change an engine asks for goes through the action policy, and
   text from outside makes changes wait for approval.
 
@@ -73,7 +73,7 @@ only from its own layer and those below (`tests/shared/layers.test.ts` enforces 
 | | `items/` | Answers the X-Tech item calls so other apps can read CODEX's contexts, conversations and entities |
 | | `declared/` | Reads a machine's `declared.json` (engines, embedder, collectors, MCP servers; secrets as file paths) |
 | **Knowledge** | `search/` | A separate SQLite index (FTS5 words + embedding vectors), never synced, safe to delete |
-| | `graph/` | Entities and typed, time-bounded links; made by rules, similarity, the assistant or the user; proposals wait |
+| | `graph/` | The entity type, joining entities, and the entries and their links read for drawing; writes are entries calls |
 | | `guidance/` | One place for Global and context notes, linking rules, plugin guidance and blueprints |
 | **Assistant** | `conversations/` | Conversations (items of kind `conversation`), messages, runs, context fitting, specialists |
 | | `engines/` | The engine contract: `engine.run` returning an event stream |
@@ -121,7 +121,7 @@ asks for waits, whatever its level. With many tools, the run offers a core set o
 | | Files, Firefox bookmarks | Local disk; a copy of `places.sqlite` on the desktop |
 | | Email | Pushed in by the X-Mail Thunderbird add-on, keyed by Message-ID |
 | CODEX calls | Anthropic, OpenAI-compatible (Ollama, llama.cpp), SmartHarness | Engines; API keys from a command or a declared file, never stored |
-| | Embedding endpoint | OpenAI-compatible embeddings for search, graph similarity and blueprint recall |
+| | Embedding endpoint | OpenAI-compatible embeddings for search and blueprint recall |
 | | MCP servers (stdio or streamable HTTP) | Tool plugins, per-tool action levels and marks |
 | | SearXNG, public web | The Web tool plugin, with SSRF guards on every hop |
 | Others call CODEX | REST, OpenAPI | `POST /api/call/<method>`, `GET /api/openapi.json`, bearer tokens |

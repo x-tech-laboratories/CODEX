@@ -182,12 +182,6 @@ export const own_specialists: readonly OwnSpecialist[] = [
     name: "ask_graph",
     label: "graph",
     calls: [
-      "get_node_links",
-      "list_graph_proposals",
-      "propose_entity",
-      "propose_link",
-      "propose_link_drop",
-      "reject_graph_proposals",
       "list_entry_types",
       "list_entries",
       "get_entry",
@@ -203,8 +197,8 @@ export const own_specialists: readonly OwnSpecialist[] = [
       "add_entry_reference",
       "remove_entry_reference",
     ],
-    use: "Use it to see how contexts, items and entities (people, organisations, topics, places) are linked and what waits for the user, or to propose an entity, a link, the end of a wrong link or rejecting a wrong proposal; and to read or write the entries you remember between conversations.",
-    guidance: `${prompts.specialists.own_guidance.graph} ${prompts.specialists.own_guidance.memory}`,
+    use: "Use it to read or write what you remember between conversations: entries such as memories and entities (people, organisations, topics, places), how they link to each other and to contexts, the items each references, and what waits for the user.",
+    guidance: `${prompts.specialists.own_guidance.memory} ${prompts.specialists.own_guidance.graph}`,
   },
   {
     name: "ask_guidance",

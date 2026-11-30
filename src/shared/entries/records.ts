@@ -238,7 +238,7 @@ export function ends_of(database: SqlDatabase, ids: Iterable<string>): Map<strin
 
 const longest_excerpt = 280;
 
-function clip_excerpt(text: unknown): string {
+export function clip_excerpt(text: unknown): string {
   const flat = String(text ?? "").replace(/\s+/g, " ").trim();
   return flat.length > longest_excerpt ? `${flat.slice(0, longest_excerpt - 1)}…` : flat;
 }
