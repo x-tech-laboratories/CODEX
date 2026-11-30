@@ -20,6 +20,8 @@ An engine is an X-App plugin providing an `engine`, beside the collectors in the
 | text              | the reply's words                                                                          |
 | reasoning         | a reasoning model's thinking: shown while it streams, kept with the reply, never sent back |
 | notice            | a note for the user, such as their message shortened to fit                                |
+| tool call being written | a call the model is still writing: its id, its name and the end of its arguments so far (see below) |
+| tool call dropped | a call told as being written that will not arrive under that id                          |
 | tool call started | the call                                                                                   |
 | tool result       | its result                                                                                 |
 | usage             | what the request cost                                                                      |
@@ -57,6 +59,26 @@ The window size, the tokens the model reads at once, is the setting `window_size
 2026-11-30: a value stored or declared under that key is read as `window_size` unless that has one of its own
 (`with_renamed_settings` in `engines/manifests.ts`), and the next write of the plugins' settings keeps it under the new
 key, after which a device not yet updated reads its default context size until it updates.
+
+## Calls being written
+
+A slow model can take a long while to write a tool call's arguments. So the page does not look stuck meanwhile, the
+direct loop (`CallsBeingWritten` in `direct.ts`) tells each call as it is written:
+
+- Each chat model reports a call's pieces through the request's `on_tool_call`, the call whole so far each time:
+  `codex.openai` from `delta.tool_calls`, `codex.anthropic` from a `tool_use` block's `input_json_delta`.
+- The loop sends a `tool_call_writing` event once the call has a name, then at most every 250 ms
+  (`writing_interval_in_milliseconds`), the last of it told even while the stream goes quiet.
+- Each event carries the id the finished call will have, the name, the last 2,000 characters of the arguments
+  (`writing_tail_chars`) and their whole length.
+- When the completion ends, a call told under an id it did not finish under, or one that never came, gets a
+  `tool_call_dropped`. A failed or stopped stream drops every call still being written before its error.
+- A call whose arguments do not parse still arrives as the finished call, with its error result as before.
+- `without_key` hides the engine's key in the arguments, and a key's first characters at their end while it is being
+  written.
+
+These events are for showing alone: nothing keeps them, logs them or sends them to a model. `codex.smartharness`
+does not send them, since its task tree makes its calls through its own bridge.
 
 ## Fitting a request into the window
 

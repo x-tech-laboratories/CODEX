@@ -7,7 +7,7 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import type { Engine, EngineRequest, EngineTools } from "../engines/engine.ts";
+import type { Engine, EngineEvent, EngineRequest, EngineTools } from "../engines/engine.ts";
 import type { ToolCallRecord } from "./model.ts";
 import { type SpecialistGroup, specialist_brief, specialist_instructions } from "./specialist_groups.ts";
 
@@ -31,6 +31,10 @@ export interface Nest {
   thought(text: string): void;
   // Tells open pages a piece of the specialist's text, which is never kept.
   wrote(text: string): void;
+  // Tells open pages a call the specialist is writing, by the id its engine gave, which is never kept.
+  writing?(draft: Omit<Extract<EngineEvent, { type: "tool_call_writing" }>, "type">): void;
+  // Tells open pages the call being written under this id is finished or will not come.
+  written?(id: string): void;
   changed(): void;
 }
 
@@ -110,7 +114,10 @@ export async function run_specialist(host: SpecialistHost, request: EngineReques
         text += event.text;
         nest.wrote(event.text);
       } else if (event.type === "reasoning") nest.thought(event.text);
+      else if (event.type === "tool_call_writing") nest.writing?.(event);
+      else if (event.type === "tool_call_dropped") nest.written?.(event.id);
       else if (event.type === "tool_call") {
+        nest.written?.(event.id);
         const call: ToolCallRecord = { id: `specialist_${nest.calls.length + 1}`, name: event.name, arguments: event.arguments, result: "", is_error: false, outcome: "pending" };
         nest.calls.push(call);
         by_event.set(event.id, call);

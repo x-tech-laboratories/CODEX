@@ -71,6 +71,28 @@ text is not kept, so `text_at` is 0. While it runs:
 - It is not indexed for search.
 - Being the model's own text derived from the conversation, it carries the answer's `sources` like the text beside it.
 
+## Calls being written
+
+While the model writes a tool call, the engine sends `tool_call_writing` events ([Engines](engines.md#calls-being-written)).
+The run passes each to open pages as a `tool_call_writing` conversation event, with the call's id, its name, the end
+of its arguments and their length, and a `tool_call_dropped` for a call that will not arrive.
+
+- **Never kept:** they are not part of the run's state, the reply, its tool calls or anything sent to a model, so a
+  page opened mid-call sees the call from the next event, a quarter of a second later at most.
+- **A specialist's:** `run_specialist` hands them to the nest, which sends them with the ask call's id as `ask_id`;
+  the specialist's finished call sends a `tool_call_dropped` for its draft.
+- **A plan-first reply's:** each fresh call's events are tagged with its call's tag as its other calls are, so the
+  planner's `set_plan` shows the plan as it is written, and a step's `give` its value.
+
+**On the page** (`use_conversation.ts`, `CallDraft.tsx`): the live reply keeps `writing`, and each specialist its own.
+
+- A draft shows under the reply as "Writing a call to search_entries…" ("Writing the plan…" for `set_plan`), with its
+  arguments as plain text in a muted, monospace box a few lines high that follows its end (X-App's `FollowingOutput`),
+  and an ellipsis before them when only their end was sent. They are never read as Markdown or HTML.
+- It goes when the finished `tool_call` with its id arrives, which then shows as its row, on a `tool_call_dropped`, and
+  with every other draft when the run finishes, fails or is stopped.
+- A specialist's shows in its ask's detail while it works.
+
 ## The calls
 
 | Call                                                    | What it does                                                                                                              | Notes                                         |

@@ -33,6 +33,7 @@ import { use_conversation, type LiveRun } from "./use_conversation.ts";
 import { TaskList } from "./TaskList.tsx";
 import { CallTree, grouped_parts } from "./CallTree.tsx";
 import { Thinking } from "./Thinking.tsx";
+import { CallDraft } from "./CallDraft.tsx";
 import { PaneModel } from "../engines/ModelPicker.tsx";
 
 // ── Messages ─────────────────────────────────────────────────────────────────
@@ -128,7 +129,8 @@ function Reply({ run }: { run: LiveRun }) {
           <Markdown key={`text-${at}`} text={part.text} follow={at === parts.length - 1} />
         ),
       )}
-      {!run.text && !parts.some((part) => "thinking" in part) && <p className="muted small">Thinking…</p>}
+      {!run.finished && run.writing.map((draft) => <CallDraft key={draft.call_id} draft={draft} />)}
+      {!run.text && !parts.some((part) => "thinking" in part) && run.writing.length === 0 && <p className="muted small">Thinking…</p>}
     </div>
   );
 }

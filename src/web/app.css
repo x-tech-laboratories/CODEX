@@ -347,6 +347,24 @@
   white-space: pre-wrap;
 }
 
+/* A call being written: its arguments so far in a box of a few lines that grows with them and then scrolls on its own. */
+.tool-call-draft {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.tool-call-draft p {
+  margin: 0;
+}
+
+.chat-message .tool-call-draft-text {
+  height: auto;
+  max-height: 8lh;
+  overscroll-behavior: contain;
+}
+
 .tool-call-summary,
 .policy-label {
   display: inline-flex;

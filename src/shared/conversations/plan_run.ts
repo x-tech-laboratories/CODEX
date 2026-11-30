@@ -266,7 +266,7 @@ class PlanRun {
     let failed = "";
     for await (const event of this.inner.run(request, this.signal)) {
       if (event.type === "reasoning" || event.type === "usage" || event.type === "notice") yield event;
-      else if (event.type === "tool_call") yield { ...event, id: `${tag}:${event.id}` };
+      else if (event.type === "tool_call" || event.type === "tool_call_writing" || event.type === "tool_call_dropped") yield { ...event, id: `${tag}:${event.id}` };
       else if (event.type === "tool_result") {
         yield { ...event, id: `${tag}:${event.id}` };
         if (until()) break;

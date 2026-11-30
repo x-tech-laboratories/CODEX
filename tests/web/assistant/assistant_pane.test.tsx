@@ -15,6 +15,7 @@ import { data_watch, set_page_api } from "../../../src/web/api.ts";
 import { AssistantPane, ProposalCard } from "../../../src/web/assistant/AssistantPane.tsx";
 import { CallTree, call_nodes, grouped_parts, nested_parts } from "../../../src/web/assistant/CallTree.tsx";
 import { Thinking } from "../../../src/web/assistant/Thinking.tsx";
+import { CallDraft } from "../../../src/web/assistant/CallDraft.tsx";
 import { Mascot } from "../../../src/web/assistant/Mascot.tsx";
 import { lasting_mood, moment_after, mood_summary, screen_placement } from "../../../src/web/assistant/mascot.ts";
 import { moods as moods_of } from "../../../src/shared/mood/model.ts";
@@ -751,6 +752,83 @@ describe("the mascot's face", () => {
     expect(parseFloat(canvas.style.left)).toBeCloseTo(parseFloat(placement.left));
     expect(parseFloat(canvas.style.height)).toBeCloseTo(parseFloat(placement.height));
     expect(screen.getByRole("img", { name: "CODEX, default" })).toBeTruthy();
+  });
+});
+
+describe("a call being written", () => {
+  it("shows in the reply with its name and arguments as plain text, then gives way to the finished call", async () => {
+    const fixture = open_page();
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    fixture.set_script(async function* (request) {
+      // Told again as it grows, as the engine does, so the page hears it once it has the new conversation open.
+      yield { type: "tool_call_writing", id: "t1", name: "list_contexts", arguments: '{"q":"<b>bold', length: 12 };
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      yield { type: "tool_call_writing", id: "t1", name: "list_contexts", arguments: '{"q":"<b>bold</b> **not markdown**', length: 33 };
+      await held;
+      yield { type: "tool_call", id: "t1", name: "list_contexts", arguments: {} };
+      yield { type: "tool_result", id: "t1", ...(await request.tools.call("list_contexts", {}, "t1")) };
+      yield { type: "text", text: "Done." };
+      yield { type: "done", text: "Done." };
+    });
+    render(<AssistantPane context_id={null} />);
+    await screen.findByRole("textbox", { name: "Message" });
+    type_and_send("What contexts are there?");
+
+    const label = await screen.findByText("Writing a call to list_contexts…");
+    const draft = label.closest<HTMLElement>(".tool-call-draft")!;
+    const box = draft.querySelector("pre")!;
+    expect(box.textContent).toBe('{"q":"<b>bold</b> **not markdown**');
+    expect(box.querySelector("b, strong")).toBeNull();
+    expect(box.className).toContain("muted");
+    // The draft stands in for the Thinking… placeholder while nothing else has come.
+    expect(screen.queryByText("Thinking…")).toBeNull();
+
+    await act(async () => {
+      release();
+      await wait_for_runs();
+    });
+    expect(await screen.findByText("Done.")).toBeTruthy();
+    expect(screen.queryByText("Writing a call to list_contexts…")).toBeNull();
+    expect(screen.getByText("list_contexts", { selector: ".tree-label code" })).toBeTruthy();
+  });
+
+  it("is replaced by its finished call, dropped when told, cleared at the end, and a specialist's goes under its ask", () => {
+    const base = { conversation_id: "general", run_id: "r1" };
+    const writing = (call_id: string, text: string, ask_id?: string) => ({ ...base, type: "tool_call_writing" as const, call_id, name: "search_entries", arguments: text, length: text.length, ...(ask_id ? { ask_id } : {}) });
+    let run = next_run(null, writing("a", "{"));
+    run = next_run(run, writing("a", '{"q"'));
+    run = next_run(run, writing("b", "{"));
+    expect(run!.writing.map((draft) => [draft.call_id, draft.arguments])).toEqual([
+      ["a", '{"q"'],
+      ["b", "{"],
+    ]);
+    const call = { id: "a", name: "search_entries", arguments: { q: "x" }, result: "", is_error: false, outcome: "pending" as const };
+    run = next_run(run, { ...base, type: "tool_call", call });
+    expect(run!.writing.map((draft) => draft.call_id)).toEqual(["b"]);
+    run = next_run(run, { ...base, type: "tool_call_dropped", call_id: "b" });
+    expect(run!.writing).toEqual([]);
+
+    run = next_run(run, writing("s1", "{", "a"));
+    expect(run!.writing).toEqual([]);
+    expect(run!.specialists.a!.writing.map((draft) => draft.call_id)).toEqual(["s1"]);
+    run = next_run(run, writing("c", "{"));
+    run = next_run(run, { ...base, type: "finished", error: "Stopped." });
+    expect(run!.writing).toEqual([]);
+    expect(run!.specialists.a!.writing).toEqual([]);
+  });
+
+  it("names the plan as the plan, and marks arguments cut to their end", () => {
+    render(<CallDraft draft={{ call_id: "p", name: "set_plan", arguments: '"steps":[', length: 5000 }} />);
+    expect(screen.getByText("Writing the plan…")).toBeTruthy();
+    expect(screen.getByText('…"steps":[')).toBeTruthy();
+  });
+
+  it("shows a specialist's call being written in its ask's detail", () => {
+    const ask = { id: "o1", name: "ask_contexts", arguments: {}, result: "", is_error: false, outcome: "pending" as const, calls: [] };
+    render(<CallTree calls={[ask]} specialists={{ o1: { label: "contexts", started_at: Date.now(), text: [], writing: [{ call_id: "s1", name: "list_contexts", arguments: "{}", length: 2 }] } }} />);
+    const detail = screen.getByLabelText("ask_contexts in detail");
+    expect(within(detail).getByText("Writing a call to list_contexts…")).toBeTruthy();
   });
 });
 

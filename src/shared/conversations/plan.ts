@@ -7,6 +7,7 @@
 
 import { count_tokens, default_chars_per_token } from "../engines/fitting.ts";
 import { fill, prompts } from "../prompts/prompts.ts";
+import { set_plan_name } from "./model.ts";
 
 // ── Shapes ───────────────────────────────────────────────────────────────────
 
@@ -735,7 +736,7 @@ export function planner_instructions(agents: readonly PlannerAgent[]): string {
 
 // The one tool the planner is offered; its steps are checked by check_plan, so the schema only asks for a list.
 export const set_plan_tool = {
-  name: "set_plan",
+  name: set_plan_name,
   description: "Sends the whole plan for the user's latest message: its steps in order. The harness checks the plan and runs it; a plan it refuses comes back with every problem, to fix and send again whole.",
   parameters: {
     type: "object",

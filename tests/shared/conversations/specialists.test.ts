@@ -309,6 +309,31 @@ describe("a specialist's run", () => {
   });
 });
 
+describe("a specialist's calls being written", () => {
+  it("reach open pages under the ask while written, end as each call arrives, and are never kept", async () => {
+    const { fixture } = two_plugins();
+    asks(fixture, async function* (request) {
+      yield { type: "tool_call_writing", id: "s1", name: "fake__lookup", arguments: '{"q":"DRAFT-ONLY', length: 15 };
+      yield* call_tool(request, "s1", "fake__lookup", { q: "tiles" });
+      yield { type: "tool_call_writing", id: "s2", name: "fake__lookup", arguments: "{", length: 1 };
+      yield { type: "tool_call_dropped", id: "s2" };
+      yield { type: "done", text: "Found the tiles." };
+    });
+    const { conversation_id } = await fixture.calls.send_message(null, "Where are my tiles?");
+    await wait_for_runs();
+
+    const ask_id = fixture.calls.get_conversation(conversation_id).messages[1]!.tool_calls[0]!.id;
+    const drafts = fixture.events.filter((event) => event.type === "tool_call_writing" || event.type === "tool_call_dropped");
+    expect(drafts).toEqual([
+      expect.objectContaining({ type: "tool_call_writing", call_id: "s1", name: "fake__lookup", arguments: '{"q":"DRAFT-ONLY', length: 15, ask_id }),
+      expect.objectContaining({ type: "tool_call_dropped", call_id: "s1", ask_id }),
+      expect.objectContaining({ type: "tool_call_writing", call_id: "s2", ask_id }),
+      expect.objectContaining({ type: "tool_call_dropped", call_id: "s2", ask_id }),
+    ]);
+    expect(JSON.stringify(fixture.calls.get_conversation(conversation_id))).not.toContain("DRAFT-ONLY");
+  });
+});
+
 describe("a specialist's stream", () => {
   it("is sent at most once per interval, joined while of one kind and place, in order, and all at once when flushed", () => {
     vi.useFakeTimers();
