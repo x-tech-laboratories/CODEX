@@ -55,7 +55,7 @@ in the next open conversation, or with a notification from the background.
 | `context`   | a project or area in the tree rooted at Global; its body says its purpose | parent, position, archived; the tree is these attributes, not links; Global has a fixed id     | [Contexts and items](contexts-and-items.md)             |
 | `memory`    | meta information about items, as in the example                        | none beyond the common ones                                                                    |                                                         |
 | `entity`    | a person, organisation, topic, place or other thing                    | kind, other names                                                                              | [The knowledge graph](the-knowledge-graph.md)           |
-| `guidance`  | how the assistant should work                                          | what it applies to: a context (Global for everywhere), linking, or a plugin                    | [Guidance](guidance.md)                                 |
+| `guidance`  | how the assistant should work, and the conventions the user keeps      | its kind (instruction or convention); what it applies to: a context (Global for everywhere), linking, or a plugin | [Guidance](guidance.md)                                 |
 | `blueprint` | a workflow the user taught                                             | applies when, steps, retired                                                                   | [Blueprints](blueprints.md)                             |
 | `interest`  | a topic the assistant reads about                                      | reason, state, researched at                                                                   | [Curiosity](curiosity.md)                               |
 | `job`       | the assistant's own triggered work                                     | instruction, a trigger, only when changed, limits, on or off                                   | [Jobs and background runs](jobs-and-background-runs.md) |
@@ -80,6 +80,21 @@ entries with fixed ids, as Global has.
   recalled by the message.
 - A context's body says what it is for; how the assistant should behave there is its guidance. The background questions
   ask for a context's purpose when its body is empty, and for who the user is while the `user` entry is empty.
+
+## Past conversations, guidance and conventions
+
+All three are in long term memory, none with a type of its own.
+
+| What               | Kept as                                                                                                                                                              |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Past conversations | a `summary` entry for each, saying what it settled and referencing the conversation; the messages themselves are text heavy, so the conversation is an item      |
+| Guidance           | `guidance` entries of kind instruction: how the assistant should work, everywhere, in a context, when linking or with a plugin                                   |
+| Conventions        | `guidance` entries of kind convention: how things are named, formatted and organised, which the user follows too, such as how tasks are titled or where notes of a kind are filed |
+
+- A convention applies to a context, a plugin or everywhere exactly as an instruction does, and is loaded with it at
+  the start of a run, so it is one type with a kind and not two types.
+- The Guidance page lists conventions in a section of their own.
+- A sequence of steps is a `blueprint`; a convention says how a thing should be, not what to do in order.
 
 ## What stays outside LTM
 
