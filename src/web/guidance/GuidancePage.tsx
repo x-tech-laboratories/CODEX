@@ -1,25 +1,23 @@
-// The Guidance page: everything the user wrote about how the assistant should work, in one place: Global's notes, each
-// context's notes, how information is linked together and used, each app's and plugin's guidance, and the blueprints.
-// Each entry is edited in place and writes the same field its context's page or Plugins edits; each links back there.
+// The Guidance page: a view over the guidance entries, by where each is given: everywhere, in each context, on linking,
+// with each app and plugin, then the conventions the user keeps, and the blueprints. Each place is edited in place and
+// writes the same entries its context's page or Plugins edits; each links back there.
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { AddIcon, Icon } from "@x-tech-laboratories/x-app/web/react/icons";
 import { PageHeading, Section } from "@x-tech-laboratories/x-app/web/react/layout";
-import { RichText } from "@x-tech-laboratories/x-app/web/react/rich_text";
 import { Empty, Loaded } from "@x-tech-laboratories/x-app/web/react/states";
 import { Compass, ScrollText } from "lucide-react";
 
 import { blueprint_route } from "../../shared/blueprints/model.ts";
 import { global_context_id } from "../../shared/contexts/model.ts";
-import { guidance_anchor, longest_guidance, type GuidanceEntry, type WorkflowEntry } from "../../shared/guidance/model.ts";
-import { calls, succeeds, use_data } from "../api.ts";
+import { guidance_anchor, guidance_key, longest_guidance, type GuidanceEntry, type WorkflowEntry } from "../../shared/guidance/model.ts";
+import { use_data } from "../api.ts";
 import { context_href } from "../contexts/actions.tsx";
+import { GuidanceEditor } from "./GuidanceField.tsx";
 
 // ── Entries ──────────────────────────────────────────────────────────────────
-
-const save_delay_ms = 800;
 
 // Where an entry is edited elsewhere, which it links back to.
 function portal_of(entry: GuidanceEntry): { href: string; label: string } {
@@ -31,41 +29,21 @@ function portal_of(entry: GuidanceEntry): { href: string; label: string } {
 
 const placeholders: Record<GuidanceEntry["kind"], string> = {
   global: "Standing guidance given in every conversation, such as how you like answers written.",
-  context: "What this context is about and how the assistant should work in it.",
+  context: "How the assistant should work in this context and those inside it.",
   linking: "Which entities and links to make, how items in different apps relate, and what to do with them, such as: a task that names a project's note is part_of that project's context.",
   plugin: "How this app works and how you want it used, such as: tasks tagged Someday are not due.",
 };
 
-// The entry's text, saved through set_guidance a moment after typing stops and when the field is left.
-function Editor({ entry }: { entry: GuidanceEntry }) {
-  const typed = useRef(entry.text);
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const save = () => {
-    clearTimeout(timer.current);
-    if (typed.current.trim() !== entry.text) void succeeds(() => calls().set_guidance(entry.target, typed.current));
-  };
-  useEffect(() => () => clearTimeout(timer.current), []);
-  return (
-    <RichText
-      label={entry.label}
-      placeholder={placeholders[entry.kind]}
-      value={entry.text}
-      on_change={(markdown) => {
-        typed.current = markdown;
-        clearTimeout(timer.current);
-        timer.current = setTimeout(save, save_delay_ms);
-      }}
-      on_blur={save}
-    />
-  );
-}
+const convention_placeholder = "How things are named, formatted and organised, which you follow too, such as: tasks are titled with a verb first.";
 
-function Entry({ entry, focused, title }: { entry: GuidanceEntry; focused: boolean; title?: string }) {
+function Entry({ entry, focus, title }: { entry: GuidanceEntry; focus: string | null; title?: string }) {
+  const key = guidance_key(entry.target, entry.guidance_kind);
+  const focused = focus === key;
   const [adding, set_adding] = useState(false);
   const portal = portal_of(entry);
   const shown = title ?? entry.label;
   return (
-    <article id={guidance_anchor(entry.target)} className={`card guidance-entry${focused ? " picked" : ""}`} aria-label={shown} style={entry.depth ? ({ "--guidance-depth": entry.depth } as CSSProperties) : undefined}>
+    <article id={guidance_anchor(key)} className={`card guidance-entry${focused ? " picked" : ""}`} aria-label={shown} style={entry.depth ? ({ "--guidance-depth": entry.depth } as CSSProperties) : undefined}>
       <div className="card-head">
         <span>
           <strong>{shown}</strong> {entry.is_archived && <span className="badge">archived</span>}
@@ -73,7 +51,7 @@ function Entry({ entry, focused, title }: { entry: GuidanceEntry; focused: boole
         <a href={portal.href}>{portal.label}</a>
       </div>
       {entry.text || adding ? (
-        <Editor entry={entry} />
+        <GuidanceEditor target={entry.target} kind={entry.guidance_kind} stored={entry.text} label={shown} placeholder={entry.guidance_kind === "convention" ? convention_placeholder : placeholders[entry.kind]} />
       ) : (
         <div className="guidance-empty">
           <span className="muted">No guidance yet.</span>
@@ -116,30 +94,30 @@ export function GuidancePage({ focus = null }: { focus?: string | null }) {
       <PageHeading
         title="Guidance"
         icon={<Icon icon={Compass} />}
-        subtitle={`How you want the assistant to work, in one place, each up to ${longest_guidance.toLocaleString("en")} characters and kept where it takes effect: editing here or on a context's page or under Plugins changes the same text. The assistant may propose changes from your conversations, which wait in the Inbox.`}
+        subtitle={`How you want the assistant to work and the conventions you keep, in one place, each up to ${longest_guidance.toLocaleString("en")} characters and kept as guidance entries given where they take effect: editing here or on a context's page or under Plugins changes the same entries. The assistant may propose changes from your conversations, which wait in the Inbox.`}
       />
       <Loaded resource={overview}>
         {(all) => (
           <>
             <Section title="Global">
               <p className="muted small">Given in every conversation, wherever it starts.</p>
-              <Entry entry={all.global} title="Global's notes" focused={focus === all.global.target} />
+              <Entry entry={all.global} title="Everywhere" focus={focus} />
             </Section>
             <Section title={`Contexts · ${all.contexts.length}`}>
-              <p className="muted small">Each context's notes, given in its conversations.</p>
+              <p className="muted small">Given in each context's conversations and those of the contexts inside it.</p>
               {all.contexts.length === 0 ? (
-                <Empty title="No contexts yet" hint="Make a context from the tree; its notes show here." />
+                <Empty title="No contexts yet" hint="Make a context from the tree; its guidance shows here." />
               ) : (
                 <div className="guidance-list">
                   {all.contexts.map((entry) => (
-                    <Entry key={entry.target} entry={entry} focused={focus === entry.target} />
+                    <Entry key={entry.target} entry={entry} focus={focus} />
                   ))}
                 </div>
               )}
             </Section>
             <Section title="Linking">
               <p className="muted small">How information is linked together and used: given whole to the graph's specialist and shortened to the conversation.</p>
-              <Entry entry={all.linking} focused={focus === all.linking.target} />
+              <Entry entry={all.linking} focus={focus} />
             </Section>
             <Section title={`Apps and plugins · ${all.plugins.length}`}>
               <p className="muted small">Given whole to each app's or plugin's specialist, after what it says of itself, and shortened to the conversation.</p>
@@ -148,10 +126,18 @@ export function GuidancePage({ focus = null }: { focus?: string | null }) {
               ) : (
                 <div className="guidance-list">
                   {all.plugins.map((entry) => (
-                    <Entry key={entry.target} entry={entry} focused={focus === entry.target} />
+                    <Entry key={entry.target} entry={entry} focus={focus} />
                   ))}
                 </div>
               )}
+            </Section>
+            <Section title={`Conventions · ${all.conventions.filter((entry) => entry.text).length}`}>
+              <p className="muted small">How things are named, formatted and organised, which you follow too; given with the guidance of the same place.</p>
+              <div className="guidance-list">
+                {all.conventions.map((entry) => (
+                  <Entry key={guidance_key(entry.target, "convention")} entry={entry} title={entry.target === "global" ? "Everywhere" : entry.label} focus={focus} />
+                ))}
+              </div>
             </Section>
             <Section title={`Workflows · ${all.workflows.length}`}>
               <p className="muted small">Blueprints: a task's rules and steps in order, recalled when a message matches when it applies.</p>

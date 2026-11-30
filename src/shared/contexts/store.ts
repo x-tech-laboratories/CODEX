@@ -31,7 +31,6 @@ import {
   save_view,
   search_kept_items,
   set_context_archived,
-  set_context_notes,
   set_item_note,
   set_seed,
 } from "./records.ts";
@@ -83,7 +82,6 @@ export const contexts_feature = define_feature({
     export_contexts,
     add_context,
     rename_context,
-    set_context_notes,
     set_context_archived,
     move_context,
     remove_context,
@@ -246,13 +244,6 @@ export const contexts_feature = define_feature({
       params: [
         { name: "id", schema: id_of("context") },
         { name: "name", schema: text("The new name.") },
-      ],
-    },
-    set_context_notes: {
-      description: "Sets what a context is about, in Markdown.",
-      params: [
-        { name: "id", schema: id_of("context") },
-        { name: "notes", schema: text("The notes in Markdown.") },
       ],
     },
     set_context_archived: {

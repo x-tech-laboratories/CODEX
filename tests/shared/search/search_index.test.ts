@@ -406,7 +406,8 @@ describe("indexing", () => {
     await new Promise((resolve) => setTimeout(resolve, 60));
     await settle_index();
     await kept.stop();
-    expect(count(setup.index, "docs")).toBe(before.items + before.contexts + 2);
+    // The kitchen's guidance is an entry, indexed beside the items and contexts.
+    expect(count(setup.index, "docs")).toBe(before.items + before.contexts + 1 + 2);
     await expect(Promise.resolve().then(() => setup.fixture.calls.get_index_state())).rejects.toThrow("runs only where the store runs");
   });
 });
@@ -430,7 +431,7 @@ describe("searching", () => {
     expect(await setup.fixture.calls.search_index("   ")).toEqual([]);
   });
 
-  it("finds contexts by their notes and messages by their words, saying where each is", async () => {
+  it("finds a context's guidance and messages by their words, saying where each is", async () => {
     const setup = set_up({ with_embedder: false });
     const { home, kitchen } = seed(setup);
     const general = add_message(setup.fixture.database, { conversation_id: "general", role: "assistant", text: "The worktop arrives in March." });
@@ -439,16 +440,16 @@ describe("searching", () => {
     const found = await setup.fixture.calls.search_index("worktop");
     expect(found.map((hit) => [hit.kind, hit.title, hit.where, hit.matched_by])).toEqual(
       expect.arrayContaining([
-        ["context", "Kitchen", [{ id: home, name: "Home" }], ["words"]],
+        ["entry", "Guidance in the context “Kitchen”", [{ id: kitchen, name: "Kitchen" }], ["words"]],
         ["message", "Assistant", [], ["words"]],
       ]),
     );
     expect(found.find((hit) => hit.kind === "message")!.id).toBe(general.id);
-    // A context with no notes has no excerpt, rather than its name again.
+    // A context has no excerpt, rather than its name again.
     expect((await setup.fixture.calls.search_index("home"))[0]).toMatchObject({ kind: "context", where: [{ id: "global", name: "Global" }], excerpt: "" });
     // Words that do not all match fall back to any of them.
     expect((await setup.fixture.calls.search_index("worktop zebra")).length).toBeGreaterThan(0);
-    void kitchen;
+    void home;
   });
 
   it("keeps to a context and every context inside it, and a limit", async () => {
@@ -460,12 +461,12 @@ describe("searching", () => {
     expect(await ids("tiler", taxes)).toEqual([receipt]);
     expect(await ids("tyres", home)).toEqual([car]);
     expect(await ids("tyres", taxes)).toEqual([]);
-    expect(await ids("tiles", home)).toEqual([kitchen]);
+    expect((await setup.fixture.calls.search_index("tiles", home)).map((hit) => [hit.kind, hit.where[0]?.id])).toEqual([["entry", kitchen]]);
     expect((await ids("the", null, 1)).length).toBe(1);
     await expect(setup.fixture.calls.search_index("x", "nowhere")).rejects.toThrow("There is no context nowhere.");
   });
 
-  it("ranks items and contexts ahead of messages scoring close, and leaves out the asking conversation's messages for an engine", async () => {
+  it("ranks items, contexts and entries ahead of messages scoring close, and leaves out the asking conversation's messages for an engine", async () => {
     const setup = set_up({ with_embedder: false });
     const { kitchen } = seed(setup);
     const asking = add_message(setup.fixture.database, { conversation_id: "asking", role: "user", text: "Where are the tiles?", sources: [] });
@@ -473,7 +474,7 @@ describe("searching", () => {
     await index_now();
 
     const found = await setup.fixture.calls.search_index("tiles");
-    expect(found[0]).toMatchObject({ kind: "context", id: kitchen });
+    expect(found[0]).toMatchObject({ kind: "entry", where: [{ id: kitchen }] });
     expect(found.filter((hit) => hit.kind === "message").map((hit) => hit.id).sort()).toEqual([asking.id, other.id].sort());
 
     const context: ToolContext = {

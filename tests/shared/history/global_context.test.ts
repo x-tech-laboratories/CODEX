@@ -87,7 +87,7 @@ describe("Global", () => {
     database.prepare("UPDATE entries SET attributes = json_set(attributes, '$.parent_id', ?, '$.archived', json('true')) WHERE id = 'global'").run(garden);
     database.prepare("UPDATE entries SET retired_at = '2026-11-30T00:00:00.000Z' WHERE id = 'global'").run();
     open_store(database);
-    expect(calls.get_entry("global").entry).toMatchObject({ retired_at: "", attributes: { archived: false, position: 0, notes: "" } });
+    expect(calls.get_entry("global").entry).toMatchObject({ retired_at: "", attributes: { archived: false, position: 0 } });
     expect(paths_to_root(database)).toEqual([`${garden} › global`, "global"]);
   });
 });
@@ -114,14 +114,16 @@ describe("a store from before contexts were entries", () => {
       ["kitchen", "global", 1],
       ["tiles", "kitchen", 0],
     ]);
-    expect(calls.get_context("kitchen")).toMatchObject({ name: "Kitchen", notes: "About Kitchen", created_at: "2026-11-20T00:00:00.000Z" });
+    expect(calls.get_context("kitchen")).toMatchObject({ name: "Kitchen", created_at: "2026-11-20T00:00:00.000Z" });
+    // Its notes are kept in the unused attribute, for the owner's one-off copy into guidance entries.
+    expect(calls.get_entry("kitchen").entry.attributes).toMatchObject({ notes: "About Kitchen" });
     expect(calls.list_item_history("context", "kitchen").map((change) => change.change)).toEqual(["created"]);
     expect(rows(database, "SELECT * FROM contexts ORDER BY id")).toEqual(old_rows);
   });
 });
 
 describe("Global under sync", () => {
-  it("comes out as one Global with the same tree on two devices that each made it", () => {
+  it("comes out as one Global with the same tree on two devices that each made it", async () => {
     const laptop = new_device();
     const phone = new_device();
     laptop.calls.add_context("Kitchen");
@@ -133,7 +135,7 @@ describe("Global under sync", () => {
 
     for (const sql of tree_tables) expect(rows(laptop.database, sql)).toEqual(rows(phone.database, sql));
     expect(laptop.database.prepare("SELECT COUNT(*) AS total FROM context_tree WHERE parent_id IS NULL").get()).toEqual({ total: 1 });
-    expect(laptop.calls.get_context("global").notes).toBe("Keep answers short.");
+    expect((await laptop.calls.get_guidance("global")).text).toBe("Keep answers short.");
     expect(paths_to_root(laptop.database)).toEqual(paths_to_root(phone.database));
   });
 
@@ -145,8 +147,8 @@ describe("Global under sync", () => {
     push(phone.database, laptop.database);
 
     expect(laptop.calls.list_contexts().find((context) => context.id === shed)?.parent_id).toBe("global");
-    laptop.calls.set_context_notes(shed, "Tools");
-    expect(laptop.calls.get_entry(shed).entry.attributes).toMatchObject({ parent_id: "global", notes: "Tools" });
+    laptop.calls.set_context_archived(shed, true);
+    expect(laptop.calls.get_entry(shed).entry.attributes).toMatchObject({ parent_id: "global", archived: true });
   });
 
   it("breaks a cycle two devices' moves made the same way on both, so every context still reaches Global", () => {

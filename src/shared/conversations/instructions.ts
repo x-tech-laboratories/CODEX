@@ -6,7 +6,6 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { eq } from "@x-tech-laboratories/x-app/drizzle";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 import { untrusted_block } from "@x-tech-laboratories/x-app/untrusted_text";
 
@@ -14,8 +13,8 @@ import { blueprint_collector } from "../blueprints/model.ts";
 import type { CollectorSummary } from "../collectors/collector.ts";
 import { contexts_feature } from "../contexts/store.ts";
 import { context_or_global, global_context_id, type ContextItem } from "../contexts/model.ts";
-import { contexts } from "../contexts/tree.ts";
-import { drizzle_of } from "../feature.ts";
+import { general_guidance_in, guidance_said } from "../guidance/store.ts";
+import { notes_target } from "../guidance/model.ts";
 import { finding_collector } from "../interests/model.ts";
 import { fill, fill_each, prompts } from "../prompts/prompts.ts";
 import { item_sources, local_screen, may_send, screen_sourced, withheld_line, type Screen, type Screened } from "../privacy/screen.ts";
@@ -33,26 +32,26 @@ export const listing_caps = {
 
 const longest_snippet = 120;
 
-// Global's notes reach every conversation and the open context's its own, so a long one is cut to this many characters,
-// with a line on reading the rest.
+// The guidance given everywhere reaches every conversation and the open context's its own, so a long one is cut to this
+// many characters, with a line on reading the rest.
 export const longest_global_notes = 1500;
 
-// A context's notes as they go into the instructions: whole when they fit, otherwise cut with a line saying where the rest is.
+// A context's guidance as it goes into the instructions: whole when it fits, otherwise cut with a line saying where the rest is.
 export function context_notes_of(notes: string, id: string): string {
   const trimmed = notes.trim();
   if (trimmed.length <= longest_global_notes) return trimmed;
-  return `${trimmed.slice(0, longest_global_notes - 1)}…\n${fill(prompts.conversation.global_notes_go_on, { id })}`;
+  return `${trimmed.slice(0, longest_global_notes - 1)}…\n${fill(prompts.conversation.global_notes_go_on, { target: notes_target(id) })}`;
 }
 
 export function global_notes_of(notes: string): string {
   return context_notes_of(notes, global_context_id);
 }
 
-// The user's standing guidance from Global's notes, for a conversation in any other context; empty when there is none.
-function global_guidance(database: SqlDatabase): string {
-  const global = drizzle_of(database).select({ name: contexts.name, notes: contexts.notes }).from(contexts).where(eq(contexts.id, global_context_id)).get();
-  if (!global?.notes.trim()) return "";
-  return fill(prompts.conversation.global_guidance, { name: global.name, notes: global_notes_of(global.notes) });
+// The user's standing guidance given everywhere, instructions then conventions, for a conversation in any other
+// context; empty when there is none.
+function global_guidance(database: SqlDatabase, context_id: string): string {
+  const said = guidance_said(general_guidance_in(database, context_id).everywhere);
+  return said ? fill(prompts.conversation.global_guidance, { notes: global_notes_of(said) }) : "";
 }
 
 // Who the engine is and the rules, whichever tools it has.
@@ -134,7 +133,8 @@ function context_part(database: SqlDatabase, context_id: string, conversation_id
   const child_text = (child: (typeof children)[number]) => `"${child.name}" (id ${child.id})`;
   const listed_children = capped(children, child_text, listing_caps.children);
   const is_global = context_id === global_context_id;
-  const notes = context_notes_of(context.notes, context.id);
+  const guidance = general_guidance_in(database, context_id);
+  const notes = context_notes_of(guidance_said(is_global ? guidance.everywhere : guidance.context), context.id);
   const words = prompts.open_context;
   const opened = is_global ? words.global : context.is_archived ? words.open_archived : words.open;
   const lines = [
@@ -173,7 +173,7 @@ export function screened_instructions(database: SqlDatabase, given_context: stri
   if (conversation_id !== null) conversation_row(database, conversation_id);
   const context_id = context_or_global(given_context);
   const context = context_part(database, context_id, conversation_id, screen);
-  const guidance = context_id === global_context_id ? "" : global_guidance(database);
+  const guidance = context_id === global_context_id ? "" : global_guidance(database, context_id);
   return { ...context, value: [identity_of(with_specialists), today ? fill(prompts.conversation.today, { today }) : "", guidance, context.value].filter(Boolean).join("\n\n") };
 }
 

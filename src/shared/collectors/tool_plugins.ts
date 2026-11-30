@@ -8,10 +8,9 @@ import type { PluginHost } from "@x-tech-laboratories/x-app/plugins";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { open_plugin_host, type ContextPluginApi } from "./host.ts";
-import { guidance_by_source, guidance_setting } from "../guidance/model.ts";
 import { read_setting } from "../settings.ts";
 import { web_manifest, web_tools_id } from "../tools/manifests.ts";
-import { namespace_mark, tool_plugins_setting, tool_source_of, type ToolMarks, type ToolPluginRecord } from "../tools/model.ts";
+import { namespace_mark, tool_plugins_setting, type ToolMarks, type ToolPluginRecord } from "../tools/model.ts";
 import type { PluginTool, ToolPlugin } from "../tools/tool.ts";
 
 // ── Records ──────────────────────────────────────────────────────────────────
@@ -74,7 +73,7 @@ export interface OpenedTool {
   own_words: boolean;
   // The plugin's own description of itself, when it gives one.
   about?: string;
-  // How the plugin's app works, as its author or server says, trusted as own_words is; and as the user wrote it.
+  // How the plugin's app works, as its author or server says, trusted as own_words is; and as the user wrote it, which the run adds from the guidance entries.
   guidance?: string;
   user_guidance?: string;
   enabled: boolean;
@@ -121,7 +120,6 @@ function checked_tool(value: unknown): PluginTool | null {
 export async function open_tool_plugins(database: SqlDatabase, host?: PluginHost<ContextPluginApi>): Promise<OpenedPlugin[]> {
   const opened_host = host ?? (await open_plugin_host(database));
   const stored = stored_tool_plugins(database);
-  const guidance = guidance_by_source(read_setting(database, guidance_setting));
   const taken = new Set<string>();
   const plugins: OpenedPlugin[] = [];
   for (const provided of opened_host.providers("tools")) {
@@ -154,7 +152,6 @@ export async function open_tool_plugins(database: SqlDatabase, host?: PluginHost
         own_words: value.own_words === true,
         ...(typeof value.description === "string" && value.description.trim() ? { about: value.description } : {}),
         ...(typeof value.guidance === "string" && value.guidance.trim() ? { guidance: value.guidance.trim() } : {}),
-        ...(guidance[tool_source_of(key)] ? { user_guidance: guidance[tool_source_of(key)] } : {}),
         enabled: offer.off !== true,
         small: offer.small === true,
         marks,

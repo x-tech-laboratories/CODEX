@@ -10,8 +10,7 @@
 import { asc, eq } from "@x-tech-laboratories/x-app/drizzle";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
-import { global_context_id } from "../contexts/model.ts";
-import { contexts } from "../contexts/tree.ts";
+import { current_guidance } from "../guidance/store.ts";
 import type { Engine, EngineRequest, EngineTools, EngineTurn } from "../engines/engine.ts";
 import { framing_chars } from "../engines/fitting.ts";
 import { drizzle_of, new_id } from "../feature.ts";
@@ -122,8 +121,9 @@ export function delete_compactions(database: SqlDatabase, conversation_id: strin
 
 // ── Summarising ──────────────────────────────────────────────────────────────
 
+// The instructions given everywhere, which set_guidance on target global replaces whole.
 function global_notes(database: SqlDatabase): string {
-  return drizzle_of(database).select({ notes: contexts.notes }).from(contexts).where(eq(contexts.id, global_context_id)).get()?.notes.trim() ?? "";
+  return current_guidance(database, { kind: "global", id: "" }).text;
 }
 
 // What the summariser is asked: its instructions, and the summary so far with the turns it folds in.

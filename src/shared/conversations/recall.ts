@@ -1,6 +1,6 @@
 // Recall from long term memory: at the start of each run CODEX itself, not the engine, matches the user's message
 // against the accepted entries of every registered type in the open context and those beneath it (every entry when
-// Global is open), contexts aside, and puts the best few with the message. An entry matches by its words when the
+// Global is open), contexts and the guidance its instructions hold aside, and puts the best few with the message. An entry matches by its words when the
 // message shares enough of its title's, type's and body's words, and by meaning when the index's vectors for its search
 // document set it clearly apart. Each recalled entry names the items it references by id and the title their app last
 // gave, never more, so the engine reads an item through its app when it acts on it. The count and the characters are
@@ -21,6 +21,7 @@ import { as_entries } from "../entries/records.ts";
 import { entries, entry_references } from "../entries/schema.ts";
 import type { Entry } from "../entries/model.ts";
 import { drizzle_of } from "../feature.ts";
+import { applying_guidance_ids } from "../guidance/store.ts";
 import { fill, fill_each, prompts } from "../prompts/prompts.ts";
 import { may_send, note_source, screen_sourced, type Screen } from "../privacy/screen.ts";
 import { index_host } from "../search/index_tables.ts";
@@ -35,8 +36,13 @@ export const entry_recall_caps = { most: 5, chars: 3000, references: 8 };
 // ── Candidates ───────────────────────────────────────────────────────────────
 
 // The accepted entries in use that a run in the context may recall: those part of it or of a context beneath it, or
-// every one when Global is open; contexts are in the instructions already.
+// every one when Global is open; contexts, and the guidance that applies there, are in the instructions already.
 function candidates(database: SqlDatabase, context_id: string): Entry[] {
+  const given = applying_guidance_ids(database, context_id);
+  return in_context(database, context_id).filter((entry) => !given.has(entry.id));
+}
+
+function in_context(database: SqlDatabase, context_id: string): Entry[] {
   if (context_id !== global_context_id) return list_entries(database, { status: "accepted", context_id, include_beneath: true }, 1000).filter((entry) => entry.type !== context_type);
   const rows = drizzle_of(database)
     .select()

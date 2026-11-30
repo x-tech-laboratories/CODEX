@@ -59,7 +59,7 @@ export async function wait_for_job(): Promise<void> {
 // every context and item. Equal marks mean nothing changed.
 export function context_mark(database: SqlDatabase, context_id: string | null, leave_out: string): string {
   const db = drizzle_of(database);
-  const all = db.select({ id: contexts.id, parent_id: contexts.parent_id, name: contexts.name, notes: contexts.notes, is_archived: contexts.is_archived }).from(contexts).orderBy(asc(contexts.id)).all();
+  const all = db.select({ id: contexts.id, parent_id: contexts.parent_id, name: contexts.name, is_archived: contexts.is_archived }).from(contexts).orderBy(asc(contexts.id)).all();
   const ids = context_id ? subtree(new Map(all.map((row) => [row.id, row])), context_id) : new Set(all.map((row) => row.id));
   const held = db.select().from(context_items).all().filter((row) => ids.has(row.context_id) && row.item_id !== leave_out).sort((first, second) => `${first.context_id}${first.item_id}`.localeCompare(`${second.context_id}${second.item_id}`));
   const item_ids = [...new Set(held.map((row) => row.item_id))];

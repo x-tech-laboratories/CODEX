@@ -1,5 +1,5 @@
-// The rows behind contexts and their items: each context an entry of type `context`, its place in the tree, notes and
-// view its attributes; reading the tree and what each context holds, writing them, and keeping Global at the top of
+// The rows behind contexts and their items: each context an entry of type `context`, its place in the tree and view
+// its attributes; reading the tree and what each context holds, writing them, and keeping Global at the top of
 // the tree.
 
 // ── Imports ──────────────────────────────────────────────────────────────────
@@ -14,7 +14,8 @@ import { conversation_collector } from "../conversations/model.ts";
 import { finding_collector } from "../interests/model.ts";
 import { current_caller } from "../caller.ts";
 import { attributes_of, checked_title } from "../entries/records.ts";
-import { entries } from "../entries/schema.ts";
+import { entries, entry_links } from "../entries/schema.ts";
+import { guidance_type } from "../guidance/model.ts";
 import { register_entry_type } from "../entries/types.ts";
 import { delete_entry_rows, ensure_fixed_entry, insert_entry, set_entry_attributes } from "../entries/writing.ts";
 import { drizzle_of } from "../feature.ts";
@@ -28,13 +29,13 @@ import { collector_of } from "./feeds.ts";
 const context_views = ["list", "cards", "grouped", "graph"] as const;
 const cells = (least: number) => z.number().int().min(least).max(1000);
 
-// A context's attributes: where it sits in the tree, its notes until guidance holds them, how its page shows its items,
-// and the group in another app its children were made from. Every one may be missing, as a row not yet synced is, and
+// A context's attributes: where it sits in the tree, how its page shows its items, and the group in another app its
+// children were made from; notes, which guidance entries part_of the context now hold, are left unused where kept. Every one may be missing, as a row not yet synced is, and
 // reads as its default; Global has no parent.
 register_entry_type({
   name: context_type,
   description:
-    "A project or area of life in the tree rooted at Global, holding items from other apps; its body says what it is for, and other entries belong to it by a part_of link. Its place in the tree, notes and view are attributes, written only with the context calls.",
+    "A project or area of life in the tree rooted at Global, holding items from other apps; its body says what it is for, and other entries belong to it by a part_of link. Its place in the tree and view are attributes, written only with the context calls; how the assistant works in it is guidance entries part_of it.",
   attributes: z.strictObject({
     parent_id: z.string().optional(),
     position: z.number().optional(),
@@ -44,7 +45,7 @@ register_entry_type({
     card_places: z.array(z.strictObject({ id: z.string(), x: cells(0), y: cells(0), w: cells(1), h: cells(1) })).optional(),
     seeded_from: z.strictObject({ collector: z.string(), group_id: z.string(), label: z.string(), added_at: z.string() }).optional(),
   }),
-  own_calls: "the context calls (add_context, rename_context, set_context_notes, move_context, set_context_archived, remove_context and the rest)",
+  own_calls: "the context calls (add_context, rename_context, move_context, set_context_archived, remove_context and the rest)",
 });
 
 // ── Reading ──────────────────────────────────────────────────────────────────
@@ -125,7 +126,6 @@ export function get_context(database: SqlDatabase, id: string): ContextDetail {
     id: row.id,
     parent_id: row.parent_id,
     name: row.name,
-    notes: row.notes,
     position: row.position,
     is_archived: row.is_archived === 1,
     created_at: row.created_at,
@@ -243,17 +243,12 @@ export function add_context(database: SqlDatabase, name: string, given_parent: s
   const title = checked_name(name);
   const parent_id = context_or_global(given_parent);
   context_row(database, parent_id);
-  return insert_entry(database, { type: context_type, title, body: "", attributes: { parent_id, position: next_position(database, parent_id), archived: false, notes: "" }, status: "accepted", made_by: context_maker() });
+  return insert_entry(database, { type: context_type, title, body: "", attributes: { parent_id, position: next_position(database, parent_id), archived: false }, status: "accepted", made_by: context_maker() });
 }
 
 export function rename_context(database: SqlDatabase, id: string, name: string): void {
   const title = checked_name(name);
   if (context_row(database, id).name !== title) touch(database, id, { title });
-}
-
-export function set_context_notes(database: SqlDatabase, id: string, notes: string): void {
-  context_row(database, id);
-  if (set_entry_attributes(database, id, { notes: String(notes ?? "") })) touch(database, id);
 }
 
 export function set_context_archived(database: SqlDatabase, id: string, is_archived: boolean): void {
@@ -300,9 +295,22 @@ export function remove_context(database: SqlDatabase, id: string): void {
   const elsewhere = new Set(held.length > 0 ? db.select({ item_id: context_items.item_id }).from(context_items).where(and(inArray(context_items.item_id, held), notInArray(context_items.context_id, removed))).all().map((row) => row.item_id) : []);
   db.delete(context_items).where(inArray(context_items.context_id, removed)).run();
   db.delete(context_feeds).where(inArray(context_feeds.context_id, removed)).run();
+  // Guidance part_of only the contexts removed goes with them, since guidance part_of no context is given everywhere.
+  for (const each of own_guidance(database, removed)) delete_entry_rows(database, each);
   for (const each of removed) delete_entry_rows(database, each);
   const left = [...new Set(held)].filter((item_id) => !elsewhere.has(item_id));
   if (left.length > 0) for (const listener of items_left_listeners) listener(database, left);
+}
+
+// The guidance entries part_of some of the contexts given and of no other context.
+function own_guidance(database: SqlDatabase, removed: string[]): string[] {
+  const db = drizzle_of(database);
+  const guidance = new Set(db.select({ id: entries.id }).from(entries).where(eq(entries.type, guidance_type)).all().map((row) => row.id));
+  const parts = db.select({ from_id: entry_links.from_id, to_id: entry_links.to_id }).from(entry_links).where(eq(entry_links.type, "part_of")).all().filter((link) => guidance.has(link.from_id));
+  const gone = new Set(removed);
+  const in_removed = new Set(parts.filter((link) => gone.has(link.to_id)).map((link) => link.from_id));
+  const elsewhere = new Set(parts.filter((link) => !gone.has(link.to_id)).map((link) => link.from_id));
+  return [...in_removed].filter((id) => !elsewhere.has(id)).sort();
 }
 
 // Keeps what the collector said of the item, adding it the first time; the note and contexts stay as they are.
@@ -431,7 +439,7 @@ export function hand_global_moves_to_ensure_global(database: SqlDatabase): void 
 // the attributes' keys and the memberships' keys make every device write the same values, so sync merges them. It
 // writes only what is out of place.
 export function ensure_global(database: SqlDatabase): void {
-  ensure_fixed_entry(database, { id: global_context_id, type: context_type, title: "Global", attributes: { position: 0, archived: false, notes: "" } });
+  ensure_fixed_entry(database, { id: global_context_id, type: context_type, title: "Global", attributes: { position: 0, archived: false } });
   const db = drizzle_of(database);
   const global = db.select().from(entries).where(eq(entries.id, global_context_id)).get()!;
   if (global.type === context_type && (global.status !== "accepted" || global.retired_at !== "" || global.is_fixed !== 1)) {
@@ -500,7 +508,8 @@ export function put_context(database: SqlDatabase, row: ContextExportRow, extra:
   const attributes: Record<string, unknown> = {
     ...(is_global ? {} : { parent_id: row.parent_id || global_context_id, archived: row.is_archived === true || Number(row.is_archived) === 1 }),
     position: Number(row.position ?? 0) || 0,
-    notes: String(row.notes ?? ""),
+    // Notes an older export holds are kept in the unused attribute, for the owner's one-off copy into guidance entries.
+    ...(typeof row.notes === "string" && row.notes.trim() ? { notes: row.notes } : {}),
     ...((context_views as readonly unknown[]).includes(extra.view) ? { view: extra.view } : {}),
     ...(extra.card_places ? { card_places: checked_places(extra.card_places) } : {}),
     ...(extra.seeded_from ? { seeded_from: extra.seeded_from } : {}),

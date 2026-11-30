@@ -13,12 +13,13 @@ import { entries_feature } from "../entries/store.ts";
 import { entry_types, takes_type } from "../entries/types.ts";
 import { type_of_write } from "../entries/writing.ts";
 import { jobs_feature } from "../jobs/store.ts";
-import { guidance_feature } from "../guidance/store.ts";
+import { guidance_feature, guidance_writes } from "../guidance/store.ts";
+import { guidance_type } from "../guidance/model.ts";
 import { interests_feature } from "../interests/store.ts";
 import { search_feature } from "../search/store.ts";
 import { is_read_only } from "../page_api.ts";
 import { read_setting } from "../settings.ts";
-import { default_level, is_policy_level, type PolicyLevel } from "./model.ts";
+import { default_level, is_policy_level, policy_levels, type PolicyLevel } from "./model.ts";
 
 // ── Calls offered ────────────────────────────────────────────────────────────
 
@@ -57,6 +58,7 @@ export const offered_api: Record<string, MethodSpec> = {
   list_guidance: guidance_feature.api.list_guidance as MethodSpec,
   get_guidance: guidance_feature.api.get_guidance as MethodSpec,
   set_guidance: guidance_feature.api.set_guidance as MethodSpec,
+  set_context_notes: guidance_feature.api.set_context_notes as MethodSpec,
   ...Object.fromEntries(Object.entries(entries_feature.api as Record<string, MethodSpec>).filter(([name]) => !entries_not_offered.has(name))),
 };
 
@@ -71,7 +73,7 @@ export function proposable_spec(method: string): MethodSpec | undefined {
 // teaches it, and saving guidance; recall lists the rest.
 export const core_tools: Record<string, string> = {
   list_contexts: "Lists the contexts as a tree, with their ids.",
-  get_context: "Gets one context: its notes and the items it holds.",
+  get_context: "Gets one context and the items it holds.",
   get_item: "Gets one item and the contexts holding it.",
   search_index: "Searches items, contexts and messages by their words and meaning.",
   search_collector: "Searches a source app, such as Trilium, for items not yet kept.",
@@ -79,7 +81,7 @@ export const core_tools: Record<string, string> = {
   add_item: "Puts an item found in a source app into contexts.",
   add_context: "Adds a context; parent_id null puts it directly under Global.",
   rename_context: "Renames a context.",
-  set_context_notes: "Sets a context's notes, in Markdown.",
+  set_context_notes: "Sets a context's guidance, in Markdown; get_guidance reads it.",
   set_item_note: "Sets the note on why an item is in a context.",
   move_item: "Moves an item from one context to another.",
   add_item_to_contexts: "Puts a kept item in more contexts.",
@@ -108,9 +110,13 @@ export function changing_calls(): string[] {
 // The entries' changes, each with a level per entry type rather than one of its own.
 export const typed_calls: ReadonlySet<string> = new Set(entry_write_calls);
 
+// Calls that write guidance entries through the guidance feature, which have no level of their own: each takes the
+// strictest of the entries' levels for guidance over the changes it would make.
+export const guidance_calls: ReadonlySet<string> = new Set(["set_guidance", "set_context_notes"]);
+
 // Changes an engine's run passes its maker to, as the proposing calls get theirs: the engine, the model and the sources
 // the run had read, which what it writes carries.
-export const sourced_calls: ReadonlySet<string> = new Set(["add_entry", "change_entry", "link_entries", "add_entry_reference"]);
+export const sourced_calls: ReadonlySet<string> = new Set(["add_entry", "change_entry", "link_entries", "add_entry_reference", ...guidance_calls]);
 
 // The key a level is kept under: the call's name, or for an entries change the call and the entry type, such as
 // "add_entry:memory".
@@ -118,10 +124,11 @@ export function typed_key(method: string, type: string): string {
   return `${method}:${type}`;
 }
 
-// Every call with a level: those an engine is offered, an entries change once per registered type that the call takes.
+// Every call with a level: those an engine is offered, an entries change once per registered type that the call takes;
+// the guidance calls have the entries' levels instead.
 export function leveled_calls(): string[] {
   const types = entry_types().map((type) => type.name);
-  return changing_calls().flatMap((method) => (typed_calls.has(method) ? types.filter((type) => takes_type(method, type)).map((type) => typed_key(method, type)) : [method]));
+  return changing_calls().filter((method) => !guidance_calls.has(method)).flatMap((method) => (typed_calls.has(method) ? types.filter((type) => takes_type(method, type)).map((type) => typed_key(method, type)) : [method]));
 }
 
 // The call a level's key is for, and the entry type for an entries change.
@@ -157,6 +164,10 @@ export function level_of_key(database: SqlDatabase, key: string): PolicyLevel {
 // The level of a call made with these arguments by name: an entries change at the level of the entry's type, or the
 // default when the entry it names is not found.
 export function level_of(database: SqlDatabase, method: string, args: Record<string, unknown> = {}): PolicyLevel {
+  if (guidance_calls.has(method)) {
+    const levels = guidance_writes(database, method, args ?? {}).map((call) => level_of_key(database, typed_key(call, guidance_type)));
+    return policy_levels.find((level) => levels.includes(level)) ?? default_level;
+  }
   if (!typed_calls.has(method)) return level_of_key(database, method);
   const type = type_of_write(database, method, args ?? {});
   return type === null ? default_level : level_of_key(database, typed_key(method, type));

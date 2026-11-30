@@ -53,7 +53,7 @@ describe("the item calls", () => {
     const texts = await calls.get_item_texts(ids);
     const [kitchen_item, blueprint_item] = await calls.get_items([`context:${kitchen}`, `blueprint:${blueprint}`]);
     expect(texts).toEqual([
-      { id: `context:${kitchen}`, text: notes, format: "markdown", changed_at: kitchen_item!.changed_at, is_truncated: false },
+      { id: `context:${kitchen}`, text: notes.trim(), format: "markdown", changed_at: kitchen_item!.changed_at, is_truncated: false },
       { id: `blueprint:${blueprint}`, text: "1. List open tasks.", format: "markdown", changed_at: blueprint_item!.changed_at, is_truncated: false },
     ]);
     expect(JSON.stringify(texts)).not.toContain("secret");

@@ -414,7 +414,7 @@ describe("the assistant's pane", () => {
     expect(await screen.findByRole("button", { name: "Undo" })).toBeTruthy();
 
     await act(async () => {
-      fixture.calls.set_context_notes(kitchen, "Tiles first.");
+      fixture.calls.set_context_archived(kitchen, true);
       data_watch.bump();
     });
 
