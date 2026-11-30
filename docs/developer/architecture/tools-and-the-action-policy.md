@@ -34,7 +34,7 @@ another:
 | `restricted` | refused; the engine is told it is not permitted                                                                  |
 | `proposal`   | kept in `proposals` with a plain-words summary, for the user to approve or reject; the engine is told it waits |
 | `auto`       | run, recorded on the call as made by the engine at auto                                                          |
-| `background` | as auto; the only level a background job with nobody present may act on                                          |
+| `background` | as auto; the only level at which a background run, with nobody present, makes the change by itself; at any lower level its change waits as a proposal |
 
 A change to entries has a level per entry type, kept under the call and the type, such as `add_entry:memory`
 ([Entries](entries.md#the-action-policy)).

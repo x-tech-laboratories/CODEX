@@ -32,14 +32,23 @@ the same loop of thinking, acting and reviewing, with the steps a mode has no us
 - Floats what is relevant to the user: at once, in the page or by a notification, or at the next open conversation.
 - **It does not act.** Acting means changing something outside CODEX: an item in another app, or anything sent out.
   That is never done in the background; it is floated for the user to take up in a conversation.
-- **What is inside CODEX it may change:** entries of every type (memories, links, jobs, moods and the rest), each a
-  write under the action policy at the level the user set for it, and the queue of floated things. So updating long
-  term memory is a change the policy governs, but it is not acting.
+- **What is inside CODEX it may change:** entries of every type (memories, links, jobs, moods and the rest), and the
+  queue of floated things. So updating long term memory is a change the policy governs, but it is not acting.
+- **A background write is made by itself only at the `background` level** of the action policy, which the user sets
+  for each entry type ([Tools and the action policy](tools-and-the-action-policy.md)). At `auto` or `proposal` it
+  waits as a proposal: `auto` covers changes made while the user is there to see and undo them, and nobody is there in
+  the background. Every type starts at proposal, so the background writes nothing by itself until the user raises a
+  type.
+- **After outside content, a write always waits.** A run that has read the web, as research does, has every write
+  turned into a proposal, whatever the level. So what research adds to memory is always put to the user.
+- **Waiting changes are floated together.** The proposals of one background pass reach the user as one review, such as
+  "12 memory changes to look over", not one at a time.
 - A job that watches a task in another app can read the task and float a reminder; it cannot complete or change the
   task.
 - **Research may read long term memory.** The model is guided not to reveal what is sensitive, and the user's
   permissions say which entries research may use, or that it may use none.
-- Research and other background work can set moods ([Mood](mood.md)).
+- Research and other background work can set moods ([Mood](mood.md)), by the same rules: a mood is an attribute of an
+  entity, so setting one is a write to that entry.
 
 ### Open conversation
 

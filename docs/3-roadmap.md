@@ -110,7 +110,8 @@ Not started. Each step is a pull request that leaves the app working.
 3. The log of recent events and the queue of floated things; open conversation bringing up what was floated.
 4. Background mode held to not acting: its runs offered no call that changes another app or sends anything out, and
    every call that changes what is inside CODEX.
-5. Background review of memory: pruning, merging, linking and adding, each floated.
+5. Background review of memory: pruning, merging, linking and adding. A write is made by itself only at the
+   `background` level; the rest wait, and one pass's proposals are floated together as one review.
 6. Research reading long term memory under the user's permissions.
 7. The loop's goal, verification and attempts in action mode, on top of plan-first runs; then in the other modes.
 8. Moods as attributes of entities, and the shown mood compounded from them.
