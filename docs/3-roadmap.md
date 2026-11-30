@@ -123,6 +123,44 @@ Not started. Each step is a pull request that leaves the app working.
 
 None. M1 to M7 were decided 2026-11-30 and are in the architecture.
 
+## Fold in SmartHarness
+
+Decided by the owner on 2026-11-30, with the loop moving into CODEX's harness. CODEX's design stays the reference:
+SmartHarness brings only what adds to it, each part ported into a CODEX feature on the entries store, with tests. Today
+the [SmartHarness engine](developer/architecture/the-smartharness-engine.md) borrows only its task tree.
+
+### What comes across
+
+| Step | What                                                                                                                                                             | Where it lands                                      |
+| ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| 1    | The eval bench and the recall benchmark: fixed task sets scored without a model, repeated runs, one run compared with another, recall scored against known answers | CODEX's own loop and recall; covers D15             |
+| 2    | Checks that use no model: a cited URL, version or date found in no evidence, a claimed change no tool made, listed items left out                                  | the loop's verification                             |
+| 3    | Check a step's result against what it was to deliver, revise once, and split it into smaller steps when it still fails                                            | the loop's Observe and review                       |
+| 4    | Narrow steps for a small local model: one goal a call (decide, gather, write, check, revise), the choice held by a grammar                                        | an option of the loop, chosen by the engine         |
+| 5    | Splitting in code: a request over "every" or "each" of what a tool listed becomes one step a group, joined without the model                                     | the loop's Think and plan                           |
+| 6    | The prompt rules its evals proved, such as working arithmetic out step by step and searching when a request names outside facts                                   | `prompts.json`                                      |
+| 7    | Checks on researched facts, with staleness and confidence: a fact stating what its source lacks is dropped, sources expire, stale ones are researched again      | research, as attributes of the entries it writes    |
+| 8    | Comparing two at a time with a fixed verdict (same, contradicts, different), the contradicted one set aside                                                       | background review of memory (the modes' step 5)     |
+| 9    | Fitting a call's input by the model's own token count, the largest earlier results condensed first                                                                | the engines' fitting                                |
+| 10   | The machine probe: folders, mounts, installed programs and services, read with no model                                                                            | entries marked as probed                            |
+| 11   | The SmartHarness engine plugin, the package and the `node-llama-cpp` stub removed                                                                                | after steps 2 to 5                                  |
+
+Steps 2 to 5 are built with the loop (step 7 of "Modes and the loop"). The evals measure CODEX and never decide its
+design: the two were split on 2026-11-24 because eval scores on a small model and usefulness to the owner kept
+holding each other back.
+
+### What stays behind
+
+| SmartHarness                                                         | Why                                                                          |
+| -------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| The knowledge store: topics, facts, memory stores, episodes, its graph | long term memory is the entries; a store of web facts is not what it is for  |
+| The task tree as the planner                                         | one loop, CODEX's; steps 3 to 5 carry its ideas                              |
+| Agents as Markdown files                                             | specialists, one a plugin                                                    |
+| `CODEX.md`, `AGENTS.md` and skill folders                           | `guidance` entries                                                           |
+| The `answer`, `draft` and `execute` modes and `confirm_actions`  | the modes and the action policy                                              |
+| Loading a model file, auto size, a separate background model         | engines are plugins over an endpoint                                         |
+| Slash commands, resuming a run after a crash, the file and test tools | left out for now                                                             |
+
 ## Background runs: from the first assistant chat
 
 Three ideas from the first design chat that the merged store does not have yet (2026-11-30, [first assistant chat review](done/research-first-assistant-chat.md)). They build on the jobs runner (doc 1, "Jobs and background runs"). Item 2 is built; 1 and 3 are not started.
