@@ -388,6 +388,9 @@ function nest_of(run: Run, ask_name: string, label: string, host: AssistantHost)
     // A specialist's text is not kept, so its thinking is placed among its calls alone.
     thought: (text) => stream.add({ kind: "reasoning", text, calls_before: calls.length }),
     wrote: (text) => stream.add({ kind: "text", text, calls_before: calls.length }),
+    // A call it is writing reaches open pages alone, never kept.
+    writing: (draft) => host.emit({ conversation_id: run.conversation_id, run_id: run.state.run_id, type: "tool_call_writing", call_id: draft.id, name: draft.name, arguments: draft.arguments, length: draft.length, ask_id: call.id }),
+    written: (id) => host.emit({ conversation_id: run.conversation_id, run_id: run.state.run_id, type: "tool_call_dropped", call_id: id, ask_id: call.id }),
     // What streamed so far goes first, so the call sent after it already holds that thinking.
     changed: () => {
       stream.flush();
@@ -453,6 +456,11 @@ async function drive(run: Run, events: AsyncIterable<EngineEvent>, host: Assista
       } else if (event.type === "notice") {
         state.notices.push(event.text);
         host.emit({ ...base, type: "notice", text: event.text });
+      } else if (event.type === "tool_call_writing") {
+        // Only ever heard by open pages: never kept in the run, the reply or anything sent to a model.
+        host.emit({ ...base, type: "tool_call_writing", call_id: event.id, name: event.name, arguments: event.arguments, length: event.length });
+      } else if (event.type === "tool_call_dropped") {
+        host.emit({ ...base, type: "tool_call_dropped", call_id: event.id });
       } else if (event.type === "tool_call") {
         const call: ToolCallRecord = { id: event.id, name: event.name, arguments: event.arguments, result: "", is_error: false, outcome: "pending", text_at: state.text.length };
         state.tool_calls.push(call);

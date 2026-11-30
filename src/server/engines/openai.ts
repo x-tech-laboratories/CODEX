@@ -99,6 +99,7 @@ export class OpenAiModel implements ChatModel {
           call.id = delta.id ?? call.id;
           call.name += delta.function?.name ?? "";
           call.arguments += delta.function?.arguments ?? "";
+          request.on_tool_call?.({ index: delta.index, ...call });
         }
         const thinking = (choice.delta as ReasoningDelta).reasoning_content;
         if (thinking) request.on_reasoning?.(thinking);

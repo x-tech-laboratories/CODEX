@@ -6,7 +6,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { overflow_of } from "@x-tech-laboratories/x-app/endpoints";
 import { repetition_watch } from "@x-tech-laboratories/x-app/repetition";
 
-import type { ChatCompletion, ChatMessage, ChatModel, ChatRequest, ToolCall } from "../../shared/engines/direct.ts";
+import type { ChatCompletion, ChatMessage, ChatModel, ChatRequest, ToolCall, ToolCallDraft } from "../../shared/engines/direct.ts";
 
 // ── Conversions ──────────────────────────────────────────────────────────────
 
@@ -114,8 +114,23 @@ export class AnthropicModel implements ChatModel {
     const stream = this.client.messages.stream(anthropic_request(this.options.model, request), { signal: request.signal });
     const repeating = repetition_watch();
     let content = "";
+    // The tool calls being written, by their content block's index, numbered in the order they began.
+    const writing = new Map<number, ToolCallDraft>();
     try {
       for await (const event of stream) {
+        if (event.type === "content_block_start" && event.content_block.type === "tool_use") {
+          const draft = { index: writing.size, id: event.content_block.id, name: event.content_block.name, arguments: "" };
+          writing.set(event.index, draft);
+          request.on_tool_call?.({ ...draft });
+          continue;
+        }
+        if (event.type === "content_block_delta" && event.delta.type === "input_json_delta") {
+          const draft = writing.get(event.index);
+          if (!draft) continue;
+          draft.arguments += event.delta.partial_json;
+          request.on_tool_call?.({ ...draft });
+          continue;
+        }
         if (event.type !== "content_block_delta" || event.delta.type !== "text_delta") continue;
         content += event.delta.text;
         request.on_text?.(event.delta.text);

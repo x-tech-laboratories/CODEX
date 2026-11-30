@@ -59,10 +59,18 @@ export function specialists_of(value: unknown): SpecialistSet {
   return value === "on" || value === "off" ? value : "auto";
 }
 
-// An error event with every copy of the key taken out, should a provider quote it back.
+// Text ending in the first characters of the key, as a call still being written can, with that start hidden too.
+function hide_key_start(text: string, api_key: string): string {
+  for (let size = Math.min(api_key.length - 1, text.length); size >= 4; size -= 1) if (text.endsWith(api_key.slice(0, size))) return `${text.slice(0, -size)}[hidden]`;
+  return text;
+}
+
+// An error event, or a call being written, with every copy of the key taken out, should a provider or the model quote it back.
 export function without_key(event: EngineEvent, api_key: string): EngineEvent {
-  if (event.type !== "error" || api_key.length < 4) return event;
+  if (api_key.length < 4) return event;
   const hide = (text: string) => text.split(api_key).join("[hidden]");
+  if (event.type === "tool_call_writing") return { ...event, arguments: hide_key_start(hide(event.arguments), api_key) };
+  if (event.type !== "error") return event;
   return { ...event, message: hide(event.message), ...(event.detail === undefined ? {} : { detail: hide(event.detail) }) };
 }
 

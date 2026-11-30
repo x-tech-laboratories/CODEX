@@ -35,8 +35,19 @@ export interface ChatRequest {
   on_text?: (text: string) => void;
   // Each piece of a reasoning model's thinking as it streams in, before its answer.
   on_reasoning?: (text: string) => void;
+  // A tool call as it stands each time a piece of it streams in: its place among the reply's calls, the id and name the
+  // model gave so far, and all its argument text so far.
+  on_tool_call?: (call: ToolCallDraft) => void;
   // A JSON schema the reply must follow, for an engine whose steps answer in JSON, such as SmartHarness's decisions.
   json_schema?: Record<string, unknown>;
+}
+
+// A tool call still being written by the model.
+export interface ToolCallDraft {
+  index: number;
+  id: string;
+  name: string;
+  arguments: string;
 }
 
 export interface ChatCompletion {
@@ -136,7 +147,7 @@ function parse_arguments(text: string): Record<string, unknown> | null {
 
 // ── Streaming ────────────────────────────────────────────────────────────────
 
-type Piece = { kind: "text" | "reasoning"; text: string };
+type Piece = { kind: "text" | "reasoning"; text: string } | { kind: "call"; call: ToolCallDraft };
 
 // The text and thinking of one completion as they stream, then the completion itself.
 async function* streamed(model: ChatModel, request: ChatRequest): AsyncGenerator<Piece, ChatCompletion> {
@@ -158,6 +169,10 @@ async function* streamed(model: ChatModel, request: ChatRequest): AsyncGenerator
         pieces.push({ kind: "reasoning", text });
         nudge();
       },
+      on_tool_call: (call) => {
+        pieces.push({ kind: "call", call: { ...call } });
+        nudge();
+      },
     })
     .finally(() => {
       finished = true;
@@ -171,6 +186,95 @@ async function* streamed(model: ChatModel, request: ChatRequest): AsyncGenerator
     await new Promise<void>((resolve) => (wake = resolve));
   }
   return completion;
+}
+
+// ── Calls being written ──────────────────────────────────────────────────────
+
+// How often at most a call being written is told again, and how much of the end of its arguments is sent.
+export const writing_interval_in_milliseconds = 250;
+export const writing_tail_chars = 2000;
+
+// The calls of one completion as the model writes them, told at most once per interval each: a call's first piece with
+// a name at once, later ones when the interval has passed or `due` says the wait is over.
+class CallsBeingWritten {
+  // Each call by its place in the completion: the id it is told under, fixed when first told, and what waits to be told.
+  private readonly calls = new Map<number, { id: string; draft: ToolCallDraft; told_at: number; waiting: boolean }>();
+  private readonly id_for: (raw: string, index: number) => string;
+
+  constructor(id_for: (raw: string, index: number) => string) {
+    this.id_for = id_for;
+  }
+
+  // The event for this piece when it is to be told now.
+  add(draft: ToolCallDraft, now = Date.now()): EngineEvent | null {
+    const known = this.calls.get(draft.index);
+    if (!known) {
+      if (!draft.name) return null;
+      const call = { id: this.id_for(draft.id, draft.index), draft, told_at: now, waiting: false };
+      this.calls.set(draft.index, call);
+      return writing_event(call.id, draft);
+    }
+    known.draft = draft;
+    if (now - known.told_at < writing_interval_in_milliseconds) {
+      known.waiting = true;
+      return null;
+    }
+    known.told_at = now;
+    known.waiting = false;
+    return writing_event(known.id, draft);
+  }
+
+  // How long until a waiting call is due to be told; null when none waits.
+  due_in(now = Date.now()): number | null {
+    let soonest: number | null = null;
+    for (const call of this.calls.values()) if (call.waiting) soonest = Math.min(soonest ?? Infinity, Math.max(0, call.told_at + writing_interval_in_milliseconds - now));
+    return soonest;
+  }
+
+  // The events for the calls whose wait is over.
+  due(now = Date.now()): EngineEvent[] {
+    const events: EngineEvent[] = [];
+    for (const call of this.calls.values()) {
+      if (!call.waiting || now - call.told_at < writing_interval_in_milliseconds) continue;
+      call.told_at = now;
+      call.waiting = false;
+      events.push(writing_event(call.id, call.draft));
+    }
+    return events;
+  }
+
+  // The calls told that will not arrive under the id they were told under, given the ids the finished calls have, in
+  // order; every call told when none arrived. Forgets them all.
+  dropped(finished: string[] = []): EngineEvent[] {
+    const events: EngineEvent[] = [];
+    for (const [index, call] of this.calls) if (finished[index] !== call.id) events.push({ type: "tool_call_dropped", id: call.id });
+    this.calls.clear();
+    return events;
+  }
+}
+
+function writing_event(id: string, draft: ToolCallDraft): EngineEvent {
+  return { type: "tool_call_writing", id, name: draft.name, arguments: draft.arguments.slice(-writing_tail_chars), length: draft.arguments.length };
+}
+
+// The next step of a stream, or null when `wait` milliseconds pass first; the step asked for stays asked.
+async function next_within<T, R>(stream: AsyncGenerator<T, R>, asked: { next: Promise<IteratorResult<T, R>> | null }, wait: number | null): Promise<IteratorResult<T, R> | null> {
+  if (asked.next === null) {
+    asked.next = stream.next();
+    // A step left asked when the reader stops early fails quietly.
+    asked.next.catch(() => undefined);
+  }
+  if (wait === null) {
+    const result = await asked.next;
+    asked.next = null;
+    return result;
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), wait)));
+  const result = await Promise.race([asked.next, timeout]);
+  clearTimeout(timer);
+  if (result !== null) asked.next = null;
+  return result;
 }
 
 // ── Messages ─────────────────────────────────────────────────────────────────
@@ -224,6 +328,14 @@ export async function* run_direct(model: ChatModel, request: EngineRequest, sign
   const told = new Set<string>();
   // The call ids given so far, so a server that numbers each round's calls afresh still names every result apart.
   const call_ids = new Set<string>();
+  // The id a call is given: the model's own, or its place, numbered on when an earlier round gave it already.
+  const id_for = (raw: string, index: number) => {
+    const given = raw || `call_${index}`;
+    let id = given;
+    for (let count = 2; call_ids.has(id); count += 1) id = `${given}_${count}`;
+    return id;
+  };
+  const writing = new CallsBeingWritten(id_for);
   let said = "";
   // A background job may allow fewer rounds than the engine's own limit.
   const max_rounds = Math.max(1, Math.min(options.max_rounds, request.limits?.max_rounds ?? options.max_rounds));
@@ -246,10 +358,14 @@ export async function* run_direct(model: ChatModel, request: EngineRequest, sign
           yield { type: "notice", text };
         }
         const stream = streamed(model, { messages: fitted.messages, tools: offered, max_tokens: fitted.max_tokens, signal });
+        const asked: { next: Promise<IteratorResult<Piece, ChatCompletion>> | null } = { next: null };
         try {
           let next = await stream.next();
           while (!next.done) {
-            if (next.value.kind === "reasoning") {
+            if (next.value.kind === "call") {
+              const event = writing.add(next.value.call);
+              if (event) yield event;
+            } else if (next.value.kind === "reasoning") {
               thought = true;
               yield { type: "reasoning", text: next.value.text };
             } else {
@@ -259,7 +375,13 @@ export async function* run_direct(model: ChatModel, request: EngineRequest, sign
               said += text;
               yield { type: "text", text };
             }
-            next = await stream.next();
+            // A call waiting to be told again is told once its interval passes, even while the stream is quiet.
+            let step = await next_within(stream, asked, writing.due_in());
+            while (step === null) {
+              for (const event of writing.due()) yield event;
+              step = await next_within(stream, asked, writing.due_in());
+            }
+            next = step;
           }
           completion = next.value;
         } catch (error) {
@@ -280,17 +402,18 @@ export async function* run_direct(model: ChatModel, request: EngineRequest, sign
       }
       if (completion.finish_reason === "repetition") throw new PlainFailure("The model kept repeating itself, so it was stopped.");
       if (completion.tool_calls.length === 0) {
+        for (const event of writing.dropped()) yield event;
         if (completion.finish_reason === "length") throw new PlainFailure(cut_off_message(fit!.max_tokens, started, thought));
         if (!said.trim()) throw new PlainFailure("The model returned an empty answer.");
         yield { type: "done", text: said.trim() };
         return;
       }
-      const calls = completion.tool_calls.map((call) => {
-        let id = call.id;
-        for (let count = 2; call_ids.has(id); count += 1) id = `${call.id}_${count}`;
+      const calls = completion.tool_calls.map((call, index) => {
+        const id = id_for(call.id, index);
         call_ids.add(id);
         return { ...call, id };
       });
+      for (const event of writing.dropped(calls.map((call) => call.id))) yield event;
       messages.push({ role: "assistant", content: completion.content, tool_calls: calls });
       for (const call of calls) {
         if (signal.aborted) throw new Error(stopped_message);
@@ -303,6 +426,7 @@ export async function* run_direct(model: ChatModel, request: EngineRequest, sign
     }
     throw new PlainFailure(`The model was still calling tools after ${max_rounds} rounds.`);
   } catch (error) {
+    for (const event of writing.dropped()) yield event;
     if (signal.aborted) yield { type: "error", message: stopped_message };
     else yield { type: "error", ...plain_of(error, options) };
   }

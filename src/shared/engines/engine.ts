@@ -91,6 +91,12 @@ export type EngineEvent =
   | { type: "reasoning"; text: string }
   // Something the user should know about this reply, such as their message being shortened to fit the model.
   | { type: "notice"; text: string }
+  // A tool call the model is still writing: its id, its name once known and the last of its argument text so far, with
+  // that text's whole length; shown while it streams, never kept or sent back. The finished `tool_call` with the same
+  // id, or a `tool_call_dropped`, ends it.
+  | { type: "tool_call_writing"; id: string; name: string; arguments: string; length: number }
+  // A call announced as being written that will not arrive under that id, such as when the stream failed.
+  | { type: "tool_call_dropped"; id: string }
   | { type: "tool_call"; id: string; name: string; arguments: Record<string, unknown> }
   | { type: "tool_result"; id: string; result: string; is_error: boolean }
   | { type: "usage"; input_tokens: number; output_tokens: number }

@@ -17,6 +17,7 @@ import type { Proposal } from "../../shared/policy/model.ts";
 import type { ChangeUndoState } from "../../shared/policy/undo.ts";
 import { calls, succeeds } from "../api.ts";
 import { Thinking } from "./Thinking.tsx";
+import { CallDraft } from "./CallDraft.tsx";
 import type { LiveSpecialist } from "./use_conversation.ts";
 
 // ── Words ────────────────────────────────────────────────────────────────────
@@ -223,6 +224,7 @@ function CallDetail({ node, nodes, asking, label, specialist }: { node: CallNode
           </div>
         </>
       )}
+      {asking && specialist?.writing.map((draft) => <CallDraft key={draft.call_id} draft={draft} />)}
       {call.outcome !== "pending" && (
         <>
           <p className="muted small">Result</p>

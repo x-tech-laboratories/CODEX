@@ -83,6 +83,9 @@ export const keep_thinking_setting = "keep_thinking";
 // Whether a conversation's reply plans the message first and runs the plan's steps as fresh calls; on unless false.
 export const plan_first_setting = "plan_first";
 
+// The one tool a plan-first reply's planner calls, with the whole plan as its arguments.
+export const set_plan_name = "set_plan";
+
 // How full the replayed history may get, as a percentage of the room an engine has for it, before its oldest turns are
 // folded into the conversation's summary, and how far down a fold takes it.
 export const fold_at_setting = "fold_at_percent";
@@ -223,12 +226,28 @@ export interface Conversation extends ConversationSummary {
   task_list: TaskStep[];
 }
 
+// A tool call as far as the model has written it, shown while it streams.
+export interface ToolCallWriting {
+  call_id: string;
+  name: string;
+  // The end of the argument text so far, at most a couple of thousand characters.
+  arguments: string;
+  // How long the argument text so far is in all.
+  length: number;
+  ask_id?: string;
+}
+
 // What a run tells open pages as it goes; the page lays them over the conversation it loaded.
 export type ConversationEvent = { conversation_id: string; run_id: string } & (
   | { type: "started"; engine: string; model: string }
   | { type: "text"; text: string }
   | { type: "reasoning"; text: string }
   | { type: "notice"; text: string }
+  // A tool call the model is still writing, by the id it will have, with the last of its arguments so far and their
+  // whole length; under `ask_id` when a specialist asked through that call writes it. Never kept: the finished call with
+  // that id, a tool_call_dropped or the run's end replaces it.
+  | ({ type: "tool_call_writing" } & ToolCallWriting)
+  | { type: "tool_call_dropped"; call_id: string; ask_id?: string }
   | { type: "tool_call"; call: ToolCallRecord }
   | { type: "tool_result"; call: ToolCallRecord }
   // A specialist asked through the ask call with this id: that it started, and its thinking and text as they stream,

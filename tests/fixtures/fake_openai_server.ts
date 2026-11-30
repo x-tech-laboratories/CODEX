@@ -9,7 +9,10 @@ import type { AddressInfo } from "node:net";
 export type ScriptedReply = {
   reasoning?: string[];
   text?: string[];
-  tool_calls?: { name: string; arguments: Record<string, unknown> }[];
+  // Each call's arguments go as JSON, or as `raw` text when given, such as JSON that does not parse.
+  tool_calls?: { name: string; arguments: Record<string, unknown>; raw?: string }[];
+  // Sends each call's arguments in pieces of this many characters, `delay_ms` apart, as a slow model writes them.
+  argument_chunk?: number;
   delay_ms?: number;
   finish_reason?: "stop" | "length";
   prompt_tokens?: number;
@@ -60,9 +63,16 @@ export async function start_fake_openai(reply: (body: Record<string, unknown>, i
       chunk({ role: "assistant", content: piece });
       if (scripted.delay_ms) await pause(scripted.delay_ms);
     }
-    (scripted.tool_calls ?? []).forEach((call, index) =>
-      chunk({ tool_calls: [{ index, id: `call_${requests.length}_${index}`, type: "function", function: { name: call.name, arguments: JSON.stringify(call.arguments) } }] }),
-    );
+    for (const [index, call] of (scripted.tool_calls ?? []).entries()) {
+      const text = call.raw ?? JSON.stringify(call.arguments);
+      const size = scripted.argument_chunk ?? Math.max(1, text.length);
+      for (let at = 0; at === 0 || at < text.length; at += size) {
+        if (closed) return;
+        const head = at === 0 ? { id: `call_${requests.length}_${index}`, type: "function" } : {};
+        chunk({ tool_calls: [{ index, ...head, function: { ...(at === 0 ? { name: call.name } : {}), arguments: text.slice(at, at + size) } }] });
+        if (scripted.argument_chunk && scripted.delay_ms) await pause(scripted.delay_ms);
+      }
+    }
     chunk({}, scripted.tool_calls?.length ? "tool_calls" : (scripted.finish_reason ?? "stop"));
     const prompt_tokens = scripted.prompt_tokens ?? 42;
     send({ id: "fake", object: "chat.completion.chunk", created: 0, model: body.model, choices: [], usage: { prompt_tokens, completion_tokens: 7, total_tokens: prompt_tokens + 7 } });
