@@ -96,7 +96,10 @@ describe("the restatement check", () => {
     expect(restated("Undone things stay.", item)).toBe("");
     expect(restated("It is due 2026-12-01.", item)).toBe("the date 2026-12-01");
     expect(restated("Remember: vacuum the hallway and wipe the kitchen counters before guests.", item)).toBe("its words “vacuum the hallway and wipe the kitchen counters before”");
-    expect(restated("Done by 2026-12-01.", item)).toBe("its state “done”; the date 2026-12-01");
+    expect(restated("Status: done, since 2026-12-01.", item)).toBe("its state “done”; the date 2026-12-01");
+    expect(restated("Done by 2026-12-01.", item)).toBe("the date 2026-12-01");
+    expect(restated("Get it done early so the guests are happy.", item)).toBe("");
+    expect(restated("Apartment cleaning, done every week.", { ...item, title: "Apartment cleaning" })).toBe("its state “done”");
     expect(restated("It is missing.", { ...item, status: "missing" })).toBe("");
     expect(copied_words).toBe(8);
   });
