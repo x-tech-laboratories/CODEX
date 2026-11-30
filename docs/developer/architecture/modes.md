@@ -71,7 +71,9 @@ the same loop of thinking, acting and reviewing, with the steps a mode has no us
 
 ## The loop
 
-Every run is the same loop.
+Every run is the same loop, and CODEX's harness owns it under every engine: an engine answers one call at a time and
+runs no loop of its own, so the goal, the checks, the permissions and the steps a mode runs are the same whichever
+model answers.
 
 - **It repeats until** the goal is met, or its attempts are used up. When they are, it fails and tells the user what
   could not be done.
