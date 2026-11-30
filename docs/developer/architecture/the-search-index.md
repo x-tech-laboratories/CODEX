@@ -36,15 +36,15 @@ a cache: never synced, never backed up, and rebuilt whenever it is lost.
 ### Text from the items' apps
 
 An item's text from its app comes from the collector's optional `content(source_ids)`. It is kept only in the index,
-and read only when what its app said of the item (title, snippet, address, state, facts) changed, or, for an app read
-through the item calls, its `changed_at`.
+and read only when what its app said of the item (title, snippet, address, state, facts) changed, or, for a
+connection's items, its `changed_at`.
 
 | Source                             | Text given                                                              |
 | ---------------------------------- | ----------------------------------------------------------------------- |
 | Files                              | Plain text and Markdown files up to 256 KB                              |
 | X-Tasks                            | A task's notes                                                          |
 | Trilium                            | A text note's words or a code note's text, through ETAPI                |
-| An app read through the item calls | Its `get_item_texts` (256 KB at most, cut by the app), or its snippet |
+| A connection answering the item calls | Its `get_item_texts` (256 KB at most, cut by the app), or its snippet |
 
 ## Change detection
 

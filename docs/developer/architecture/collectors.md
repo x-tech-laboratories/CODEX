@@ -5,9 +5,15 @@
 A collector is a plugin that finds items in one app and later says what became of them. CODEX keeps only what the
 collector says about each item; an item's full content is read on demand and never stored.
 
+Most apps need no collector of their own. An app is connected once, as a **connection**: its MCP server
+(see [Tool plugins](tool-plugins.md#connections)). When that server's tools include the Application Standard's item
+calls, as every X-app's do, one generic collector reads its items through them, and its other tools go to the
+assistant (see [Connections' items](#connections-items)). Bespoke collectors remain only for apps that do not answer the
+item calls: Files, Firefox bookmarks, Trilium, email, web links, X-Tasks (below) and CODEX's own conversations.
+
 **Code:** `src/shared/collectors/` (`collector.ts`, `host.ts`, `bundled.ts`), `src/server/collectors/`,
 `src/shared/conversations/collector.ts`, `src/shared/sources/`, `src/web/plugins/plugins.tsx`,
-`src/web/sources/ItemSources.tsx`
+`src/web/mcp/McpServers.tsx`
 
 ![Collectors](../../diagrams/architecture/collectors-1.png)
 
@@ -28,7 +34,7 @@ A collector is an X-App plugin providing a `collector` (`src/shared/collectors/c
 What `read` gives goes to the run that asked, through `get_source_content`, and is never stored. That is the pointer
 rule: the item keeps only what `resolve` says of it.
 
-## What the bundled collectors read
+## What the bespoke collectors read
 
 | Collector | `resolve`                                                                                                                                                                   | `read`                                                                                                                                                 |
 | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -40,6 +46,7 @@ rule: the item keeps only what `resolve` says of it.
 | Plugin                         | File                                   | Why there                                                                                         |
 | ------------------------------ | -------------------------------------- | ------------------------------------------------------------------------------------------------- |
 | X-Tasks, Trilium, links, email | `src/shared/collectors/bundled.ts`   | Network only                                                                                      |
+| Connections' items (`codex.items`) | `src/shared/sources/collector.ts` | Reaches each connection through the store's MCP connector                                     |
 | Files                          | `src/server/collectors/files.ts`     | Needs `node:fs`                                                                                 |
 | Firefox bookmarks              | `src/server/collectors/bookmarks.ts` | Reads a copy of a Firefox profile's `places.sqlite` through X-App's `agent/firefox_bookmarks` |
 
@@ -98,56 +105,42 @@ A feed may name a `group` in its app, such as the X-Tasks filter group a tag is 
   [Self-maintenance](self-maintenance.md)).
 - A refresh writes only the `items` table, which History does not watch.
 
-## Apps answering the item calls
+## Connections' items
 
-`src/shared/sources/` reads any app that answers the Application Standard's item calls, read-only, with no plugin of
-its own.
+`src/shared/sources/` reads every connection whose listed tools include the four item calls (`list_item_kinds`,
+`search_items`, `get_items`, `list_item_changes`), read-only, with no plugin of its own.
 
-### The `item_sources` setting
+### Kinds
 
-The apps are the synced `item_sources` setting, a list of `{ id, name, address, token, kinds }`.
-
-| Field                            | Meaning                                                                                                    |
-| -------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `id`                           | Made once from the first name (`x-tasks`, `x-tasks-2`) and never changed, since kept items carry it    |
-| `name`, `address`, `token` | As the user gave them                                                                                      |
-| `kinds`                        | What `list_item_kinds` answered when the app was last saved, each with `has_text` when the app says so |
-
-| Call                       | What it does                                     | Notes     |
-| -------------------------- | ------------------------------------------------ | --------- |
-| `add_item_source`        | Adds an app, after checking it answers           | Page-only |
-| `change_item_source`     | Changes an app, after checking it answers        | Page-only |
-| `remove_item_source`     | Removes an app, forgetting its cursor and stamps | Page-only |
-| `list_item_sources`      | Lists the apps                                   | Read      |
-| `get_item_source_status` | Says whether an app answers                      | Read      |
-
-- The three changing calls are page-only like `set_source_mark`. The setting is one of `user_only_settings`, since it
-  holds tokens and says what CODEX reads.
-- `get_settings` puts the hidden mark in place of every token. `set_setting` keeps the stored token when the hidden one
-  comes back, as for plugin keys (`records.ts`).
+- Listing a connection's tools (adding it, changing how it is reached, Refresh, moving it here) also asks
+  `list_item_kinds` when the four are listed, and keeps the answer on the connection as `kinds`, each with `has_text`
+  when the app says so. A connection whose tools lack one of the four has no `kinds` and brings no items.
+- A connection that lists the item calls but cannot answer `list_item_kinds` is not kept, and the page says why.
 
 ### The `codex.items` plugin
 
-The bundled plugin `codex.items` (`collector.ts`) provides one collector per app.
+The bundled plugin `codex.items` (`collector.ts`) provides one collector per connection with `kinds` that is on and runs
+on this device (a local command only on its own device).
 
 - `open_plugin_host` adds it for the database it opens, beside the conversations' own.
-- Each collector is `app.<id>`, so its items are `app.<id>:<the app's id>` and two apps cannot collide.
-- Its label is the app's name, and its kinds the app's.
-
-Marks: it is `marked_alone`.
-
-- Its marks are kept under `codex.items/app.<id>` rather than its plugin's id (`mark_key_of` in `privacy/screen.ts`,
-  which every screen uses).
-- `list_source_marks` lists each app as an entry of its own.
-- Every other collector keeps its plugin's marks as before.
+- Each collector is `app.<id>`, the connection's id, so its items are `app.<id>:<the app's id>` and two apps cannot
+  collide.
+- Its label is the connection's name, and its kinds the app's.
+- Its marks are `marked_alone`: kept under `codex.items/app.<id>` rather than its plugin's id (`mark_key_of` in
+  `privacy/screen.ts`, which every screen uses), and `list_source_marks` lists each connection as an entry of its own.
+  Every other collector keeps its plugin's marks.
+- The connection's tools are linked to its source app, so the app's specialist is given both its read calls and its
+  tools (`open_collector_sources` in `conversations/tools.ts`).
 
 ### How each collector member is answered
 
-| Member      | Answered by                                                                                                                                                                                    |
-| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `search`  | `search_items`                                                                                                                                                                               |
-| `content` | `list_item_kinds` for which kinds have text, then `get_item_texts` for those items; the snippet for the rest, and for an app that does not answer that call (it answers 404 on both paths) |
-| `resolve` | `list_item_changes` from a cursor (below)                                                                                                                                                    |
+| Member    | Answered by                                                                                                                         |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `search`  | `search_items`, at most 30                                                                                                          |
+| `resolve` | `list_item_changes` from a cursor (below)                                                                                           |
+| `read`    | `get_items`, and `get_item_texts` for a kind with text as `content` (otherwise the snippet); no attributes, since the calls give none |
+| `content` | `get_item_texts` for the items of kinds with text; the snippet for the rest, and for an app that does not list that call         |
+| `feeds`   | none: the item calls have nothing a context can follow                                                                              |
 
 ### How `resolve` works
 
@@ -159,11 +152,11 @@ page of 100 at a time, up to 20 pages.
 | Changed      | The app now gives it                                 |
 | Deleted      | Left out, so the refresh marks it missing            |
 | Unchanged    | Answered from what is kept (still missing if it was) |
-| Not kept yet | Read with `get_items`                              |
+| Not kept yet | Read with `get_items`                                |
 
 - With no cursor, or after 20 full pages, every item asked about is read with `get_items`.
-- The cursor moves on only when the refresh asked about every item kept from that app. So refreshing one context never
-  skips a change to another's item.
+- The cursor moves on only when the refresh asked about every item kept from that connection. So refreshing one context
+  never skips a change to another's item.
 
 ### Change stamps
 
@@ -172,31 +165,46 @@ page of 100 at a time, up to 20 pages.
 - That table is this device's alone, never synced, keyed by the kept item's id, and holds no text.
 - `documents.ts` puts the stamp into the item's `source_hash`. So the index asks `content` again only for an item whose
   `changed_at` moved, even when its snippet did not.
-- Removing the app forgets its cursor and stamps.
+- Removing the connection forgets its cursor, stamps and items' marks.
 
 ### The client
 
-X-App `item_client` (moved there from `client.ts`) makes the calls.
+`mcp_items.ts` is an X-App `ItemClient` made from any way of calling one tool by name and reading its text back; the
+collector gives it the store's MCP connector (`call_tool`), so a connection at an address and a local command read
+alike.
 
-- Arguments go as a JSON list, which every X-app's API takes (an X-App call table takes nothing else).
-- It calls `POST /api/call/<method>`, the Application Standard's path for every app.
-- It falls back to `POST /api/<method>` only for an older X-Tasks server that answers nowhere else, remembering per
-  address the one that answered.
-- The token goes only into the `Authorization` header.
+- Arguments go by name, as the standard's specs name them (`query`, `limit`, `ids`, `since`); each answer is the tool's
+  text parsed as JSON.
+- Ids go a page of 100 at a time.
+- A call the connection did not list fails as `ItemCallMissing`, naming the call; `get_item_texts` answers null when it
+  is not listed.
+- Failures to reach the app are the connector's own plain words, never holding the token.
 
-Its failures are plain:
+X-App's own `item_client` reads the same calls over REST; this client is kept to one file so it can move into X-App.
 
-| Failure                                     | Said as                             |
-| ------------------------------------------- | ----------------------------------- |
-| Nothing answers, or no answer in 15 seconds | The address, named by host and port |
-| Token refused                               | 401, or 403 with no 404             |
-| Call missing                                | 404, naming the call                |
-| Bad answer                                  | An answer that is not a JSON list   |
+### The older `item_sources` setting
 
-### Settings rows
+Apps were once added for their items alone, over REST, in the synced `item_sources` setting. `mcp/records.ts` reads
+each as a connection:
 
-The Settings rows are `src/web/sources/ItemSources.tsx`:
+- at `<address>/api/mcp`, the Application Standard's MCP path, with the same id, token and kinds;
+- answering the item calls at once, before its other tools are listed by its next Refresh;
+- one with the same id as an existing connection adds its kinds to it.
 
-- one `SettingsDialogRow` per app, its dialog holding the name, address and token (left empty to keep it), whether it
-  answers now, its two marks and Remove;
-- an **Add an app…** row.
+The first write of the connections keeps them there and empties `item_sources`. Their items (`app.<id>:…`), marks
+(`codex.items/app.<id>`), cursors and stamps carry over unchanged. `item_sources` stays a user-only setting with its
+tokens hidden until then.
+
+## X-Tasks and the item calls
+
+X-Tasks answers the item calls, but its bespoke collector stays, since the calls cannot express what it does:
+
+| It gives                                | Through the item calls                                                                   |
+| --------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Feeds: tags, filter groups, parent tasks | Nothing lists groups to follow or the items in each                                     |
+| Tags by path (`Home/Garden`)            | `detail.tags`: the tags' own names joined with ", ", with no path or id                  |
+| The parent's id (`detail.parent`)       | `detail.parent`: the parent's title, so the graph cannot make its `part_of` link         |
+| Done tasks in feeds only when chosen    | No counterpart                                                                           |
+
+Its due date, state, notes and link are expressible. An X-Tasks connection added by its MCP address brings its tasks as
+`app.<id>:<task>` beside the collector's `x-tasks:<task>`.

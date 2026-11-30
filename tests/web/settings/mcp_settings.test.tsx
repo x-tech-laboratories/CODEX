@@ -25,7 +25,13 @@ afterEach(() => {
   use_host({ assistant: null });
 });
 
-// A stand-in for the servers, so the page's test starts nothing.
+const tool = (name: string, read_only = true) => ({ name, description: `Does ${name}.`, read_only, input_schema: { type: "object", properties: {} } });
+
+// The item calls an X-app answers, as MCP tools.
+const item_tools = ["list_item_kinds", "search_items", "get_items", "list_item_changes"].map((name) => tool(name));
+
+// A stand-in for the servers, so the page's test starts nothing: a server at an address is an X-app answering the item
+// calls with tasks, a local command a plain tool server.
 function start(): { fixture: Fixture; listed: McpServerRecord[] } {
   const fixture = start_fixture();
   const listed: McpServerRecord[] = [];
@@ -33,14 +39,11 @@ function start(): { fixture: Fixture; listed: McpServerRecord[] } {
     list_tools: async (server) => (
       listed.push(server),
       {
-        tools: [
-          { name: "read_file", description: "Reads a file.", read_only: true, input_schema: { type: "object", properties: {} } },
-          { name: "write_file", description: "Writes a file.", read_only: false, input_schema: { type: "object", properties: {} } },
-        ],
+        tools: server.transport === "http" ? [...item_tools, tool("add_task", false)] : [tool("read_file"), tool("write_file", false)],
         instructions: "",
       }
     ),
-    call_tool: async () => "ok",
+    call_tool: async (_, name) => (name === "list_item_kinds" ? JSON.stringify([{ kind: "task", label: "Task", has_text: true }]) : "ok"),
     forget: async () => undefined,
   };
   use_host({ mcp: connector });
@@ -55,11 +58,33 @@ function start(): { fixture: Fixture; listed: McpServerRecord[] } {
   return { fixture, listed };
 }
 
-describe("the MCP servers in Settings", () => {
+describe("the connections in Settings", () => {
+  it("add an app at its address as one row giving both its items, with their own marks, and its other tools", async () => {
+    const { fixture } = start();
+    fireEvent.click(await screen.findByRole("button", { name: "Add a connection…" }));
+    const adding = await screen.findByRole("dialog");
+    fireEvent.change(within(adding).getByLabelText("Name"), { target: { value: "Planner" } });
+    fireEvent.change(within(adding).getByLabelText("Address"), { target: { value: "https://tasks.example.org/api/mcp" } });
+    fireEvent.click(within(adding).getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(fixture.calls.list_mcp_servers()).toHaveLength(1));
+    expect(fixture.calls.list_mcp_servers()[0]!.items).toEqual({ kinds: [{ kind: "task", label: "Task", has_text: true }], collector: "app.planner", mark_key: "codex.items/app.planner" });
+    expect(await screen.findByText("Task · 1 tool")).toBeTruthy();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Open Planner" }));
+    const dialog = (await screen.findAllByRole("dialog")).at(-1)!;
+    expect(await within(dialog).findByText("Task")).toBeTruthy();
+    expect(await within(dialog).findByLabelText("Offer add_task")).toBeTruthy();
+    expect(within(dialog).queryByLabelText("Offer get_items")).toBeNull();
+    const marks = within(dialog).getAllByLabelText("May be sent to a hosted engine");
+    fireEvent.click(marks.at(-1)!);
+    await waitFor(() => expect(fixture.calls.get_settings().source_marks).toEqual({ "codex.items/app.planner": { send_to_hosted: true, trusted: false } }));
+  });
+
   it("add a local server, show its tools with their marks and switches, turn it off and remove it", async () => {
     const { fixture, listed } = start();
-    fireEvent.click(await screen.findByRole("button", { name: "Add an MCP server…" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Add a connection…" }));
     const adding = await screen.findByRole("dialog");
+    fireEvent.change(within(adding).getByLabelText("Reached as"), { target: { value: "stdio" } });
     fireEvent.change(within(adding).getByLabelText("Name"), { target: { value: "Notes" } });
     fireEvent.change(within(adding).getByLabelText("Program"), { target: { value: "/usr/bin/mcp-files" } });
     fireEvent.change(within(adding).getByLabelText("Arguments"), { target: { value: "--root\n/home/notes\n" } });

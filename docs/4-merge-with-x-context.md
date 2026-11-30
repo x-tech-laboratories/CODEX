@@ -59,6 +59,9 @@ a copy not yet updated sees it as an ordinary context. Calls that took null for 
    *Built 2026-11-26: the convention is the Application Standard's four item calls, and one collector reads every app
    answering them, each app added in Settings with an address and read-only token and marked on its own
    (`src/shared/sources/`, described in doc 1).*
+   *Since 2026-11-30 an app is connected once, by its MCP server: a connection whose tools include the item calls is
+   read for its items through them as MCP tools, and its other tools go to the assistant
+   ([Collectors](developer/architecture/collectors.md#connections-items)).*
    *Built 2026-11-26 for the collector plugins (`src/shared/privacy/`, described in doc 1): each has two marks in its
    row under Settings → Plugins, both off until turned on. "May be sent to a hosted engine": an engine is hosted unless
    it says it is local (Anthropic never is; an OpenAI-compatible endpoint is when its host is loopback or a
@@ -363,10 +366,8 @@ dialog):
   stopping worked. What the second run found (requests settling far under the context, a huge message costing every
   older turn, a cramped Thinking row, an unclear index problem, a "From" line naming sources never read, Suggest links
   reading without proposing) is fixed, but not yet tried on a real model again.
-- An app read through the item calls is reached over HTTP with a token, not over its MCP server as decision 6 says;
-  the item calls are the shared convention it names, so MCP would add nothing for reading.
-- An app's kinds are read when it is saved, not on each refresh, so a kind an app adds later shows once the app is
-  saved again.
+- A connection's kinds are read when its tools are listed, not on each refresh, so a kind an app adds later shows once
+  the connection is refreshed.
 - CODEX's own items (`codex://entity/<id>` among them) are not read by the index's `app_link` rule as links to
   entities, and the graph gives an entity node no `uri`; the item calls' links open entities on the Graph page.
 - A device still on the shape before conversations were items deletes, after any write of its own, the messages of

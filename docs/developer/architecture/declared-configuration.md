@@ -94,7 +94,9 @@ A declared MCP server may name the collector for the same app by its id: `collec
 - A collector named by a second server, or a value that is not a collector id, is a problem and links nothing.
 - A server's own `collector` that names no running collector links nothing either, and the server keeps a specialist of
   its own.
-- Servers the user adds in Settings carry no link.
+- Servers the user adds in Settings carry no such field: a connection that answers the item calls is linked to its own
+  collector instead ([Collectors](collectors.md#connections-items)).
+- A declared server is not read for items through the item calls; only connections added in Settings are.
 
 ### MCP servers
 

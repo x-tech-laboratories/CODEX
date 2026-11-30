@@ -18,6 +18,8 @@ import type { AssistantHost } from "./host.ts";
 import { own_collectors } from "./instructions.ts";
 import { declarations } from "../declared/current.ts";
 import { mcp_key_of } from "../mcp/model.ts";
+import { read_servers } from "../mcp/records.ts";
+import { collector_of_source } from "../sources/model.ts";
 import type { ToolCallRecord } from "./model.ts";
 import type { Boundary } from "./replay.ts";
 import { guidance_part, specialist_groups, type CollectorSource } from "./specialist_groups.ts";
@@ -126,8 +128,12 @@ export async function open_collector_sources(database: SqlDatabase, context_id: 
   const host = await open_plugin_host(database);
   const descriptions = new Map(host.list().map((status) => [status.manifest.id, status.manifest.description ?? ""]));
   const guidance = plugin_guidance_by_source(database, context_id);
-  // The MCP server the configuration links to each collector, by the server's collector field alone.
-  const linked = new Map(declarations().mcp_servers.flatMap((server) => (server.collector ? [[server.collector, mcp_key_of(server.id)] as const] : [])));
+  // The MCP server the configuration links to each collector, by the server's collector field alone, and each
+  // connection that answers the item calls to its own collector.
+  const linked = new Map([
+    ...declarations().mcp_servers.flatMap((server) => (server.collector ? [[server.collector, mcp_key_of(server.id)] as const] : [])),
+    ...read_servers(database).flatMap((server) => (server.kinds !== undefined ? [[collector_of_source(server.id), mcp_key_of(server.id)] as const] : [])),
+  ]);
   return host
     .providers("collector")
     .filter(({ id, value }) => !own_collectors.has(id) && (value.search || value.resolve || value.read || value.feeds))

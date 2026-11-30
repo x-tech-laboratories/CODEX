@@ -1,6 +1,7 @@
-// Settings → Plugins → MCP servers: each MCP server as a row whose dialog holds how it is reached, whether it is on, the
-// tools it listed with Refresh, its marks and each tool's switches, and Remove; then a row to add one. A local command
-// added on another device shows where it runs, with a way to move it here after reading its command.
+// Settings → Plugins → Connections: one row per app, an MCP server, whose dialog holds how it is reached, whether it is
+// on, the tools it listed with Refresh, their marks and each tool's switches, then, when it answers the X-Tech item
+// calls, the kinds of item it brings with their own marks and guidance, and Remove; then a row to add one. A local
+// command added on another device shows where it runs, with a way to move it here after reading its command.
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
@@ -14,6 +15,8 @@ import { Loaded } from "@x-tech-laboratories/x-app/web/react/states";
 
 import type { McpServerFields, McpServerSummary } from "../../shared/mcp/model.ts";
 import { attempt, calls, data_watch, succeeds, use_data } from "../api.ts";
+import { GuidanceField } from "../guidance/GuidanceField.tsx";
+import { SourceMarks } from "../privacy/PrivacySettings.tsx";
 import { ToolRows } from "../tools/ToolSettings.tsx";
 
 // ── Form ─────────────────────────────────────────────────────────────────────
@@ -30,7 +33,7 @@ interface Values {
   variables: string;
 }
 
-const empty: Values = { name: "", transport: "stdio", address: "", token: "", command: "", args: "", variables: "" };
+const empty: Values = { name: "", transport: "http", address: "", token: "", command: "", args: "", variables: "" };
 
 function values_of(server: McpServerSummary): Values {
   return { name: server.name, transport: server.transport, address: server.address, token: "", command: server.command, args: server.args.join("\n"), variables: server.variables.join(", ") };
@@ -49,15 +52,15 @@ export function fields_of(values: Values, keep_token: boolean, enabled?: boolean
 }
 
 const transport_words: [McpTransport, string][] = [
-  ["stdio", "A command on this computer (stdio)"],
   ["http", "An address (streamable HTTP)"],
+  ["stdio", "A command on this computer (stdio)"],
 ];
 
 function ServerFields({ id, values, on_change, has_token }: { id: string; values: Values; on_change: (values: Values) => void; has_token: boolean }) {
   const set = (change: Partial<Values>) => on_change({ ...values, ...change });
   return (
     <>
-      <FormRow label="Name" id={`${id}-name`} hint="What CODEX calls the server; its tools are named after it, such as mcp_files__read_file.">
+      <FormRow label="Name" id={`${id}-name`} hint="What CODEX calls the app, such as X-Tasks; its tools are named after it, such as mcp_x-tasks__add_task.">
         <input id={`${id}-name`} value={values.name} onChange={(event) => set({ name: event.target.value })} />
       </FormRow>
       <FormRow label="Reached as" id={`${id}-transport`} hint="A local command's tools stay on this computer; a server at an address counts as outside unless the address is this computer's own.">
@@ -65,10 +68,10 @@ function ServerFields({ id, values, on_change, has_token }: { id: string; values
       </FormRow>
       {values.transport === "http" ? (
         <>
-          <FormRow label="Address" id={`${id}-address`} hint="Where the server answers MCP over streamable HTTP, such as https://mcp.example.org/mcp.">
-            <input id={`${id}-address`} type="url" value={values.address} placeholder="https://mcp.example.org/mcp" onChange={(event) => set({ address: event.target.value })} />
+          <FormRow label="Address" id={`${id}-address`} hint="Where the app answers MCP over streamable HTTP; an X-app answers at /api/mcp, such as https://tasks.example.org/api/mcp.">
+            <input id={`${id}-address`} type="url" value={values.address} placeholder="https://tasks.example.org/api/mcp" onChange={(event) => set({ address: event.target.value })} />
           </FormRow>
-          <FormRow label="Token" id={`${id}-token`} hint={has_token ? "Set. Leave empty to keep it, or give a new one." : "A bearer token sent with each request; empty for none. It is kept like a plugin's key and never shown again."}>
+          <FormRow label="Token" id={`${id}-token`} hint={has_token ? "Set. Leave empty to keep it, or give a new one." : "A bearer token sent with each request, such as one made on an X-app's account page; empty for none. It is kept like a plugin's key and never shown again. A read-only token gives items and read-only tools alone."}>
             <input id={`${id}-token`} type="password" autoComplete="off" value={values.token} onChange={(event) => set({ token: event.target.value })} />
           </FormRow>
         </>
@@ -104,10 +107,10 @@ function AddServerDialog({ on_close }: { on_close: () => void }) {
   };
   return (
     <Dialog
-      title="Add an MCP server"
-      subtitle="Its tools are offered to the assistant under the action policy: each that the server marks read-only runs at once, every other asks you first until you choose otherwise."
+      title="Add a connection"
+      subtitle="An app's MCP server. Its tools are offered to the assistant under the action policy: each that the server marks read-only runs at once, every other asks you first until you choose otherwise. When it answers the X-Tech item calls, as every X-app does, its items can be found and kept in contexts too."
       on_close={on_close}
-      form={{ on_submit: (event) => void submit(event), submit_label: busy ? "Listing its tools…" : "Add", submit_disabled: busy }}
+      form={{ on_submit: (event) => void submit(event), submit_label: busy ? "Reaching it…" : "Add", submit_disabled: busy }}
     >
       <ServerFields id="new-mcp" values={values} on_change={set_values} has_token={false} />
     </Dialog>
@@ -115,6 +118,23 @@ function AddServerDialog({ on_close }: { on_close: () => void }) {
 }
 
 // ── A server ─────────────────────────────────────────────────────────────────
+
+const item_calls = new Set(["list_item_kinds", "search_items", "get_items", "list_item_changes", "get_item_texts"]);
+
+// What it brings as a source of items: its kinds and their own marks, and the guidance for its specialist when it has no
+// other tools, whose own guidance field reaches the same specialist.
+function ServerItems({ server, items }: { server: McpServerSummary; items: NonNullable<McpServerSummary["items"]> }) {
+  const other_tools = server.tools.filter((tool) => !item_calls.has(tool.name)).length;
+  return (
+    <>
+      <SettingRow label="Items" hint={`It answers the X-Tech item calls, so its items can be found, kept in contexts and checked. ${server.runs_here ? "" : "They are read only where it runs. "}CODEX keeps only pointers to them.`}>
+        <span>{items.kinds.length ? items.kinds.map((each) => each.label).join(", ") : "No kinds of item"}</span>
+      </SettingRow>
+      <SourceMarks plugin_id={items.mark_key} />
+      {other_tools === 0 || !server.enabled || !server.runs_here ? <GuidanceField source={items.collector} /> : null}
+    </>
+  );
+}
 
 function ServerTools({ server }: { server: McpServerSummary }) {
   const listed = use_data((api) => api.list_plugin_tools(), [server.enabled, server.listed_at]);
@@ -188,14 +208,16 @@ function ServerDialogBody({ server }: { server: McpServerSummary }) {
   const remove = () =>
     confirm_dialog({
       title: `Remove ${server.name}?`,
-      message: "The assistant is no longer offered its tools, and a local server is stopped.",
+      message: server.items
+        ? "The assistant is no longer offered its tools, a local server is stopped and CODEX stops reading its items; those kept stay in their contexts as last seen."
+        : "The assistant is no longer offered its tools, and a local server is stopped.",
       confirm_label: "Remove",
       danger: true,
       run: async () => void (await attempt(() => calls().remove_mcp_server(server.id))),
     });
   return (
     <>
-      <SettingRow label="On" hint="Off, the assistant is offered none of its tools." as_label>
+      <SettingRow label="On" hint={server.items ? "Off, the assistant is offered none of its tools and its items are not read." : "Off, the assistant is offered none of its tools."} as_label>
         <Switch label={`${server.name} on`} checked={server.enabled} on_change={set_on} />
       </SettingRow>
       {server.runs_here ? null : <MoveHere server={server} />}
@@ -206,11 +228,21 @@ function ServerDialogBody({ server }: { server: McpServerSummary }) {
         </SettingRow>
       </form>
       {server.runs_here ? <ServerTools server={server} /> : <p className="muted small">Not offered on this device: its tools are offered only where it runs.</p>}
-      <SettingRow label="Remove" hint="Stop offering its tools.">
+      {server.items ? <ServerItems server={server} items={server.items} /> : null}
+      <SettingRow label="Remove" hint={server.items ? "Stop offering its tools and reading its items." : "Stop offering its tools."}>
         <button type="button" className="danger" onClick={remove}>Remove…</button>
       </SettingRow>
     </>
   );
+}
+
+// The kinds of item it brings, its tools left to the assistant, or where it runs.
+export function status_words(server: McpServerSummary): string {
+  if (!server.enabled) return "Off";
+  if (!server.runs_here) return device_words(server);
+  const tools = server.items ? server.tools.filter((tool) => !item_calls.has(tool.name)).length : server.tools.length;
+  const tool_words = `${tools} ${tools === 1 ? "tool" : "tools"}`;
+  return server.items ? `${server.items.kinds.map((each) => each.label).join(", ") || "No kinds"} · ${tool_words}` : tool_words;
 }
 
 function where_words(server: McpServerSummary): string {
@@ -225,12 +257,12 @@ export function McpServerRows() {
       {(list) => (
         <>
           {list.map((server) => (
-            <SettingsDialogRow key={server.id} name={server.name} status={!server.enabled ? "Off" : server.runs_here ? `${server.tools.length} tools` : device_words(server)} about={where_words(server)}>
+            <SettingsDialogRow key={server.id} name={server.name} status={status_words(server)} about={where_words(server)}>
               <ServerDialogBody server={server} />
             </SettingsDialogRow>
           ))}
-          <SettingRow label="MCP servers" hint="Give the assistant the tools of an MCP server: one started as a command on this computer, or one at an address. Each is a tool plugin of its own, with its own marks.">
-            <button type="button" onClick={() => open_dialog((close) => <AddServerDialog on_close={close} />)}>Add an MCP server…</button>
+          <SettingRow label="Connections" hint="Connect an app once by its MCP server, at an address or started as a command on this computer: its tools go to the assistant, and when it answers the X-Tech item calls, as every X-app does, its items come too.">
+            <button type="button" onClick={() => open_dialog((close) => <AddServerDialog on_close={close} />)}>Add a connection…</button>
           </SettingRow>
         </>
       )}

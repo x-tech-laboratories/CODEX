@@ -107,8 +107,12 @@ CODEX's own conversations, blueprints and findings are left out. The collectors 
 
 ## An app with its MCP server
 
-When the declared configuration links an MCP server to the collector (`collector` on the server, under
-[Declared configuration](declared-configuration.md)), the app still has one ask.
+An app has one ask for its items and its server's tools together when:
+
+- it is a connection that answers the item calls, whose tools are linked to its own collector `app.<id>`
+  ([Collectors](collectors.md#connections-items)); or
+- the declared configuration links an MCP server to a bespoke collector (`collector` on the server, under
+  [Declared configuration](declared-configuration.md)).
 
 - **Its group** takes every tool of that server turned on and offered (`tools_key`, `linked_keys`), beside the read calls
   with the collector bound. Those tools then get no `ask_` of their own.

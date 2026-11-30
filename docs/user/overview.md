@@ -77,11 +77,10 @@ whatever context you have open, and it only changes what you allow.
 | Thunderbird (X-Mail add-on) | Emails you add with **Add to context** | the add-on's own options |
 | Firefox | Bookmarks and bookmark folders (desktop app only) | Settings → Plugins → Firefox bookmarks |
 | Files | Files and folders on the computer CODEX runs on | Settings → Plugins → Files |
-| Any other X-app | Its items, read only | Settings → Plugins → **Add an app…** |
 | Web pages | Links you type in | nothing |
 | Anthropic, Ollama, llama.cpp and other OpenAI-compatible servers | The assistant's answers | Settings → Assistant → Engine |
 | An embedding model | Search by meaning | Settings → Index |
-| MCP servers (such as X-Budget or X-Fitness) | More tools for the assistant | Settings → Plugins → **Add an MCP server…** |
+| Any X-app (such as X-Budget or X-Fitness), or another MCP server | Its tools for the assistant, and its items, read only, when it answers the X-Tech item calls | Settings → Plugins → **Add a connection…**, with its MCP address (an X-app's ends in `/api/mcp`) |
 | A SearXNG instance | Web search for the assistant | Settings → Plugins → Web |
 | AI clients such as Claude Code | Read and work with CODEX over MCP | Your account (tokens), or Settings → MCP server on the desktop |
 

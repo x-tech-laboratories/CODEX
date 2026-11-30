@@ -4,7 +4,7 @@
 
 Tool plugins give the assistant ready-made tools beside CODEX's own calls. Each tool says whether it changes something
 and whether it sends what it is given outside this computer, and CODEX runs every call under the same rules as its own.
-Two plugins are bundled: Web, and one that turns MCP servers into tool plugins.
+Two plugins are bundled: Web, and one that turns each connection, an app's MCP server, into a tool plugin.
 
 **Code:** `src/shared/tools/`, `src/shared/collectors/tool_plugins.ts`, `src/shared/mcp/`, `src/server/tools/`,
 `src/web/tools/ToolSettings.tsx`, `src/web/mcp/McpServers.tsx`
@@ -43,7 +43,7 @@ The synced setting `tool_plugins`, one of `user_only_settings`, holds per plugin
 
 | Setting             | Meaning                                   | Unset reads as                                                                                                                                                                          |
 | ------------------- | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `send_to_hosted`  | may be sent to a hosted engine            | on only for the bundled Web plugin's key, `codex.web/web`; off for every other plugin and every MCP server (`hosted_by_default` and `marks_of` in `collectors/tool_plugins.ts`) |
+| `send_to_hosted`  | may be sent to a hosted engine            | on only for the bundled Web plugin's key, `codex.web/web`; off for every other plugin and every connection (`hosted_by_default` and `marks_of` in `collectors/tool_plugins.ts`) |
 | `trusted`         | trusted content                           | off                                                                                                                                                                                     |
 | `after_private`   | may be used after reading private sources | off                                                                                                                                                                                     |
 | per tool: `off`   | the tool is turned off                    | off                                                                                                                                                                                     |
@@ -129,13 +129,18 @@ When it checks and what it reads:
 - The guard takes an injected resolver and a test-only `allow_address`, which only code can pass, so tests reach a fake
   server on loopback without weakening it.
 
-## MCP servers
+## Connections
 
-The bundled `codex.mcp` plugin (`src/shared/mcp/`) turns each MCP server the user added into a tool plugin of its own.
+A connection is one app, connected once by its MCP server. The bundled `codex.mcp` plugin (`src/shared/mcp/`) turns
+each into a tool plugin of its own. When the server's tools include the Application Standard's item calls, as every
+X-app's do, the same connection is a source of items too, through one generic collector (see
+[Collectors](collectors.md#connections-items)): the item calls go to that collector, and only the other tools to the
+assistant. So adding X-Fitness, X-Budget or any X-app is giving its MCP address: its items and its tools both appear,
+in one Settings row.
 
-### The server record
+### The connection record
 
-The servers are the synced setting `mcp_servers`, one of `user_only_settings`: a list of `{ id, name, transport, address, token, command, args, variables, device, enabled, tools, listed_at }`.
+The connections are the synced setting `mcp_servers`, one of `user_only_settings`: a list of `{ id, name, transport, address, token, command, args, variables, device, enabled, tools, listed_at, kinds }`.
 
 | Field         | Meaning                                                                                                                                                                                                        |
 | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -145,6 +150,8 @@ The servers are the synced setting `mcp_servers`, one of `user_only_settings`: a
 | `variables` | the variables of CODEX's own environment passed to a `stdio` command                                                                                                                                         |
 | `device`    | this device's own id (`device_id_of`, never synced) when a stdio server is added or a server becomes stdio here; empty for `http`                                                                          |
 | `tools`     | what the server listed when added or refreshed: each name, description (2,000 characters at most), `read_only` (the server's `readOnlyHint`) and input schema, so opening the plugin host starts no server |
+| `enabled`   | off, neither its tools are offered nor its items read                                                                                                                                                          |
+| `kinds`     | what `list_item_kinds` answered when its tools were last listed, set only when they include the four item calls; it makes the connection a source of items                                                    |
 
 | Transport | Reached by                                                                   | Runs on                                 |
 | --------- | ---------------------------------------------------------------------------- | --------------------------------------- |
@@ -156,24 +163,27 @@ with no device recorded runs nowhere.
 
 ### As a tool plugin
 
-- `mcp_plugin(database)`, which `open_plugin_host` adds beside the apps' plugin, provides `tools` under `mcp_<id>` for
-  each server that is on and runs on this device, labelled with its name.
+- `mcp_plugin(database)`, which `open_plugin_host` adds beside the connections' items plugin, provides `tools` under
+  `mcp_<id>` for each connection that is on and runs on this device, labelled with its name.
+- A connection with `kinds` leaves its item calls (`list_item_kinds`, `search_items`, `get_items`, `list_item_changes`,
+  `get_item_texts`) out of its tools; its collector answers them.
 - It has no `own_words`, so its descriptions reach the engine fenced and clipped.
 - A tool changes something unless it is read-only.
 - A tool sends outside unless the server is a command or its address is a loopback one (`sends_outside` in
   `mcp/model.ts`).
-- Its key for marks and tool choices is `codex.mcp/mcp_<id>`.
+- Its key for marks and tool choices is `codex.mcp/mcp_<id>`. Its items' marks are kept apart, under
+  `codex.items/app.<id>`.
 
 ### Calls
 
 | Call (`mcp/store.ts`)                         | What it does                                                                                            | Notes                                              |
 | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
-| `list_mcp_servers`                            | lists the servers, with `runs_here` and the `device_name` each runs on, from the background devices | read; never tokens, only `has_token`             |
-| `add_mcp_server(fields)`                      | checks the fields, lists the tools, then keeps the server                                               | page-only; a server that cannot answer is not kept |
-| `change_mcp_server(id, fields)`               | changes a server, listing its tools again when newly reached                                            | page-only                                          |
-| `refresh_mcp_server(id)`                      | lists its tools again                                                                                   | page-only                                          |
+| `list_mcp_servers`                            | lists the connections, with `runs_here`, the `device_name` each runs on, from the background devices, and `items` (its kinds, collector and items' mark key) for one that answers the item calls | read; never tokens, only `has_token`             |
+| `add_mcp_server(fields)`                      | checks the fields, lists the tools and kinds, then keeps the connection                                 | page-only; one that cannot answer is not kept      |
+| `change_mcp_server(id, fields)`               | changes a connection, listing its tools and kinds again when newly reached                              | page-only                                          |
+| `refresh_mcp_server(id)`                      | lists its tools and kinds again                                                                         | page-only                                          |
 | `move_mcp_server_here(id, { command, args })` | makes a command run on this device                                                                      | page-only                                          |
-| `remove_mcp_server(id)`                       | removes it                                                                                              | page-only                                          |
+| `remove_mcp_server(id)`                       | removes it, with its items' marks, cursor and stamps; the items it brought stay as last seen            | page-only                                          |
 
 - The page-only calls close a connection whose server changed or went.
 - A command on another device is never started here. Refreshing it, or changing how it starts, is refused; its name and
@@ -205,7 +215,10 @@ client (`@modelcontextprotocol/client`).
   small models".
 - **Action policy** lists the plugin tools that change something, after CODEX's own.
 - **The hosted log** shows tool uses in words.
-- **MCP servers** have a row each under Plugins (`src/web/mcp/McpServers.tsx`): its On switch, how it is reached, Save,
-  its tools with Refresh, its marks and each tool's switches, and Remove, then **Add an MCP server…**.
+- **Connections** have a row each under Plugins (`src/web/mcp/McpServers.tsx`), its status the kinds of item it brings
+  and how many tools it offers: its On switch, how it is reached (an address by default; an X-app answers at
+  `/api/mcp`), Save, its tools with Refresh, their marks and each tool's switches, then, for one that answers the item
+  calls, **Items** with its kinds, the items' own two marks and its source app's guidance, and Remove; then
+  **Add a connection…**.
 - **A command on another device** shows **Runs on** that device in its row and dialog, no tools, and **Move to this
   device…**, whose confirmation shows the program, arguments and variables before `move_mcp_server_here` runs.

@@ -1,19 +1,26 @@
-// The apps read through the item calls as the synced setting keeps them, with their tokens hidden from everything that
-// reads settings and kept when a hidden one comes back.
+// The apps read over REST before they became connections, as the older item_sources setting kept them, with their tokens
+// hidden from everything that reads settings and kept when a hidden one comes back, until the connections take them in.
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
 import { hidden_secret } from "@x-tech-laboratories/x-app/plugins";
-import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
-import { read_setting, write_setting } from "../settings.ts";
-import { item_sources_setting, type ItemSourceRecord, type SourceKind } from "./model.ts";
+import type { SourceKind } from "./model.ts";
 
 // ── Reading ──────────────────────────────────────────────────────────────────
 
+// One app as the older setting kept it.
+export interface LegacyItemSource {
+  id: string;
+  name: string;
+  address: string;
+  token: string;
+  kinds: SourceKind[];
+}
+
 const text_of = (value: unknown) => (typeof value === "string" ? value : "");
 
-function kinds_of(value: unknown): SourceKind[] {
+export function kinds_of(value: unknown): SourceKind[] {
   if (!Array.isArray(value)) return [];
   return value
     .filter((each) => typeof each?.kind === "string")
@@ -21,19 +28,16 @@ function kinds_of(value: unknown): SourceKind[] {
 }
 
 // The list as stored, anything malformed left out.
-export function source_records(value: unknown): ItemSourceRecord[] {
+export function source_records(value: unknown): LegacyItemSource[] {
   if (!Array.isArray(value)) return [];
   return value
     .filter((each) => each && typeof each === "object" && typeof each.id === "string" && each.id !== "")
     .map((each) => ({ id: each.id, name: text_of(each.name) || each.id, address: text_of(each.address), token: text_of(each.token), kinds: kinds_of(each.kinds) }));
 }
 
-export function read_sources(database: SqlDatabase): ItemSourceRecord[] {
-  return source_records(read_setting(database, item_sources_setting));
-}
-
-export function write_sources(database: SqlDatabase, sources: ItemSourceRecord[]): void {
-  write_setting(database, item_sources_setting, sources);
+// Where an app on the Application Standard answers MCP, from the address its API answered at.
+export function mcp_address_of(address: string): string {
+  return `${address.trim().replace(/\/+$/, "")}/api/mcp`;
 }
 
 // ── Secrets ──────────────────────────────────────────────────────────────────

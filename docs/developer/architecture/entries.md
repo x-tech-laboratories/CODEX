@@ -33,8 +33,9 @@ Four synced tables (`schema.ts`).
   so every device writes the same text.
 - **The body cap** is enforced on every write, so an entry says what items are for and never grows into a copy of them.
 - **A reference** does not need the item to be in `items` or in any context. The reference check sets `found` and
-  `checked_at`, and the restatement check `restates`, what of the item the entry's body repeats; both look only at items
-  CODEX keeps a pointer to, so a reference to any other stays not checked ([Self-maintenance](self-maintenance.md#the-built-in-jobs)).
+  `checked_at`, and the restatement check `restates`, what of the item the entry's body repeats. The reference check also
+  asks a connection that answers the item calls about its items CODEX keeps no pointer to; the restatement check looks
+  only at items CODEX keeps. Any other reference stays not checked ([Self-maintenance](self-maintenance.md#the-built-in-jobs)).
 - **A link** that stops being true is closed by setting `valid_until`. `remove_entry_link` deletes only the user's own
   link, or a program's own while it waits; one another maker made is kept as rejected.
 - **A fixed entry** (`is_fixed`) is one CODEX makes under an id every device gives alike (`ensure_fixed_entry`), such as

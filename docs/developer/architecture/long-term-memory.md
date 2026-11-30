@@ -201,7 +201,8 @@ not entries.
    - "Not worth remembering" is an answer, and it is kept, so the group is not asked about again.
 4. **Reference checks.** A maintenance job checks that each referenced item still exists, and flags the entry when one
    does not. An item can be referenced and checked when its app answers the X-Tech item calls, whether or not CODEX
-   has a collector for it; a reference to any other app is shown as not checked.
+   has a collector for it; a reference to any other app is shown as not checked. *Built 2026-11-30 (D6): the reference
+   check asks a connection's `get_items` for an item CODEX keeps no pointer to.*
 5. **Restatement checks.** A maintenance job compares an entry with the items it references and flags one that repeats
    their content, state or dates, for the user to trim. A state counts when the entry states it ("is open",
    "status: done") or names it in a sentence with the item's title, not when the word merely appears.

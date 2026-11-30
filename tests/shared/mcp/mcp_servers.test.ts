@@ -336,7 +336,7 @@ describe("the MCP servers' settings", () => {
     await expect(fixture.calls.add_mcp_server({ name: "X", transport: "http", address: ["https://someone", "word@x.example/"].join(":") })).rejects.toThrow("token in its own field");
     await expect(fixture.calls.add_mcp_server({ name: "X", transport: "stdio", command: " " })).rejects.toThrow("Give the program");
     await expect(fixture.calls.add_mcp_server({ name: "X", transport: "stdio", command: "x", variables: ["NOT A NAME"] })).rejects.toThrow("NOT A NAME is not a variable's name");
-    await expect(fixture.calls.change_mcp_server("nothing", stdio("X"))).rejects.toThrow("There is no MCP server nothing");
+    await expect(fixture.calls.change_mcp_server("nothing", stdio("X"))).rejects.toThrow("There is no connection nothing");
 
     await fixture.calls.add_mcp_server(stdio("Notes"));
     fixture.calls.set_plugin_tool_offer("codex.mcp/mcp_notes", "add_note", "enabled", false);

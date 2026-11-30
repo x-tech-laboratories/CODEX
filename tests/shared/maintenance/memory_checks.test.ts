@@ -1,18 +1,21 @@
 // The reference and restatement checks: a reference whose item is gone is marked not found, one whose entry repeats the
-// item's state, a date or a run of its words is marked with what it repeats, and a reference to an item CODEX keeps no
-// pointer to is left not checked. Each writes only when what it found changed.
+// item's state, a date or a run of its words is marked with what it repeats, a reference to an item CODEX keeps no
+// pointer to is asked of its app when that is a connection answering the item calls, and left not checked otherwise.
+// Each writes only when what it found changed.
 
 import { DatabaseSync } from "node:sqlite";
 
 import { afterEach, describe, expect, it } from "vitest";
 
+import { node_mcp_connector } from "../../../src/server/tools/mcp_client.ts";
 import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
 import { use_host } from "../../../src/shared/host.ts";
 import { maintenance_jobs, type MaintenanceBudget } from "../../../src/shared/maintenance/model.ts";
-import { copied_words, found_now, reference_findings, reference_job, restated, restatement_findings, restatement_job } from "../../../src/shared/maintenance/memory_checks.ts";
+import { askable_references, copied_words, found_now, reference_findings, reference_job, restated, restatement_findings, restatement_job } from "../../../src/shared/maintenance/memory_checks.ts";
 import type { JobContext } from "../../../src/shared/maintenance/work.ts";
 import { open_index } from "../../../src/shared/search/index_tables.ts";
 import { start_fixture, type Fixture } from "../../fixtures/assistant_fixture.ts";
+import { start_fake_item_app } from "../../fixtures/fake_item_app.ts";
 
 afterEach(async () => {
   await wait_for_runs();
@@ -59,7 +62,7 @@ describe("the reference check", () => {
 
     const first = await reference_job.run(context_of(fixture));
     expect(first).toMatchObject({ items: 1, applied: [], changed_store: true });
-    expect(first.note).toBe("1 reference was not checked: CODEX keeps no pointer to its item.");
+    expect(first.note).toBe("1 reference was not checked: CODEX keeps no pointer to its item, and its app does not answer the item calls here.");
     expect(reference_to(fixture, note_id, task)).toMatchObject({ found: true });
     expect(reference_to(fixture, note_id, task).checked_at).not.toBe("");
     expect(reference_to(fixture, note_id, "trilium:n1")).toMatchObject({ found: null, checked_at: "" });
@@ -84,6 +87,50 @@ describe("the reference check", () => {
     fixture.calls.retire_entry(other);
     fixture.calls.retire_entry(note_id);
     expect(reference_job.check(context_of(fixture))).toEqual({ count: 0 });
+  });
+});
+
+describe("the reference check on a connection's items", () => {
+  afterEach(async () => {
+    await node_mcp_connector.forget();
+    use_host({ mcp: null });
+  });
+
+  it("asks the app for an item CODEX keeps no pointer to, at most once each refresh_minutes, and leaves it as it was when the app cannot answer", async () => {
+    const app = await start_fake_item_app({ notes: [{ id: "n1", title: "Boiler service", notes: "" }] });
+    try {
+      const fixture = start_fixture();
+      use_host({ mcp: node_mcp_connector });
+      await fixture.calls.add_mcp_server({ name: "Notes", transport: "http", address: app.mcp_address, token: "read-only-test-token" });
+      const note_id = fixture.calls.add_entry("note", "Boiler", "The boiler is serviced each autumn.");
+      fixture.calls.add_entry_reference(note_id, "app.notes:n1", "the service");
+      fixture.calls.add_entry_reference(note_id, "app.notes:n9", "an older note");
+      const start = Date.now();
+      expect(await reference_job.check({ ...context_of(fixture), now: start })).toEqual({ count: 2 });
+
+      const first = await reference_job.run({ ...context_of(fixture), now: start });
+      expect(first.applied).toEqual(["Flagged 1 entry referencing 1 item gone from its app."]);
+      expect(first.note).toBe("");
+      expect(reference_to(fixture, note_id, "app.notes:n1")).toMatchObject({ found: true });
+      expect(reference_to(fixture, note_id, "app.notes:n9")).toMatchObject({ found: false });
+      // Asked once, so nothing is due until refresh_minutes pass, and the kept-item findings leave them alone.
+      expect(askable_references(fixture.database, start + 60_000).due).toEqual([]);
+      expect(reference_findings(fixture.database).changed).toEqual([]);
+
+      app.remove("n1");
+      const later = start + 31 * 60_000;
+      expect(await reference_job.check({ ...context_of(fixture), now: later })).toEqual({ count: 2 });
+      await reference_job.run({ ...context_of(fixture), now: later });
+      expect(reference_to(fixture, note_id, "app.notes:n1")).toMatchObject({ found: false });
+
+      await app.close();
+      const unanswered = await reference_job.run({ ...context_of(fixture), now: later + 31 * 60_000 });
+      expect(unanswered.items).toBe(0);
+      expect(unanswered.note).toContain("Not asked: ");
+      expect(reference_to(fixture, note_id, "app.notes:n1")).toMatchObject({ found: false });
+    } finally {
+      await app.close().catch(() => undefined);
+    }
   });
 });
 
