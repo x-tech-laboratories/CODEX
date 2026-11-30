@@ -14,7 +14,7 @@ import { conversation_route } from "../conversations/model.ts";
 import { summaries_of } from "../conversations/records.ts";
 import { define_feature, drizzle_of } from "../feature.ts";
 import { list_entry_proposals } from "../entries/reading.ts";
-import { parse_target, target_text, type GuidanceProposal } from "../guidance/model.ts";
+import { checked_guidance_kind, parse_target, target_text, type GuidanceProposal } from "../guidance/model.ts";
 import { current_guidance } from "../guidance/store.ts";
 import { list_interest_rows } from "../interests/records.ts";
 import { as_run } from "../jobs/records.ts";
@@ -50,8 +50,9 @@ function guidance_proposal(database: SqlDatabase, proposal: Proposal): GuidanceP
   const target = parse_target(proposal.arguments.target);
   if (!target) return undefined;
   try {
-    const now = current_guidance(database, target);
-    return { target: target_text(target), label: now.label, before: now.text, after: String(proposal.arguments.guidance ?? "").trim(), reason: String(proposal.arguments.reason ?? "").trim() };
+    const guidance_kind = checked_guidance_kind(proposal.arguments.kind);
+    const now = current_guidance(database, target, guidance_kind);
+    return { target: target_text(target), guidance_kind, label: now.label, before: now.text, after: String(proposal.arguments.guidance ?? "").trim(), reason: String(proposal.arguments.reason ?? "").trim() };
   } catch {
     return undefined;
   }

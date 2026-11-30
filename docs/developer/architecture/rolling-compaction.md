@@ -59,7 +59,7 @@ Lasting facts go through the action policy, never straight in.
 | Offered | How |
 | ------- | --- |
 | `propose_blueprint` | always a proposal |
-| `set_context_notes` | for a line added to Global's notes, at the user's level for it, with the run's presence and taint |
+| `set_guidance` | for a line added to the guidance given everywhere (target `global`), at the user's levels for guidance entries, with the run's presence and taint |
 
 What it proposed lands in the conversation, and a notice says what was proposed or kept.
 

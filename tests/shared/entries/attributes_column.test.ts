@@ -64,12 +64,11 @@ describe("the attributes column", () => {
     expect(table_exists(database, "entry_attributes")).toBe(false);
     expect(view_sql(database)).toContain("json_extract(`entry`.`attributes`, '$.parent_id')");
     const shed = calls.add_context("Shed");
-    calls.set_context_notes(shed, "Tools");
     calls.set_context_archived(shed, true);
-    expect(JSON.parse((database.prepare("SELECT attributes FROM entries WHERE id = ?").get(shed) as { attributes: string }).attributes)).toEqual({ archived: true, notes: "Tools", parent_id: "global", position: 0 });
+    expect(JSON.parse((database.prepare("SELECT attributes FROM entries WHERE id = ?").get(shed) as { attributes: string }).attributes)).toEqual({ archived: true, parent_id: "global", position: 0 });
     expect(database.prepare("SELECT * FROM context_tree WHERE id IN ('global', ?) ORDER BY name").all(shed).map((row) => ({ ...row }))).toEqual([
       { id: "global", parent_id: null, name: "Global", notes: "", position: 0, is_archived: 0, created_at: expect.any(String) },
-      { id: shed, parent_id: "global", name: "Shed", notes: "Tools", position: 0, is_archived: 1, created_at: expect.any(String) },
+      { id: shed, parent_id: "global", name: "Shed", notes: "", position: 0, is_archived: 1, created_at: expect.any(String) },
     ]);
   });
 
@@ -100,7 +99,9 @@ describe("the attributes column", () => {
     expect(view_sql(database)).toBe(view_sql(fresh));
 
     expect(calls.get_entry("office").entry.attributes).toEqual({ city: "Oslo", floors: 3 });
-    expect(calls.get_context("garden")).toMatchObject({ parent_id: "global", is_archived: true, notes: "Beds", view: "cards" });
+    expect(calls.get_context("garden")).toMatchObject({ parent_id: "global", is_archived: true, view: "cards" });
+    // Notes kept before guidance was entries stay in the attribute, unused, for the owner's one-off copy.
+    expect(calls.get_entry("garden").entry.attributes).toMatchObject({ notes: "Beds" });
     calls.change_entry("office", { attributes: { floors: null, city: "Bergen" } });
     expect(calls.get_entry("office").entry.attributes).toEqual({ city: "Bergen" });
   });
@@ -127,8 +128,8 @@ describe("the attributes column", () => {
       entry_links: [],
       graph_links: [],
     });
-    calls.set_context_notes(shed, "New notes");
+    calls.set_context_archived(shed, false);
     calls.restore_item_version("context", "old-shed");
-    expect(calls.get_context(shed)).toMatchObject({ notes: "Old notes", position: 4, is_archived: true, view: "cards" });
+    expect(calls.get_context(shed)).toMatchObject({ position: 4, is_archived: true, view: "cards" });
   });
 });

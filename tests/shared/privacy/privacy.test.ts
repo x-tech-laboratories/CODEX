@@ -88,7 +88,6 @@ describe("withholding from a hosted engine", () => {
 
     const context = await tools.call("get_context", { id: kitchen });
     expect(context.result).toContain("Tiler's quote");
-    expect(context.result).toContain("Tiles before the worktop.");
     expect(context.result).not.toContain("Grout");
     expect(context.result).not.toContain("example.org/grout");
     expect(context.result).toContain("[Withheld: 1 item (1 from Web links), because the user has not marked that source “May be sent to a hosted engine”");

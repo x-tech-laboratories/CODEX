@@ -63,7 +63,7 @@ type Args = Record<string, unknown>;
 const summaries: Record<string, (database: SqlDatabase, args: Args) => string> = {
   add_context: (database, args) => `Add a context named ${quote(args.name)} ${parent_place(database, args.parent_id)}.`,
   rename_context: (database, args) => `Rename ${context_name(database, args.id)} to ${quote(args.name)}.`,
-  set_context_notes: (database, args) => `Replace the notes of ${context_name(database, args.id)} with ${quote(args.notes)}.`,
+  set_context_notes: (database, args) => `Replace the guidance in ${context_name(database, args.id)} with ${quote(args.notes)}.`,
   set_context_archived: (database, args) => `${args.is_archived ? "Archive" : "Bring back"} ${context_name(database, args.id)}.`,
   move_context: (database, args) => `Move ${context_name(database, args.id)} ${parent_place(database, args.parent_id)}.`,
   remove_context: (database, args) => `Delete ${context_name(database, args.id)} and every context inside it; the items stay in their apps.`,
@@ -111,18 +111,19 @@ const summaries: Record<string, (database: SqlDatabase, args: Args) => string> =
   set_guidance: (database, args) => {
     const said = String(args.guidance ?? "").trim();
     const why = typeof args.reason === "string" && args.reason.trim() ? ` Why: ${quote(args.reason)}` : "";
-    return `${said ? "Replace" : "Clear"} ${guidance_name(database, args.target)}${said ? ` with ${quote(said)}` : ""}.${why}`;
+    return `${said ? "Replace" : "Clear"} ${guidance_name(database, args.target, args.kind)}${said ? ` with ${quote(said)}` : ""}.${why}`;
   },
 };
 
 // Which guidance a target names, in words.
-function guidance_name(database: SqlDatabase, target: unknown): string {
+function guidance_name(database: SqlDatabase, target: unknown, kind: unknown): string {
   const parsed = parse_target(target);
-  if (!parsed) return `the guidance ${quote(target)}`;
-  if (parsed.kind === "global") return "Global's notes (given in every conversation)";
-  if (parsed.kind === "linking") return "the guidance on how information is linked together and used";
-  if (parsed.kind === "context") return `the notes of ${context_name(database, parsed.id)}`;
-  return `the guidance for ${parsed.id}`;
+  const what = kind === "convention" ? "the conventions" : "the guidance";
+  if (!parsed) return `${what} ${quote(target)}`;
+  if (parsed.kind === "global") return `${what} given everywhere`;
+  if (parsed.kind === "linking") return `${what} on how information is linked together and used`;
+  if (parsed.kind === "context") return `${what} in ${context_name(database, parsed.id)}`;
+  return `${what} for ${parsed.id}`;
 }
 
 function entry_name(database: SqlDatabase, id: unknown): string {

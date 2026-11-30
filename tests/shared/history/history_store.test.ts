@@ -14,7 +14,7 @@ function open_methods() {
 const note = { source_id: "n1", kind: "note", title: "Bed layout" };
 
 describe("history", () => {
-  it("keeps a version of a context for every change to it, its items included, and brings a deleted one back whole", () => {
+  it("keeps a version of a context for every change to it, its items included, and brings a deleted one back whole", async () => {
     const { store } = open_methods();
     const garden = store.add_context("Garden", null);
     store.add_item([garden], "trilium", note, "");
@@ -31,8 +31,13 @@ describe("history", () => {
 
     store.restore_item_version("context", deleted.id);
     const back = store.get_context(garden);
-    expect(back).toMatchObject({ name: "Garden", notes: "Raised beds this year." });
+    expect(back).toMatchObject({ name: "Garden" });
     expect(back.items.map((item) => item.title)).toEqual(["Bed layout"]);
+    // Its guidance went with it, and comes back part_of it from its own version.
+    expect((await store.get_guidance(`context:${garden}`)).text).toBe("");
+    const guidance = store.list_recent_changes(20).find((change) => change.kind === "entry" && change.change === "deleted")!;
+    store.restore_item_version("entry", guidance.id);
+    expect((await store.get_guidance(`context:${garden}`)).text).toBe("Raised beds this year.");
   });
 
   it("leaves a refresh out of the history, since it changes only what the apps said", async () => {

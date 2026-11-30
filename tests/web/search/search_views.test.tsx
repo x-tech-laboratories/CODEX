@@ -68,7 +68,8 @@ describe("the first page's search", () => {
     const found = (await screen.findByText("Found")).closest("section")!;
     const link = await within(found).findByRole("link", { name: "Grout guide" });
     expect(link.getAttribute("href")).toBe("https://example.org/grout");
-    expect(within(found).getByRole("link", { name: "Kitchen" }).getAttribute("href")).toBe(`#/context/${kitchen}`);
+    // The kitchen's guidance is an entry, found by its words and placed in the kitchen.
+    expect(within(found).getByRole("link", { name: "Guidance in the context “Kitchen”" })).toBeTruthy();
     // Messages are gathered under their conversation, which opens in the pane on a context holding it.
     const in_conversation = within(found).getByRole("link", { name: "Floor plans" });
     expect(in_conversation.getAttribute("href")).toBe("#/conversation/c1");
@@ -79,7 +80,7 @@ describe("the first page's search", () => {
     fireEvent.click(in_conversation);
     expect(wanted_conversation()).toEqual({ context_id: kitchen, id: "c1" });
     expect(within(found).getByText("Which grout for wet rooms")).toBeTruthy();
-    expect(within(found).getAllByText("Home").length).toBeGreaterThan(0);
+    expect(within(found).getAllByText("Kitchen").length).toBeGreaterThan(0);
 
     fireEvent.change(screen.getByLabelText("Search everything kept"), { target: { value: "zebra" } });
     expect(await screen.findByText("Nothing matches")).toBeTruthy();

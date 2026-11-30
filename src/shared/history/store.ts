@@ -13,7 +13,6 @@ import { blueprint_history } from "../blueprints/history.ts";
 import { context_type, global_context_id } from "../contexts/model.ts";
 import { entry_history, with_kept_attributes } from "../entries/history.ts";
 import { attributes_json, parse_attributes } from "../entries/records.ts";
-import { guidance_history } from "../guidance/history.ts";
 import { insert_row } from "../rows.ts";
 
 // ── Snapshots ────────────────────────────────────────────────────────────────
@@ -169,7 +168,6 @@ export const item_kinds: ItemKind[] = [
   },
   entry_history,
   blueprint_history,
-  guidance_history,
   {
     kind: "job",
     label: "Job",
@@ -321,7 +319,7 @@ export const history_feature = define_feature({
       description: "Lists one item's versions, newest first: when each was made, whether it was created, edited, deleted or restored, and on this device or another.",
       params: [
         { name: "kind", schema: { type: "string", enum: kinds, description: "What the item is." } },
-        { name: "item_id", schema: { ...id_of("item"), description: "The context's, entry's, blueprint's or job's id, or for guidance the setting's key: plugin_guidance or linking_guidance." } },
+        { name: "item_id", schema: { ...id_of("item"), description: "The context's, entry's, blueprint's or job's id." } },
       ],
     },
     list_recent_changes: {

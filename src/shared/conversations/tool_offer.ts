@@ -125,7 +125,7 @@ export function offer_tools(context: ToolContext): ToolOffer {
   const plugin_groups = context.specialists ? specialist_groups([...plugin_tools.values()].filter((tool) => !linked.has(tool.key)), taken) : [];
   const source_groups = context.specialists ? collector_groups(sendable, offered, taken, [...plugin_tools.values()]) : [];
   // The graph's specialist is given the user's guidance on how information is linked together and used, whole.
-  const codex_groups = context.specialists && !only ? own_groups(offered, source_groups.length > 0 ? collector_read_calls : new Set(), { graph: linking_guidance_of(context.database()) }) : [];
+  const codex_groups = context.specialists && !only ? own_groups(offered, source_groups.length > 0 ? collector_read_calls : new Set(), { graph: linking_guidance_of(context.database(), context.context_id ?? null) }) : [];
   const groups = [...codex_groups, ...plugin_groups, ...source_groups];
   const asks = new Map(groups.map((group) => [group.name, group]));
   const own_moved = new Set(codex_groups.flatMap((group) => group.own!.calls));

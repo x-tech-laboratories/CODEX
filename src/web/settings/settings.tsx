@@ -41,7 +41,7 @@ function history_section(settings: Record<string, unknown>, set_setting: (key: s
   return {
     id: "history",
     heading: "History",
-    hint: "Every change to a context, its name, notes and the items it holds, is kept, to look back on or restore under History.",
+    hint: "Every change to a context, its name, its guidance and the items it holds, is kept, to look back on or restore under History.",
     content: (
       <SettingRow label="Keep changes for" hint="Older changes are pruned; each context always keeps its latest.">
         <NumberField label="Keep changes for" bare unit="days" min={1} value={Number(settings.history_days)} on_change={(days) => void set_setting("history_days", days ?? 180)} />

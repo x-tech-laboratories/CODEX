@@ -13,14 +13,18 @@ function open_methods() {
 }
 
 describe("a context as an entry", () => {
-  it("keeps its name as the entry's title and its place in the tree, notes and archived flag as attributes", () => {
+  it("keeps its name as the entry's title and its place in the tree and archived flag as attributes, its guidance as entries part_of it", async () => {
     const { store } = open_methods();
     const kitchen = store.add_context("Kitchen");
     const tiles = store.add_context("Tiles", kitchen);
     store.set_context_notes(tiles, "Blue ones");
     store.set_context_archived(tiles, true);
 
-    expect(store.get_entry(tiles).entry).toMatchObject({ type: "context", title: "Tiles", body: "", status: "accepted", made_by: "user", attributes: { parent_id: kitchen, position: 0, archived: true, notes: "Blue ones" } });
+    expect(store.get_entry(tiles).entry).toMatchObject({ type: "context", title: "Tiles", body: "", status: "accepted", made_by: "user", attributes: { parent_id: kitchen, position: 0, archived: true } });
+    expect(store.get_entry(tiles).entry.attributes).not.toHaveProperty("notes");
+    const guidance = await store.get_guidance(`context:${tiles}`);
+    expect(guidance.text).toBe("Blue ones");
+    expect(store.get_entry(guidance.entry_ids[0]!).links.map((link) => [link.type, link.other.id])).toEqual([["part_of", tiles]]);
     expect(store.list_entry_types().find((type) => type.name === "context")).toBeDefined();
     // The same name may stand in two places in the tree.
     expect(store.get_context(store.add_context("Tiles", null)).name).toBe("Tiles");

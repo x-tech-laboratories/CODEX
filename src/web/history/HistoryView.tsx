@@ -111,7 +111,7 @@ export function HistoryView() {
 
   return (
     <>
-      <PageHeading title="History" subtitle="The latest changes to contexts: their names, notes and the items they hold." />
+      <PageHeading title="History" subtitle="The latest changes to contexts: their names, the entries part of them and the items they hold." />
       <Toolbar>
         <Select label="Changes shown" options={limits} value={limit} on_change={set_limit} />
       </Toolbar>

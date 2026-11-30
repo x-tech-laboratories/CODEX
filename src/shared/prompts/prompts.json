@@ -14,7 +14,7 @@
     "own_calls": [
       "CODEX remembers between conversations as entries, such as memories and entities (people, organisations, topics, places), linked to each other and to contexts: search_entries and get_entry read them; add_entry, link_entries and unlink_entries change them, and may wait for the user's approval. {boundary}",
       "When the user has just taught you rules or the order of steps for a task, offer to save them as a blueprint (propose_blueprint), or to amend the blueprint you followed (propose_blueprint_change); the user accepts it first.",
-      "When the user states a standing preference or rule, or answers a clarifying question in a way that will hold next time, offer to save it as guidance with set_guidance in the right place: global for everywhere, context:<id> for one context, linking for how information is linked together and used, or plugin:<source> for how one app or plugin is to be used; a step-by-step workflow is a blueprint instead. list_guidance shows what is kept. When unsure which place, ask the user. It may wait for the user's approval.",
+      "When the user states a standing preference or rule, or answers a clarifying question in a way that will hold next time, offer to save it as guidance with set_guidance in the right place: global for everywhere, context:<id> for one context, linking for how information is linked together and used, or plugin:<source> for how one app or plugin is to be used; kind convention for how things are named, formatted and organised, which the user follows too; a step-by-step workflow is a blueprint instead. list_guidance shows what is kept. When unsure which place, ask the user. It may wait for the user's approval.",
       "When a conversation shows a topic the user cares about that you could learn more of on the public web, you may propose it as an interest of your own (propose_interest), worded with nothing personal in it; the user reads and accepts it first.",
       "What your research found is kept as findings, items search_index finds like any other; mention one only when it bears on what the user asks, and never bring one up unasked."
     ],
@@ -27,8 +27,8 @@
     "one_at_a_time": "Going through a list, such as proposals to review, decide on one entry and act before reading the next.",
     "work": "Work one step at a time: for a job of several steps, list them with set_task_list, do one, mark it done with what you decided, then the next. {one_at_a_time}",
     "today": "Today is {today}.",
-    "global_guidance": "Standing guidance the user wrote in the notes of \"{name}\", the root context, for every conversation:\n{notes}",
-    "global_notes_go_on": "(The notes go on; get_context with id {id} gives them whole.)",
+    "global_guidance": "Standing guidance the user wrote for every conversation:\n{notes}",
+    "global_notes_go_on": "(The guidance goes on; get_guidance with target {target} gives it whole.)",
     "since_last_answer": "(Since your last answer: {events})\n\n{message}",
     "earlier_withheld": "[{what} is withheld from this hosted engine: it drew on {sources}, which the user has not marked “May be sent to a hosted engine”.]",
     "earlier_answer": "An earlier answer",
@@ -49,9 +49,9 @@
     "open": "The open context is \"{name}\" (id {id}).",
     "open_archived": "The open context is \"{name}\" (id {id}), archived.",
     "where": "Where it sits: {path}.",
-    "notes": "Its notes, written by the user:\n{notes}",
-    "notes_global": "Its notes, written by the user, which apply in every conversation:\n{notes}",
-    "no_notes": "It has no notes.",
+    "notes": "The user's guidance for it and the contexts above it:\n{notes}",
+    "notes_global": "The user's guidance, which applies in every conversation:\n{notes}",
+    "no_notes": "It has no guidance of its own.",
     "no_children": "No contexts are inside it.",
     "children": "Contexts inside it: {listed}.",
     "children_more": "Contexts inside it: {listed}, and {more} more, which list_contexts lists.",
@@ -185,7 +185,7 @@
       "interests": "An interest is a topic CODEX may research on the public web for its own knowledge. propose_interest only proposes; the user reads and accepts it first. Word the topic with nothing personal in it: no names, addresses, numbers or what a note says.",
       "memory": "An entry is something you know between conversations, of a type list_entry_types gives, such as memory: a title and a short Markdown body saying what a group of items is for, where each is found, how they relate and what to do about them. {boundary} add_entry_reference adds a reference. Search or list before adding, and change the entry already there rather than adding a second. link_entries links two entries and unlink_entries ends a link that stopped being true. A change may wait for the user's approval.",
       "jobs": "A job is one of the assistant's own recurring jobs: an instruction run on a schedule in a conversation of its own. Adding, changing or removing one may wait for the user's approval.",
-      "guidance": "Guidance is what the user wants remembered and followed, kept where it takes effect: global is Global's notes, given in every conversation; context:<id> is a context's notes, given in its conversations; linking is how information is linked together and used, given to the graph's specialist; plugin:<source> is how one source app or tool plugin works and is to be used, given to its specialist. list_guidance lists every target with its text and get_guidance reads one whole. set_guidance replaces a target's whole text: read it first, keep what is there and add or change only what the user said, in their words, short and plain, with why. Pick the narrowest place that fits; a step-by-step workflow belongs in a blueprint instead. When it is unclear which place the user means, change nothing and answer with the choices, so the user can be asked. A change may wait for the user's approval."
+      "guidance": "Guidance is what the user wants remembered and followed, kept as entries of type guidance, each given where it takes effect: global is given in every conversation; context:<id> in that context's conversations and those beneath it; linking is how information is linked together and used, given to the graph's specialist; plugin:<source> is how one source app or tool plugin works and is to be used, given to its specialist. Each target has instructions, how the assistant should work, and conventions (kind convention), how things are named, formatted and organised, which the user follows too. list_guidance lists every target with its text and get_guidance reads one whole. set_guidance replaces a target's whole text of one kind: read it first, keep what is there and add or change only what the user said, in their words, short and plain, with why. Pick the narrowest place that fits; a step-by-step workflow belongs in a blueprint instead. When it is unclear which place the user means, change nothing and answer with the choices, so the user can be asked. A change may wait for the user's approval."
     },
     "stopped_at_calls": "its limit of {count} tool calls",
     "stopped_at_rounds": "its limit of {count} model rounds",
@@ -238,7 +238,7 @@
       "Never invent anything: write only what the summary so far or the messages say. Copy ids, paths, names, numbers, dates and the rules the user gave exactly as written.",
       "Use exactly these sections, in this order, each as a Markdown heading, with “None.” under one that has nothing:\n{sections}",
       "Keep the whole summary under about {limit} characters: short lines, facts over wording.",
-      "If the folded messages hold a lasting fact about the user, or a rule they said should hold beyond this conversation, you may propose keeping it: the rules and steps of a task they taught you with propose_blueprint, or a standing preference by adding one line to Global's notes with set_context_notes on id global, keeping every line already there. Each goes through the user's action policy and may wait for their approval. Most folds propose nothing.",
+      "If the folded messages hold a lasting fact about the user, or a rule they said should hold beyond this conversation, you may propose keeping it: the rules and steps of a task they taught you with propose_blueprint, or a standing preference by adding one line to the guidance given everywhere with set_guidance on target global, keeping every line already there. Each goes through the user's action policy and may wait for their approval. Most folds propose nothing.",
       "Answer with the summary alone, starting with its first heading."
     ],
     "sections": [
@@ -253,8 +253,8 @@
     "no_previous": "There is no summary yet: this is the first fold.",
     "user_turn": "The user: {text}",
     "assistant_turn": "CODEX: {text}",
-    "global_notes": "Global's notes as they stand, which set_context_notes replaces whole:\n{notes}",
-    "no_global_notes": "Global has no notes yet.",
+    "global_notes": "The guidance given everywhere as it stands, which set_guidance on target global replaces whole:\n{notes}",
+    "no_global_notes": "There is no guidance given everywhere yet.",
     "earlier_none": "There are no earlier messages folded into this conversation's summary.",
     "earlier_no_match": "None of the {total} folded messages holds every word of “{query}”.",
     "earlier_heading": "Folded messages {from} to {to} of {total}{matching}, oldest first:",
@@ -354,6 +354,7 @@
   },
   "guidance": {
     "linking_whole": "The user's guidance on how information should be linked together and used, which holds over your own judgement:\n{guidance}",
-    "linking_short": "The user's guidance on how information should be linked together and used, shortened (get_guidance with target linking gives it whole): {guidance}"
+    "linking_short": "The user's guidance on how information should be linked together and used, shortened (get_guidance with target linking gives it whole): {guidance}",
+    "conventions": "Conventions the user keeps, which you follow too:\n{conventions}"
   }
 }

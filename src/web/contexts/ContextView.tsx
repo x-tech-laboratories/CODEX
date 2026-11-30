@@ -1,21 +1,21 @@
-// One context's page: where it sits, its notes, and its items, as a list grouped by kind or as cards arranged in a
+// One context's page: where it sits, its guidance, and its items, as a list grouped by kind or as cards arranged in a
 // grid, each opening in its own app.
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { Chip, Chips } from "@x-tech-laboratories/x-app/web/react/badges";
 import { AddIcon, HistoryIcon, Icon, MoreIcon, RefreshIcon } from "@x-tech-laboratories/x-app/web/react/icons";
 import { Segmented } from "@x-tech-laboratories/x-app/web/react/controls";
 import { Crumbs, PageHeading, Section } from "@x-tech-laboratories/x-app/web/react/layout";
 import { open_context_menu } from "@x-tech-laboratories/x-app/web/react/menus";
-import { RichText } from "@x-tech-laboratories/x-app/web/react/rich_text";
 import { Empty, Loaded } from "@x-tech-laboratories/x-app/web/react/states";
 import { toast } from "@x-tech-laboratories/x-app/web/react/toasts";
 
 import { global_context_id, type ContextDetail, type ContextSummary, type ContextView as ViewName } from "../../shared/contexts/model.ts";
 import { guidance_route, notes_target } from "../../shared/guidance/model.ts";
 import { attempt, calls, succeeds, use_data } from "../api.ts";
+import { PlaceGuidance } from "../guidance/GuidanceField.tsx";
 import { GraphPanel } from "../graph/GraphPanel.tsx";
 import { ContextJobs } from "../jobs/JobsPage.tsx";
 import { open_item_history } from "../history/HistoryView.tsx";
@@ -25,38 +25,6 @@ import { follow_dialog, report_text } from "./FeedDialogs.tsx";
 import { look_of } from "./kinds.tsx";
 import { ItemRow } from "./ContextItems.tsx";
 import { ItemCards, KindCards, group_by_kind } from "./ContextCards.tsx";
-
-// ── Notes ────────────────────────────────────────────────────────────────────
-
-const save_delay_ms = 800;
-
-// The context's notes, saved a moment after typing stops and when the field is left; Global's reach every conversation.
-function Notes({ context }: { context: ContextDetail }) {
-  const typed = useRef(context.notes);
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const save = () => {
-    clearTimeout(timer.current);
-    if (typed.current !== context.notes) void succeeds(() => calls().set_context_notes(context.id, typed.current));
-  };
-  useEffect(() => () => clearTimeout(timer.current), []);
-  return (
-    <RichText
-      label="Notes"
-      placeholder={
-        context.id === global_context_id
-          ? "Standing guidance for the assistant, given in every conversation wherever it starts, such as how you like answers written."
-          : "What this context is about, what is next, anything worth keeping beside its items."
-      }
-      value={context.notes}
-      on_change={(markdown) => {
-        typed.current = markdown;
-        clearTimeout(timer.current);
-        timer.current = setTimeout(save, save_delay_ms);
-      }}
-      on_blur={save}
-    />
-  );
-}
 
 // ── Page ─────────────────────────────────────────────────────────────────────
 
@@ -173,8 +141,17 @@ function Page({ context, all }: { context: ContextDetail; all: ContextSummary[] 
         )}
         {context.seeded_from && <GroupNews key={context.id} context={context} />}
       </PageHeading>
-      <Section title="Notes" class_name="context-notes" tools={<a href={guidance_route(notes_target(context.id))}>Open in Guidance</a>}>
-        <Notes key={context.id} context={context} />
+      <Section title="Guidance" class_name="context-notes" tools={<a href={guidance_route(notes_target(context.id))}>Open in Guidance</a>}>
+        <PlaceGuidance
+          key={context.id}
+          target={notes_target(context.id)}
+          label="Guidance"
+          placeholder={
+            context.id === global_context_id
+              ? "Standing guidance for the assistant, given in every conversation wherever it starts, such as how you like answers written."
+              : "How the assistant should work in this context and those inside it."
+          }
+        />
       </Section>
       <ContextJobs context_id={context.id} />
       {context.view === "graph" && <GraphPanel key={context.id} context_id={context.id} label={`Graph of ${context.name}`} />}

@@ -7,7 +7,7 @@ import type { Client } from "@x-tech-laboratories/x-app/electron/bridge";
 
 import { add_conversation_record } from "../../../src/shared/conversations/records.ts";
 import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
-import { guidance_anchor } from "../../../src/shared/guidance/model.ts";
+import { guidance_anchor, guidance_key } from "../../../src/shared/guidance/model.ts";
 import { record_history } from "../../../src/shared/history/store.ts";
 import { add_proposal } from "../../../src/shared/policy/proposals.ts";
 import type { ContextMethods } from "../../fixtures/store.ts";
@@ -39,16 +39,22 @@ describe("the Guidance page", () => {
     fixture.calls.set_context_notes("global", "Answer in English.");
     fixture.calls.set_context_notes(kitchen, "Recipes live in Trilium.");
     await fixture.calls.set_guidance("linking", "Link each task to its project's note.");
+    await fixture.calls.set_guidance(`context:${kitchen}`, "Recipes are titled by dish.", "", "convention");
     const blueprint = fixture.calls.add_blueprint("Weekly review", "When the user asks for the weekly review.", "1. List open tasks.");
     render(<GuidancePage />);
 
-    const global = await screen.findByRole("article", { name: "Global's notes" });
-    expect(within(global).getByRole("link", { name: "Open Global" }).getAttribute("href")).toBe("#/context/global");
-    expect(within(global).getByRole("textbox", { name: /notes/ })).toBeTruthy();
+    const [global, global_conventions] = await screen.findAllByRole("article", { name: "Everywhere" });
+    expect(within(global!).getByRole("link", { name: "Open Global" }).getAttribute("href")).toBe("#/context/global");
+    expect(within(global!).getByRole("textbox", { name: "Everywhere" })).toBeTruthy();
+    expect(global_conventions!.id).toBe(guidance_anchor(guidance_key("global", "convention")));
+    expect(within(global_conventions!).getByText("No guidance yet.")).toBeTruthy();
 
-    const kitchen_entry = screen.getByRole("article", { name: "Kitchen" });
-    expect(kitchen_entry.id).toBe(guidance_anchor(`context:${kitchen}`));
-    expect(within(kitchen_entry).getByRole("link", { name: "Open the context" }).getAttribute("href")).toBe(`#/context/${kitchen}`);
+    const [kitchen_entry, kitchen_conventions] = screen.getAllByRole("article", { name: "Kitchen" });
+    expect(kitchen_entry!.id).toBe(guidance_anchor(`context:${kitchen}`));
+    expect(within(kitchen_entry!).getByRole("link", { name: "Open the context" }).getAttribute("href")).toBe(`#/context/${kitchen}`);
+    // The conventions have a section of their own.
+    expect(kitchen_conventions!.id).toBe(guidance_anchor(guidance_key(`context:${kitchen}`, "convention")));
+    expect(within(kitchen_conventions!).getByRole("textbox", { name: "Kitchen" })).toBeTruthy();
 
     const linking = screen.getByRole("article", { name: "How information is linked together and used" });
     expect(within(linking).getByRole("link", { name: "Open the graph" })).toBeTruthy();
@@ -71,17 +77,19 @@ describe("the Guidance page", () => {
     expect(within(entry).queryByRole("textbox")).toBeNull();
     fireEvent.click(within(entry).getByRole("button", { name: /Add/ }));
     expect(await within(entry).findByRole("textbox", { name: "Home" })).toBeTruthy();
-    expect(screen.getByRole("article", { name: "Global's notes" }).className).not.toContain("picked");
+    expect(screen.getAllByRole("article", { name: "Everywhere" })[0]!.className).not.toContain("picked");
   });
 });
 
 describe("the portals", () => {
-  it("link a context's notes to its entry on the Guidance page", async () => {
+  it("show and edit a context's guidance on its page, linking to its entry on the Guidance page", async () => {
     const fixture = open_page();
     const kitchen = fixture.calls.add_context("Kitchen");
+    fixture.calls.set_context_notes(kitchen, "Tiles first.");
     render(<ContextView id={kitchen} />);
     const link = await screen.findByRole("link", { name: "Open in Guidance" });
     expect(link.getAttribute("href")).toBe(`#/guidance/${encodeURIComponent(`context:${kitchen}`)}`);
+    expect((await screen.findByRole("textbox", { name: "Guidance" })).textContent).toContain("Tiles first.");
   });
 });
 
@@ -92,15 +100,15 @@ describe("a proposed change to guidance in the Inbox", () => {
     add_conversation_record(fixture.database, null, "general");
     record_history(fixture.database);
     const args = { target: "global", guidance: "Answer in English.\nBe brief.", reason: "The user asked for shorter answers." };
-    add_proposal(fixture.database, { conversation_id: "general", method: "set_guidance", arguments: args, summary: "Replace Global's notes.", reason: "level", sources: [] });
+    add_proposal(fixture.database, { conversation_id: "general", method: "set_guidance", arguments: args, summary: "Replace the guidance given everywhere.", reason: "level", sources: [] });
     render(<InboxPage />);
 
-    expect(await screen.findByText(/What would change in Global's notes/)).toBeTruthy();
+    expect(await screen.findByText(/What would change in Guidance everywhere/)).toBeTruthy();
     expect(screen.getByText("Why: The user asked for shorter answers.")).toBeTruthy();
     expect(screen.getByLabelText("What would change").textContent).toContain("+ Be brief.");
     expect(screen.getByRole("link", { name: "Open in Guidance" }).getAttribute("href")).toBe("#/guidance/global");
 
     fireEvent.click(screen.getByRole("button", { name: "Approve" }));
-    await waitFor(() => expect(fixture.calls.get_context("global").notes).toBe("Answer in English.\nBe brief."));
+    await waitFor(async () => expect((await fixture.calls.get_guidance("global")).text).toBe("Answer in English.\nBe brief."));
   });
 });

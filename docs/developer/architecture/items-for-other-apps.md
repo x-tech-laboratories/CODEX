@@ -16,7 +16,7 @@ CODEX's own things alone.
 
 | Kind             | Id                    | Matched by search                                                                   | Text (`get_item_texts`) |
 | ---------------- | --------------------- | ----------------------------------------------------------------------------------- | ------------------------- |
-| `context`      | `context:<id>`      | Its name and notes                                                                  | Its notes, as Markdown    |
+| `context`      | `context:<id>`      | Its name and its guidance                                                           | Its guidance, as Markdown |
 | `conversation` | `conversation:<id>` | Its title (its first message clipped, until named) and the notes on its memberships | None                      |
 | `entity`       | `entity:<id>`       | Its title and other names: an entry of type `entity`, never its body               | None                      |
 

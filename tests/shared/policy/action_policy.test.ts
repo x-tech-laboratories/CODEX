@@ -358,9 +358,9 @@ describe("a run's tools", () => {
     const proposed = await tools.call("set_context_notes", { id: kitchen, notes: "Tiles first." });
     expect(proposed.is_error).toBe(false);
     expect(proposed.result).toContain("Not done yet: this change waits for the user's approval.");
-    expect(fixture.calls.get_context(kitchen).notes).toBe("");
+    expect((await fixture.calls.get_guidance(`context:${kitchen}`)).text).toBe("");
     expect(decided).toEqual(["remove_context:refused", "rename_context:ran:engine_auto", "set_context_notes:proposed"]);
-    expect(fixture.calls.list_proposals(null, "waiting")).toMatchObject([{ method: "set_context_notes", arguments: { id: kitchen, notes: "Tiles first." }, summary: 'Replace the notes of the context “Cooking” with “Tiles first.”.', reason: "level" }]);
+    expect(fixture.calls.list_proposals(null, "waiting")).toMatchObject([{ method: "set_context_notes", arguments: { id: kitchen, notes: "Tiles first." }, summary: 'Replace the guidance in the context “Cooking” with “Tiles first.”.', reason: "level" }]);
   });
 
   it("propose every change once the run has read outside content, whatever the level", async () => {
@@ -482,7 +482,7 @@ describe("proposals", () => {
     expect(said("add_contexts_from_feeds", { collector: "x-tasks", feeds: [{ id: "a", label: "A" }] })).toBe("Make a context following each of “A” in x-tasks, at the top level.");
     expect(said("add_contexts_from_feed_group", { collector: "x-tasks", group_id: "g" })).toBe("Make contexts from the group g in x-tasks, at the top level.");
     expect(said("stop_feed_group_news", { id: kitchen })).toBe("Stop offering the context “Kitchen” the feeds added to the group it was made from.");
-    expect(said("set_context_notes", { id: 7, notes: "x".repeat(300) })).toMatch(/^Replace the notes of a context with “x+…”\.$/);
+    expect(said("set_context_notes", { id: 7, notes: "x".repeat(300) })).toMatch(/^Replace the guidance in a context with “x+…”\.$/);
     expect(said("add_item", { context_ids: [], collector: "links" })).toBe("Add “” from links to no context.");
     expect(said("made_up", { a: 1 })).toBe('made_up ({"a":1})');
   });
@@ -526,11 +526,11 @@ describe("undoing applied changes", () => {
     const kitchen = fixture.calls.add_context("Kitchen");
     fixture.calls.set_action_level("rename_context", "auto");
     const { conversation_id, message_id } = await renamed_by_engine(fixture, kitchen);
-    fixture.calls.set_context_notes(kitchen, "Tiles first.");
+    fixture.calls.set_context_archived(kitchen, true);
 
     expect(fixture.calls.list_change_undos(conversation_id)).toEqual([{ message_id, call_id: "t1", state: "impossible", reason: "Cooking has changed since, so undoing this would undo that too." }]);
     expect(() => fixture.calls.undo_change(message_id, "t1")).toThrow("has changed since");
-    expect(fixture.calls.get_context(kitchen)).toMatchObject({ name: "Cooking", notes: "Tiles first." });
+    expect(fixture.calls.get_context(kitchen)).toMatchObject({ name: "Cooking", is_archived: true });
   });
 
   it("undoes approved changes: a context made is removed, and a removed one comes back with what was inside it", async () => {
