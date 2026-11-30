@@ -161,7 +161,7 @@ describe("indexing", () => {
 
     const state = await setup.fixture.calls.get_index_state();
     // The messages, kept with no conversation as an older device would, became a conversation item in the kitchen.
-    expect(state).toMatchObject({ items: 3, contexts: 4, messages: 1, pending: 0, withheld: 0, embedder: { id: "fake-embedder", label: "Fake embedder", model: "words-1", dimensions: 512, is_local: true }, last_error: "", is_working: false });
+    expect(state).toMatchObject({ items: 3, nodes: 5, messages: 1, pending: 0, withheld: 0, embedder: { id: "fake-embedder", label: "Fake embedder", model: "words-1", dimensions: 512, is_local: true }, last_error: "", is_working: false });
     expect(state.embedded).toBe(state.chunks);
     expect(state.embedders).toEqual([{ id: "fake-embedder", label: "Fake embedder" }]);
     const car = setup.index.prepare("SELECT body, content FROM docs WHERE key LIKE 'item:notes:n-car'").get() as { body: string; content: string };
@@ -390,14 +390,14 @@ describe("indexing", () => {
     const before = await setup.fixture.calls.get_index_state();
     await setup.fixture.calls.rebuild_index();
     await settle_index();
-    expect(await setup.fixture.calls.get_index_state()).toMatchObject({ items: before.items, contexts: before.contexts, embedded: before.embedded });
+    expect(await setup.fixture.calls.get_index_state()).toMatchObject({ items: before.items, nodes: before.nodes, embedded: before.embedded });
 
     // A write asks for a pass soon after.
     setup.fixture.calls.add_context("Garden");
     poke_index(1);
     await new Promise((resolve) => setTimeout(resolve, 20));
     await settle_index();
-    expect((await setup.fixture.calls.get_index_state()).contexts).toBe(before.contexts + 1);
+    expect((await setup.fixture.calls.get_index_state()).nodes).toBe(before.nodes + 1);
 
     use_host({ index: null });
     const kept = keep_indexing({ database: () => setup.fixture.database, index: () => setup.index });
@@ -406,8 +406,8 @@ describe("indexing", () => {
     await new Promise((resolve) => setTimeout(resolve, 60));
     await settle_index();
     await kept.stop();
-    // The kitchen's guidance is an entry, indexed beside the items and contexts.
-    expect(count(setup.index, "docs")).toBe(before.items + before.contexts + 1 + 2);
+    // The kitchen's guidance is a node like the rest, indexed beside the items.
+    expect(count(setup.index, "docs")).toBe(before.items + before.nodes + 2);
     await expect(Promise.resolve().then(() => setup.fixture.calls.get_index_state())).rejects.toThrow("runs only where the store runs");
   });
 });
@@ -440,13 +440,13 @@ describe("searching", () => {
     const found = await setup.fixture.calls.search_index("worktop");
     expect(found.map((hit) => [hit.kind, hit.title, hit.where, hit.matched_by])).toEqual(
       expect.arrayContaining([
-        ["entry", "Guidance in the context “Kitchen”", [{ id: kitchen, name: "Kitchen" }], ["words"]],
+        ["entry", "Guidance in the note “Kitchen”", [{ id: kitchen, name: "Kitchen" }], ["words"]],
         ["message", "Assistant", [], ["words"]],
       ]),
     );
     expect(found.find((hit) => hit.kind === "message")!.id).toBe(general.id);
-    // A context has no excerpt, rather than its name again.
-    expect((await setup.fixture.calls.search_index("home"))[0]).toMatchObject({ kind: "context", where: [{ id: "global", name: "Global" }], excerpt: "" });
+    // A node that was a context is found as an entry, where it sits in the tree.
+    expect((await setup.fixture.calls.search_index("home"))[0]).toMatchObject({ kind: "entry", id: home, where: [{ id: "global", name: "Global" }] });
     // Words that do not all match fall back to any of them.
     expect((await setup.fixture.calls.search_index("worktop zebra")).length).toBeGreaterThan(0);
     void home;
@@ -463,7 +463,7 @@ describe("searching", () => {
     expect(await ids("tyres", taxes)).toEqual([]);
     expect((await setup.fixture.calls.search_index("tiles", home)).map((hit) => [hit.kind, hit.where[0]?.id])).toEqual([["entry", kitchen]]);
     expect((await ids("the", null, 1)).length).toBe(1);
-    await expect(setup.fixture.calls.search_index("x", "nowhere")).rejects.toThrow("There is no context nowhere.");
+    await expect(setup.fixture.calls.search_index("x", "nowhere")).rejects.toThrow("There is no node nowhere in the tree.");
   });
 
   it("ranks items, contexts and entries ahead of messages scoring close, and leaves out the asking conversation's messages for an engine", async () => {

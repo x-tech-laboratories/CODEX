@@ -38,6 +38,7 @@ function context_name(database: SqlDatabase, id: unknown): string {
 function context_names(database: SqlDatabase, ids: unknown): string {
   const list = Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string") : [];
   if (list.length === 0) return "no node";
+  if (list.length === 1) return context_name(database, list[0]);
   const rows = drizzle_of(database).select({ id: tree_nodes.id, name: tree_nodes.name }).from(tree_nodes).where(inArray(tree_nodes.id, list)).all();
   const name_of = new Map(rows.map((row) => [row.id, quote(row.name)]));
   // In the order the engine gave them.

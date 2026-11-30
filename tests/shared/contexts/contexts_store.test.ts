@@ -348,13 +348,13 @@ describe("the card view", () => {
     const garden = store.add_context("Garden", null);
     store.add_item([garden], "fake", held.t1!, "");
     expect(store.get_context(garden)).toMatchObject({ view: "list", card_places: [] });
-    const versions = store.list_item_history("context", garden).length;
+    const versions = store.list_item_history("entry", garden).length;
 
     store.set_context_view(garden, "cards");
     store.set_card_places(garden, [{ id: "fake:t1", x: 2, y: 0, w: 6, h: 4 }]);
 
     expect(store.get_context(garden)).toMatchObject({ view: "cards", card_places: [{ id: "fake:t1", x: 2, y: 0, w: 6, h: 4 }] });
-    expect(store.list_item_history("context", garden)).toHaveLength(versions);
+    expect(store.list_item_history("entry", garden)).toHaveLength(versions);
     const other = open_methods();
     other.import_contexts(JSON.stringify(store.export_contexts()));
     expect(other.get_context(garden).view).toBe("cards");

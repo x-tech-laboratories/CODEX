@@ -42,7 +42,7 @@ export function checked_fields(database: SqlDatabase, given: Partial<JobFields>,
   if (!instruction) throw new Error("A job needs an instruction: what the assistant is to do each time.");
   if (instruction.length > longest_instruction) throw new Error(`A job's instruction is at most ${longest_instruction.toLocaleString("en")} characters.`);
   const context_id = given.context_id === undefined ? (base?.context_id ?? null) : given.context_id || null;
-  if (context_id && !drizzle_of(database).select({ id: tree_nodes.id }).from(tree_nodes).where(eq(tree_nodes.id, context_id)).get()) throw new Error(`There is no context ${context_id}.`);
+  if (context_id && !drizzle_of(database).select({ id: tree_nodes.id }).from(tree_nodes).where(eq(tree_nodes.id, context_id)).get()) throw new Error(`There is no node ${context_id} in the tree.`);
   return {
     title,
     instruction,

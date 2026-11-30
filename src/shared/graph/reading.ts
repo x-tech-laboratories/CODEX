@@ -72,7 +72,7 @@ export function get_graph(database: SqlDatabase, given_context: string | null = 
   const tree = context_tree(database);
   let context_ids: string[];
   if (context_id !== null) {
-    if (!tree.has(context_id)) throw new Error(`There is no context ${context_id}.`);
+    if (!tree.has(context_id)) throw new Error(`There is no node ${context_id} in the tree.`);
     context_ids = [...subtree(database, context_id)];
   } else {
     context_ids = drizzle_of(database).select({ id: tree_nodes.id }).from(tree_nodes).where(eq(tree_nodes.is_archived, 0)).all().map((row) => row.id);

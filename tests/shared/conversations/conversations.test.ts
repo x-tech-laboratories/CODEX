@@ -217,7 +217,7 @@ describe("a conversation", () => {
     await expect(fixture.calls.send_message(null, "Hi")).rejects.toThrow("The gone engine is not running");
     fixture.calls.set_setting("engine", "fake");
     await expect(fixture.calls.send_message(null, "  ")).rejects.toThrow("Write a message first.");
-    await expect(fixture.calls.send_message("nowhere", "Hi")).rejects.toThrow("There is no context nowhere.");
+    await expect(fixture.calls.send_message("nowhere", "Hi")).rejects.toThrow("There is no node nowhere in the tree.");
     await expect(fixture.calls.send_message(null, "Hi", "nothing")).rejects.toThrow("There is no conversation nothing.");
     expect(() => fixture.calls.get_conversation("nothing")).toThrow("There is no conversation nothing.");
     expect(fixture.calls.list_conversations(null)).toEqual([]);
@@ -303,11 +303,11 @@ describe("conversations as items", () => {
     expect(fixture.calls.search_kept_items("Tools").map((item) => item.id)).toEqual([item_id]);
     // Taking it out of one context leaves it in the other; the last context cannot let it go but by deleting it.
     fixture.calls.remove_item(shed, item_id);
-    expect(() => fixture.calls.remove_item(garden, item_id)).toThrow("last context holding that conversation");
-    expect(() => fixture.calls.move_item(kitchen, item_id, shed)).toThrow("does not hold that item");
+    expect(() => fixture.calls.remove_item(garden, item_id)).toThrow("last node holding that conversation");
+    expect(() => fixture.calls.move_item(kitchen, item_id, shed)).toThrow("is not filed under that node");
     expect(() => fixture.calls.add_item([kitchen], "conversation", { source_id: id, kind: "conversation", title: "Forged" })).toThrow("started in the Assistant pane");
     // History keeps each membership change.
-    expect(fixture.calls.list_item_history("context", shed).length).toBeGreaterThan(1);
+    expect(fixture.calls.list_item_history("entry", shed).length).toBeGreaterThan(1);
   });
 
   it("goes from Global into another context, and a context's conversations are what its pane offers", async () => {
@@ -380,7 +380,7 @@ describe("removing a context", () => {
     expect(fixture.calls.list_proposals().map((proposal) => proposal.conversation_id).sort()).toEqual([shared, in_garden, in_none].sort());
 
     const removed = fixture.calls.list_recent_changes(20).find((change) => change.item_id === kitchen)!;
-    fixture.calls.restore_item_version("context", removed.id);
+    fixture.calls.restore_item_version("entry", removed.id);
     expect(fixture.calls.get_context(kitchen).name).toBe("Kitchen");
     expect(fixture.calls.list_conversations(kitchen).map((each) => each.id)).toEqual([shared]);
     // The deleted one comes back as an item marked missing, which opens nothing.

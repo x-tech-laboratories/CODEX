@@ -14,29 +14,26 @@ function open_methods() {
 const note = { source_id: "n1", kind: "note", title: "Bed layout" };
 
 describe("history", () => {
-  it("keeps a version of a context for every change to it, its items included, and brings a deleted one back whole", async () => {
+  it("keeps a version of a node for every change to it, its items included, and brings a deleted one back whole with what was beneath it", async () => {
     const { store } = open_methods();
     const garden = store.add_context("Garden", null);
     store.add_item([garden], "trilium", note, "");
     store.set_context_notes(garden, "Raised beds this year.");
 
-    const versions = store.list_item_history("context", garden);
+    const versions = store.list_item_history("entry", garden);
     expect(versions.at(-1)!.change).toBe("created");
-    expect(versions[0]).toMatchObject({ kind: "context", kind_label: "Context", item_name: "Garden", summary: "1 item", origin: "here" });
+    expect(versions[0]).toMatchObject({ kind: "entry", kind_label: "Entry", item_name: "Garden", summary: "note, 0 links, 1 item", origin: "here" });
 
     store.remove_context(garden);
     expect(store.list_contexts(true).map((context) => context.id)).toEqual(["global"]);
     const deleted = store.list_recent_changes(10).find((change) => change.item_id === garden)!;
     expect(deleted.change).toBe("deleted");
 
-    store.restore_item_version("context", deleted.id);
+    store.restore_item_version("entry", deleted.id);
     const back = store.get_context(garden);
     expect(back).toMatchObject({ name: "Garden" });
     expect(back.items.map((item) => item.title)).toEqual(["Bed layout"]);
-    // Its guidance went with it, and comes back part_of it from its own version.
-    expect((await store.get_guidance(`context:${garden}`)).text).toBe("");
-    const guidance = store.list_recent_changes(20).find((change) => change.kind === "entry" && change.change === "deleted")!;
-    store.restore_item_version("entry", guidance.id);
+    // Its guidance, a node beneath it, went with it and comes back with it.
     expect((await store.get_guidance(`context:${garden}`)).text).toBe("Raised beds this year.");
   });
 
@@ -44,9 +41,9 @@ describe("history", () => {
     const { store } = open_methods();
     const garden = store.add_context("Garden", null);
     store.add_item([garden], "trilium", note, "");
-    const before = store.list_item_history("context", garden).length;
+    const before = store.list_item_history("entry", garden).length;
     await store.refresh_items(null);
-    expect(store.list_item_history("context", garden)).toHaveLength(before);
+    expect(store.list_item_history("entry", garden)).toHaveLength(before);
   });
 
   it("records versions that arrive by sync on the device that made them only, and prunes old ones", () => {
@@ -55,10 +52,10 @@ describe("history", () => {
     const other = open_methods();
     const outgoing = sync_engine.collect_changes_since(database, 0, "");
     sync_engine.apply_changes(other.database, outgoing.changes);
-    expect(other.store.list_item_history("context", garden).every((version) => version.origin === "elsewhere")).toBe(true);
+    expect(other.store.list_item_history("entry", garden).every((version) => version.origin === "elsewhere")).toBe(true);
 
     store.set_setting("history.keep_days", 1);
     prune_history(database, Date.now() + 3 * 24 * 60 * 60 * 1000);
-    expect(store.list_item_history("context", garden)).toHaveLength(1);
+    expect(store.list_item_history("entry", garden)).toHaveLength(1);
   });
 });

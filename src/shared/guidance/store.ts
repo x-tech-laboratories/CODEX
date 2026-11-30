@@ -19,7 +19,7 @@ import { context_or_global, global_context_id } from "../contexts/model.ts";
 import { tree_nodes } from "../contexts/tree.ts";
 import { contexts_feature } from "../contexts/store.ts";
 import { conversation_collector } from "../conversations/model.ts";
-import type { EntryMakerInput, EntryWriteCall } from "../entries/model.ts";
+import { note_type, type EntryMakerInput, type EntryWriteCall } from "../entries/model.ts";
 import { above } from "../entries/parents.ts";
 import { as_entries } from "../entries/records.ts";
 import { entries, entry_parents } from "../entries/schema.ts";
@@ -179,8 +179,8 @@ export function with_user_guidance(database: SqlDatabase, tools: OpenedTool[], c
   });
 }
 
-function context_name(database: SqlDatabase, id: string): string | undefined {
-  return drizzle_of(database).select({ name: tree_nodes.name }).from(tree_nodes).where(eq(tree_nodes.id, id)).get()?.name;
+function context_name(database: SqlDatabase, id: string): { name: string; type: string } | undefined {
+  return drizzle_of(database).select({ name: tree_nodes.name, type: tree_nodes.type }).from(tree_nodes).where(eq(tree_nodes.id, id)).get();
 }
 
 // The place's name in words, as the page and a proposal show it.
@@ -188,9 +188,9 @@ function label_of(database: SqlDatabase, target: GuidanceTarget, kind: GuidanceE
   const what = kind === "convention" ? "Conventions" : "Guidance";
   if (target.kind === "global") return `${what} everywhere`;
   if (target.kind === "context") {
-    const name = context_name(database, target.id);
-    if (name === undefined) throw new Error(`There is no context ${target.id}; list_guidance lists them.`);
-    return `${what} in the context “${name}”`;
+    const node = context_name(database, target.id);
+    if (node === undefined) throw new Error(`There is no node ${target.id} in the tree; list_guidance lists the notes guidance is given at.`);
+    return `${what} in the ${node.type} “${node.name}”`;
   }
   if (target.kind === "linking") return kind === "convention" ? "Conventions for linking information together" : "How information is linked together and used";
   return `${what} for ${target.id}`;
@@ -208,11 +208,13 @@ function piece(database: SqlDatabase, target: GuidanceTarget, kind: GuidanceEntr
   return { target: target_text(target), kind: target.kind, guidance_kind: kind, label: extra.label ?? now.label, text: now.text, entry_ids: now.entry_ids, ...extra };
 }
 
-// The contexts in tree order, each under its parent, with how deep it sits; Global left out.
+// The notes of the tree, the places guidance is given at as contexts were, in tree order, each under its parent, with
+// how deep it sits; Global left out.
 function contexts_in_tree(database: SqlDatabase): { id: string; parent_id: string | null; name: string; depth: number; is_archived: boolean }[] {
   const rows = drizzle_of(database)
     .select({ id: tree_nodes.id, parent_id: tree_nodes.parent_id, name: tree_nodes.name, is_archived: tree_nodes.is_archived })
     .from(tree_nodes)
+    .where(eq(tree_nodes.type, note_type))
     .orderBy(asc(tree_nodes.position), asc(tree_nodes.name))
     .all();
   const children = new Map<string, typeof rows>();

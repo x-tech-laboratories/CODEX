@@ -86,7 +86,7 @@ describe("the targets", () => {
 });
 
 describe("the guidance entries", () => {
-  it("are of type guidance with a kind and a target, part_of the context they apply in", async () => {
+  it("are of type guidance with a kind and a target, under the node they apply at", async () => {
     const fixture = start_fixture({ plugins: [extra_tools] });
     const kitchen = fixture.calls.add_context("Kitchen");
     await fixture.calls.set_guidance("global", "Answer in English.");
@@ -96,14 +96,14 @@ describe("the guidance entries", () => {
     await fixture.calls.set_guidance(plugin_target(extra_source), "Look before you leap.");
 
     const made = fixture.calls.list_entries({ type: "guidance" }).map((entry) => {
-      const parts = fixture.calls.get_entry(entry.id).links.filter((link) => link.type === "part_of").map((link) => link.other.id);
+      const parts = fixture.calls.get_context(entry.id).parents.map((parent) => parent.id);
       return [entry.title, entry.body, entry.attributes, entry.made_by, parts];
     });
     expect(made.sort()).toEqual(
       [
         ["Guidance everywhere", "Answer in English.", { kind: "instruction", target: "general" }, "user", ["global"]],
-        ["Guidance in the context “Kitchen”", "Recipes live in Trilium.", { kind: "instruction", target: "general" }, "user", [kitchen]],
-        ["Conventions in the context “Kitchen”", "Recipes are titled by dish.", { kind: "convention", target: "general" }, "user", [kitchen]],
+        ["Guidance in the note “Kitchen”", "Recipes live in Trilium.", { kind: "instruction", target: "general" }, "user", [kitchen]],
+        ["Conventions in the note “Kitchen”", "Recipes are titled by dish.", { kind: "convention", target: "general" }, "user", [kitchen]],
         ["How information is linked together and used", "A task naming a note is related_to it.", { kind: "instruction", target: "linking" }, "user", ["global"]],
         [`Guidance for ${extra_source}`, "Look before you leap.", { kind: "instruction", target: `plugin:${extra_source}` }, "user", ["global"]],
       ].sort(),
@@ -198,12 +198,12 @@ describe("list_guidance and get_guidance", () => {
     // Only the blueprints the user has; a proposed one waits in the Inbox.
     expect(all.workflows.map((each) => each.title)).toEqual(["Weekly review"]);
 
-    expect(await fixture.calls.get_guidance(`context:${kitchen}`)).toMatchObject({ kind: "context", label: "Guidance in the context “Kitchen”", text: "Recipes live in Trilium." });
-    expect(await fixture.calls.get_guidance(`context:${work}`, "convention")).toMatchObject({ guidance_kind: "convention", label: "Conventions in the context “Work”", text: "Tickets are titled by customer." });
+    expect(await fixture.calls.get_guidance(`context:${kitchen}`)).toMatchObject({ kind: "context", label: "Guidance in the note “Kitchen”", text: "Recipes live in Trilium." });
+    expect(await fixture.calls.get_guidance(`context:${work}`, "convention")).toMatchObject({ guidance_kind: "convention", label: "Conventions in the note “Work”", text: "Tickets are titled by customer." });
     expect(await fixture.calls.get_guidance("context:global")).toMatchObject({ target: "global", text: "Answer in English." });
     await expect(fixture.calls.get_guidance("nowhere")).rejects.toThrow("Name the guidance as global, linking, context:<id> or plugin:<source>");
     await expect(fixture.calls.get_guidance("global", "rule")).rejects.toThrow("instruction or convention");
-    await expect(fixture.calls.get_guidance("context:nowhere")).rejects.toThrow("There is no context nowhere");
+    await expect(fixture.calls.get_guidance("context:nowhere")).rejects.toThrow("There is no node nowhere in the tree");
     await expect(fixture.calls.get_guidance("plugin:nothing")).rejects.toThrow("There is no source app or tool plugin nothing");
   });
 
@@ -244,7 +244,7 @@ describe("set_guidance", () => {
   it("says the change in plain words for the user deciding", () => {
     const fixture = start_fixture();
     const kitchen = fixture.calls.add_context("Kitchen");
-    expect(summarize_call(fixture.database, "set_guidance", { target: `context:${kitchen}`, guidance: "Cook on Sundays.", reason: "The user said so." })).toBe("Replace the guidance in the context “Kitchen” with “Cook on Sundays.”. Why: “The user said so.”");
+    expect(summarize_call(fixture.database, "set_guidance", { target: `context:${kitchen}`, guidance: "Cook on Sundays.", reason: "The user said so." })).toBe("Replace the guidance in the note “Kitchen” with “Cook on Sundays.”. Why: “The user said so.”");
     expect(summarize_call(fixture.database, "set_guidance", { target: "global", guidance: "" })).toBe("Clear the guidance given everywhere.");
     expect(summarize_call(fixture.database, "set_guidance", { target: "global", guidance: "Dates as 2026-11-30.", kind: "convention" })).toBe("Replace the conventions given everywhere with “Dates as 2026-11-30.”.");
     expect(summarize_call(fixture.database, "set_guidance", { target: "linking", guidance: "Link tasks to notes." })).toBe("Replace the guidance on how information is linked together and used with “Link tasks to notes.”.");
@@ -291,8 +291,8 @@ describe("the assistant's guidance calls", () => {
     expect((await fixture.calls.get_guidance(`context:${kitchen}`)).text).toBe("Recipes live in Trilium.");
 
     const entry = fixture.calls.list_inbox().find((each) => each.proposal?.method === "set_guidance")!;
-    expect(entry.title).toContain("Replace the guidance in the context “Kitchen”");
-    expect(entry.guidance).toEqual({ target: `context:${kitchen}`, guidance_kind: "instruction", label: "Guidance in the context “Kitchen”", before: "Recipes live in Trilium.", after: "Recipes live in Trilium.\nCook on Sundays.", reason: "The user said they cook on Sundays." });
+    expect(entry.title).toContain("Replace the guidance in the note “Kitchen”");
+    expect(entry.guidance).toEqual({ target: `context:${kitchen}`, guidance_kind: "instruction", label: "Guidance in the note “Kitchen”", before: "Recipes live in Trilium.", after: "Recipes live in Trilium.\nCook on Sundays.", reason: "The user said they cook on Sundays." });
 
     const approved = await fixture.calls.resolve_proposal(entry.id, "approve");
     expect(approved.status).toBe("approved");

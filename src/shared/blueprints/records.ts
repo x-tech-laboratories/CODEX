@@ -10,6 +10,7 @@ import { in_transaction, type SqlDatabase } from "@x-tech-laboratories/x-app/sql
 import { context_or_global, global_context_id } from "../contexts/model.ts";
 import { filed_items, items } from "../contexts/schema.ts";
 import { tree_nodes } from "../contexts/tree.ts";
+import { above } from "../entries/parents.ts";
 import { drizzle_of, new_id } from "../feature.ts";
 import { parse_sources } from "../privacy/sources.ts";
 import {
@@ -156,14 +157,12 @@ export function blueprint_ids_in(database: SqlDatabase, context_id: string | nul
   return held.map((row) => row.item_id.slice(blueprint_collector.length + 1));
 }
 
-// The context and every context above it, nearest first, Global last; one with no parent synced in sits under Global.
+// The node and every node above it through home rows and clones alike, nearest first, Global last; one whose home row
+// is not synced yet sits under Global.
 export function context_and_above(database: SqlDatabase, context_id: string): string[] {
-  const rows = drizzle_of(database).select({ id: tree_nodes.id, parent_id: tree_nodes.parent_id }).from(tree_nodes).all();
-  const parent_of = new Map(rows.map((row) => [row.id, row.id === global_context_id ? null : (row.parent_id ?? global_context_id)]));
-  if (!parent_of.has(context_id)) throw new Error(`There is no context ${context_id}.`);
-  const path: string[] = [];
-  for (let at: string | null | undefined = context_id; at && !path.includes(at); at = parent_of.get(at)) path.push(at);
-  return path;
+  if (!drizzle_of(database).select({ id: tree_nodes.id }).from(tree_nodes).where(eq(tree_nodes.id, context_id)).get()) throw new Error(`There is no node ${context_id} in the tree.`);
+  const up = [...above(database, context_id)].filter((id) => id !== global_context_id);
+  return context_id === global_context_id ? [global_context_id] : [context_id, ...up, global_context_id];
 }
 
 // The blueprints that apply in a context: its own and those of the contexts above it, up to Global's, which apply

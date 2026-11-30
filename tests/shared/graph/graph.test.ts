@@ -128,7 +128,7 @@ describe("joining entities", () => {
     const ada = entity(fixture, "Ada Lovelace", "person", ["Countess"]);
     const king = entity(fixture, "Ada King");
     const note = fixture.calls.add_entry("note", "Letters", "The letters Ada wrote.");
-    fixture.calls.link_entries(note, garden, "part_of");
+    fixture.calls.move_context(note, garden);
     fixture.calls.link_entries(note, king, "about");
     const join = fixture.calls.join_entities(king, ada);
     expect(() => fixture.calls.join_entities(ada, note)).toThrow("Only two entities are joined as one.");
@@ -189,29 +189,29 @@ describe("the graph as drawn", () => {
     const beds = fixture.calls.add_context("Beds", garden);
     const shed = fixture.calls.add_context("Shed");
     const seeds = fixture.calls.add_entry("note", "Seed orders", "Where the seed orders are kept.");
-    fixture.calls.link_entries(seeds, beds, "part_of");
+    fixture.calls.move_context(seeds, beds);
     const ada = entity(fixture, "Ada");
     fixture.calls.link_entries(seeds, ada, "about");
     const tools = fixture.calls.add_entry("note", "Tools");
-    fixture.calls.link_entries(tools, shed, "part_of");
+    fixture.calls.move_context(tools, shed);
     return { garden, beds, shed, seeds, ada, tools };
   }
 
-  it("holds a context, the contexts in it, the entries part of them and those linked to them, with the tree beside them", () => {
+  it("holds a node, every node beneath it and the entries linked to those, with the tree beside them", () => {
     const fixture = start_fixture();
     const { garden, beds, shed, seeds, ada, tools } = garden_of(fixture);
     const view = fixture.calls.get_graph(garden);
     expect(view.nodes.map((node) => node.id)).toEqual([garden, beds, seeds, ada]);
-    expect(view.nodes[0]).toMatchObject({ type: "context", label: "Garden" });
+    expect(view.nodes[0]).toMatchObject({ type: "note", label: "Garden" });
     expect(view.nodes.find((node) => node.id === ada)).toMatchObject({ type: entity_type, kind: "person", link_count: 1 });
-    expect(view.structure).toEqual([{ from: garden, to: beds }]);
-    expect(view.links.map((link) => [link.from, link.type, link.to]).sort()).toEqual([
-      [seeds, "about", ada],
-      [seeds, "part_of", beds],
-    ].sort());
+    expect(view.structure).toEqual([
+      { from: garden, to: beds },
+      { from: beds, to: seeds },
+    ]);
+    expect(view.links.map((link) => [link.from, link.type, link.to])).toEqual([[seeds, "about", ada]]);
     expect(view.nodes.map((node) => node.id)).not.toContain(tools);
 
-    // The whole graph is every entry in use, but archived contexts and retired entries.
+    // The whole graph is every node in use, but archived and retired ones.
     fixture.calls.set_context_archived(shed, true);
     fixture.calls.retire_entry(tools);
     const whole = fixture.calls.get_graph(null);
@@ -220,7 +220,7 @@ describe("the graph as drawn", () => {
     expect(whole.nodes.map((node) => node.id)).not.toContain(tools);
     expect(whole.structure).toEqual(expect.arrayContaining([{ from: "global", to: garden }, { from: garden, to: beds }]));
     expect(fixture.calls.get_graph("global").nodes).toHaveLength(whole.nodes.length);
-    expect(() => fixture.calls.get_graph("nowhere")).toThrow("There is no context nowhere.");
+    expect(() => fixture.calls.get_graph("nowhere")).toThrow("There is no node nowhere in the tree.");
   });
 
   it("filters by entry type, link type and status, and caps the entries with how many more there are", () => {
@@ -231,7 +231,7 @@ describe("the graph as drawn", () => {
     const proposed = program.link_entries(seeds, bob, "about");
 
     expect(fixture.calls.get_graph(garden, { entry_types: [entity_type] }).nodes.map((node) => node.id)).toEqual([ada, bob]);
-    expect(fixture.calls.get_graph(garden, { link_types: ["part_of"] }).links.map((link) => link.type)).toEqual(["part_of"]);
+    expect(fixture.calls.get_graph(garden, { link_types: ["related_to"] }).links).toEqual([]);
     const accepted = fixture.calls.get_graph(garden, { statuses: ["accepted"] });
     expect(accepted.nodes.map((node) => node.id)).not.toContain(bob);
     expect(accepted.links.map((link) => link.id)).not.toContain(proposed);
@@ -246,7 +246,7 @@ describe("the graph as drawn", () => {
 
     const capped = fixture.calls.get_graph(garden, { limit: 2, include_closed: true });
     expect(capped.nodes.map((node) => node.id)).toEqual([garden, beds]);
-    expect(capped).toMatchObject({ hidden_nodes: 2, hidden_links: 2 });
+    expect(capped).toMatchObject({ hidden_nodes: 2, hidden_links: 1 });
   });
 
   it("gives an entry's links and the items it references, each with what CODEX keeps of it", () => {
@@ -256,8 +256,8 @@ describe("the graph as drawn", () => {
     fixture.calls.add_entry_reference(seeds, task, "the order");
     fixture.calls.add_entry_reference(seeds, "trilium:n9", "notes on suppliers");
     const { node, links, references } = fixture.calls.get_node_links(seeds);
-    expect(node).toMatchObject({ id: seeds, type: "note", body: "Where the seed orders are kept.", link_count: 2 });
-    expect(links.map((link) => [link.direction, link.type, link.other.label])).toEqual(expect.arrayContaining([["out", "about", "Ada"], ["out", "part_of", "Beds"]]));
+    expect(node).toMatchObject({ id: seeds, type: "note", body: "Where the seed orders are kept.", link_count: 1 });
+    expect(links.map((link) => [link.direction, link.type, link.other.label])).toEqual([["out", "about", "Ada"]]);
     expect(references).toMatchObject([
       { item_id: task, note: "the order", title: "Order seeds", kind: "task", collector: "x-tasks", uri: "x-tasks://task/t1" },
       { item_id: "trilium:n9", note: "notes on suppliers", title: "", uri: "" },
@@ -274,11 +274,11 @@ describe("the search index", () => {
     return index;
   }
 
-  it("holds every entry by its title, type and body, placed in the contexts it is part of, screened by its sources", async () => {
+  it("holds every node by its title, type and body, placed under its parents, screened by its sources", async () => {
     const fixture = start_fixture();
     const garden = fixture.calls.add_context("Garden");
     const ada = entity(fixture, "Ada Lovelace", "person", ["Countess"]);
-    fixture.calls.link_entries(ada, garden, "part_of");
+    fixture.calls.move_context(ada, garden);
     const letters = fixture.calls.add_entry("note", "Letters", "The countess wrote about engines.");
     const retired = fixture.calls.add_entry("note", "Old countess notes");
     fixture.calls.retire_entry(retired);
@@ -290,8 +290,8 @@ describe("the search index", () => {
     expect(hits.map((hit) => [hit.kind, hit.id]).sort()).toEqual([["entry", ada], ["entry", letters]].sort());
     expect(hits.find((hit) => hit.id === ada)).toMatchObject({ title: "Ada Lovelace", item_kind: entity_type, where: [{ id: garden, name: "Garden" }], sources: [] });
     expect(await search(fixture.database, index, "countess", garden)).toMatchObject([{ id: ada }]);
-    // A context is a document of its own, never a second time as an entry.
-    expect((await search(fixture.database, index, "garden")).map((hit) => hit.kind)).toEqual(["context"]);
+    // A node that was a context is an entry like any other.
+    expect((await search(fixture.database, index, "garden")).map((hit) => [hit.kind, hit.id])).toEqual([["entry", garden]]);
 
     const screen = await open_screen(fixture.database, true);
     const screened = screen_result(fixture.database, screen, "search_index", ["countess"], hits);
@@ -312,7 +312,7 @@ describe("sync between devices", () => {
     const laptop = start_fixture();
     const garden = laptop.calls.add_context("Garden");
     const ada = entity(laptop, "Ada");
-    laptop.calls.link_entries(ada, garden, "part_of");
+    laptop.calls.move_context(ada, garden);
     const bob = program_of(laptop).add_entry(entity_type, "Bob", "", { kind: "person" });
     laptop.calls.accept_entry_proposals([bob]);
     const server = start_fixture();
@@ -329,7 +329,7 @@ describe("History", () => {
     const note = fixture.calls.add_entry("note", "Letters");
     fixture.calls.link_entries(note, ada, "about");
     fixture.calls.change_entry(ada, { title: "Ada L" });
-    expect(fixture.calls.list_item_history("entry", ada)[0]).toMatchObject({ change: "edited", item_name: "Ada L", summary: "entity, 1 link, 0 references" });
+    expect(fixture.calls.list_item_history("entry", ada)[0]).toMatchObject({ change: "edited", item_name: "Ada L", summary: "entity, 1 link, 0 items" });
     fixture.calls.remove_entry(ada);
     const deleted = fixture.calls.list_item_history("entry", ada).find((version) => version.change === "deleted")!;
     fixture.calls.restore_item_version("entry", deleted.id);
@@ -369,13 +369,13 @@ describe("upgrading from the old graph", () => {
     expect(tables).toContain("entry_decisions");
     expect(calls.list_recent_changes(50).every((change) => change.kind !== "entity" && change.kind !== "link")).toBe(true);
 
-    // A context's version kept with the old graph's links is put back without them.
-    const shed = calls.add_context("Shed");
-    calls.rename_context(shed, "Big shed");
-    const first = calls.list_item_history("context", shed).at(-1)!;
-    const kept = JSON.parse((database.prepare("SELECT snapshot FROM context_history_versions WHERE uid = ?").get(first.id) as { snapshot: string }).snapshot) as Record<string, unknown>;
-    database.prepare("UPDATE context_history_versions SET snapshot = ? WHERE uid = ?").run(JSON.stringify({ ...kept, graph_links: [{ id: "l2", from_kind: "context", from_id: shed, to_kind: "entity", to_id: "e1", type: "about" }] }), first.id);
-    calls.restore_item_version("context", first.id);
+    // A context's version kept with the old graph's links is put back without them, as the note it is now.
+    const shed = calls.add_context("Big shed");
+    const entry = { ...(database.prepare("SELECT * FROM entries WHERE id = ?").get(shed) as Record<string, unknown>), type: "context", title: "Shed", attributes: JSON.stringify({ parent_id: "global", position: 0 }) };
+    const snapshot = { contexts: [{ id: shed, parent_id: "global", name: "Shed", position: 0, is_archived: 0, created_at: at }], entries: [entry], context_items: [], context_feeds: [], entry_links: [], graph_links: [{ id: "l2", from_kind: "context", from_id: shed, to_kind: "entity", to_id: "e1", type: "about" }] };
+    database.prepare("INSERT INTO context_history_versions (uid, item_id, changed_at, kind, site, snapshot) VALUES ('old-shed', ?, ?, 'edited', '', ?)").run(shed, at, JSON.stringify(snapshot));
+    calls.restore_item_version("context", "old-shed");
+    expect(calls.get_entry(shed).entry.type).toBe("note");
     expect(calls.get_context(shed).name).toBe("Shed");
     expect(calls.get_graph(null).nodes.map((node) => node.label)).toContain("Shed");
   });

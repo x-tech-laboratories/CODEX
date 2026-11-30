@@ -77,7 +77,7 @@ describe("blueprints the user writes", () => {
     expect(fixture.calls.get_blueprint(in_home)).toMatchObject({ title: "Sort the mail", body: "1. Read the inbox.\n2. File receipts." });
     expect(() => fixture.calls.change_blueprint(in_home, { title: " " })).toThrow("needs a title");
     expect(() => fixture.calls.add_blueprint("x".repeat(200), "a", "b")).toThrow("at most 120");
-    expect(() => fixture.calls.add_blueprint("A", "b", "c", "nowhere")).toThrow("There is no context nowhere");
+    expect(() => fixture.calls.add_blueprint("A", "b", "c", "nowhere")).toThrow("There is no node nowhere in the tree");
 
     fixture.calls.retire_blueprint(in_garden);
     expect(fixture.calls.get_context(garden).items[0]).toMatchObject({ status: "retired" });
@@ -91,7 +91,7 @@ describe("blueprints the user writes", () => {
     expect(fixture.calls.get_blueprint(in_garden).contexts).toEqual([{ id: kitchen, name: "Kitchen" }]);
 
     // Leaving it in no context would make it apply everywhere, which only place_blueprint does.
-    expect(() => fixture.calls.remove_item(kitchen, blueprint_item_id(in_garden))).toThrow("last context holding that blueprint");
+    expect(() => fixture.calls.remove_item(kitchen, blueprint_item_id(in_garden))).toThrow("last node holding that blueprint");
     expect(() => fixture.calls.add_item([kitchen], "blueprint", { source_id: "x", kind: "blueprint", title: "x" })).toThrow("written with add_blueprint");
     fixture.calls.move_item(kitchen, blueprint_item_id(in_garden), garden);
     expect(fixture.calls.get_blueprint(in_garden).contexts).toEqual([{ id: garden, name: "Garden" }]);
@@ -113,7 +113,7 @@ describe("blueprints the user writes", () => {
       ["edited", "Sort the post"],
       ["created", "Sort the mail"],
     ]);
-    expect(versions[1]!.summary).toBe("active, in 1 context");
+    expect(versions[1]!.summary).toBe("active, under 1 node");
 
     fixture.calls.restore_item_version("blueprint", versions[1]!.id);
     expect(fixture.calls.get_blueprint(id).title).toBe("Sort the mail");
@@ -122,7 +122,7 @@ describe("blueprints the user writes", () => {
     expect(fixture.calls.list_blueprints()).toEqual([]);
     const deleted = fixture.calls.list_item_history("blueprint", id)[0]!;
     expect(deleted.change).toBe("deleted");
-    fixture.calls.restore_item_version("context", fixture.calls.list_item_history("context", kitchen)[0]!.id);
+    fixture.calls.restore_item_version("entry", fixture.calls.list_item_history("entry", kitchen)[0]!.id);
     fixture.calls.restore_item_version("blueprint", fixture.calls.list_item_history("blueprint", id)[1]!.id);
     expect(fixture.calls.get_blueprint(id)).toMatchObject({ title: "Sort the mail", contexts: [{ id: kitchen, name: "Kitchen" }] });
     expect(fixture.calls.get_context(kitchen).items.map((item) => item.status)).toEqual([""]);

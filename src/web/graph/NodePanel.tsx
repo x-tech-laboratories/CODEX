@@ -16,7 +16,7 @@ import { Loaded } from "@x-tech-laboratories/x-app/web/react/states";
 
 import { blueprint_collector, blueprint_route } from "../../shared/blueprints/model.ts";
 import { conversation_collector, conversation_route } from "../../shared/conversations/model.ts";
-import { entry_link_types, longest_entry_body, note_type, type EntryLinkType } from "../../shared/entries/model.ts";
+import { linkable_entry_link_types, longest_entry_body, note_type, type EntryLinkType } from "../../shared/entries/model.ts";
 import { entity_type, type GraphLink, type GraphNode, type NodeLink, type NodeReference } from "../../shared/graph/model.ts";
 import type { SearchHit } from "../../shared/search/model.ts";
 import { attempt, calls, succeeds, use_data } from "../api.ts";
