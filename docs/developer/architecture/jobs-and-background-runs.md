@@ -119,3 +119,13 @@ Each check:
 - A context's jobs, under its notes.
 - The job dialog (`JobDialog.tsx`).
 - Settings → Assistant → The assistant's jobs (`BackgroundSettings.tsx`).
+
+## In long term memory
+
+How this part sits in [long term memory](long-term-memory.md). Until [the roadmap](../../3-roadmap.md)'s step for it is built, the rest of this page describes the code that still runs.
+
+- A job is an entry of type `job`: its instruction, one trigger, "only when changed", its limits and whether it is on.
+- A trigger is a time (once at a date and time, or repeating) or an event: a source and an event from it, with an optional filter.
+- Event sources: a source app as seen at refresh (an item appeared, changed or went missing, narrowed to a collector, a context or the items an entry references), and CODEX itself (a conversation ended, an entry was added or changed, a proposal was decided).
+- A job links to the entries it is about, so its run starts with them recalled.
+- The runner, the limits, giving way, the one device that does background work and `job_runs` are as described above. The built-in maintenance jobs are code, not entries.

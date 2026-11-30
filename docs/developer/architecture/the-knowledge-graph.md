@@ -272,3 +272,13 @@ A selected link shows its two ends with the same buttons.
 
 Entities are documents of the search index too (`entity:<id>`: their name, kind and other names). They are placed in
 the contexts they are linked to, directly or through an item, so `search_index` finds them with their sources screened.
+
+## In long term memory
+
+How this part sits in [long term memory](long-term-memory.md). Until [the roadmap](../../3-roadmap.md)'s step for it is built, the rest of this page describes the code that still runs.
+
+- The graph is a drawing of long term memory: its nodes are entries of every type, and its links join entries only.
+- There are no item nodes and no links with an item at an end, so no links from rules or similarity, no Suggest links and no count of links on an item. Similarity is computed only to group items for the background questions that fill memory.
+- An entity is an entry of type `entity`, with its kind and other names. Links are `entry_links`, with the link types, makers, statuses, evidence and sources described above.
+- An entry's side panel lists the items it references, each opening in its app.
+- The search index holds a document for each entry.

@@ -93,3 +93,11 @@ guidance.
 - Each links back to its context, the graph or Plugins.
 - A route naming a target scrolls to that entry and marks it.
 - A context's Notes section and each guidance field under Plugins link to their entry with **Open in Guidance**.
+
+## In long term memory
+
+How this part sits in [long term memory](long-term-memory.md). Until [the roadmap](../../3-roadmap.md)'s step for it is built, the rest of this page describes the code that still runs.
+
+- Each piece of guidance is an entry of type `guidance`, whose attributes say what it applies to: a context (Global for everywhere), linking, or a plugin.
+- The Guidance page is a view over those entries.
+- The assistant's change to guidance is a write under the action policy like any other entry's, starting at proposal.

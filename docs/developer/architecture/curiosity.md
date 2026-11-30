@@ -88,3 +88,10 @@ the user asks.
   made it, why and its findings.
 - Each has Accept… (a dialog showing the exact topic as an editable field and what it is sent to), Pause and Drop.
 - Below them: Add an interest… and Most accepted at once.
+
+## In long term memory
+
+How this part sits in [long term memory](long-term-memory.md). Until [the roadmap](../../3-roadmap.md)'s step for it is built, the rest of this page describes the code that still runs.
+
+- An interest is an entry of type `interest`, with its reason, state and when it was last researched as attributes.
+- A finding is an item: it is text from the web, so it is referenced by entries and never one itself.

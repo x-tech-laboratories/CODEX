@@ -4,7 +4,7 @@
 
 An entry is something CODEX itself knows or does: short, typed and linked to other entries. The tasks, notes, files and
 emails it is about stay in their own apps; an entry references them by id and never copies them. Entries are the
-store of [long term memory](../../5-long-term-memory.md), step 1 of its order of work.
+store of [long term memory](long-term-memory.md), step 1 of [its plan](../../5-long-term-memory.md).
 
 **Code:** `src/shared/entries/` (`schema.ts`, `types.ts`, `records.ts`, `reading.ts`, `writing.ts`, `history.ts`,
 `store.ts`), `src/shared/policy/policy.ts`, `summaries.ts`, `undo.ts`, `src/shared/privacy/results.ts`. Built

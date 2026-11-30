@@ -19,6 +19,7 @@ This doc describes what runs today. CODEX runs on X-Context's code, which merged
 | Collectors             | Plugins that find and refresh items in other apps                                                                         | [Collectors](architecture/collectors.md)                         |
 | Search                 | A per-device FTS5 and vector index                                                                                        | [The search index](architecture/the-search-index.md)             |
 | Knowledge graph        | Entities and typed links, proposed and accepted                                                                           | [The knowledge graph](architecture/the-knowledge-graph.md)       |
+| Long term memory       | One store of typed, linked entries, with items kept outside it                                                            | [Long term memory](architecture/long-term-memory.md)             |
 | Entries                | Typed entries of what CODEX knows, linked and referencing items                                                           | [Entries](architecture/entries.md)                               |
 | Items for other apps   | CODEX answering the X-Tech item calls                                                                                     | [Items for other apps](architecture/items-for-other-apps.md)     |
 | Declared configuration | Engines, collectors and MCP servers set by the machine's config                                                           | [Declared configuration](architecture/declared-configuration.md) |
@@ -41,6 +42,7 @@ This doc describes what runs today. CODEX runs on X-Context's code, which merged
 - [Collectors](architecture/collectors.md)
 - [The search index](architecture/the-search-index.md)
 - [The knowledge graph](architecture/the-knowledge-graph.md)
+- [Long term memory](architecture/long-term-memory.md)
 - [Entries](architecture/entries.md)
 - [Items for other apps](architecture/items-for-other-apps.md)
 - [The Thunderbird add-on](architecture/the-thunderbird-add-on.md)

@@ -108,3 +108,13 @@ History and Global:
 - A device not yet updated sees Global as an ordinary top-level context holding everything.
 - Deleting Global there would delete everything under it on that device, and the deletion would sync.
 - So every device should be updated. History can bring the contexts back, and `ensure_global` remakes an empty Global.
+
+## In long term memory
+
+How this part sits in [long term memory](long-term-memory.md). Until [the roadmap](../../3-roadmap.md)'s step for it is built, the rest of this page describes the code that still runs.
+
+- A context is an entry of type `context` in the `entries` store. Its body says what the context is for.
+- The tree is its parent, position and archived attributes, not links, and Global has a fixed id.
+- Other entries belong to a context by a `part_of` link, and may belong to several.
+- Items are pointers in `items`, shown in contexts through `context_items`. An item is never an entry and never a graph node; entries only reference items by id.
+- How the assistant should behave in a context is `guidance` applying to it ([Guidance](guidance.md)).
