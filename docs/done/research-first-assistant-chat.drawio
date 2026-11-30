@@ -1,0 +1,75 @@
+<mxfile host="drawio">
+  <diagram id="first-assistant-chat" name="Data flow">
+    <mxGraphModel dx="1460" dy="1000" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1460" pageHeight="1000" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="messages" value="&lt;b&gt;Messages&lt;/b&gt;&lt;br&gt;Chat, notifications" style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#F1EFE8;strokeColor=#5F5E5A;fontColor=#444441;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="60" y="40" width="300" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="ticks" value="&lt;b&gt;Scheduled ticks&lt;/b&gt;&lt;br&gt;Heartbeat, reminders" style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#F1EFE8;strokeColor=#5F5E5A;fontColor=#444441;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="530" y="40" width="300" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="sensors" value="&lt;b&gt;Sensors / files&lt;/b&gt;&lt;br&gt;Watchers, webhooks" style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#F1EFE8;strokeColor=#5F5E5A;fontColor=#444441;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="1000" y="40" width="300" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="queue" value="&lt;b&gt;Event queue&lt;/b&gt;&lt;br&gt;Buffers and prioritizes" style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#FAECE7;strokeColor=#993C1D;fontColor=#712B13;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="460" y="240" width="440" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="loop" value="&lt;b&gt;Cognitive loop&lt;/b&gt;&lt;br&gt;Qwen via LM Studio" style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#EEEDFE;strokeColor=#534AB7;fontColor=#3C3489;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="440" y="440" width="480" height="120" as="geometry" />
+        </mxCell>
+        <mxCell id="short" value="&lt;b&gt;Short-term memory&lt;/b&gt;&lt;br&gt;Recent events, rolling" style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#E1F5EE;strokeColor=#0F6E56;fontColor=#085041;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="40" y="600" width="360" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="long" value="&lt;b&gt;Long-term memory&lt;/b&gt;&lt;br&gt;Vector DB, facts" style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#E1F5EE;strokeColor=#0F6E56;fontColor=#085041;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="1000" y="600" width="360" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="executor" value="&lt;b&gt;Action executor&lt;/b&gt;&lt;br&gt;Runs the decided action" style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#FBEAF0;strokeColor=#993556;fontColor=#72243E;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="480" y="640" width="400" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="effects" value="&lt;b&gt;Effects&lt;/b&gt;&lt;br&gt;Notify, send, write file" style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#F1EFE8;strokeColor=#5F5E5A;fontColor=#444441;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="300" y="840" width="360" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="newevents" value="&lt;b&gt;New events&lt;/b&gt;&lt;br&gt;Feeds back to queue" style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#F1EFE8;strokeColor=#5F5E5A;fontColor=#444441;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="720" y="840" width="360" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="e-messages" style="endArrow=open;html=1;strokeColor=#888780;strokeWidth=2;" edge="1" parent="1" source="messages" target="queue">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-ticks" style="endArrow=open;html=1;strokeColor=#888780;strokeWidth=2;" edge="1" parent="1" source="ticks" target="queue">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-sensors" style="endArrow=open;html=1;strokeColor=#888780;strokeWidth=2;" edge="1" parent="1" source="sensors" target="queue">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-queue-loop" style="endArrow=open;html=1;strokeColor=#888780;strokeWidth=2;" edge="1" parent="1" source="queue" target="loop">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-loop-exec" style="endArrow=open;html=1;strokeColor=#888780;strokeWidth=2;" edge="1" parent="1" source="loop" target="executor">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-exec-effects" style="edgeStyle=orthogonalEdgeStyle;endArrow=open;html=1;strokeColor=#888780;strokeWidth=2;" edge="1" parent="1" source="executor" target="effects">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-exec-new" style="edgeStyle=orthogonalEdgeStyle;endArrow=open;html=1;strokeColor=#888780;strokeWidth=2;" edge="1" parent="1" source="executor" target="newevents">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-short" value="read / write" style="edgeStyle=orthogonalEdgeStyle;endArrow=open;startArrow=open;html=1;strokeColor=#B4B2A9;fontColor=#444441;fontSize=13;" edge="1" parent="1" source="loop" target="short">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-long" value="read / write" style="edgeStyle=orthogonalEdgeStyle;endArrow=open;startArrow=open;html=1;strokeColor=#B4B2A9;fontColor=#444441;fontSize=13;" edge="1" parent="1" source="loop" target="long">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-loopback" value="↻ loop back" style="edgeStyle=orthogonalEdgeStyle;endArrow=open;html=1;dashed=1;strokeColor=#B4B2A9;fontColor=#444441;fontSize=13;exitX=1;exitY=0.5;entryX=1;entryY=0.5;" edge="1" parent="1" source="newevents" target="queue">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="960" y="896" />
+              <mxPoint x="960" y="296" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
