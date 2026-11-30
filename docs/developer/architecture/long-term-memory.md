@@ -55,7 +55,7 @@ in the next open conversation, or with a notification from the background.
 | `context`   | a project or area in the tree rooted at Global; its body says its purpose | parent, position, archived; the tree is these attributes, not links; Global has a fixed id     | [Contexts and items](contexts-and-items.md)             |
 | `memory`    | meta information about items, as in the example                        | none beyond the common ones                                                                    |                                                         |
 | `entity`    | a person, organisation, topic, place or other thing                    | kind, other names, and the moods it carries with their strengths ([Mood](mood.md))                                                                              | [The knowledge graph](the-knowledge-graph.md)           |
-| `guidance`  | how the assistant should work, and the conventions the user keeps      | its kind (instruction or convention); what it applies to: a context (Global for everywhere), linking, or a plugin | [Guidance](guidance.md)                                 |
+| `guidance`  | how the assistant should work, and the conventions the user keeps      | its kind (instruction or convention); its target (general, linking, or a named plugin). Which context it applies in is its `part_of` link, as for every type | [Guidance](guidance.md)                                 |
 | `blueprint` | a workflow the user taught                                             | applies when, steps, retired                                                                   | [Blueprints](blueprints.md)                             |
 | `interest`  | a topic the assistant reads about                                      | reason, state, researched at                                                                   | [Curiosity](curiosity.md)                               |
 | `job`       | the assistant's own triggered work                                     | instruction, a trigger, only when changed, limits, on or off                                   | [Jobs and background runs](jobs-and-background-runs.md) |
@@ -91,7 +91,7 @@ All three are in long term memory, none with a type of its own.
 | Guidance           | `guidance` entries of kind instruction: how the assistant should work, everywhere, in a context, when linking or with a plugin                                   |
 | Conventions        | `guidance` entries of kind convention: how things are named, formatted and organised, which the user follows too, such as how tasks are titled or where notes of a kind are filed |
 
-- A convention applies to a context, a plugin or everywhere exactly as an instruction does, and is loaded with it at
+- A convention applies in a context (by its `part_of` link), to a plugin or everywhere exactly as an instruction does, and is loaded with it at
   the start of a run, so it is one type with a kind and not two types.
 - The Guidance page lists conventions in a section of their own.
 - A sequence of steps is a `blueprint`; a convention says how a thing should be, not what to do in order.
@@ -125,7 +125,10 @@ text work on those columns for every type.
 - Attributes are rows and not one JSON column because sync merges a row column by column: two devices changing
   different attributes of one entry both keep their change.
 - An entry's body has a length cap, so it cannot grow into a copy of what it points to.
-- An entry belongs to a context by a `part_of` link, and may belong to several.
+- An entry belongs to a context by a `part_of` link, and may belong to several. This is the one way, for every type:
+  guidance, a blueprint or a job applies in the contexts it is linked to and those beneath them, and one linked to
+  Global applies everywhere. No type keeps a context in an attribute. The only exception is the tree itself: a
+  context's parent is an attribute, because it carries the order among siblings.
 - A reference does not need the item to be shown in any context.
 - Entries are versioned in History as one kind, and sync as rows like the rest.
 

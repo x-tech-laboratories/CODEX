@@ -98,7 +98,9 @@ guidance.
 
 How this part sits in [long term memory](long-term-memory.md). Until [the roadmap](../../3-roadmap.md)'s step for it is built, the rest of this page describes the code that still runs.
 
-- Each piece of guidance is an entry of type `guidance`, whose attributes say what it applies to: a context (Global for everywhere), linking, or a plugin.
+- Each piece of guidance is an entry of type `guidance`.
+- Which context it applies in is its `part_of` link to that context, as for every entry type: it applies there and in the contexts beneath, and linked to Global it applies everywhere. No attribute holds a context.
+- Its target attribute says only what a link cannot: general, linking, or a named plugin.
 - Its kind is instruction (how the assistant should work) or convention (how things are named, formatted and organised, which the user follows too). Both apply and load the same way.
 - The Guidance page is a view over those entries, with conventions in a section of their own.
 - The assistant's change to guidance is a write under the action policy like any other entry's, starting at proposal.
