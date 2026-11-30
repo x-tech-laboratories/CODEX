@@ -36,7 +36,7 @@ duplicate check fed nothing and its `runs` fields disagreed with its briefs. Two
 requests of different shapes (one step, parallel reads, a loop over items, a step that must ask the user). Measure
 how much of the instructions each part takes, since the 4B model's window is 6,144 tokens.
 
-### Plan schema and fresh context (checker built)
+### Plan schema and fresh context (checker built, planner measured)
 
 A plan the harness parses into calls, so the harness rather than the model drives specialist calls, loops over items
 and parallel steps, every model call starts with fresh context, and the task list (`task_list.ts`) becomes its
@@ -47,8 +47,11 @@ the planner's instructions for `set_plan`. In order:
    `conversations/plan.ts`, with tests built from the two planning tests' plans and the insurance example).
 2. **Fresh-call builders**, one per step kind, each with a test that it holds exactly what doc 2's table gives it and
    nothing else; a brief carries no user message.
-3. **Measure the planner alone:** the planner's call on inkling-2-mini and the 4B model over requests of different
-   shapes; count plans kept, plans kept after the repair turn, and tokens per call.
+3. ~~Measure the planner alone~~ (done 2026-11-30, [planner measurement](done/research-planner-measurement.md)):
+   Bonsai 9B kept 6 / 24 plans at once and 17 after repair, Inkling-2-Mini 12 and 20, every kept plan of the right
+   shape but Inkling's no_mail. Before the executor: add a missing answer step, accept `"yes"`/`"no"` for yes/no,
+   read `"agent": "ask_user"` as a question, accept a computation's list in `args`, and say that a `for_each` step's
+   output is a list; then measure Bonsai again.
 4. **Executor:** waves, `for_each`, `when`, skipped and failed steps, approvals as `waiting`, values in memory and
    pointers in the plan's record.
 5. **Plan-first runs behind a setting**, compared with the orchestrator loop on the same requests.

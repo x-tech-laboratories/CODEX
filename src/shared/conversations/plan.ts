@@ -634,3 +634,40 @@ export function plan_waves(plan: Plan): PlanStep[][] {
   for (const step of plan.steps) (waves[step.wave] ??= []).push(step);
   return waves;
 }
+
+// ── Planner ──────────────────────────────────────────────────────────────────
+
+// The worked example the planner is shown, in a domain of its own so it is not copied into a plan for the request.
+export const planner_example = {
+  steps: [
+    { id: "mail", agent: "mail", task: "Find today's email about a dentist appointment. Give its date, time and place.", gives: { date: "date", time: "text", place: "text" } },
+    { id: "events", agent: "calendar", task: "List the events on {{mail.date}}.", gives: { events: [{ title: "text", time: "text" }] } },
+    { id: "check", think: "Say whether these events already hold a dentist appointment at {{mail.time}}.", from: ["events.events"], gives: { already: "yes/no" } },
+    { id: "add", agent: "calendar", task: "Add an event called Dentist on {{mail.date}} at {{mail.time}}, at {{mail.place}}.", when: { field: "check.already", op: "eq", value: false }, gives: { id: "text" } },
+    { id: "reply", answer: "Say whether the appointment was added or was already there.", from: ["mail", "check.already", "add.id"] },
+  ],
+};
+
+// A specialist the planner may give steps to: its label and one line on what it is for.
+export interface PlannerAgent {
+  label: string;
+  use: string;
+}
+
+// The planner's instructions: how to write a plan, the specialists offered, and the worked example.
+export function planner_instructions(agents: readonly PlannerAgent[]): string {
+  const listed_agents = agents.length > 0 ? agents.map((agent) => `- ${agent.label}: ${agent.use}`).join("\n") : `- ${prompts.plan.none}`;
+  return prompts.plan.planner.map((line) => words(line, { agents: listed_agents, open: "{{", close: "}}", example: JSON.stringify(planner_example) })).join("\n\n");
+}
+
+// The one tool the planner is offered; its steps are checked by check_plan, so the schema only asks for a list.
+export const set_plan_tool = {
+  name: "set_plan",
+  description: "Sends the whole plan for the user's latest message: its steps in order. The harness checks the plan and runs it; a plan it refuses comes back with every problem, to fix and send again whole.",
+  parameters: {
+    type: "object",
+    properties: { steps: { type: "array", items: { type: "object" }, maxItems: most_plan_steps } },
+    required: ["steps"],
+    additionalProperties: false,
+  },
+} as const;
