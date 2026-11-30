@@ -78,6 +78,11 @@ entries with fixed ids, as Global has.
 - Every run's instructions start with them: the general purpose, the `codex` entry's body, the `user` entry's body, the
   context tree with each context's purpose in a line, and the guidance that applies in the open context. The rest is
   recalled by the message.
+- **A budget for each mode** bounds each part of that start. When the context tree is over its share, only the top
+  level and the open context's branch are shown. The assistant can still search and read any other entry or context
+  with the calls when it chooses to.
+- **The `user` entry goes to a hosted engine only when the user has switched that on.** Until then a hosted run starts
+  without it.
 - A context's body says what it is for; how the assistant should behave there is its guidance. The background questions
   ask for a context's purpose when its body is empty, and for who the user is while the `user` entry is empty.
 
@@ -144,8 +149,11 @@ text work on those columns for every type.
   a proposal, since `auto` is for changes made while the user is there to see and undo them. Once a run has read
   outside content, such as web research, every write it asks for waits, whatever the level. The proposals of one
   background pass are floated together as one review, not one at a time ([Modes and the loop](modes.md)).
-- **Recall at the start of a run:** the standing knowledge above; then the entries of the open context matched to the
-  message by words and by meaning, within a budget. The assistant fetches more with the calls.
+- **Recall at the start of a run:** the standing knowledge above; then the entries matched to the message by words and
+  by meaning, within a budget. Those are the entries of the open context and the contexts beneath it, and Global's own
+  (part of Global, or of no context) wherever the run is. The assistant fetches more with the calls.
+- **Research reads long term memory only where the user permits it:** one switch for research as a whole, and a
+  permission for each context.
 - **Acting on an item:** the entry gives the reference, and the app's specialist (`ask_<plugin>`) reads or changes the
   item.
 
@@ -161,7 +169,8 @@ A job is an entry with an instruction and one trigger:
 Event sources:
 
 - **A source app, seen at refresh:** an item appeared, changed or went missing, narrowed to a collector, a context or
-  the items an entry references.
+  the items an entry references. Refresh covers every referenced item, kept in a context or not, and an event is seen
+  at the next refresh, not as it happens.
 - **CODEX itself:** a conversation ended, an entry was added or changed, a proposal was decided.
 
 A job links to the entries it is about, so its run starts with them recalled. The built-in maintenance jobs are code,
@@ -176,17 +185,24 @@ not entries.
    - The global conversation never ends, so it is summarised a sitting at a time. A sitting is a stretch of talk
      between idle gaps, by the idle time the user sets for the modes. Its summary says what was discussed and settled,
      links to the entries it touched, and references the conversation with that sitting's range of messages.
-   - Talk that settled nothing gets no summary.
+   - Only a conversation the user took part in is summarised, so a job's own conversation is not. One in which the
+     model finds no decision, fact or preference gets no summary.
    - This is apart from rolling compaction, which folds old turns into a running summary kept with the conversation so
      it fits the model's window; that summary is not an entry.
 3. **Background questions.** In background mode a maintenance job finds items no entry references, groups them by
    context, similarity and what their app says of their structure, and floats a question for the next open
    conversation, for example "These six tasks and two notes look related. What are they for?". The answer becomes an
    entry referencing them.
+   - The user can turn the questions off.
+   - A few are asked in one open conversation, the groups whose items were used most recently first.
+   - A collector or a context can be left out of them.
+   - "Not worth remembering" is an answer, and it is kept, so the group is not asked about again.
 4. **Reference checks.** A maintenance job checks that each referenced item still exists, and flags the entry when one
-   does not.
+   does not. An item can be referenced and checked when its app answers the X-Tech item calls, whether or not CODEX
+   has a collector for it; a reference to any other app is shown as not checked.
 5. **Restatement checks.** A maintenance job compares an entry with the items it references and flags one that repeats
-   their content, state or dates, for the user to trim.
+   their content, state or dates, for the user to trim. A state counts when the entry states it ("is open",
+   "status: done") or names it in a sentence with the item's title, not when the word merely appears.
 6. **Review.** Background mode goes back over entries: it prunes what is stale or wrong, merges two that say the same,
    links what belongs together, and researches what is missing, each a write under the action policy. What it changed
    is floated, so the user hears of it in the next open conversation.

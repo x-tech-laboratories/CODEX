@@ -98,6 +98,8 @@ const longest_restates = 200;
 // What of an item the restatement check compares with: its state, the facts its app gave with any dates in them, and
 // its text, from the snippet and what the index read from its app.
 export interface ItemFacts {
+  // The item's title, when known, so a sentence naming it and its state counts as stating it.
+  title?: string;
   status: string;
   detail: Record<string, unknown>;
   text: string;
@@ -115,12 +117,25 @@ function escaped(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+// The words that, up to three words before a state, make it a statement of state ("is open", "status: done").
+const state_cues = "is|are|was|were|be|been|status|state|marked|now|still|currently|already";
+
+// Whether the body states the item's state: the word after one of the cues, or in a sentence that names the item. The
+// word alone is not enough, since "open" and "done" are everyday words.
+function states(body: string, status: string, title: string): boolean {
+  const word = `(^|[^\\p{L}\\p{N}])${escaped(status)}($|[^\\p{L}\\p{N}])`;
+  if (new RegExp(`(^|[^\\p{L}\\p{N}])(${state_cues})[^\\p{L}\\p{N}]+([\\p{L}\\p{N}]+[^\\p{L}\\p{N}.!?]+){0,2}${escaped(status)}($|[^\\p{L}\\p{N}])`, "iu").test(body)) return true;
+  const named = title.trim().toLowerCase();
+  if (named === "") return false;
+  return body.split(/[.!?\n]+/).some((sentence) => sentence.toLowerCase().includes(named) && new RegExp(word, "iu").test(sentence));
+}
+
 // What of the item the body repeats, in a few words: its state, each date its app holds, and the first run of its words
 // copied, whole; empty when it repeats none of them.
 export function restated(body: string, item: ItemFacts): string {
   const parts: string[] = [];
   const status = item.status.trim();
-  if (status.length >= 3 && status !== "missing" && new RegExp(`(^|[^\\p{L}\\p{N}])${escaped(status)}($|[^\\p{L}\\p{N}])`, "iu").test(body)) parts.push(`its state “${status}”`);
+  if (status.length >= 3 && status !== "missing" && states(body, status, item.title ?? "")) parts.push(`its state “${status}”`);
   const facts = [item.status, item.text, ...Object.values(item.detail).map((value) => (typeof value === "string" ? value : JSON.stringify(value)))].join(" ");
   const body_dates = new Set(dates_in(body));
   for (const date of new Set(dates_in(facts))) if (body_dates.has(date)) parts.push(`the date ${date}`);
@@ -178,7 +193,7 @@ export function restatement_findings(database: SqlDatabase, index: SqlDatabase |
       not_checked++;
       continue;
     }
-    const restates = restated(body, { status: item.status, detail: detail_of(item.detail), text: [item.snippet, texts.get(item.id) ?? ""].filter(Boolean).join("\n") });
+    const restates = restated(body, { title: item.title, status: item.status, detail: detail_of(item.detail), text: [item.snippet, texts.get(item.id) ?? ""].filter(Boolean).join("\n") });
     if (restates !== reference.restates) changed.push({ reference, restates });
   }
   return { changed, not_checked };

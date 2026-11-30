@@ -72,7 +72,15 @@ describe("recall from long term memory", () => {
     const answer = fixture.calls.get_conversation(conversation_id).messages[1]!;
     expect(answer.notices).toEqual([expect.stringMatching(/^Recalled 2 entries from memory for this message: /)]);
 
-    // Global open recalls from everywhere; a message that shares nothing recalls nothing.
+    // Global's own entries, part of Global or of no context, are recalled wherever the run is; another context's are not.
+    const everywhere = fixture.calls.add_entry("memory", "Apartment lease renewal", "The user renews the apartment lease each spring.");
+    fixture.calls.link_entries(everywhere, "global", "part_of");
+    const unfiled = fixture.calls.add_entry("memory", "Apartment insurance", "The user keeps apartment insurance papers.");
+    const from_home = (await recall_entries(fixture.database, home, "apartment lease renewal and apartment insurance and balcony seeds", local_screen())).recalled.map((each) => each.entry.id);
+    expect(from_home).toContain(everywhere);
+    expect(from_home).toContain(unfiled);
+    expect(from_home).not.toContain(seeds);
+
     expect((await recall_entries(fixture.database, null, "apartment balcony seeds", local_screen())).recalled.map((each) => each.entry.id)).toContain(seeds);
     expect((await recall_entries(fixture.database, home, "What is on my calendar?", local_screen())).recalled).toEqual([]);
     expect((await recall_entries(fixture.database, home, "  ", local_screen())).recalled).toEqual([]);

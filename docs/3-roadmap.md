@@ -42,20 +42,19 @@ Each step is a pull request that leaves the app working.
 
 ### Open questions
 
-Gaps found in the design on 2026-11-30, for the owner to action. The owner is holding them; none is decided. Each keeps
-its number (D1 to D4 and D17 were decided the same day and are in the architecture; D16 was settled by moving the plan
-here; D5, D8 and D9 were settled by the modes, below). Remove a row when it is settled and write the outcome into the architecture.
+Gaps found in the design on 2026-11-30, for the owner to action. Each keeps its number. Decided the same day and in
+the architecture: D1 to D4, D6, D7, D10 to D13 and D17; D16 was settled by moving the plan here; D5, D8 and D9 were
+settled by the modes, below. Remove a row when it is settled and write the outcome into the architecture.
+
+Decided but not built: references to apps that answer the item calls without a collector (D6) and refresh of every
+referenced item (D7) come with step 8; the limits on summaries (D13) with step 9; the limits on background questions
+and their switch (D10) with step 10; the hosted switch for the `user` entry, research permissions and the budgets
+(D11, D12) with step 11.
 
 #### Design gaps
 
 | #   | Deficiency                                                                                                                                                                                                                                         | Proposal                                                                                                                                                                              |
 | --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| D6  | **References only work for apps with a collector.** `x-tasks:<id>` is a collector's id. Apps reached only as MCP servers (X-Fitness, X-Budget and others) have no agreed id, no way to check a reference, and no way to open it.                  | Make the X-Tech item calls the requirement for an app to be referenced and checked; mark a reference to any other app as unchecked.                                                    |
-| D7  | **Event triggers and reference checks need the item refreshed, but a referenced item need not be kept.** Whether refresh covers an item held in no context was not checked. Events also arrive only as often as refresh runs.                       | Refresh every referenced item, kept or not, and say plainly that an event is seen at the next refresh.                                                                                 |
-| D10 | **The background questions have no limit on what they ask about.** They are now floated to the next open conversation, but mail and bookmarks still give thousands of items no entry references, and there is no way to answer "never ask about these". | Rank groups by recent use, let a collector or context be left out, and keep a "not worth remembering" answer so the group is not asked again. |
-| D11 | **Privacy of entries.** An entry carries the sources its writer read, so under a hosted engine most of memory may be withheld; and the `user` entry is in every run's instructions, hosted or not. Research may now read long term memory under the user's permissions, which are not designed. | Decide per type whether an accepted entry keeps its sources, whether the `user` entry may go to a hosted engine, and how fine the research permission is: per entry, per type, per context, or one switch. |
-| D12 | **Standing knowledge grows without a bound.** Each mode has its own instructions and access to memory, but none has a budget yet, and the context tree with a line each must fit a small local model's window. | Give each mode a budget for each part, and cut the tree to the open context's branch when it is over. |
-| D13 | **Summaries of conversations that settle nothing.** Each job keeps a conversation of its own, and many action conversations and sittings settle nothing. | Summarise only talk the user took part in, and skip what produced no decision or fact. What counts as "settled nothing" is not defined yet. |
 | D14 | **The page is not designed.** Nothing says how the user reads, writes and corrects entries, or how a context's page shows them beside its items.                                                                                                     | A design pass against the Design Guidelines before step 3, since `memory` is the first type the user will edit.                                                                     |
 | D15 | **No measure of whether recall works.** Widening recall to every type is the riskiest change for answer quality, and nothing records what a good recall is.                                                                                          | A small recorded set of questions with the entries each should bring in, run before and after step 3.                                                                                  |
 
