@@ -223,6 +223,17 @@ What you write or edit yourself is active at once; one added through a token or 
 blueprint written after reading another app's text carries that app as its source, so a hosted engine is not shown it
 until you accept it, after which it is your own.
 
+**Guidance** in the sidebar shows, in one place, everything you have told the assistant about how to work: Global's
+notes, which go into every conversation; each context's notes, which go into its conversations (cut, with a pointer to
+the rest, past 1,500 characters); how information should be linked together and used, which the graph's specialist and
+Suggest links, in the background too, are given whole and a conversation shortened; each app's and plugin's guidance,
+the same text as under **Settings → Plugins**; and the blueprints, your workflows. Each entry is edited in place and
+changes the same text a context's page or Plugins does; a context's Notes and each guidance field under Plugins have
+**Open in Guidance**, and each entry links back. When you state a standing rule or preference, or answer a question in
+a way that should hold next time, the assistant offers to save it in the right place (asking you which when unsure)
+with `set_guidance`, a change under the action policy: it waits in the Inbox with what would change until you approve
+it, unless you set its level to auto, and History keeps every version.
+
 **Jobs** are the assistant's own recurring work (your own recurring tasks belong in X-Tasks): a title, what it does,
 written as you would ask it, the context it works in, when it runs (every so many minutes, hours or days, or at a time
 on chosen weekdays), whether it runs only when something in its context changed since its last run, and its limits:
@@ -285,7 +296,7 @@ the face mildly curious, ordinary search finds them, and the assistant mentions 
 A research run may propose one new interest, which waits for you like any other.
 
 **The Inbox** in the sidebar, with its count, lists everything that waits for you, newest first: changes proposed in
-conversations and jobs, with why and from what; proposed links and entities; proposed blueprints and changes to them;
+conversations and jobs, with why and from what (for a change to guidance, what it adds and takes away); proposed links and entities; proposed blueprints and changes to them;
 interests the assistant proposed; job runs that failed or stopped at a limit; and the day's digest of background work.
 Each opens its conversation or page, and each can be approved or accepted, rejected, or for a run set aside, in place;
 tick several to decide them at once after a confirmation. A proposed interest is never ticked: **Accept…** opens the

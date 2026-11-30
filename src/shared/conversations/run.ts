@@ -13,6 +13,7 @@ import { engine_setting, is_hosted, type Engine, type EngineEvent, type EngineTu
 import { recall_blueprints, recalled_part } from "../blueprints/recall.ts";
 import { record_uses } from "../blueprints/records.ts";
 import { new_id } from "../feature.ts";
+import { linking_guidance_of } from "../guidance/store.ts";
 import type { Presence } from "../policy/policy.ts";
 import { mood_part, set_mood_tool, settle_reply_mood } from "../mood/mood.ts";
 import { counts_of, local_screen, may_send, note_source, open_screen, taints, type Screen, type Screened } from "../privacy/screen.ts";
@@ -224,7 +225,9 @@ export async function start_run(database: SqlDatabase, context_id: string | null
   const plugin_part = plugin_tools_part(plugin_tools, true);
   // A hosted engine is told of no source app it may not be sent.
   const collectors = (await open_collector_sources(database)).filter((source) => may_send(screen, source.id));
-  const guidance = run_guidance_part(plugin_tools, isolated ? [] : collectors);
+  // A run that proposes links, such as Suggest links, is given the linking guidance whole by its task instead.
+  const linking = isolated || options.tools?.includes("propose_link") ? "" : linking_guidance_of(database);
+  const guidance = run_guidance_part(plugin_tools, isolated ? [] : collectors, linking);
   // The mood colours tone only; its reason carries the sources of the reply that set it.
   const mood = !isolated && (!options.tools || options.tools.includes(set_mood_tool.name)) ? mood_part(database, screen, Date.now()) : null;
   for (const source of mood?.sources ?? []) instructions.sources.add(source);

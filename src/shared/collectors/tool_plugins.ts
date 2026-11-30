@@ -8,7 +8,7 @@ import type { PluginHost } from "@x-tech-laboratories/x-app/plugins";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { open_plugin_host, type ContextPluginApi } from "./host.ts";
-import { stored_guidance } from "../guidance/store.ts";
+import { guidance_by_source, guidance_setting } from "../guidance/model.ts";
 import { read_setting } from "../settings.ts";
 import { web_manifest, web_tools_id } from "../tools/manifests.ts";
 import { namespace_mark, tool_plugins_setting, tool_source_of, type ToolMarks, type ToolPluginRecord } from "../tools/model.ts";
@@ -121,7 +121,7 @@ function checked_tool(value: unknown): PluginTool | null {
 export async function open_tool_plugins(database: SqlDatabase, host?: PluginHost<ContextPluginApi>): Promise<OpenedPlugin[]> {
   const opened_host = host ?? (await open_plugin_host(database));
   const stored = stored_tool_plugins(database);
-  const guidance = stored_guidance(database);
+  const guidance = guidance_by_source(read_setting(database, guidance_setting));
   const taken = new Set<string>();
   const plugins: OpenedPlugin[] = [];
   for (const provided of opened_host.providers("tools")) {

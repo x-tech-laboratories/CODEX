@@ -67,7 +67,8 @@ describe("store", () => {
     expect(page_only.is_page_only_call("import_settings", [file])).toBe(true);
     expect(page_only.is_page_only_call("set_setting", ["action_policy", {}])).toBe(true);
     expect(page_only.is_page_only_call("set_setting", ["refresh_minutes", 5])).toBe(false);
-    expect(settings_store.user_only.size).toBe(24);
+    expect(page_only.is_page_only_call("set_setting", ["linking_guidance", ""])).toBe(true);
+    expect(settings_store.user_only.size).toBe(25);
   });
 
   it("announces writes and not reads", () => {

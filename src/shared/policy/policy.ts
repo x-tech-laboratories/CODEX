@@ -10,6 +10,7 @@ import { blueprints_feature } from "../blueprints/store.ts";
 import { contexts_feature } from "../contexts/store.ts";
 import { jobs_feature } from "../jobs/store.ts";
 import { graph_feature } from "../graph/store.ts";
+import { guidance_feature } from "../guidance/store.ts";
 import { interests_feature } from "../interests/store.ts";
 import { search_feature } from "../search/store.ts";
 import { is_read_only } from "../page_api.ts";
@@ -37,7 +38,7 @@ export const approval_only_calls: ReadonlySet<string> = new Set(["reject_graph_p
 export const engine_page_sizes: Readonly<Record<string, { param: string; size: number }>> = { list_graph_proposals: { param: "limit", size: 1 } };
 
 // Only the contexts, items, collectors and feeds calls, the search, what a node is linked to and what waits in the graph,
-// the blueprints' reads, the six proposing calls, rejecting the graph's proposals as a proposal, listing the interests, and listing, adding, changing and removing the assistant's own jobs; never accounts, settings, plugins, sync, backups, History, the conversations, this policy,
+// the blueprints' reads, the six proposing calls, rejecting the graph's proposals as a proposal, listing the interests, listing, adding, changing and removing the assistant's own jobs, and reading and changing the user's guidance under this policy; never accounts, settings, plugins, sync, backups, History, the conversations, this policy,
 // any other change to the graph or to a blueprint.
 export const offered_api: Record<string, MethodSpec> = {
   ...Object.fromEntries(Object.entries(contexts_feature.api as Record<string, MethodSpec>).filter(([name]) => !not_offered.has(name))),
@@ -58,6 +59,9 @@ export const offered_api: Record<string, MethodSpec> = {
   add_job: jobs_feature.api.add_job as MethodSpec,
   change_job: jobs_feature.api.change_job as MethodSpec,
   remove_job: jobs_feature.api.remove_job as MethodSpec,
+  list_guidance: guidance_feature.api.list_guidance as MethodSpec,
+  get_guidance: guidance_feature.api.get_guidance as MethodSpec,
+  set_guidance: guidance_feature.api.set_guidance as MethodSpec,
 };
 
 // Changes background maintenance makes or proposes, never offered to an engine, under the same levels: ending a link
@@ -73,8 +77,8 @@ export function proposable_spec(method: string): MethodSpec | undefined {
 }
 
 // The core set offered to a model with a small context, each briefly described: the reads, searching and reading the
-// source apps and adding what is found to a context, the most-used changes, the graph's two reads and three proposing calls, so Suggest links works on a small model too, and reading one blueprint whole and the
-// two blueprint proposing calls, so a small model can save and amend what the user teaches it; recall lists the rest.
+// source apps and adding what is found to a context, the most-used changes, the graph's two reads and three proposing calls, so Suggest links works on a small model too, reading one blueprint whole and the
+// two blueprint proposing calls, so a small model can save and amend what the user teaches it, and saving guidance; recall lists the rest.
 export const core_tools: Record<string, string> = {
   list_contexts: "Lists the contexts as a tree, with their ids.",
   get_context: "Gets one context: its notes and the items it holds.",
@@ -100,6 +104,7 @@ export const core_tools: Record<string, string> = {
   propose_blueprint: "Proposes a blueprint: the rules and steps of a task the user taught you.",
   propose_blueprint_change: "Proposes a new version of a blueprint, with why.",
   propose_interest: "Proposes a topic to research on the web; the user accepts it first.",
+  set_guidance: "Saves a standing rule of the user's as guidance, by target, with why.",
 };
 
 export function is_offered(method: string): boolean {
@@ -116,9 +121,9 @@ export function leveled_calls(): string[] {
   return [...changing_calls(), ...Object.keys(maintenance_api)];
 }
 
-// Reads that give back only what the user wrote in CODEX, its jobs included; every other offered read carries text from other apps, such
-// as a collector's search, an item's title or a feed.
-const own_reads = new Set(["list_contexts", "list_collectors", "list_jobs"]);
+// Reads that give back only what the user wrote in CODEX, its jobs and guidance included; every other offered read carries text from
+// other apps, such as a collector's search, an item's title or a feed.
+const own_reads = new Set(["list_contexts", "list_collectors", "list_jobs", "list_guidance", "get_guidance"]);
 
 // Changes whose answer carries text from other apps: what a refresh found, or the items a feed brought.
 const changes_with_outside_content = new Set(["refresh_items", "follow_feed"]);

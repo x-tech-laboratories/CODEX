@@ -186,11 +186,11 @@ export const own_specialists: readonly OwnSpecialist[] = [
     guidance: prompts.specialists.own_guidance.graph,
   },
   {
-    name: "ask_blueprints",
-    label: "blueprints",
-    calls: ["list_blueprints", "get_blueprint", "propose_blueprint", "propose_blueprint_change"],
-    use: "Use it to read the blueprints, or when the user has just taught you rules or the order of steps for a task, to propose saving them as one or amending the one you followed; the user accepts it first.",
-    guidance: prompts.specialists.own_guidance.blueprints,
+    name: "ask_guidance",
+    label: "guidance",
+    calls: ["list_guidance", "get_guidance", "set_guidance", "list_blueprints", "get_blueprint", "propose_blueprint", "propose_blueprint_change"],
+    use: "Use it to read the user's guidance and blueprints, or to save a rule, preference or workflow the user gave; the user approves first.",
+    guidance: `${prompts.specialists.own_guidance.guidance} ${prompts.specialists.own_guidance.blueprints}`,
   },
   {
     name: "ask_interests",
@@ -210,14 +210,17 @@ export const own_specialists: readonly OwnSpecialist[] = [
 
 export const own_specialist_names: ReadonlySet<string> = new Set(own_specialists.map((each) => each.name));
 
+// The user's guidance each part of CODEX's own is given whole, by its label: the graph's is how information is linked.
+export type OwnGuidance = Readonly<Record<string, string>>;
+
 // A group for each part of CODEX's own calls that `offered` allows, but for those left to other specialists.
-export function own_groups(offered: (name: string) => boolean, left_out: ReadonlySet<string> = new Set()): SpecialistGroup[] {
+export function own_groups(offered: (name: string) => boolean, left_out: ReadonlySet<string> = new Set(), user_guidance: OwnGuidance = {}): SpecialistGroup[] {
   const named = new Set(own_specialists.flatMap((each) => each.calls ?? []));
   const groups: SpecialistGroup[] = [];
   for (const part of own_specialists) {
     const calls = Object.keys(offered_api).filter((name) => offered(name) && !left_out.has(name) && (part.calls ? part.calls.includes(name) : !named.has(name)));
     if (calls.length === 0) continue;
-    const guidance = { own: part.guidance, own_words: true, user: "" };
+    const guidance = { own: part.guidance, own_words: true, user: user_guidance[part.label] ?? "" };
     groups.push({ name: part.name, key: `codex:${part.label}`, label: part.label, description: part.use, own_words: true, tools: [], own: { calls }, guidance });
   }
   return groups;
@@ -309,7 +312,7 @@ export function specialist_instructions(group: SpecialistGroup, tools_part: stri
   const remainder = `${remainder_line(limits)}\n${give_up_line}\n${one_at_a_time_line}`;
   const words = prompts.specialists;
   const values = { label: group.label, remainder };
-  if (group.own) return [...fill_each(words.own, values), group.guidance.own].join("\n\n");
+  if (group.own) return [...fill_each(words.own, values), group.guidance.own, group.guidance.user.trim() ? fill(prompts.guidance.linking_whole, { guidance: group.guidance.user.trim() }) : ""].filter(Boolean).join("\n\n");
   const guidance = guidance_text(group.label, group.guidance);
   if (group.collector && group.tools.length > 0) {
     const server = group.server?.label ?? group.label;
