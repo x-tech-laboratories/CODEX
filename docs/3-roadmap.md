@@ -87,7 +87,7 @@ work on short term memory or the open questions above.
 | What background mode may change                      | what is inside CODEX: entries of every type under the action policy, and what is floated; updating long term memory is not acting          |
 | The sandbox                                          | for tools the model writes itself and plugins that run code; a call to another app has nothing to sandbox                                 |
 | Mood                                                 | background research can set it; an entity may carry moods with strengths, and the mood shown compounds those relevant to the conversation, weighted by relevance and fading with time |
-| The loop                                             | think and plan, act, observe and review, repeated until the goal is met or attempts run out, verified throughout; used in every mode where it keeps conversation smooth, with steps dropped by mode otherwise |
+| The loop                                             | think and plan, act, observe and review, repeated until the goal is met or attempts run out, verified throughout; open conversation thinks, reads or writes memory and replies, with no plan or verification; background runs every step but never acts outside CODEX; action runs the whole loop |
 
 ### What exists already
 
@@ -114,15 +114,16 @@ Not started. Each step is a pull request that leaves the app working.
    `background` level; the rest wait, and one pass's proposals are floated together as one review.
 6. Research reading long term memory under the user's permissions.
 7. The loop's goal, verification and attempts in action mode, on top of plan-first runs; then in the other modes.
+   With it, the order for gathering information in Think's instructions (plan-first runs already have the
+   question to the user); background questions are floated instead.
 8. Moods as attributes of entities, and the shown mood compounded from them.
 
 ### Open questions
 
-For the owner. Neither is decided (M1, M3, M4, M6 and M7 were decided 2026-11-30 and are in the architecture).
+For the owner. It is not decided (M1 to M4, M6 and M7 were decided 2026-11-30 and are in the architecture).
 
 | #   | Question                                                                                                                                                                                                 | Proposal                                                                                                                                                                              |
 | --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| M2  | **Which steps each mode drops.** The loop is meant for every mode if conversation stays smooth.                                                                                                          | Open conversation: think, an optional read or write of memory, reply; no plan and no verification unless it starts an action. Background: no step that acts. Action: the whole loop. |
 | M5  | **Where the loop lives.** CODEX's own runs and the SmartHarness engine each have a loop.                                                                                                                 | CODEX's harness owns the loop and the engine answers single calls, as plan-first runs do now.                                                                                         |
 
 ## Background runs: from the first assistant chat
