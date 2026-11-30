@@ -10,7 +10,7 @@
 import type { JsonSchema } from "@x-tech-laboratories/x-app/api_spec";
 import { untrusted_block } from "@x-tech-laboratories/x-app/untrusted_text";
 
-import { count_tokens, default_chars_per_token } from "../engines/fitting.ts";
+import { count_tokens, default_chars_per_token, reply_floor } from "../engines/fitting.ts";
 import type { Engine, EngineEvent, EngineRequest, EngineTools, EngineTurn, ToolDefinition, ToolOutcome } from "../engines/engine.ts";
 import { fill, prompts } from "../prompts/prompts.ts";
 import { check_plan, deepest_plan, planner_instructions, refused_plan_text, set_plan_tool, shape_schema, yes_no_of, type CompareOp, type Condition, type Plan, type PlannerAgent, type PlanStep, type Shape } from "./plan.ts";
@@ -98,6 +98,9 @@ function value_text(value: unknown): string {
 // beside its instructions; a value longer than its share is cut, and the step's reference noted in `cuts`.
 export const value_budget_tokens = 1500;
 
+// The fewest tokens a call must have left for its values, or the step is refused as too large for the model.
+export const least_value_tokens = 100;
+
 // A text cut to at most this many characters, with a line saying how much was left out.
 function cut_to(text: string, most: number): string {
   if (text.length <= most) return text;
@@ -106,7 +109,7 @@ function cut_to(text: string, most: number): string {
 
 // A step's text with each reference named instead of filled in, and the values it named, from `from` too, fenced below
 // it as other apps' text, each cut to its share of the call's budget; the user's own words go in as they are.
-export function rendered(text: string, refs: readonly string[], values: ReadonlyMap<string, unknown>, user_message: string, item?: unknown, cuts?: string[]): string {
+export function rendered(text: string, refs: readonly string[], values: ReadonlyMap<string, unknown>, user_message: string, item?: unknown, cuts?: string[], budget = value_budget_tokens): string {
   const named: string[] = [];
   const body = text.replace(/\{\{\s*([^{}]*?)\s*\}\}/g, (_whole, ref: string) => {
     if (ref === "request") return user_message;
@@ -115,10 +118,10 @@ export function rendered(text: string, refs: readonly string[], values: Readonly
   });
   for (const ref of refs) if (ref !== "request" && !named.includes(ref)) named.push(ref);
   if (named.length === 0) return body;
-  const share = Math.max(200, Math.floor((value_budget_tokens * default_chars_per_token) / named.length));
+  const share = Math.max(80, Math.floor((budget * default_chars_per_token) / named.length));
   const lines = named.map((ref) => {
     const whole = value_text(resolve(ref, values, user_message, item));
-    if (count_tokens(whole) * named.length > value_budget_tokens && whole.length > share) cuts?.push(ref);
+    if (count_tokens(whole) * named.length > budget && whole.length > share) cuts?.push(ref);
     return `${ref}: ${cut_to(whole, share)}`;
   });
   return `${body}\n\n${prompts.plan_run.values_heading}\n${untrusted_block(lines.join("\n"))}`;
@@ -322,7 +325,12 @@ class PlanRun {
   // the brief alone, its answer read as the step's shape, or read out of the answer by a fresh call when it is not.
   async *agent(step: PlanStep, values: Map<string, unknown>, id: string, item?: unknown): AsyncGenerator<EngineEvent, StepResult> {
     const name = this.asks.get(step.agent ?? "")!;
-    const brief = `${rendered(step.text, step.from, values, this.host.user_message, item, this.cuts)}\n\n${fill(prompts.plan_run.give_line, { example: JSON.stringify(shape_example(step.gives!)) })}`;
+    const give_line = fill(prompts.plan_run.give_line, { example: JSON.stringify(shape_example(step.gives!)) });
+    const context = this.inner.context_tokens?.();
+    const fixed = context ? (this.request.tools.fixed_chars?.(name, context) ?? 0) : 0;
+    const budget = this.budget_for(fixed, `${step.text}\n\n${give_line}`);
+    if (budget === null) return this.too_large(fixed, `${step.text}\n\n${give_line}`);
+    const brief = `${rendered(step.text, step.from, values, this.host.user_message, item, this.cuts, budget)}\n\n${give_line}`;
     yield* this.cut_notices();
     yield { type: "tool_call", id, name, arguments: { request: brief } };
     const outcome = await this.request.tools.call(name, { request: brief, plan_step: true }, id);
@@ -347,12 +355,29 @@ class PlanRun {
     return Math.max(1, this.inner.concurrent_calls?.() ?? 1);
   }
 
+  // The tokens a call has for its values once its fixed part (instructions and tools) and its own words are counted,
+  // at most value_budget_tokens; the full budget when the engine names no context size; null when too little is left.
+  budget_for(fixed_chars: number, own: string): number | null {
+    const context = this.inner.context_tokens?.();
+    if (!context) return value_budget_tokens;
+    const left = context - reply_floor - Math.ceil((fixed_chars + own.length) / default_chars_per_token);
+    return left < least_value_tokens ? null : Math.min(value_budget_tokens, left);
+  }
+
+  too_large(fixed_chars: number, own: string): StepResult {
+    const needs = reply_floor + least_value_tokens + Math.ceil((fixed_chars + own.length) / default_chars_per_token);
+    return { ok: false, why: fill(prompts.plan_run.failed_size, { needs, context: this.inner.context_tokens?.() ?? 0 }) };
+  }
+
   // One run of a step, on the item when it goes through a list, giving its output.
   async *one(step: PlanStep, values: Map<string, unknown>, id: string, item?: unknown): AsyncGenerator<EngineEvent, StepResult> {
     if (this.signal.aborted) return { ok: false, why: "stopped" };
     if (step.kind === "agent") return yield* this.agent(step, values, id, item);
     if (step.kind === "think") {
-      const prompt = rendered(step.text, step.from, values, this.host.user_message, item, this.cuts);
+      const fixed = prompts.plan_run.think_instructions.length + JSON.stringify(shape_schema(step.gives!)).length;
+      const budget = this.budget_for(fixed, step.text);
+      if (budget === null) return this.too_large(fixed, step.text);
+      const prompt = rendered(step.text, step.from, values, this.host.user_message, item, this.cuts, budget);
       yield* this.cut_notices();
       const value = yield* this.give(id, prompt, step.gives!);
       return value === null ? { ok: false, why: prompts.plan_run.failed_think } : { ok: true, value };
@@ -409,7 +434,10 @@ class PlanRun {
   // The answer to the user from a fresh call: the user's message, what each step came to and the values it reads.
   async *answer(plan: Plan, instruction: string, from: readonly string[], values: Map<string, unknown>): AsyncGenerator<EngineEvent, void> {
     const reads = from.length > 0 ? from : plan.steps.filter((step) => step.output !== null && values.has(step.id)).map((step) => step.id);
-    const prompt = rendered(fill(prompts.plan_run.answer_prompt, { request: this.host.user_message, steps: this.status_lines(plan), instruction }), reads, values, this.host.user_message, undefined, this.cuts);
+    const own = fill(prompts.plan_run.answer_prompt, { request: this.host.user_message, steps: this.status_lines(plan), instruction });
+    // The answer is always written: with no room left for values, it is told what each step came to and nothing more.
+    const budget = this.budget_for(this.host.answer_instructions.length, own);
+    const prompt = budget === null ? own : rendered(own, reads, values, this.host.user_message, undefined, this.cuts, budget);
     yield* this.cut_notices();
     const tools: EngineTools = { definitions: [], call: async () => ({ result: "", is_error: true }) };
     for await (const event of this.inner.run({ instructions: this.host.answer_instructions, conversation: [{ role: "user", text: prompt }], tools }, this.signal)) {
@@ -589,6 +617,7 @@ export function plan_engine(inner: Engine, host: PlanHost): Engine {
     ...(inner.is_local ? { is_local: () => inner.is_local!() } : {}),
     ...(inner.history_room ? { history_room: (request: EngineRequest) => inner.history_room!(request) } : {}),
     ...(inner.concurrent_calls ? { concurrent_calls: () => inner.concurrent_calls!() } : {}),
+    ...(inner.context_tokens ? { context_tokens: () => inner.context_tokens!() } : {}),
     run: (request, signal) => run_planned(inner, host, request, signal),
   };
 }

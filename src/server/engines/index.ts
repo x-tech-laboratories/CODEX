@@ -99,6 +99,7 @@ export function direct_engine(
     is_local: () => is_local(settings()),
     // A hosted engine takes several calls at once; a model on this computer or the user's network takes one.
     concurrent_calls: () => (is_local(settings()) ? 1 : hosted_concurrent_calls),
+    context_tokens: () => Number(settings().context_size) || direct_defaults.context_size,
     ...(list ? { list_models: (signal: AbortSignal) => listed_models(plugin_id, settings(), list, read, signal) } : {}),
     history_room: (request) => history_room(request, options_of(settings())),
     async *run(request: EngineRequest, signal: AbortSignal): AsyncGenerator<EngineEvent> {

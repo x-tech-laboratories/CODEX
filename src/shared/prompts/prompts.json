@@ -338,7 +338,8 @@
     "failed_answer": "the specialist's answer did not hold the values asked for",
     "failed_think": "no value came back in the shape asked for",
     "failed_deep": "the plan went deeper than {most} plans",
-    "cut": "The values of {refs} were longer than one call holds, so their ends were left out of what a step was given."
+    "cut": "The values of {refs} were longer than one call holds, so their ends were left out of what a step was given.",
+    "failed_size": "its call would need about {needs} tokens, more than the model's {context}; split it into smaller steps"
   },
   "guidance": {
     "linking_whole": "The user's guidance on how information should be linked together and used, which holds over your own judgement:\n{guidance}",

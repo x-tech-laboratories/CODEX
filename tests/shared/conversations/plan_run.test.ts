@@ -82,8 +82,8 @@ function scripted(fixture: Fixture, script: Script): Record<Role, EngineRequest[
   return seen;
 }
 
-function plan_first(concurrent_calls?: number): Fixture {
-  return start_fixture({ plan_first: true, ...(concurrent_calls ? { concurrent_calls } : {}) });
+function plan_first(concurrent_calls?: number, context_tokens?: number): Fixture {
+  return start_fixture({ plan_first: true, ...(concurrent_calls ? { concurrent_calls } : {}), ...(context_tokens ? { context_tokens } : {}) });
 }
 
 async function send(fixture: Fixture, text: string, conversation_id?: string): Promise<string> {
@@ -347,6 +347,32 @@ describe("what a call is given and what runs at once", () => {
     expect(prompt).toContain("more characters left out to fit");
     expect(prompt.length).toBeLessThan(value_budget_tokens * 4);
     expect(reply_of(fixture, conversation_id).notices.some((notice) => notice.includes("found.names") && notice.includes("longer than one call holds"))).toBe(true);
+  });
+
+  it("refuses a step whose specialist's instructions and tools leave no room in the model's context, saying how much it needs", async () => {
+    const fixture = plan_first(undefined, 900);
+    const seen = scripted(fixture, { plans: [{ steps: [list_contexts, { id: "reply", answer: "Say what was found." }] }] });
+    const conversation_id = await send(fixture, "Which contexts?");
+
+    expect(seen.specialist).toHaveLength(0);
+    expect(seen.answer[0]!.conversation[0]!.text).toMatch(/- found \(agent contexts\): failed: its call would need about \d+ tokens, more than the model's 900/);
+    expect(fixture.calls.get_conversation(conversation_id).task_list[0]!.status).toBe("failed");
+  });
+
+  it("gives a step's values only the room its context leaves once the fixed part is counted", async () => {
+    const sizes: number[] = [];
+    for (const context of [100_000, 1_300]) {
+      const fixture = plan_first(undefined, context);
+      const seen = scripted(fixture, {
+        plans: [{ steps: [{ id: "q", ask_user: "Paste the list." }, { id: "judge", think: "Pick one.", from: ["q.answer"], gives: { which: "text" } }, { id: "reply", answer: "Say which." }] }],
+        give: () => ({ which: "z" }),
+      });
+      const conversation_id = await send(fixture, "Pick one from a list I will paste.");
+      await send(fixture, "z".repeat(value_budget_tokens * 4), conversation_id);
+      sizes.push(seen.give[0]!.conversation[0]!.text.length);
+    }
+
+    expect(sizes[1]!).toBeLessThan(sizes[0]! / 2);
   });
 
   it("leaves values that fit as they are, and gives each of several their share", () => {

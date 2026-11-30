@@ -23,7 +23,7 @@ import type { Boundary } from "./replay.ts";
 import { guidance_part, specialist_groups, type CollectorSource } from "./specialist_groups.ts";
 import { shortened_guidance, type SpecialistHost } from "./specialists.ts";
 import { type KeptResults } from "./results.ts";
-import { call_from_engine, start_tool_run } from "./tool_calls.ts";
+import { ask_fixed_chars, call_from_engine, start_tool_run } from "./tool_calls.ts";
 import { clipped, offer_tools } from "./tool_offer.ts";
 import { fill, prompts } from "../prompts/prompts.ts";
 
@@ -112,6 +112,7 @@ export function engine_tools(context: ToolContext): EngineTools {
     ...(offer.core ? { core: offer.core } : {}),
     ...(offer.specialists ? { specialists: offer.specialists } : {}),
     call: (name, given, engine_call_id) => call_from_engine(state, name, given, engine_call_id),
+    ...(offer.specialists ? { fixed_chars: (name: string, context_size: number) => ask_fixed_chars(state, name, context_size) } : {}),
   };
 }
 
