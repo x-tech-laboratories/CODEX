@@ -2,7 +2,7 @@
 // holds, and the rules. What other apps wrote, such as item titles and snippets, goes inside the untrusted fence, and a
 // hosted engine is told only how many items it was not sent from sources not marked for one. The context's other
 // conversations are CODEX's own and are named by their titles alone. Each listing is capped, so a full context cannot
-// crowd a small model's context.
+// crowd a small model's window.
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 

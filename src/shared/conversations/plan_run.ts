@@ -1,7 +1,7 @@
 // A plan-first run: the engine plans the user's message with set_plan, the plan is checked, and its steps then run one
-// by one, each model call with fresh context: a specialist gets its brief alone, a think step only the values it reads,
+// by one, each model call with a fresh window: a specialist gets its brief alone, a think step only the values it reads,
 // the answer only the user's message and what the steps found. Values pass between steps through the harness, never
-// through a model's context, and text from other apps reaches a call only inside the untrusted fence. Wrapped around
+// through a model's window, and text from other apps reaches a call only inside the untrusted fence. Wrapped around
 // the engine the settings name, so every call still goes through the run's tools and the action policy, and the run
 // records and streams it as it does any engine's (doc 2, "How does it plan a job?").
 
@@ -332,8 +332,8 @@ class PlanRun {
   async *agent(step: PlanStep, values: Map<string, unknown>, id: string, item?: unknown): AsyncGenerator<EngineEvent, StepResult> {
     const name = this.asks.get(step.agent ?? "")!;
     const give_line = fill(prompts.plan_run.give_line, { example: JSON.stringify(shape_example(step.gives!)) });
-    const context = this.inner.context_tokens?.();
-    const fixed = context ? (this.request.tools.fixed_chars?.(name, context) ?? 0) : 0;
+    const tokens = this.inner.window_tokens?.();
+    const fixed = tokens ? (this.request.tools.fixed_chars?.(name, tokens) ?? 0) : 0;
     const budget = this.budget_for(fixed, `${step.text}\n\n${give_line}`);
     if (budget === null) return this.too_large(fixed, `${step.text}\n\n${give_line}`);
     const brief = `${rendered(step.text, step.from, values, this.host.user_message, item, this.cuts, budget)}\n\n${give_line}`;
@@ -362,17 +362,17 @@ class PlanRun {
   }
 
   // The tokens a call has for its values once its fixed part (instructions and tools) and its own words are counted,
-  // at most value_budget_tokens; the full budget when the engine names no context size; null when too little is left.
+  // at most value_budget_tokens; the full budget when the engine names no window size; null when too little is left.
   budget_for(fixed_chars: number, own: string): number | null {
-    const context = this.inner.context_tokens?.();
-    if (!context) return value_budget_tokens;
-    const left = context - reply_floor - Math.ceil((fixed_chars + own.length) / default_chars_per_token);
+    const tokens = this.inner.window_tokens?.();
+    if (!tokens) return value_budget_tokens;
+    const left = tokens - reply_floor - Math.ceil((fixed_chars + own.length) / default_chars_per_token);
     return left < least_value_tokens ? null : Math.min(value_budget_tokens, left);
   }
 
   too_large(fixed_chars: number, own: string): StepResult {
     const needs = reply_floor + least_value_tokens + Math.ceil((fixed_chars + own.length) / default_chars_per_token);
-    return { ok: false, why: fill(prompts.plan_run.failed_size, { needs, context: this.inner.context_tokens?.() ?? 0 }) };
+    return { ok: false, why: fill(prompts.plan_run.failed_size, { needs, window: this.inner.window_tokens?.() ?? 0 }) };
   }
 
   // One run of a step, on the item when it goes through a list, giving its output.
@@ -661,7 +661,7 @@ export function plan_engine(inner: Engine, host: PlanHost): Engine {
     ...(inner.is_local ? { is_local: () => inner.is_local!() } : {}),
     ...(inner.history_room ? { history_room: (request: EngineRequest) => inner.history_room!(request) } : {}),
     ...(inner.concurrent_calls ? { concurrent_calls: () => inner.concurrent_calls!() } : {}),
-    ...(inner.context_tokens ? { context_tokens: () => inner.context_tokens!() } : {}),
+    ...(inner.window_tokens ? { window_tokens: () => inner.window_tokens!() } : {}),
     run: (request, signal) => run_planned(inner, host, request, signal),
   };
 }

@@ -61,7 +61,7 @@ async function collect(events: AsyncIterable<EngineEvent>): Promise<EngineEvent[
   return all;
 }
 
-const options = { context_size: 8192, max_tokens: 1024, max_rounds: 4 };
+const options = { window_size: 8192, max_tokens: 1024, max_rounds: 4 };
 
 // ── Running ──────────────────────────────────────────────────────────────────
 
@@ -225,12 +225,12 @@ describe("the direct loop with a small model", () => {
       { role: "user" as const, text: "And now?" },
     ];
 
-    const events = await collect(run_direct(model, { ...request(), conversation }, new AbortController().signal, { ...options, context_size: 4096, max_tokens: 512 }));
+    const events = await collect(run_direct(model, { ...request(), conversation }, new AbortController().signal, { ...options, window_size: 4096, max_tokens: 512 }));
 
     const sent = model.requests[0]!.messages;
     expect(sent[0]).toEqual({ role: "system", content: `You are CODEX.\n\n${left_out_note}` });
     expect(sent.slice(1).map((message) => message.content.slice(0, 8))).toEqual(["an old q", "an old a", "an old q", "an old a", "a middle", "a middle", "And now?"]);
-    expect(events).toContainEqual({ type: "notice", text: "The 4 oldest messages were left out of what the model read, to fit its context." });
+    expect(events).toContainEqual({ type: "notice", text: "The 4 oldest messages were left out of what the model read, to fit its window." });
     expect(events.at(-1)).toEqual({ type: "done", text: "Sure." });
   });
 
@@ -239,16 +239,16 @@ describe("the direct loop with a small model", () => {
     const long = `START ${"x".repeat(45_000)} END`;
     const conversation = [{ role: "user" as const, text: "earlier" }, { role: "assistant" as const, text: "noted" }, { role: "user" as const, text: long }];
 
-    const events = await collect(run_direct(model, { ...request(), conversation }, new AbortController().signal, { ...options, context_size: 8192, max_tokens: 1024 }));
+    const events = await collect(run_direct(model, { ...request(), conversation }, new AbortController().signal, { ...options, window_size: 8192, max_tokens: 1024 }));
 
     const sent = model.requests[0]!.messages.at(-1)!.content;
     expect(sent.startsWith("START ")).toBe(true);
     expect(sent.endsWith(" END")).toBe(true);
-    expect(sent).toMatch(/\[… [\d,]+ characters left out here: the message was too long for this model's context …\]/);
+    expect(sent).toMatch(/\[… [\d,]+ characters left out here: the message was too long for this model's window …\]/);
     expect(sent.length).toBeLessThan(long.length / 2);
     expect(conversation[2]!.text).toBe(long);
     const notice = events.find((event) => event.type === "notice" && event.text.startsWith("Your message"));
-    expect(notice).toMatchObject({ text: expect.stringMatching(/^Your message was too long for this model's context, so [\d,]+ of its 45,010 characters, from the middle, were left out of what the model read\. Your message is kept whole\.$/) });
+    expect(notice).toMatchObject({ text: expect.stringMatching(/^Your message was too long for this model's window, so [\d,]+ of its 45,010 characters, from the middle, were left out of what the model read\. Your message is kept whole\.$/) });
     expect(model.requests[0]!.max_tokens).toBeGreaterThanOrEqual(512);
   });
 
@@ -256,25 +256,25 @@ describe("the direct loop with a small model", () => {
     const model = new ScriptedModel([answer("Never.")]);
     const big: EngineTools = { ...tools(), definitions: [{ name: "big", description: "d".repeat(12_000), parameters: { type: "object", properties: {} } }] };
 
-    const events = await collect(run_direct(model, request(big), new AbortController().signal, { ...options, context_size: 4096 }));
+    const events = await collect(run_direct(model, request(big), new AbortController().signal, { ...options, window_size: 4096 }));
 
     expect(model.requests).toEqual([]);
     expect(events).toEqual([
       {
         type: "error",
-        message: expect.stringMatching(/^This conversation does not fit the model's context of 4,096 tokens: CODEX's instructions and tools take about [\d,]+ of them, and a reply needs at least 512\. Raise the engine's context size under Settings → Assistant → Engine \(and on the model's server\), or start a new conversation\.$/),
+        message: expect.stringMatching(/^This conversation does not fit the model's window of 4,096 tokens: CODEX's instructions and tools take about [\d,]+ of them, and a reply needs at least 512\. Raise the engine's window size under Settings → Assistant → Engine \(and on the model's server\), or start a new conversation\.$/),
       },
     ]);
   });
 
   it("asks for the reply that fits: the most wanted, less what the request leaves", async () => {
     const roomy = new ScriptedModel([answer("Hi.")]);
-    await collect(run_direct(roomy, request(), new AbortController().signal, { ...options, context_size: 200_000, max_tokens: 4096 }));
+    await collect(run_direct(roomy, request(), new AbortController().signal, { ...options, window_size: 200_000, max_tokens: 4096 }));
     expect(roomy.requests[0]!.max_tokens).toBe(4096);
 
     const tight = new ScriptedModel([answer("Hi.")]);
     const conversation = [{ role: "user" as const, text: "y".repeat(6000) }];
-    await collect(run_direct(tight, { ...request(), conversation }, new AbortController().signal, { ...options, context_size: 4096, max_tokens: 4096 }));
+    await collect(run_direct(tight, { ...request(), conversation }, new AbortController().signal, { ...options, window_size: 4096, max_tokens: 4096 }));
     expect(tight.requests[0]!.max_tokens).toBeLessThan(4096);
     expect(tight.requests[0]!.max_tokens).toBeGreaterThanOrEqual(512);
   });
@@ -282,7 +282,7 @@ describe("the direct loop with a small model", () => {
   it("fails a reply cut off at its limit in plain words, keeping what it wrote, and one that only thought", async () => {
     const cut = await collect(run_direct(new ScriptedModel([{ content: "Half", tool_calls: [], finish_reason: "length" }]), request(), new AbortController().signal, options));
     expect(cut.filter((event) => event.type === "text").map((event) => (event as { text: string }).text).join("")).toBe("Half");
-    expect(cut.at(-1)).toEqual({ type: "error", message: expect.stringMatching(/^The reply was cut off at its limit of [\d,]+ tokens\. Ask for a shorter answer, or raise the engine's context size to leave more room for replies\.$/) });
+    expect(cut.at(-1)).toEqual({ type: "error", message: expect.stringMatching(/^The reply was cut off at its limit of [\d,]+ tokens\. Ask for a shorter answer, or raise the engine's window size to leave more room for replies\.$/) });
 
     const thought = await collect(run_direct(new ThinkingModel([{ content: "", tool_calls: [], finish_reason: "length" }]), request(), new AbortController().signal, options));
     expect(thought.at(-1)).toEqual({ type: "error", message: expect.stringMatching(/^The model spent its whole reply allowance of [\d,]+ tokens thinking, and wrote no answer\./) });
@@ -386,7 +386,7 @@ describe("a request with a summary and a volatile part", () => {
 
   it("gives the history the room the context leaves after the instructions, the tools, the volatile part and a reply", () => {
     forget_calibrations();
-    const options = { context_size: 8192, max_tokens: 2048, max_rounds: 5 };
+    const options = { window_size: 8192, max_tokens: 2048, max_rounds: 5 };
     const bare = history_room({ instructions: "", tools: no_tools }, options);
     // 8,192 tokens less a margin of 410 and a reserve of 2,048, at the cautious 2.5 characters a token.
     expect(bare).toBe(Math.floor((8192 - 410 - 2048 - Math.ceil(16 / default_chars_per_token)) * default_chars_per_token));

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 
 import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
-import { longest_entry_body, longest_entry_title, memory_type } from "../../../src/shared/entries/model.ts";
+import { longest_entry_body, longest_entry_title, note_type } from "../../../src/shared/entries/model.ts";
 import { checked_attributes, entry_type, register_entry_type } from "../../../src/shared/entries/types.ts";
 import { ensure_fixed_entry } from "../../../src/shared/entries/writing.ts";
 import { brings_outside_content, level_of, leveled_calls, offered_api, split_key } from "../../../src/shared/policy/policy.ts";
@@ -48,10 +48,10 @@ async function by_engine(fixture: Fixture, steps: { name: string; arguments: Rec
 }
 
 describe("the type registry", () => {
-  it("lists memory and a registered type with the shape of their attributes, refusing unknown types and bad attributes", () => {
+  it("lists note and a registered type with the shape of their attributes, refusing unknown types and bad attributes", () => {
     const fixture = start_fixture();
     const types = fixture.calls.list_entry_types();
-    expect(types.map((type) => type.name)).toEqual(expect.arrayContaining([memory_type, "test_place"]));
+    expect(types.map((type) => type.name)).toEqual(expect.arrayContaining([note_type, "test_place"]));
     expect(types.find((type) => type.name === "test_place")!.attributes).toMatchObject({ type: "object", properties: { city: { type: "string" } }, required: ["city"] });
 
     const place = fixture.calls.add_entry("test_place", "Office", "Where the user works.", { city: "Oslo", floors: 3 });
@@ -59,7 +59,7 @@ describe("the type registry", () => {
     expect(() => fixture.calls.add_entry("planet", "Mars")).toThrow('There is no entry type "planet"; the types are');
     expect(() => fixture.calls.add_entry("test_place", "Home")).toThrow("The attributes do not fit a test_place entry: city:");
     expect(() => fixture.calls.add_entry("test_place", "Home", "", { city: "Oslo", colour: "red" })).toThrow("The attributes do not fit a test_place entry");
-    expect(() => fixture.calls.add_entry(memory_type, "Plants", "", { anything: 1 })).toThrow("The attributes do not fit a memory entry");
+    expect(() => fixture.calls.add_entry(note_type, "Plants", "", { anything: 1 })).toThrow("The attributes do not fit a note entry");
     expect(() => fixture.calls.change_entry(place, { attributes: { city: "" } })).toThrow("The attributes do not fit a test_place entry: city:");
     // Attributes change key by key, a key given as null removed.
     fixture.calls.change_entry(place, { attributes: { city: "Bergen" } });
@@ -70,23 +70,23 @@ describe("the type registry", () => {
     expect(() => fixture.calls.change_entry(place, { attributes: [] as never })).toThrow("Give the attributes as an object");
 
     expect(() => register_entry_type({ name: "Bad Name", description: "", attributes: z.strictObject({}) })).toThrow("lower-case words joined by underscores");
-    expect(checked_attributes(entry_type(memory_type), undefined)).toEqual({});
+    expect(checked_attributes(entry_type(note_type), undefined)).toEqual({});
   });
 });
 
 describe("entries the user writes", () => {
   it("are accepted at once, capped in title and body, changed, retired, restored and removed", () => {
     const fixture = start_fixture();
-    const id = fixture.calls.add_entry(memory_type, "  Apartment   cleaning ", "The user tidies daily.");
+    const id = fixture.calls.add_entry(note_type, "  Apartment   cleaning ", "The user tidies daily.");
     expect(fixture.calls.get_entry(id).entry).toMatchObject({ title: "Apartment cleaning", body: "The user tidies daily.", status: "accepted", made_by: "user", sources: [], retired_at: "", is_fixed: false });
-    expect(() => fixture.calls.add_entry(memory_type, "apartment cleaning")).toThrow(`There is already a memory entry titled “Apartment cleaning” (${id})`);
-    expect(() => fixture.calls.add_entry(memory_type, " ")).toThrow("Give the entry a title.");
+    expect(() => fixture.calls.add_entry(note_type, "apartment cleaning")).toThrow(`There is already a note entry titled “Apartment cleaning” (${id})`);
+    expect(() => fixture.calls.add_entry(note_type, " ")).toThrow("Give the entry a title.");
 
-    expect(fixture.calls.add_entry(memory_type, "Full", "x".repeat(longest_entry_body))).toBeTruthy();
-    expect(() => fixture.calls.add_entry(memory_type, "Too long", "x".repeat(longest_entry_body + 1))).toThrow(`An entry's body is at most ${longest_entry_body} characters; this one is ${longest_entry_body + 1}.`);
-    expect(() => fixture.calls.add_entry(memory_type, "y".repeat(longest_entry_title + 1))).toThrow(`An entry's title is at most ${longest_entry_title} characters`);
+    expect(fixture.calls.add_entry(note_type, "Full", "x".repeat(longest_entry_body))).toBeTruthy();
+    expect(() => fixture.calls.add_entry(note_type, "Too long", "x".repeat(longest_entry_body + 1))).toThrow(`An entry's body is at most ${longest_entry_body} characters; this one is ${longest_entry_body + 1}.`);
+    expect(() => fixture.calls.add_entry(note_type, "y".repeat(longest_entry_title + 1))).toThrow(`An entry's title is at most ${longest_entry_title} characters`);
     expect(() => fixture.calls.change_entry(id, { body: "x".repeat(longest_entry_body + 1) })).toThrow("An entry's body is at most");
-    expect(() => fixture.calls.change_entry(id, { title: "Full" })).toThrow("There is already a memory entry titled “Full”");
+    expect(() => fixture.calls.change_entry(id, { title: "Full" })).toThrow("There is already a note entry titled “Full”");
 
     fixture.calls.change_entry(id, { title: "Tidying", body: "Daily at 08:00." });
     fixture.calls.change_entry(id, {});
@@ -94,8 +94,8 @@ describe("entries the user writes", () => {
 
     fixture.calls.retire_entry(id);
     expect(() => fixture.calls.retire_entry(id)).toThrow("already retired");
-    expect(fixture.calls.list_entries({ type: memory_type }).map((entry) => entry.title)).toEqual(["Full"]);
-    expect(fixture.calls.list_entries({ type: memory_type, include_retired: true }).map((entry) => entry.title).sort()).toEqual(["Full", "Tidying"]);
+    expect(fixture.calls.list_entries({ type: note_type }).map((entry) => entry.title)).toEqual(["Full"]);
+    expect(fixture.calls.list_entries({ type: note_type, include_retired: true }).map((entry) => entry.title).sort()).toEqual(["Full", "Tidying"]);
     expect(fixture.calls.search_entries("08:00")).toEqual([]);
     fixture.calls.restore_entry(id);
     expect(() => fixture.calls.restore_entry(id)).toThrow("not retired");
@@ -111,8 +111,8 @@ describe("entries the user writes", () => {
 
   it("keep an entry CODEX made under a fixed id once, which cannot be removed", () => {
     const fixture = start_fixture();
-    ensure_fixed_entry(fixture.database, { id: "user", type: memory_type, title: "The user" });
-    ensure_fixed_entry(fixture.database, { id: "user", type: memory_type, title: "Someone else" });
+    ensure_fixed_entry(fixture.database, { id: "user", type: note_type, title: "The user" });
+    ensure_fixed_entry(fixture.database, { id: "user", type: note_type, title: "Someone else" });
     expect(fixture.calls.get_entry("user").entry).toMatchObject({ id: "user", title: "The user", status: "accepted", made_by: "rule", rule: "fixed", is_fixed: true });
     expect(() => fixture.calls.remove_entry("user")).toThrow("is one CODEX keeps, so it cannot be removed");
     expect(fixture.calls.reject_entry_proposals(["user"])).toEqual({ accepted: 0, rejected: 0, skipped: ["user"] });
@@ -123,10 +123,10 @@ describe("who decides", () => {
   it("a program only proposes, given back while it waits and refused once rejected, and changes only what it proposed", () => {
     const fixture = start_fixture();
     const program = program_of(fixture);
-    const mine = fixture.calls.add_entry(memory_type, "Garden");
-    const proposed = program.add_entry(memory_type, "Seeds", "Ordered in spring.");
+    const mine = fixture.calls.add_entry(note_type, "Garden");
+    const proposed = program.add_entry(note_type, "Seeds", "Ordered in spring.");
     expect(fixture.calls.get_entry(proposed).entry).toMatchObject({ status: "proposed", made_by: "program" });
-    expect(program.add_entry(memory_type, "seeds")).toBe(proposed);
+    expect(program.add_entry(note_type, "seeds")).toBe(proposed);
     program.change_entry(proposed, { body: "Ordered each spring." });
     const reference = program.add_entry_reference(proposed, "x-tasks:t1", "the order");
     program.remove_entry_reference(reference);
@@ -139,34 +139,34 @@ describe("who decides", () => {
     expect(waiting.entries.map((entry) => entry.id)).toEqual([proposed]);
     expect(fixture.calls.reject_entry_proposals([proposed, mine, "nothing"])).toEqual({ accepted: 0, rejected: 1, skipped: [mine, "nothing"] });
     // A rejected proposal stays, kept out of lists, and is never proposed again.
-    expect(fixture.calls.list_entries({ type: memory_type }).map((entry) => entry.id)).toEqual([mine]);
+    expect(fixture.calls.list_entries({ type: note_type }).map((entry) => entry.id)).toEqual([mine]);
     expect(fixture.calls.list_entries({ status: "rejected" }).map((entry) => entry.id)).toEqual([proposed]);
-    expect(() => program.add_entry(memory_type, "Seeds")).toThrow("The user rejected the memory entry “Seeds” before");
+    expect(() => program.add_entry(note_type, "Seeds")).toThrow("The user rejected the note entry “Seeds” before");
     expect(() => fixture.calls.change_entry(proposed, { body: "x" })).toThrow("was rejected");
     expect(() => fixture.calls.reject_entry_proposals([])).toThrow("Pick at least one proposal.");
 
     // The user writing it at the page makes the rejected one theirs.
-    expect(fixture.calls.add_entry(memory_type, "Seeds", "Mine now.")).toBe(proposed);
+    expect(fixture.calls.add_entry(note_type, "Seeds", "Mine now.")).toBe(proposed);
     expect(fixture.calls.get_entry(proposed).entry).toMatchObject({ status: "accepted", body: "Mine now." });
   });
 
   it("an engine's change runs under the action policy as the engine's, carrying what its run had read", async () => {
     const fixture = start_fixture();
-    fixture.calls.set_action_level("add_entry:memory", "auto");
+    fixture.calls.set_action_level("add_entry:note", "auto");
     fixture.calls.set_source_mark("codex.links", "trusted", true);
     const garden = fixture.calls.add_context("Garden");
     const shop = fixture.calls.add_item([garden], "links", { source_id: "https://example.org/seeds", kind: "link", title: "Seed shop", uri: "https://example.org/seeds" });
     await by_engine(fixture, [
       { name: "get_item", arguments: { id: shop } },
-      { name: "add_entry", arguments: { type: memory_type, title: "Seed orders", body: "Seeds come from the seed shop." } },
+      { name: "add_entry", arguments: { type: note_type, title: "Seed orders", body: "Seeds come from the seed shop." } },
     ]);
-    const [entry] = fixture.calls.list_entries({ type: memory_type });
+    const [entry] = fixture.calls.list_entries({ type: note_type });
     expect(entry).toMatchObject({ title: "Seed orders", status: "accepted", made_by: "engine", engine: "fake", model: "fake-model", sources: ["links"] });
 
     // A hosted engine is not sent an entry carrying a source not marked for one; the user's own carries none.
-    const own = fixture.calls.add_entry(memory_type, "Watering");
+    const own = fixture.calls.add_entry(note_type, "Watering");
     const screen = await open_screen(fixture.database, true);
-    const screened = screen_result(fixture.database, screen, "list_entries", [], fixture.calls.list_entries({ type: memory_type }));
+    const screened = screen_result(fixture.database, screen, "list_entries", [], fixture.calls.list_entries({ type: note_type }));
     expect((screened.value as { id: string }[]).map((each) => each.id)).toEqual([own]);
     expect(screened.withheld.get("links")).toBe(1);
     const one = screen_result(fixture.database, screen, "get_entry", [entry!.id], fixture.calls.get_entry(entry!.id));
@@ -179,8 +179,8 @@ describe("links", () => {
   it("join two entries, close rather than go, and a program's are proposed and decided by the user", () => {
     const fixture = start_fixture();
     const program = program_of(fixture);
-    const home = fixture.calls.add_entry(memory_type, "Home");
-    const cleaning = fixture.calls.add_entry(memory_type, "Apartment cleaning");
+    const home = fixture.calls.add_entry(note_type, "Home");
+    const cleaning = fixture.calls.add_entry(note_type, "Apartment cleaning");
     const link = fixture.calls.link_entries(cleaning, home, "part_of", " daily ", "2026-11-01");
     expect(() => fixture.calls.link_entries(cleaning, home, "part_of")).toThrow("already linked that way");
     expect(() => fixture.calls.link_entries(home, home, "related_to")).toThrow("two different entries");
@@ -201,7 +201,7 @@ describe("links", () => {
     // A closed link is what was once so, and a new one may open in its place.
     expect(fixture.calls.link_entries(cleaning, home, "part_of")).not.toBe(link);
 
-    const shed = program.add_entry(memory_type, "Shed");
+    const shed = program.add_entry(note_type, "Shed");
     const proposed = program.link_entries(shed, home, "part_of");
     expect(program.link_entries(shed, home, "part_of")).toBe(proposed);
     expect(() => program.unlink_entries(related)).toThrow("A program only proposes");
@@ -212,12 +212,12 @@ describe("links", () => {
     expect(fixture.calls.get_entry(shed).entry.status).toBe("accepted");
 
     // Rejecting an entry rejects the links proposed to it, and a rejected link is not proposed again.
-    const barn = program.add_entry(memory_type, "Barn");
+    const barn = program.add_entry(note_type, "Barn");
     const to_barn = program.link_entries(barn, home, "related_to");
     expect(fixture.calls.reject_entry_proposals([barn])).toEqual({ accepted: 0, rejected: 2, skipped: [] });
     expect(fixture.calls.get_entry(home).links.find((each) => each.id === to_barn)!.status).toBe("rejected");
     expect(() => fixture.calls.link_entries(barn, home, "about")).toThrow("was rejected");
-    const shed_home = program.add_entry(memory_type, "Loft");
+    const shed_home = program.add_entry(note_type, "Loft");
     const loft_link = program.link_entries(shed_home, home, "about");
     fixture.calls.reject_entry_proposals([loft_link]);
     expect(() => program.link_entries(shed_home, home, "about")).toThrow("rejected this link before");
@@ -230,7 +230,7 @@ describe("links", () => {
 describe("references", () => {
   it("point an entry at items by id with a few words, whether or not the item is kept, changed by adding again", () => {
     const fixture = start_fixture();
-    const id = fixture.calls.add_entry(memory_type, "Apartment cleaning");
+    const id = fixture.calls.add_entry(note_type, "Apartment cleaning");
     const task = fixture.calls.add_entry_reference(id, "x-tasks:t1", "the daily task");
     expect(fixture.calls.add_entry_reference(id, "x-tasks:t1", "the task and its subtasks")).toBe(task);
     const note = fixture.calls.add_entry_reference(id, "trilium:n1");
@@ -250,13 +250,13 @@ describe("references", () => {
 describe("History", () => {
   it("keeps an entry with its links and references, so a removed one comes back with them", () => {
     const fixture = start_fixture();
-    const home = fixture.calls.add_entry(memory_type, "Home");
-    const cleaning = fixture.calls.add_entry(memory_type, "Apartment cleaning");
+    const home = fixture.calls.add_entry(note_type, "Home");
+    const cleaning = fixture.calls.add_entry(note_type, "Apartment cleaning");
     fixture.calls.link_entries(cleaning, home, "part_of");
     fixture.calls.add_entry_reference(cleaning, "x-tasks:t1", "the task");
     fixture.calls.change_entry(cleaning, { body: "Daily." });
     const versions = fixture.calls.list_item_history("entry", cleaning);
-    expect(versions[0]).toMatchObject({ change: "edited", item_name: "Apartment cleaning", kind_label: "Entry", summary: "memory, 1 link, 1 reference" });
+    expect(versions[0]).toMatchObject({ change: "edited", item_name: "Apartment cleaning", kind_label: "Entry", summary: "note, 1 link, 1 reference" });
 
     fixture.calls.remove_entry(cleaning);
     expect(fixture.calls.get_entry(home).links).toEqual([]);
@@ -310,8 +310,8 @@ describe("sync between devices", () => {
   it("carries entries, their links and references, and a removal takes them along on the other device", () => {
     const laptop = start_fixture();
     const server = start_fixture();
-    const home = laptop.calls.add_entry(memory_type, "Home");
-    const cleaning = laptop.calls.add_entry(memory_type, "Apartment cleaning", "Daily.");
+    const home = laptop.calls.add_entry(note_type, "Home");
+    const cleaning = laptop.calls.add_entry(note_type, "Apartment cleaning", "Daily.");
     laptop.calls.link_entries(cleaning, home, "part_of");
     laptop.calls.add_entry_reference(cleaning, "x-tasks:t1", "the task");
     push(laptop, server);
@@ -334,17 +334,17 @@ describe("the action policy", () => {
     expect(brings_outside_content("get_entry")).toBe(true);
 
     const levels = Object.fromEntries(fixture.calls.get_action_policy().map((entry) => [entry.method, entry.level]));
-    expect(levels).toMatchObject({ "add_entry:memory": "proposal", "change_entry:memory": "proposal", "link_entries:memory": "proposal", "remove_entry:memory": "proposal", "add_entry:test_place": "proposal" });
+    expect(levels).toMatchObject({ "add_entry:note": "proposal", "change_entry:note": "proposal", "link_entries:note": "proposal", "remove_entry:note": "proposal", "add_entry:test_place": "proposal" });
     expect(new Set(Object.values(levels))).toEqual(new Set(["proposal"]));
     expect(levels).not.toHaveProperty("add_entry");
-    expect(fixture.calls.get_action_policy().find((entry) => entry.method === "remove_entry:memory")).toMatchObject({ destructive: true, description: expect.stringMatching(/^For memory entries: Removes an entry/) });
-    expect(leveled_calls().filter((key) => split_key(key).method === "add_entry")).toEqual(expect.arrayContaining(["add_entry:memory", "add_entry:test_place"]));
+    expect(fixture.calls.get_action_policy().find((entry) => entry.method === "remove_entry:note")).toMatchObject({ destructive: true, description: expect.stringMatching(/^For note entries: Removes an entry/) });
+    expect(leveled_calls().filter((key) => split_key(key).method === "add_entry")).toEqual(expect.arrayContaining(["add_entry:note", "add_entry:test_place"]));
 
     fixture.calls.set_action_level("add_entry:test_place", "auto");
-    fixture.calls.set_action_level("change_entry:memory", "restricted");
+    fixture.calls.set_action_level("change_entry:note", "restricted");
     expect(level_of(fixture.database, "add_entry", { type: "test_place" })).toBe("auto");
-    expect(level_of(fixture.database, "add_entry", { type: memory_type })).toBe("proposal");
-    const id = fixture.calls.add_entry(memory_type, "Home");
+    expect(level_of(fixture.database, "add_entry", { type: note_type })).toBe("proposal");
+    const id = fixture.calls.add_entry(note_type, "Home");
     expect(level_of(fixture.database, "change_entry", { id })).toBe("restricted");
     expect(level_of(fixture.database, "change_entry", { id: "nothing" })).toBe("proposal");
     expect(level_of(fixture.database, "add_entry", { type: "planet" })).toBe("proposal");
@@ -353,13 +353,13 @@ describe("the action policy", () => {
 
   it("applies an entry at the auto level at once with an undo, and leaves a type at proposal waiting for the user", async () => {
     const fixture = start_fixture();
-    for (const method of ["add_entry", "link_entries", "add_entry_reference"]) fixture.calls.set_action_level(`${method}:memory`, "auto");
-    const home = fixture.calls.add_entry(memory_type, "Home");
+    for (const method of ["add_entry", "link_entries", "add_entry_reference"]) fixture.calls.set_action_level(`${method}:note`, "auto");
+    const home = fixture.calls.add_entry(note_type, "Home");
     const { conversation_id, message_id, results } = await by_engine(fixture, [
-      { name: "add_entry", arguments: { type: memory_type, title: "Apartment cleaning", body: "Daily." } },
+      { name: "add_entry", arguments: { type: note_type, title: "Apartment cleaning", body: "Daily." } },
       { name: "add_entry", arguments: { type: "test_place", title: "Office", attributes: { city: "Oslo" } } },
     ]);
-    const cleaning = fixture.calls.list_entries({ type: memory_type }).find((entry) => entry.title === "Apartment cleaning")!;
+    const cleaning = fixture.calls.list_entries({ type: note_type }).find((entry) => entry.title === "Apartment cleaning")!;
     expect(cleaning).toMatchObject({ status: "accepted", made_by: "engine" });
     expect(fixture.calls.list_entries({ type: "test_place" })).toEqual([]);
     expect(results[1]).toContain("approval");
@@ -369,11 +369,11 @@ describe("the action policy", () => {
     const undos = fixture.calls.list_change_undos(conversation_id);
     expect(undos).toEqual([{ message_id, call_id: "t1", state: "possible", reason: "" }]);
     fixture.calls.undo_change(message_id, "t1");
-    expect(fixture.calls.list_entries({ type: memory_type }).map((entry) => entry.id)).toEqual([home]);
+    expect(fixture.calls.list_entries({ type: note_type }).map((entry) => entry.id)).toEqual([home]);
 
     // A link and a reference are undone by putting both entries back as they were.
     const second = await by_engine(fixture, [
-      { name: "add_entry", arguments: { type: memory_type, title: "Shed" } },
+      { name: "add_entry", arguments: { type: note_type, title: "Shed" } },
       { name: "add_entry_reference", arguments: { entry_id: home, item_id: "x-tasks:t1", note: "the keys" } },
     ]);
     const shed = fixture.calls.list_entries().find((entry) => entry.title === "Shed")!;
@@ -391,22 +391,22 @@ describe("the action policy", () => {
 
   it("says each change in plain words, naming the entries", () => {
     const fixture = start_fixture();
-    const home = fixture.calls.add_entry(memory_type, "Home");
-    const shed = fixture.calls.add_entry(memory_type, "Shed");
+    const home = fixture.calls.add_entry(note_type, "Home");
+    const shed = fixture.calls.add_entry(note_type, "Shed");
     const link = fixture.calls.link_entries(shed, home, "part_of");
     const reference = fixture.calls.add_entry_reference(home, "x-tasks:t1");
     const words = (method: string, args: Record<string, unknown>) => summarize_call(fixture.database, method, args);
-    expect(words("add_entry", { type: memory_type, title: "Garden", body: "Beds." })).toBe("Add the memory entry “Garden”: “Beds.”.");
-    expect(words("change_entry", { id: home, changes: { title: "House", body: "Mine.", attributes: {} } })).toBe("Change the memory entry “Home”: its title to “House”, its body to “Mine.”, its attributes to {}.");
+    expect(words("add_entry", { type: note_type, title: "Garden", body: "Beds." })).toBe("Add the note entry “Garden”: “Beds.”.");
+    expect(words("change_entry", { id: home, changes: { title: "House", body: "Mine.", attributes: {} } })).toBe("Change the note entry “Home”: its title to “House”, its body to “Mine.”, its attributes to {}.");
     expect(words("change_entry", { id: "nothing", changes: {} })).toBe("Change an entry that does not exist (nothing): nothing.");
-    expect(words("retire_entry", { id: home })).toBe("Retire the memory entry “Home”, keeping it out of use.");
-    expect(words("restore_entry", { id: home })).toBe("Bring the memory entry “Home” back into use.");
-    expect(words("remove_entry", { id: home })).toBe("Remove the memory entry “Home” with its links and references.");
-    expect(words("link_entries", { from: shed, to: home, type: "part_of", label: "behind" })).toBe("Link the memory entry “Shed” to the memory entry “Home” as part of (“behind”).");
-    expect(words("unlink_entries", { id: link })).toBe("End the link from the memory entry “Shed” to the memory entry “Home” (part of), keeping it as what was once so.");
+    expect(words("retire_entry", { id: home })).toBe("Retire the note entry “Home”, keeping it out of use.");
+    expect(words("restore_entry", { id: home })).toBe("Bring the note entry “Home” back into use.");
+    expect(words("remove_entry", { id: home })).toBe("Remove the note entry “Home” with its links and references.");
+    expect(words("link_entries", { from: shed, to: home, type: "part_of", label: "behind" })).toBe("Link the note entry “Shed” to the note entry “Home” as part of (“behind”).");
+    expect(words("unlink_entries", { id: link })).toBe("End the link from the note entry “Shed” to the note entry “Home” (part of), keeping it as what was once so.");
     expect(words("unlink_entries", { id: "nothing" })).toBe("End the link that does not exist (nothing), keeping it as what was once so.");
-    expect(words("add_entry_reference", { entry_id: home, item_id: "x-tasks:t1", note: "keys" })).toBe("Note on the memory entry “Home” the item x-tasks:t1 as “keys”.");
-    expect(words("remove_entry_reference", { id: reference })).toBe("Take the item x-tasks:t1 off the memory entry “Home”.");
+    expect(words("add_entry_reference", { entry_id: home, item_id: "x-tasks:t1", note: "keys" })).toBe("Note on the note entry “Home” the item x-tasks:t1 as “keys”.");
+    expect(words("remove_entry_reference", { id: reference })).toBe("Take the item x-tasks:t1 off the note entry “Home”.");
     expect(words("remove_entry_reference", { id: "nothing" })).toBe("Remove a reference that does not exist (nothing).");
   });
 });

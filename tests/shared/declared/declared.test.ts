@@ -54,7 +54,7 @@ describe("reading the declarations", () => {
         "codex.openai": {
           endpoint: "http://127.0.0.1:8080/v1",
           model: "qwen3",
-          context_size: 16384,
+          window_size: 16384,
           key_file: "/run/secrets/engine",
         },
       },
@@ -97,7 +97,7 @@ describe("reading the declarations", () => {
       settings: {
         endpoint: "http://127.0.0.1:8080/v1",
         model: "qwen3",
-        context_size: 16384,
+        window_size: 16384,
       },
       key_file: "/run/secrets/engine",
       problems: [],
@@ -138,7 +138,7 @@ describe("reading the declarations", () => {
         "codex.openai": {
           model: "qwen3",
           api_key_command: "pass show key",
-          context_size: "big",
+          window_size: "big",
           shoe: 1,
           key_file: "",
         },
@@ -172,7 +172,7 @@ describe("reading the declarations", () => {
     });
     expect(config.plugins[0]!.problems).toEqual([
       "OpenAI-compatible has no setting api_key_command; name a key_file instead.",
-      'OpenAI-compatible\'s context_size does not fit: "big".',
+      'OpenAI-compatible\'s window_size does not fit: "big".',
       "OpenAI-compatible has no setting shoe.",
       "OpenAI-compatible's key_file is not a path.",
     ]);

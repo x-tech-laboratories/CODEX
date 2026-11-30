@@ -26,7 +26,7 @@ export function entity_names(entry: { title: string; attributes: Record<string, 
 register_entry_type({
   name: entity_type,
   description:
-    "A person, organisation, topic, place or other thing the user's items are about: its kind and the other names it goes by. Link it to the memories, contexts and other entities it belongs with; never put in its body what an item says, whether a task is done or a date its app holds.",
+    "A person, organisation, topic, place or other thing the user's items are about: its kind and the other names it goes by. Link it to the notes, contexts and other entities it belongs with; never put in its body what an item says, whether a task is done or a date its app holds.",
   attributes: entity_attributes,
   identity: (entry) => ({ group: String(entry.attributes.kind ?? ""), names: entity_names(entry) }),
 });

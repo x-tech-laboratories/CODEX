@@ -73,7 +73,7 @@ export interface PluginToolEntry {
   changes: boolean;
   sends_outside: boolean;
   enabled: boolean;
-  // Also offered to a model with a small context, in the core set.
+  // Also offered to a model with a small window, in the core set.
   small: boolean;
   // Its level under the action policy; a tool that only reads runs at once and has none.
   level: PolicyLevel | null;

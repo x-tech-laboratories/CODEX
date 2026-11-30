@@ -1,4 +1,4 @@
-// CODEX's pages in X-App's base app: Contexts, the Inbox, Memory, Graph, Blueprints, Guidance, Jobs and History in the sidebar, a
+// CODEX's pages in X-App's base app: Contexts, the Inbox, Notes, Graph, Blueprints, Guidance, Jobs and History in the sidebar, a
 // context's and a blueprint's own pages, the tree of contexts under the sidebar's rows and the Assistant beside the page.
 
 // ── Imports ──────────────────────────────────────────────────────────────────
@@ -8,7 +8,7 @@ import type { AppChrome, AppPage } from "@x-tech-laboratories/x-app/app/web/sett
 import { HistoryIcon, HomeIcon } from "@x-tech-laboratories/x-app/web/react/icons";
 import { use_side_pane } from "@x-tech-laboratories/x-app/web/react/shell";
 import { use_watch } from "@x-tech-laboratories/x-app/web/react/watch";
-import { Bot, Brain, CalendarClock, Compass, Inbox, ScrollText, Waypoints } from "lucide-react";
+import { Bot, CalendarClock, Compass, Inbox, ScrollText, StickyNote, Waypoints } from "lucide-react";
 
 import { app } from "../app.ts";
 import { global_context_id } from "../shared/contexts/model.ts";
@@ -25,7 +25,7 @@ import { GuidancePage } from "./guidance/GuidancePage.tsx";
 import { HistoryView } from "./history/HistoryView.tsx";
 import { InboxPage } from "./inbox/InboxPage.tsx";
 import { JobsPage } from "./jobs/JobsPage.tsx";
-import { MemoryPage } from "./memory/MemoryPage.tsx";
+import { NotesPage } from "./notes/NotesPage.tsx";
 import { general_settings, settings_categories } from "./settings/settings.tsx";
 
 // ── Pages ────────────────────────────────────────────────────────────────────
@@ -40,7 +40,7 @@ function use_waiting(): number | null {
 export const pages: readonly AppPage[] = [
   { id: "overview", label: "Contexts", icon: HomeIcon, view: () => <HomeView /> },
   { id: "inbox", label: "Inbox", icon: Inbox, use_badge: use_waiting, view: () => <InboxPage /> },
-  { id: "memory", label: "Memory", icon: Brain, view: (parts) => <MemoryPage focus={focus_of(parts)} /> },
+  { id: "notes", label: "Notes", icon: StickyNote, view: (parts) => <NotesPage focus={focus_of(parts)} /> },
   { id: "graph", label: "Graph", icon: Waypoints, view: (parts) => <GraphPage focus={focus_of(parts)} /> },
   { id: "blueprints", label: "Blueprints", icon: ScrollText, view: () => <BlueprintsPage /> },
   { id: "guidance", label: "Guidance", icon: Compass, view: (parts) => <GuidancePage focus={focus_of(parts)} /> },
@@ -50,6 +50,8 @@ export const pages: readonly AppPage[] = [
   { id: "context", label: "Context", in_sidebar: false, view: (parts) => (parts[0] ? <ContextView id={parts[0]} /> : <HomeView />) },
   { id: "blueprint", label: "Blueprint", in_sidebar: false, active_as: "blueprints", view: (parts) => (parts[0] ? <BlueprintView id={decodeURIComponent(parts[0])} /> : <BlueprintsPage />) },
   { id: "conversation", label: "Conversation", in_sidebar: false, view: () => <HomeView /> },
+  // The Notes page's route before it was renamed, as a link or bookmark kept from then names it.
+  { id: "memory", label: "Notes", in_sidebar: false, active_as: "notes", view: (parts) => <NotesPage focus={focus_of(parts)} /> },
 ];
 
 // ── Around the pages ─────────────────────────────────────────────────────────

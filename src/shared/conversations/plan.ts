@@ -1,5 +1,5 @@
-// The plan a model writes for a job: a flat list of steps, each a specialist's brief, a tool call, a model call with
-// fresh context, a computation, a question for the user, a later plan or the answer, with typed outputs that later
+// The plan a model writes for a job: a flat list of steps, each a specialist's brief, a tool call, a model call with a
+// fresh window, a computation, a question for the user, a later plan or the answer, with typed outputs that later
 // steps read by reference. Checked whole before any step runs, so every problem goes back to the model at once; the
 // harness, not the model, then drives the calls in the order the references give (doc 2, "How does it plan a job?").
 

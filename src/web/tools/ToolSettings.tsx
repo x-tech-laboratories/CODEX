@@ -54,7 +54,7 @@ export function ToolRows({ entry }: { entry: ToolPluginEntry }) {
           <SettingRow label={tool.tool} hint={`${tool.description} ${tool_facts(tool)}`} as_label>
             <Switch label={`Offer ${tool.tool}`} checked={tool.enabled} on_change={(on) => void attempt(() => calls().set_plugin_tool_offer(entry.key, tool.tool, "enabled", on))} />
           </SettingRow>
-          <SettingRow label="Also offer to small models" hint="Models with a small context are offered only CODEX's core tools unless you tick this." as_label>
+          <SettingRow label="Also offer to small models" hint="Models with a small window are offered only CODEX's core tools unless you tick this." as_label>
             <Switch label={`Also offer ${tool.tool} to small models`} checked={tool.small} disabled={!tool.enabled} on_change={(on) => void attempt(() => calls().set_plugin_tool_offer(entry.key, tool.tool, "small", on))} />
           </SettingRow>
         </div>

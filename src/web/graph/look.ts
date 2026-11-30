@@ -18,7 +18,7 @@ const tones: Record<string, GraphTone> = {
   topic: "series-4",
   place: "series-5",
   other: "neutral",
-  memory: "series-3",
+  note: "series-3",
   guidance: "series-6",
   blueprint: "series-1",
   interest: "series-4",
@@ -28,7 +28,7 @@ const tones: Record<string, GraphTone> = {
 
 const entity_names: Record<string, string> = { person: "Person", organisation: "Organisation", topic: "Topic", place: "Place", other: "Other entity" };
 
-// What a node's type is called, such as "Context", "Memory" or "Person".
+// What a node's type is called, such as "Context", "Note" or "Person".
 export function type_name(node: Pick<GraphNode, "type" | "kind">): string {
   if (node.type === entity_type) return entity_names[node.kind] ?? "Entity";
   const words = node.type.replace(/_/g, " ");

@@ -367,7 +367,7 @@ describe("the Inbox", () => {
     turn_on(fixture);
     const garden = fixture.calls.add_context("Garden");
     const program = bind_methods(() => fixture.database, () => undefined, "program");
-    const seeds = fixture.calls.add_entry("memory", "Seeds", "Where the seed packets are noted.");
+    const seeds = fixture.calls.add_entry("note", "Seeds", "Where the seed packets are noted.");
     program.link_entries(seeds, garden, "part_of");
     program.add_entry("entity", "Sowing", "", { kind: "topic" });
     const blueprint = fixture.calls.add_blueprint("Sow", "When sowing.", "1. Sow.");

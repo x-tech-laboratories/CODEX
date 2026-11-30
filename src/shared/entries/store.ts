@@ -6,19 +6,20 @@
 // ── Imports ──────────────────────────────────────────────────────────────────
 
 import { synced_tables } from "@x-tech-laboratories/x-app/drizzle";
-import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
+import type { MigrationStep, SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { id_of, text } from "../api_schemas.ts";
 import { define_feature } from "../feature.ts";
 import { migrations } from "./migrations/index.ts";
 import { entry_link_types, entry_statuses, longest_entry_body, longest_entry_title, longest_reference_note, type EntryDecisionReport } from "./model.ts";
+import { rename_entry_types, rename_stray_entry_types } from "./renames.ts";
 import { default_entry_limit, get_entry, list_entries, list_entry_decision_counts, list_entry_proposals, list_entry_types, most_entries, search_entries } from "./reading.ts";
 import { entries_map_columns, entries_tables } from "./schema.ts";
 import { add_entry, add_entry_reference, change_entry, decide_entries, link_entries, remove_dangling, remove_entry, remove_entry_link, remove_entry_reference, restore_entry, retire_entry, unlink_entries } from "./writing.ts";
 
 // ── Specs ────────────────────────────────────────────────────────────────────
 
-const type_schema = text('An entry type\'s name, such as "memory"; list_entry_types gives every type.');
+const type_schema = text('An entry type\'s name, such as "note"; list_entry_types gives every type.');
 const link_type_schema = {
   type: "string",
   enum: [...entry_link_types],
@@ -51,9 +52,14 @@ const filter_schema = {
 
 // ── Feature ──────────────────────────────────────────────────────────────────
 
+// Drizzle's steps in order, with the step renaming the general type `memory` to `note` right after the last step of
+// the release that kept it.
+const renamed_after = migrations.findIndex((migration) => migration.name === "20261130215214_reference_restates") + 1;
+const entries_steps: MigrationStep[] = [...migrations.slice(0, renamed_after).map((migration) => migration.statements), rename_entry_types, ...migrations.slice(renamed_after).map((migration) => migration.statements)];
+
 export const entries_feature = define_feature({
   id: "entries",
-  migrations: migrations.map((migration) => migration.statements),
+  migrations: entries_steps,
   tables: synced_tables(entries_tables, { map_columns: entries_map_columns }),
   methods: {
     list_entry_types,
@@ -78,7 +84,7 @@ export const entries_feature = define_feature({
   api: {
     list_entry_types: {
       description:
-        "Lists the types of entry CODEX keeps, such as memory, each with what it is for and the shape of its own attributes as JSON Schema. An entry is something CODEX itself knows or does, short and linked to other entries; the tasks, notes, files and emails it is about stay in their own apps and are referenced by id.",
+        "Lists the types of entry CODEX keeps, such as note, each with what it is for and the shape of its own attributes as JSON Schema. An entry is something CODEX itself knows or does, short and linked to other entries; the tasks, notes, files and emails it is about stay in their own apps and are referenced by id.",
       params: [],
     },
     list_entries: {
@@ -205,6 +211,12 @@ export const entries_feature = define_feature({
       params: [{ name: "ids", schema: ids_schema }],
     },
   },
-  // An entry removed on another device takes its links and references along here too.
-  after_write: (database) => remove_dangling(database),
+  // An entry of a renamed type synced in from a device not yet updated takes the new name.
+  on_open: (database) => rename_stray_entry_types(database),
+  // An entry removed on another device takes its links and references along here too, and one of a renamed type its
+  // new name.
+  after_write: (database) => {
+    remove_dangling(database);
+    rename_stray_entry_types(database);
+  },
 });
