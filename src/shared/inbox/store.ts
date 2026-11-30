@@ -14,6 +14,8 @@ import { conversation_route } from "../conversations/model.ts";
 import { summaries_of } from "../conversations/records.ts";
 import { define_feature, drizzle_of } from "../feature.ts";
 import { list_graph_proposals } from "../graph/reading.ts";
+import { parse_target, target_text, type GuidanceProposal } from "../guidance/model.ts";
+import { current_guidance } from "../guidance/store.ts";
 import { list_interest_rows } from "../interests/records.ts";
 import { as_run } from "../jobs/records.ts";
 import { maintenance_conversation_id, maintenance_prefix } from "../jobs/model.ts";
@@ -32,12 +34,29 @@ function maker(row: { made_by: string; engine: string; model: string; rule?: str
   return "you";
 }
 
+function with_guidance(guidance: GuidanceProposal | undefined): { guidance?: GuidanceProposal } {
+  return guidance ? { guidance } : {};
+}
+
 // Why a change waits, in plain words.
 const reason_words: Record<Proposal["reason"], string> = {
   level: "Its level asks for your approval.",
   "outside content": "Proposed after reading text from other apps.",
   drop: "The assistant asks to drop this link; it waits for you whatever the level.",
 };
+
+// A proposed change to guidance as it would read beside how it reads now; none when its target is gone or unnamed.
+function guidance_proposal(database: SqlDatabase, proposal: Proposal): GuidanceProposal | undefined {
+  if (proposal.method !== "set_guidance") return undefined;
+  const target = parse_target(proposal.arguments.target);
+  if (!target) return undefined;
+  try {
+    const now = current_guidance(database, target);
+    return { target: target_text(target), label: now.label, before: now.text, after: String(proposal.arguments.guidance ?? "").trim(), reason: String(proposal.arguments.reason ?? "").trim() };
+  } catch {
+    return undefined;
+  }
+}
 
 // Every entry waiting on the user, newest first.
 function list_inbox(database: SqlDatabase): InboxEntry[] {
@@ -50,7 +69,7 @@ function list_inbox(database: SqlDatabase): InboxEntry[] {
     conversation_ids.add(proposal.conversation_id);
     // One in background maintenance's own conversation was proposed by it, about the graph.
     const by_maintenance = proposal.conversation_id === maintenance_conversation_id;
-    entries.push({ key: `change:${proposal.id}`, kind: "change", id: proposal.id, title: proposal.summary, detail: reason_words[proposal.reason], made_by: by_maintenance ? "background maintenance" : proposal.evidence.proposed_by ? maker({ made_by: "engine", ...proposal.evidence.proposed_by }) : "the assistant", created_at: proposal.created_at, conversation_id: proposal.conversation_id, conversation_title: "", job_title: job_conversations.get(proposal.conversation_id) ?? "", route: conversation_route(proposal.conversation_id), proposal });
+    entries.push({ key: `change:${proposal.id}`, kind: "change", id: proposal.id, title: proposal.summary, detail: reason_words[proposal.reason], made_by: by_maintenance ? "background maintenance" : proposal.evidence.proposed_by ? maker({ made_by: "engine", ...proposal.evidence.proposed_by }) : "the assistant", created_at: proposal.created_at, conversation_id: proposal.conversation_id, conversation_title: "", job_title: job_conversations.get(proposal.conversation_id) ?? "", route: conversation_route(proposal.conversation_id), proposal, ...with_guidance(guidance_proposal(database, proposal)) });
   }
 
   const graph = list_graph_proposals(database);
@@ -111,7 +130,7 @@ export const inbox_feature = define_feature({
   api: {
     list_inbox: {
       description:
-        "Lists everything that waits for the user, newest first: changes the assistant proposed in conversations and background jobs, with their evidence; proposed links and entities of the graph; proposed blueprints and changes to them; interests the assistant proposed to research, each accepted only after reading its exact topic; background runs that ended in an error or at a limit; and the daily digest of what background maintenance did. Each names what it is, who made it and where it opens.",
+        "Lists everything that waits for the user, newest first: changes the assistant proposed in conversations and background jobs, with their evidence, a change to the user's guidance with the text as it reads now and as it would; proposed links and entities of the graph; proposed blueprints and changes to them; interests the assistant proposed to research, each accepted only after reading its exact topic; background runs that ended in an error or at a limit; and the daily digest of what background maintenance did. Each names what it is, who made it and where it opens.",
       params: [],
     },
     get_inbox_count: { description: "Counts what waits for the user in the Inbox.", params: [] },

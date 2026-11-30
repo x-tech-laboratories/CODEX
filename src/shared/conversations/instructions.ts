@@ -35,14 +35,19 @@ export const listing_caps = {
 
 const longest_snippet = 120;
 
-// Global's notes reach every conversation, so a long one is cut to this many characters, with a line on reading the rest.
+// Global's notes reach every conversation and the open context's its own, so a long one is cut to this many characters,
+// with a line on reading the rest.
 export const longest_global_notes = 1500;
 
-// Global's notes as they go into the instructions: whole when they fit, otherwise cut with a line saying where the rest is.
-export function global_notes_of(notes: string): string {
+// A context's notes as they go into the instructions: whole when they fit, otherwise cut with a line saying where the rest is.
+export function context_notes_of(notes: string, id: string): string {
   const trimmed = notes.trim();
   if (trimmed.length <= longest_global_notes) return trimmed;
-  return `${trimmed.slice(0, longest_global_notes - 1)}…\n${fill(prompts.conversation.global_notes_go_on, { id: global_context_id })}`;
+  return `${trimmed.slice(0, longest_global_notes - 1)}…\n${fill(prompts.conversation.global_notes_go_on, { id })}`;
+}
+
+export function global_notes_of(notes: string): string {
+  return context_notes_of(notes, global_context_id);
 }
 
 // The user's standing guidance from Global's notes, for a conversation in any other context; empty when there is none.
@@ -131,7 +136,7 @@ function context_part(database: SqlDatabase, context_id: string, conversation_id
   const child_text = (child: (typeof children)[number]) => `"${child.name}" (id ${child.id})`;
   const listed_children = capped(children, child_text, listing_caps.children);
   const is_global = context_id === global_context_id;
-  const notes = is_global ? global_notes_of(context.notes) : context.notes.trim();
+  const notes = context_notes_of(context.notes, context.id);
   const words = prompts.open_context;
   const opened = is_global ? words.global : context.is_archived ? words.open_archived : words.open;
   const lines = [

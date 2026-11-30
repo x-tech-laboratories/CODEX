@@ -12,6 +12,8 @@ import { start_run } from "./run.ts";
 import { merge_withheld, screen_sourced, withheld_line, type Screen, type Screened } from "../privacy/screen.ts";
 import type { GraphLink, GraphNode } from "../graph/model.ts";
 import { get_graph } from "../graph/reading.ts";
+import { linking_guidance_of } from "../guidance/store.ts";
+import { fill, prompts } from "../prompts/prompts.ts";
 
 // ── Suggesting ───────────────────────────────────────────────────────────────
 
@@ -30,7 +32,8 @@ export const suggest_tools = ["propose_entity", "propose_link", "propose_link_dr
 // Fewer rounds than a conversation, so a small model proposes rather than reads; the last has no tools.
 export const suggest_rounds = 6;
 
-// The context's entities and links as the engine may be sent them, capped like the instructions' other listings.
+// The context's entities and links as the engine may be sent them, capped like the instructions' other listings, then
+// the user's guidance on how information is linked together and used, whole.
 export function graph_part(database: SqlDatabase, context_id: string, screen: Screen): Screened<string> {
   const view = get_graph(database, context_id);
   const by_key = new Map(view.nodes.map((node) => [node.key, node]));
@@ -50,11 +53,13 @@ export function graph_part(database: SqlDatabase, context_id: string, screen: Sc
   };
   const merged = merge_withheld([shown_entities, shown_links]);
   const withheld = withheld_line(screen, merged.withheld, merged.withheld_kinds);
+  const linking = linking_guidance_of(database);
   const lines = [
     "For Suggest links, the context's graph so far:",
     listing("Entities it already has:", "It has no entities yet.", listed_entities.map(entity_text), shown_entities.value.length),
     listing("Links it already has (do not propose these again):", "It has no links yet.", listed_links.map(link_text), shown_links.value.length),
     withheld,
+    linking ? fill(prompts.guidance.linking_whole, { guidance: linking }) : "",
   ].filter(Boolean);
   return { value: lines.join("\n"), sources: new Set([...shown_entities.sources, ...shown_links.sources]), withheld: merged.withheld, withheld_kinds: merged.withheld_kinds };
 }

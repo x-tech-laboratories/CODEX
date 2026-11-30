@@ -1,4 +1,4 @@
-// CODEX's pages in X-App's base app: Contexts, the Inbox, Graph, Blueprints, Jobs and History in the sidebar, a
+// CODEX's pages in X-App's base app: Contexts, the Inbox, Graph, Blueprints, Guidance, Jobs and History in the sidebar, a
 // context's and a blueprint's own pages, the tree of contexts under the sidebar's rows and the Assistant beside the page.
 
 // ── Imports ──────────────────────────────────────────────────────────────────
@@ -8,7 +8,7 @@ import type { AppChrome, AppPage } from "@x-tech-laboratories/x-app/app/web/sett
 import { HistoryIcon, HomeIcon } from "@x-tech-laboratories/x-app/web/react/icons";
 import { use_side_pane } from "@x-tech-laboratories/x-app/web/react/shell";
 import { use_watch } from "@x-tech-laboratories/x-app/web/react/watch";
-import { Bot, CalendarClock, Inbox, ScrollText, Waypoints } from "lucide-react";
+import { Bot, CalendarClock, Compass, Inbox, ScrollText, Waypoints } from "lucide-react";
 
 import { app } from "../app.ts";
 import { global_context_id } from "../shared/contexts/model.ts";
@@ -21,6 +21,7 @@ import { ContextTree } from "./contexts/ContextTree.tsx";
 import { ContextView } from "./contexts/ContextView.tsx";
 import { HomeView } from "./contexts/HomeView.tsx";
 import { GraphPage } from "./graph/GraphPage.tsx";
+import { GuidancePage } from "./guidance/GuidancePage.tsx";
 import { HistoryView } from "./history/HistoryView.tsx";
 import { InboxPage } from "./inbox/InboxPage.tsx";
 import { JobsPage } from "./jobs/JobsPage.tsx";
@@ -40,6 +41,7 @@ export const pages: readonly AppPage[] = [
   { id: "inbox", label: "Inbox", icon: Inbox, use_badge: use_waiting, view: () => <InboxPage /> },
   { id: "graph", label: "Graph", icon: Waypoints, view: (parts) => <GraphPage focus={focus_of(parts)} /> },
   { id: "blueprints", label: "Blueprints", icon: ScrollText, view: () => <BlueprintsPage /> },
+  { id: "guidance", label: "Guidance", icon: Compass, view: (parts) => <GuidancePage focus={focus_of(parts)} /> },
   { id: "jobs", label: "Jobs", icon: CalendarClock, view: (parts) => <JobsPage focus={focus_of(parts)} /> },
   { id: "history", label: "History", icon: HistoryIcon, view: () => <HistoryView /> },
   // Reached by their routes, such as from the tree, a link or a notification.

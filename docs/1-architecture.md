@@ -425,8 +425,8 @@ as each starts, and `host_part`, `assistant_host` and `mcp_connector` read them;
 
 ### Layers
 
-The features sit in five layers, lowest first: prompts and guidance; the data and the plugins (contexts, declared,
-collectors, embedders, engines); what is read and found (privacy, search, blueprints, interests, mcp, sources); the
+The features sit in five layers, lowest first: prompts; the data and the plugins (contexts, declared,
+collectors, embedders, engines); what is read and found (privacy, search, blueprints, interests, mcp, sources, guidance); the
 assistant and what it changes (policy, conversations, mood, jobs, tools, graph, history); and what gathers from all of
 them (maintenance, inbox, items). A feature's code imports from its own layer and those below; any layer may import a
 feature's `model.ts`, `schema.ts` and `manifests.ts`, which hold what they share. Base modules beside the features
@@ -626,7 +626,9 @@ other conversations by title alone, as CODEX's own items. With no context named 
 from which search and the tools cover everything. In any other context, Global's notes come first, after the date, as
 the user's standing guidance for every conversation; like a context's own notes they are the user's text, so they go
 outside the fence, and past 1,500 characters (`longest_global_notes`) they are cut with a line saying `get_context`
-with id `global` gives the rest, in Global itself as well, so long notes still fit. A run never sees a conversation item's latest exchange: the
+with id `global` gives the rest, in Global itself as well, so long notes still fit. The open context's own notes go in
+the same way (`context_notes_of`): whole up to 1,500 characters, otherwise cut with a line naming `get_context` and its
+id (since 2026-11-30; before, they went in whole however long). A run never sees a conversation item's latest exchange: the
 screened reads give it the title and notes only, and the `conversation` collector counts as sendable and trusted.
 
 ### Sources: privacy and trust
@@ -898,7 +900,8 @@ specialists (its doc 1, "Agents").
 - **CODEX's own calls.** In a run offered every call (no `only`), `engine_tools` also groups the offered calls by feature
   (`own_groups`, from `own_specialists` in `specialists.ts`): `ask_contexts` (every contexts call, `add_item` and the
   feeds included, and `search_index`), `ask_graph` (`get_node_links`, `list_graph_proposals`, `propose_entity`,
-  `propose_link`, `propose_link_drop`), `ask_blueprints`, `ask_interests` and `ask_jobs`. Every offered call is in
+  `propose_link`, `propose_link_drop`), `ask_guidance` (the guidance's three calls and the blueprints' four, see
+  "Guidance" below; it was `ask_blueprints` until 2026-11-30), `ask_interests` and `ask_jobs`. Every offered call is in
   exactly one; once any source app has an ask, its three read calls are that app's specialist's and not the contexts'.
   These five names are reserved, so a plugin labelled Contexts gets a hashed name. Each ask's description lists its
   calls by name and says when to use it, which is where the identity lines on proposing an entity, a blueprint or an
@@ -957,7 +960,8 @@ specialists (its doc 1, "Agents").
   `plugin_guidance` (`set_plugin_guidance`, page-only, at most 4,000 characters), and holds where the two differ. The
   specialist's instructions get both whole (`guidance_text`); the run's own instructions get each offered plugin's and
   app's shortened to 300 characters a part (`guidance_part`), whether or not the engine then chooses specialists, since
-  that choice is made inside the engine; the `ask_` descriptions add none.
+  that choice is made inside the engine; the `ask_` descriptions add none. The graph's specialist is also given the
+  user's linking guidance whole ("Guidance" below).
 - **Choosing.** `with_specialists` (`direct.ts`) gives the engine the `specialists` view or the plain one, by the
   engine's **Specialists** setting (`specialists`: `auto`, `on`, `off`, default `auto`, in all three engine manifests,
   so it can be declared like `tool_set`): `on` always, `off` never, `auto` for a context of 32,768 tokens or less
@@ -1229,6 +1233,56 @@ box and is never decided with others: its **Accept…** opens the interests' own
 exact topic as an editable field, and calls `accept_interest` from there; **Drop** sets it dropped. A mood never makes
 an entry (a test holds it). The sidebar's Inbox entry carries the count in its
 label, and the tray an Inbox row and tooltip with it.
+
+### Guidance
+
+Built 2026-11-30. What the user writes about how the assistant should work is kept where it takes effect, and
+`src/shared/guidance/` reads and writes it in one place, so the Guidance page, a context's page and Plugins are portals
+into one store, never copies. A target names each piece (`parse_target` in `model.ts`):
+
+| Target | Kept in | Reaches |
+| --- | --- | --- |
+| `global` | Global's `notes` | every conversation's instructions, cut past 1,500 characters |
+| `context:<id>` | that context's `notes` | its conversations' instructions, cut the same way |
+| `linking` | the synced, user-only setting `linking_guidance` (Markdown, at most 4,000 characters) | the graph's specialist and Suggest links, foreground and background, whole; a run's own instructions shortened to 300 characters, as plugin guidance is |
+| `plugin:<source>` | `plugin_guidance` by source (a collector's id or `tool:` and a tool plugin's key) | that app's or plugin's specialist whole, the run shortened ("Specialists") |
+
+Linking guidance is a setting of its own rather than a reserved key in `plugin_guidance`, since that setting is keyed
+by source and every reader of it (the specialists, the run's guidance part, the dialogs under Plugins) would have to
+skip the key. Blueprints stay blueprints ("Blueprints"); the Guidance page lists them as the workflows.
+
+- **Calls.** `list_guidance()` gives every piece: Global, the contexts in tree order with their depth, linking, every
+  source app that can be read and every tool plugin running (those with none yet included) and any source no longer
+  running that still has some, and the blueprints that are not proposed. `get_guidance(target)` gives one whole.
+  `set_guidance(target, guidance, reason?)` replaces one, writing the same field (`set_context_notes` for notes, the
+  settings for the rest), refuses text that changes nothing, a context that does not exist and a source neither
+  running nor with guidance, and empty text takes it away. It is `page_only`, so tokens and MCP clients are refused,
+  like `set_plugin_guidance`; the user calls it from the page, and the assistant under the action policy.
+- **The assistant.** The three calls are offered to engines (`offered_api` in `policy.ts`): the two reads are the user's
+  own text and taint nothing (`own_reads`), and `set_guidance` is a change with a level, at `proposal` until the user
+  sets one, so it is not one of the `proposing_calls` (those have no level and always wait). At `proposal` it waits in
+  the Inbox and is applied when approved, the event recorded in its conversation; at `auto` it is applied at once with
+  an undo while the user is present; in the background, or after the run read outside content, it waits whatever the
+  level. Its summary names the guidance in words (`summaries.ts`). With specialists the calls are `ask_guidance`'s,
+  together with the blueprints' four, so one specialist picks among every place a rule can go; it is told
+  (`specialists.own_guidance.guidance` in `prompts.json`) to read a target first, keep what is there, add only what
+  the user said, pick the narrowest place, leave a step-by-step workflow to a blueprint, and change nothing but name the
+  choices when the place is unclear. The run's own instructions (`conversation.own_calls` and `with_specialists`) tell
+  it to save a standing rule or preference, or a clarifying answer that will hold next time, to the right place, and to
+  ask the user where when unsure. `set_guidance` is in the small models' core set.
+- **History.** Context notes are versioned with their contexts. The two guidance settings are versioned too, as History
+  kind `guidance` (`guidance/history.ts`), watching only those two rows of `settings` by key, so any change, from the
+  page, an approval or the assistant, can be restored from History. An auto change to a context's notes can be undone
+  from its conversation; one to a setting is restored from History.
+- **The Inbox.** A waiting `set_guidance` proposal carries `guidance` on its entry: the target, its label, the text as
+  it reads now and as it would, and why; the Inbox shows the lines kept, added and taken away (`BodyDiff`, as for a
+  blueprint change) with a link to the entry on the Guidance page.
+- **The page.** **Guidance** in the sidebar (`src/web/guidance/GuidancePage.tsx`, route `#/guidance/<target>`) has
+  sections for Global, the contexts (indented by depth, an empty one saying "No guidance yet." with **Add**), Linking,
+  Apps and plugins, and Workflows (each blueprint by title and when it applies, opening its page). Each entry is an
+  X-App `RichText` saved through `set_guidance` a moment after typing stops and when left, and links back to its
+  context, the graph or Plugins; a route naming a target scrolls to that entry and marks it. A context's Notes section
+  and each guidance field under Plugins link to their entry with **Open in Guidance**.
 
 ### Mood
 

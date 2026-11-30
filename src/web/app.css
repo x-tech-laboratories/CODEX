@@ -563,3 +563,33 @@
   align-items: center;
   gap: var(--space-2);
 }
+
+/* ── Guidance ─────────────────────────────────────────────────────────────── */
+
+/* The Guidance page's entries stacked, a context's indented by how deep it sits. */
+.guidance-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.guidance-entry {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  margin-inline-start: calc(var(--space-6) * var(--guidance-depth, 0));
+  scroll-margin-top: var(--space-6);
+}
+
+.guidance-entry .tiptap {
+  min-height: 3rem;
+}
+
+.guidance-empty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
