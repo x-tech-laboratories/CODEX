@@ -31,4 +31,3 @@ Built 2026-11-26 on [doc 4](../decisions/merge-with-x-context.md)'s decisions 4 
 - [Guidance](guidance.md)
 - [Mood](mood.md)
 - [Curiosity](curiosity.md)
-- [Still to come](still-to-come.md)
