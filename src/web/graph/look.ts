@@ -28,7 +28,12 @@ const tones: Record<string, GraphTone> = {
 
 const entity_names: Record<string, string> = { person: "Person", organisation: "Organisation", topic: "Topic", place: "Place", other: "Other entity" };
 
-// What a node's type is called, such as "Context", "Note" or "Person".
+// The colour role a node of the type takes, an entity's by its kind.
+export function type_tone(type: string, kind = ""): GraphTone {
+  return tones[type === entity_type ? kind || "other" : type] ?? "neutral";
+}
+
+// What a node's type is called, such as "Note", "Guidance" or "Person".
 export function type_name(node: Pick<GraphNode, "type" | "kind">): string {
   if (node.type === entity_type) return entity_names[node.kind] ?? "Entity";
   const words = node.type.replace(/_/g, " ");

@@ -15,7 +15,7 @@ import { open_index } from "../../../src/shared/search/index_tables.ts";
 import type { IndexState, SearchHit } from "../../../src/shared/search/model.ts";
 import type { ContextMethods } from "../../fixtures/store.ts";
 import { set_page_api } from "../../../src/web/api.ts";
-import { group_hits, HomeView } from "../../../src/web/contexts/HomeView.tsx";
+import { group_hits, SearchPage } from "../../../src/web/search/SearchPage.tsx";
 import { row_icon } from "../../../src/web/contexts/kinds.tsx";
 import { forget_page_plugins } from "../../../src/web/plugins/plugins.tsx";
 import { embedding_words, held_words, StateRows } from "../../../src/web/search/IndexSettings.tsx";
@@ -62,7 +62,7 @@ describe("the first page's search", () => {
     add_message(fixture.database, { conversation_id: "c1", role: "user", text: "Remind me about the grout." });
     add_message(fixture.database, { conversation_id: "c1", role: "assistant", text: "The grout is grey.", sources: [] });
     await index_now();
-    render(<HomeView />);
+    render(<SearchPage />);
 
     fireEvent.change(await screen.findByLabelText("Search everything kept"), { target: { value: "grout" } });
     const found = (await screen.findByText("Found")).closest("section")!;

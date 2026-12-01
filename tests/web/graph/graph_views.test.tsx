@@ -32,7 +32,7 @@ import { index_now, settle_index } from "../../../src/shared/search/indexer.ts";
 import { open_index } from "../../../src/shared/search/index_tables.ts";
 import { bind_methods, type ContextMethods } from "../../fixtures/store.ts";
 import { set_page_api } from "../../../src/web/api.ts";
-import { ContextView } from "../../../src/web/contexts/ContextView.tsx";
+import { NodePage } from "../../../src/web/contexts/NodePage.tsx";
 import { GraphPage, graph_href } from "../../../src/web/graph/GraphPage.tsx";
 import { drawn, kinds_of, maker_text, type_name } from "../../../src/web/graph/look.ts";
 import { open_node, opens_page } from "../../../src/web/graph/NodePanel.tsx";
@@ -100,7 +100,7 @@ describe("a context's Graph view", () => {
   it("draws the context, the contexts in it, its entries and those linked to them, proposed ones dashed, with the proposals and their evidence", async () => {
     const fixture = open_page();
     const { garden, about } = garden_of(fixture);
-    render(<ContextView id={garden} />);
+    render(<NodePage id={garden} />);
     await drawing_ready();
     expect(screen.getByRole("radio", { name: "Graph" }).getAttribute("aria-checked")).toBe("true");
     const labels = drawn_data().nodes.map((node) => node.data.label).sort();
@@ -121,7 +121,7 @@ describe("a context's Graph view", () => {
     const { garden, seeds, about, related, company } = garden_of(fixture);
     render(
       <>
-        <ContextView id={garden} />
+        <NodePage id={garden} />
         <Dialogs />
       </>,
     );
@@ -155,7 +155,7 @@ describe("a context's Graph view", () => {
     const kitchen = fixture.calls.add_context("Kitchen");
     const tiles = fixture.calls.add_entry("note", "Tiles");
     fixture.calls.link_entries(tiles, kitchen, "part_of");
-    render(<ContextView id={garden} />);
+    render(<NodePage id={garden} />);
     await drawing_ready();
     await waitFor(() => expect((screen.getByLabelText("Entries") as HTMLSelectElement).options.length).toBeGreaterThan(2));
     fireEvent.change(screen.getByLabelText("Entries"), { target: { value: "note" } });
@@ -177,7 +177,7 @@ describe("a context's Graph view", () => {
     await index_now();
     render(
       <>
-        <ContextView id={garden} />
+        <NodePage id={garden} />
         <Dialogs />
       </>,
     );
@@ -233,7 +233,7 @@ describe("working the graph by hand", () => {
     const { garden, beds, company, related } = garden_of(fixture);
     render(
       <>
-        <ContextView id={garden} />
+        <NodePage id={garden} />
         <Dialogs />
       </>,
     );

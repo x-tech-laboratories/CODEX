@@ -12,7 +12,7 @@ import { record_history } from "../../../src/shared/history/store.ts";
 import { add_proposal } from "../../../src/shared/policy/proposals.ts";
 import type { ContextMethods } from "../../fixtures/store.ts";
 import { set_page_api } from "../../../src/web/api.ts";
-import { ContextView } from "../../../src/web/contexts/ContextView.tsx";
+import { NodePage } from "../../../src/web/contexts/NodePage.tsx";
 import { GuidancePage } from "../../../src/web/guidance/GuidancePage.tsx";
 import { InboxPage } from "../../../src/web/inbox/InboxPage.tsx";
 import { start_fixture, type Fixture } from "../../fixtures/assistant_fixture.ts";
@@ -86,7 +86,7 @@ describe("the portals", () => {
     const fixture = open_page();
     const kitchen = fixture.calls.add_context("Kitchen");
     fixture.calls.set_context_notes(kitchen, "Tiles first.");
-    render(<ContextView id={kitchen} />);
+    render(<NodePage id={kitchen} />);
     const link = await screen.findByRole("link", { name: "Open in Guidance" });
     expect(link.getAttribute("href")).toBe(`#/guidance/${encodeURIComponent(`context:${kitchen}`)}`);
     expect((await screen.findByRole("textbox", { name: "Guidance" })).textContent).toContain("Tiles first.");

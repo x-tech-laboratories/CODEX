@@ -1,17 +1,19 @@
-// What can be done to a context from anywhere it shows: make one, rename it, archive it or delete it, each asking
-// first where it needs to.
+// What can be done to a node of the tree from anywhere it shows: make one beneath it, rename it, put it under a second
+// parent, archive it or delete it, each asking first where it needs to.
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
 import { useState } from "react";
 import { confirm_dialog, Dialog, open_dialog } from "@x-tech-laboratories/x-app/web/react/dialog";
+import { pick_list_dialog } from "@x-tech-laboratories/x-app/web/react/list_picker";
 import { FormRow } from "@x-tech-laboratories/x-app/web/react/layout";
 import type { MenuItem } from "@x-tech-laboratories/x-app/web/menus";
 
-import { global_context_id } from "../../shared/contexts/model.ts";
+import { global_context_id, global_first } from "../../shared/contexts/model.ts";
 import type { ContextSummary } from "../../shared/contexts/model.ts";
 import { new_blueprint } from "../blueprints/BlueprintView.tsx";
 import { job_dialog } from "../jobs/JobDialog.tsx";
+import { seed_dialog } from "./FeedDialogs.tsx";
 import { attempt, calls, succeeds } from "../api.ts";
 
 // ── Routes ───────────────────────────────────────────────────────────────────
@@ -62,11 +64,12 @@ export function NameDialog({ title, label = "Name", allow_empty = false, initial
   );
 }
 
-// Asks for a name and makes a context, inside the parent given, then opens it.
+// Asks for a title and makes a note beneath the parent given, or Global, then opens it.
 export function new_context(parent_id: string | null = null): void {
   open_dialog((close) => (
     <NameDialog
-      title={parent_id && parent_id !== global_context_id ? "New context inside" : "New context"}
+      title={parent_id && parent_id !== global_context_id ? "New note beneath" : "New note"}
+      label="Title"
       initial=""
       submit_label="Add"
       on_close={close}
@@ -80,13 +83,35 @@ export function new_context(parent_id: string | null = null): void {
 }
 
 export function rename_context(context: { id: string; name: string }): void {
-  open_dialog((close) => <NameDialog title="Rename context" initial={context.name} submit_label="Rename" on_close={close} on_name={(name) => succeeds(() => calls().rename_context(context.id, name))} />);
+  open_dialog((close) => <NameDialog title="Rename" label="Title" initial={context.name} submit_label="Rename" on_close={close} on_name={(name) => succeeds(() => calls().rename_context(context.id, name))} />);
+}
+
+// Puts a node under a second parent as well as its home, ticking the parents it is under already.
+export function add_parent_dialog(node: { id: string; name: string }): void {
+  pick_list_dialog({
+    title: `Also put ${node.name} under`,
+    load: async () => {
+      const [all, detail] = await Promise.all([calls().list_contexts(false), calls().get_context(node.id)]);
+      const holders = new Set(detail.parents.map((parent) => parent.id));
+      return global_first(all)
+        .filter((each) => each.id !== node.id)
+        .map((each) => ({ id: each.id, name: each.name, holds: holders.has(each.id) }));
+    },
+    add: (parent_id) => calls().add_node_parent(node.id, parent_id),
+    create: async (name) => {
+      const id = await calls().add_context(name, null);
+      await calls().add_node_parent(node.id, id);
+      return { id, name, holds: true };
+    },
+    new_label: "New note",
+    empty_text: "Nothing else in the tree yet.",
+  });
 }
 
 export function delete_context(context: { id: string; name: string }, on_deleted?: () => void): void {
   confirm_dialog({
     title: `Delete ${context.name}?`,
-    message: "The context and every context inside it go, with the conversations no other context holds. The items stay in their own apps, and History can bring the context back without those conversations.",
+    message: "It goes with everything whose home is beneath it, but for what also sits under a parent elsewhere, and with the conversations nothing else holds. The items stay in their own apps, and History can bring it back without those conversations.",
     confirm_label: "Delete",
     danger: true,
     run: async () => {
@@ -95,10 +120,11 @@ export function delete_context(context: { id: string; name: string }, on_deleted
   });
 }
 
-// The menu a context shows on a right-click or its More button; Global, the root, can only be renamed.
+// The menu a node shows on a right-click or its More button; Global, the root, can only be renamed.
 export function context_menu(context: ContextSummary, on_deleted?: () => void): MenuItem[] {
   const shared: MenuItem[] = [
-    { label: "New context inside", run: () => new_context(context.id) },
+    { label: "New note beneath", run: () => new_context(context.id) },
+    { label: "Notes from another app…", run: () => seed_dialog(context.id === global_context_id ? null : context.id) },
     { label: "New blueprint…", run: () => new_blueprint(context) },
     { label: "New job…", run: () => job_dialog({ context_id: context.id }) },
     { label: "Rename…", run: () => rename_context(context) },
@@ -106,6 +132,7 @@ export function context_menu(context: ContextSummary, on_deleted?: () => void): 
   if (context.id === global_context_id) return shared;
   return [
     ...shared,
+    { label: "Also put under…", run: () => add_parent_dialog(context) },
     { label: context.is_archived ? "Bring back" : "Archive", run: () => void succeeds(() => calls().set_context_archived(context.id, !context.is_archived)) },
     { label: "Delete…", danger: true, separator_before: true, run: () => delete_context(context, on_deleted) },
   ];

@@ -1,5 +1,5 @@
-// What can be done to an item from anywhere it shows, a conversation included: move it to another context, put it in
-// more contexts, and, for a conversation, rename or delete it, asking first.
+// What can be done to an item from anywhere it shows, a conversation included: move it to another node, file it under
+// more nodes, and, for a conversation, rename or delete it, asking first.
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
@@ -14,7 +14,7 @@ import { NameDialog } from "./actions.tsx";
 
 // ── Contexts ─────────────────────────────────────────────────────────────────
 
-// Every context to pick from, Global first as the root and catch-all.
+// Every node to pick from, Global first as the root and catch-all.
 async function pickable_contexts(holders: string[]): Promise<PickableList[]> {
   const contexts = await calls().list_contexts(false);
   return global_first(contexts).map((context) => ({ id: context.id, name: context.name, holds: holders.includes(context.id) }));
@@ -24,10 +24,10 @@ async function new_context(name: string): Promise<string> {
   return calls().add_context(name, null);
 }
 
-// Puts an item in more contexts, ticking those that hold it already.
+// Files an item under more nodes, ticking those that hold it already.
 export function add_to_contexts(item: { id: string; title: string }, holders: string[]): void {
   pick_list_dialog({
-    title: `Also add ${item.title} to`,
+    title: `Also file ${item.title} under`,
     load: () => pickable_contexts(holders),
     add: (context_id) => calls().add_item_to_contexts(item.id, [context_id], ""),
     create: async (name) => {
@@ -35,12 +35,12 @@ export function add_to_contexts(item: { id: string; title: string }, holders: st
       await calls().add_item_to_contexts(item.id, [id], "");
       return { id, name, holds: true };
     },
-    new_label: "New context",
-    empty_text: "No contexts yet.",
+    new_label: "New note",
+    empty_text: "Nothing in the tree yet.",
   });
 }
 
-// Moves an item out of one context into the one picked, or, for one in no context, into it.
+// Moves an item from under one node to the one picked, or, for one under none, files it there.
 export function move_to_context(item: { id: string; title: string }, from_context: string | null, holders: string[], on_moved?: (context_id: string) => void): void {
   const move = async (context_id: string) => {
     if (from_context) await calls().move_item(from_context, item.id, context_id);
@@ -57,8 +57,8 @@ export function move_to_context(item: { id: string; title: string }, from_contex
       await move(id);
       return { id, name, holds: true };
     },
-    new_label: "New context",
-    empty_text: "No contexts yet.",
+    new_label: "New note",
+    empty_text: "Nothing in the tree yet.",
   });
 }
 
@@ -81,7 +81,7 @@ export function rename_conversation(conversation: { id: string; title: string; i
 export function delete_conversation(conversation: { id: string; title: string }, on_deleted?: () => void): void {
   confirm_dialog({
     title: `Delete ${conversation.title}?`,
-    message: "Every message and proposal in it is deleted, from every context holding it. The contexts and their other items stay as they are.",
+    message: "Every message and proposal in it is deleted, from every node holding it. The nodes and their other items stay as they are.",
     confirm_label: "Delete",
     busy_label: "Deleting…",
     danger: true,
@@ -91,7 +91,7 @@ export function delete_conversation(conversation: { id: string; title: string },
   });
 }
 
-// Takes an item out of a context; a conversation or blueprint this is the last context of is deleted, once the user agrees.
+// Takes an item out from under a node; a conversation or blueprint this is the last node of is deleted, once the user agrees.
 export function remove_from_context(context_id: string, item: { id: string; title: string; collector: string; source_id: string }, other_holders: number): void {
   if (item.collector === conversation_collector && other_holders === 0) {
     delete_conversation({ id: item.source_id, title: item.title });
@@ -100,7 +100,7 @@ export function remove_from_context(context_id: string, item: { id: string; titl
   if (item.collector === blueprint_collector && other_holders === 0) {
     confirm_dialog({
       title: `Delete ${item.title}?`,
-      message: "This is the last context it applies in, so taking it out deletes it; to have it apply everywhere, move it to Global instead. History keeps its versions.",
+      message: "This is the last node it applies under, so taking it out deletes it; to have it apply everywhere, move it to Global instead. History keeps its versions.",
       confirm_label: "Delete",
       busy_label: "Deleting…",
       danger: true,
@@ -109,5 +109,5 @@ export function remove_from_context(context_id: string, item: { id: string; titl
     return;
   }
   const own = item.collector === conversation_collector || item.collector === blueprint_collector;
-  void attempt(() => calls().remove_item(context_id, item.id), own ? "Removed; it stays in its other contexts." : "Removed; the item stays in its app.");
+  void attempt(() => calls().remove_item(context_id, item.id), own ? "Removed; it stays under its other nodes." : "Removed; the item stays in its app.");
 }

@@ -16,7 +16,7 @@ import { set_page_api } from "../../../src/web/api.ts";
 import { AssistantPane } from "../../../src/web/assistant/AssistantPane.tsx";
 import { BlueprintsPage } from "../../../src/web/blueprints/BlueprintsPage.tsx";
 import { BlueprintView } from "../../../src/web/blueprints/BlueprintView.tsx";
-import { ContextView } from "../../../src/web/contexts/ContextView.tsx";
+import { NodePage } from "../../../src/web/contexts/NodePage.tsx";
 import { start_fixture, type Fixture } from "../../fixtures/assistant_fixture.ts";
 import { use_host } from "../../../src/shared/host.ts";
 
@@ -127,7 +127,7 @@ describe("blueprints elsewhere", () => {
     const fixture = open_page();
     const kitchen = fixture.calls.add_context("Kitchen");
     const id = fixture.calls.add_blueprint("Dishes", "When the dishes pile up.", "1. Run it.", kitchen);
-    render(<ContextView id={kitchen} />);
+    render(<NodePage id={kitchen} />);
     const link = await screen.findByRole("link", { name: "Dishes" });
     expect(link.getAttribute("href")).toBe(`#/blueprint/${id}`);
     expect(screen.getByText("Blueprints · 1")).toBeTruthy();

@@ -22,7 +22,7 @@
   }
 }
 
-/* ── Context tree ─────────────────────────────────────────────────────────── */
+/* ── Tree of nodes ────────────────────────────────────────────────────────── */
 
 .context-tree {
   display: flex;
@@ -41,6 +41,38 @@
 
 .context-tree-empty {
   padding-inline: var(--space-4);
+}
+
+/* A node's row: its type's dot and its name; a clone's row, the node shown again under a second parent, in italics. */
+.tree-row {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.tree-row.is-clone {
+  font-style: italic;
+}
+
+/* ── A node's page ────────────────────────────────────────────────────────── */
+
+.node-facts,
+.node-type-parts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.node-type {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.node-body .tiptap {
+  min-height: 10rem;
 }
 
 /* ── Items ────────────────────────────────────────────────────────────────── */

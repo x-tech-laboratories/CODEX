@@ -1,4 +1,5 @@
-// The first page: a search across everything kept, by words and meaning, and each context directly under Global with what is inside it.
+// Search across everything kept, by words and meaning: the nodes of the tree, the items filed under them and the
+// conversations, each opening where it is.
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
@@ -6,21 +7,18 @@ import { useState } from "react";
 import { Layers, MessageSquare, Shapes } from "lucide-react";
 import { Chip, Chips } from "@x-tech-laboratories/x-app/web/react/badges";
 import { SearchBox } from "@x-tech-laboratories/x-app/web/react/controls";
-import { AddIcon, Icon, type IconGlyph } from "@x-tech-laboratories/x-app/web/react/icons";
-import { Card, Cards, PageHeading, Section } from "@x-tech-laboratories/x-app/web/react/layout";
+import { Icon, type IconGlyph } from "@x-tech-laboratories/x-app/web/react/icons";
+import { PageHeading, Section } from "@x-tech-laboratories/x-app/web/react/layout";
 import { Empty, Loaded } from "@x-tech-laboratories/x-app/web/react/states";
 
 import { global_context_id } from "../../shared/contexts/model.ts";
-import type { ContextSummary } from "../../shared/contexts/model.ts";
 import { blueprint_collector, blueprint_of_item, blueprint_route } from "../../shared/blueprints/model.ts";
 import { conversation_of_item, conversation_route } from "../../shared/conversations/model.ts";
 import type { HitKind, SearchHit } from "../../shared/search/model.ts";
 import { open_conversation } from "../assistant/selection.ts";
 import { use_data } from "../api.ts";
-import { graph_href } from "../graph/GraphPage.tsx";
-import { context_href, new_context } from "./actions.tsx";
-import { seed_dialog } from "./FeedDialogs.tsx";
-import { look_of } from "./kinds.tsx";
+import { context_href } from "../contexts/actions.tsx";
+import { look_of } from "../contexts/kinds.tsx";
 
 // ── Search ───────────────────────────────────────────────────────────────────
 
@@ -131,7 +129,7 @@ function Hit({ hit }: { hit: SearchHit }) {
     ) : hit.kind === "context" ? (
       <a href={context_href(hit.id)}>{hit.title}</a>
     ) : hit.kind === "entry" ? (
-      <a href={graph_href(hit.id)}>{hit.title}</a>
+      <a href={context_href(hit.id)}>{hit.title}</a>
     ) : (
       <span>{hit.kind === "message" ? `${hit.title}, in a conversation` : hit.title}</span>
     );
@@ -154,7 +152,7 @@ function Found({ query }: { query: string }) {
       <Loaded resource={found}>
         {(hits) =>
           hits.length === 0 ? (
-            <Empty title="Nothing matches" hint="Items in your contexts, their text from their apps, your entries and the conversations are searched; add new items from a context's page." />
+            <Empty title="Nothing matches" hint="The nodes of the tree, the items filed under them with their text from their apps, and the conversations are searched; file new items from a node's page." />
           ) : (
             <ul className="item-list">
               {group_hits(hits).map((entry) => ("hit" in entry ? <Hit key={`${entry.hit.kind}:${entry.hit.id}`} hit={entry.hit} /> : <ConversationHit key={`conversation:${entry.conversation.id}`} entry={entry} />))}
@@ -166,45 +164,15 @@ function Found({ query }: { query: string }) {
   );
 }
 
-// ── Contexts ─────────────────────────────────────────────────────────────────
-
-function ContextCards({ contexts }: { contexts: ContextSummary[] }) {
-  const top = contexts.filter((context) => context.parent_id === global_context_id);
-  if (top.length === 0) return <Empty title="No contexts yet" hint="Global holds everything. Make a context inside it for each project or area of your life, then add the tasks, notes, files, emails and links that belong to it." />;
-  const inside = (id: string) => contexts.filter((context) => context.parent_id === id);
-  return (
-    <Cards>
-      {top.map((context) => (
-        <Card key={context.id} title={context.name} subtitle={`${context.item_count} ${context.item_count === 1 ? "item" : "items"}`} href={context_href(context.id)}>
-          {inside(context.id).length > 0 && <span className="muted">{inside(context.id).map((child) => child.name).join(" · ")}</span>}
-        </Card>
-      ))}
-    </Cards>
-  );
-}
-
 // ── Page ─────────────────────────────────────────────────────────────────────
 
-export function HomeView() {
+export function SearchPage() {
   const [query, set_query] = useState("");
-  const contexts = use_data((api) => api.list_contexts(false));
   return (
     <>
-      <PageHeading
-        title="Contexts"
-        actions={
-          <>
-            <button type="button" onClick={seed_dialog} title="Make a context for each tag or project picked in another app, such as X-Tasks">
-              From another app…
-            </button>
-            <button type="button" className="accent solid" onClick={() => new_context(null)}>
-              <Icon icon={AddIcon} /> New context
-            </button>
-          </>
-        }
-      />
+      <PageHeading title="Search" />
       <SearchBox label="Search everything kept" value={query} on_input={set_query} />
-      {query.trim() ? <Found query={query.trim()} /> : <Loaded resource={contexts}>{(list) => <ContextCards contexts={list} />}</Loaded>}
+      {query.trim() ? <Found query={query.trim()} /> : <p className="muted">Nodes of the tree, the items filed under them and the conversations are searched by their words and meaning.</p>}
     </>
   );
 }
