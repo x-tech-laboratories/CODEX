@@ -2,7 +2,7 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { index, integer, sqliteTable, text } from "@x-tech-laboratories/x-app/drizzle";
+import { index, integer, primaryKey, real, sqliteTable, text } from "@x-tech-laboratories/x-app/drizzle";
 
 // ── Tables ───────────────────────────────────────────────────────────────────
 
@@ -50,7 +50,8 @@ export const entry_links = sqliteTable(
     id: text().primaryKey(),
     from_id: text().notNull(),
     to_id: text().notNull(),
-    // "about", "related_to", "part_of", "depends_on" or "same_as", with an optional free label.
+    // "about", "related_to", "depends_on" or "same_as", with an optional free label; "part_of" only on a link kept from
+    // before the tree, which no code reads.
     type: text().notNull(),
     label: text().notNull().default(""),
     status: text().notNull(),
@@ -71,24 +72,20 @@ export const entry_links = sqliteTable(
   (table) => [index("entry_links_by_from").on(table.from_id), index("entry_links_by_to").on(table.to_id), index("entry_links_by_status").on(table.status)],
 );
 
-// An item an entry is about, by its id in CODEX, which need not be kept in any context.
-export const entry_references = sqliteTable(
-  "entry_references",
+// Where a node sits in the tree: each row puts the child under a parent at a place among its siblings. Every node but
+// Global has exactly one home row, which its breadcrumb follows, and may have more rows as clones under other parents.
+export const entry_parents = sqliteTable(
+  "entry_parents",
   {
-    id: text().primaryKey(),
-    entry_id: text().notNull(),
-    item_id: text().notNull(),
-    // A few words on what the item is to the entry.
-    note: text().notNull().default(""),
-    // 1 when the item was found when last checked, 0 when it was not; null until it is checked.
-    found: integer(),
-    checked_at: text().notNull().default(""),
-    // What of the item the entry's body repeats, such as its state or a date its app holds, as the restatement check
-    // last found it; empty when it repeats nothing or has not been compared.
-    restates: text().notNull().default(""),
-    created_at: text().notNull(),
+    child_id: text().notNull(),
+    parent_id: text().notNull(),
+    // Its place among the parent's children, lowest first.
+    position: real().notNull().default(0),
+    // 1 for the home parent, 0 for a clone.
+    is_home: integer().notNull().default(0),
+    added_at: text().notNull(),
   },
-  (table) => [index("entry_references_by_entry").on(table.entry_id), index("entry_references_by_item").on(table.item_id)],
+  (table) => [primaryKey({ columns: [table.child_id, table.parent_id] }), index("entry_parents_by_parent").on(table.parent_id)],
 );
 
 // Each accept or reject the user made of a proposed entry or link, by who made it, kept when the entry or link goes:
@@ -107,7 +104,7 @@ export const entry_decisions = sqliteTable("entry_decisions", {
   decided_at: text().notNull(),
 });
 
-export const entries_tables = [entries, entry_links, entry_references, entry_decisions];
+export const entries_tables = [entries, entry_links, entry_parents, entry_decisions];
 
 // The columns sync merges key by key rather than as one value.
 export const entries_map_columns = { entries: ["attributes"] };

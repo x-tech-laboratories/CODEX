@@ -15,7 +15,7 @@ import { entry_link_types, type EntryLinkType, type EntryProposals, type EntrySt
 import { entity_kinds, entity_type, type EntityKind, type GraphFilter, type GraphLink, type GraphNode, type GraphView as GraphViewData } from "../../shared/graph/model.ts";
 import { calls, succeeds, use_data } from "../api.ts";
 import { drawn, type_name, type_text } from "./look.ts";
-import { decide, LinkButtons, LinkFacts, NodePanel, open_node, opens_page, status_badge } from "./NodePanel.tsx";
+import { decide, LinkButtons, LinkFacts, NodePanel, status_badge } from "./NodePanel.tsx";
 
 // ── Filters ──────────────────────────────────────────────────────────────────
 
@@ -305,10 +305,8 @@ function GraphBody({ view, label, tools, selected, selected_link, focus_id, quer
             on_select={on_select}
             on_link_select={(id) => (id.startsWith("structure:") ? undefined : on_link(id))}
             on_activate={(key) => {
-              const node = nodes.get(key);
-              // A context opens its page; any other entry is shown beside the drawing.
-              if (node && opens_page(node)) open_node(node);
-              else if (node) on_pick(key);
+              // A node is shown beside the drawing, with a button to open its page.
+              if (nodes.get(key)) on_pick(key);
             }}
             tools={tools}
             empty_title="Nothing in the graph here yet."

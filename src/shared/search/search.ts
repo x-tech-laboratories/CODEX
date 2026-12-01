@@ -181,8 +181,8 @@ export async function search(database: SqlDatabase, index: SqlDatabase, query: s
   // Global covers everything, as null does.
   const context_id = scope_of(given_context);
   const tree = context_tree(database);
-  if (context_id && !tree.has(context_id)) throw new Error(`There is no context ${context_id}.`);
-  const scope = context_id ? subtree(tree, context_id) : null;
+  if (context_id && !tree.has(context_id)) throw new Error(`There is no node ${context_id} in the tree.`);
+  const scope = context_id ? subtree(database, context_id) : null;
   const words = by_words(index, query, scope);
   const meaning = await by_meaning(database, index, query, scope, problems);
   const scores = fuse_ranks([words.keys, meaning.keys]);

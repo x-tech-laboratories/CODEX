@@ -1,39 +1,60 @@
-// The shapes the contexts store hands the page and other programs. The page imports only these types.
+// The shapes the tree of nodes and its items hand the page and other programs. The page imports only these types.
 
 // ── Contexts ─────────────────────────────────────────────────────────────────
 
-// Global, the root of the tree: it always exists, every other context sits under it, and guidance part_of it reaches every conversation.
+// Global, the root of the tree of nodes: it always exists, every other node sits beneath it, and guidance directly under
+// it reaches every conversation.
 export const global_context_id = "global";
 
-// The entry type a context is kept as: its title is the context's name, its body its purpose, and its place in the tree
-// and view are attributes.
-export const context_type = "context";
+// The entry type contexts were kept as before they became notes in the tree; an entry a device not yet updated syncs in
+// under it becomes a note.
+export const old_context_type = "context";
 
-// The context an id names, where null, empty or left out means Global, as calls made before Global existed sent for "none".
+// The node an id names, where null, empty or left out means Global, as calls made before Global existed sent for "none".
 export function context_or_global(id: string | null | undefined): string {
   return id || global_context_id;
 }
 
-// The contexts with Global first, as pickers list them.
+// The nodes with Global first, as pickers list them.
 export function global_first<Context extends { id: string }>(contexts: Context[]): Context[] {
   return [...contexts.filter((context) => context.id === global_context_id), ...contexts.filter((context) => context.id !== global_context_id)];
 }
 
-// The scope an id names for calls that cover everything in Global: null for Global, the id for any other context.
+// The scope an id names for calls that cover everything in Global: null for Global, the id for any other node.
 export function scope_of(id: string | null | undefined): string | null {
   return !id || id === global_context_id ? null : id;
 }
 
+// A node of the tree as the tree lists it: its home parent and place, its type, the parents it is cloned under, and how
+// many items are filed under it. The calls keep the word context from before contexts became nodes.
 export interface ContextSummary {
   id: string;
   parent_id: string | null;
   name: string;
+  // The node's entry type, such as note, guidance or job.
+  type: string;
+  // "accepted" or "proposed"; rejected ones are not in the tree.
+  status: string;
   position: number;
   is_archived: boolean;
   item_count: number;
+  // The parents it is cloned under besides its home, by id.
+  also_under: string[];
 }
 
+// One of a node's parents: its home, which its path follows, or one it is cloned under.
+export interface NodeParent {
+  id: string;
+  name: string;
+  is_home: boolean;
+}
+
+// One node whole, as its page shows it: what it says, where it sits, and what is filed under it.
 export interface ContextDetail extends ContextSummary {
+  body: string;
+  made_by: string;
+  changed_at: string;
+  parents: NodeParent[];
   created_at: string;
   items: ContextItem[];
   feeds: FollowedFeed[];
@@ -49,10 +70,10 @@ export interface SeededFrom {
   label: string;
 }
 
-// A list grouped by kind, a card per item, a card per kind holding its items, or the graph of the context.
+// A list grouped by kind, a card per item, a card per kind holding its items, or the graph of the node.
 export type ContextView = "list" | "cards" | "grouped" | "graph";
 
-// Where an item's card sits in the context's grid, in cells: column, row, width and height.
+// Where an item's card sits in the node's grid, in cells: column, row, width and height.
 export interface CardPlace {
   id: string;
   x: number;
@@ -61,7 +82,7 @@ export interface CardPlace {
   h: number;
 }
 
-// A feed a context follows.
+// A feed a node follows.
 export interface FollowedFeed {
   collector: string;
   feed_id: string;
@@ -85,17 +106,23 @@ export interface Item {
   created_at: string;
 }
 
-// An item as one context holds it, with the note on why it is there.
+// An item as one node holds it, with the few words on what it is to that node and what the checks found of it.
 export interface ContextItem extends Item {
   note: string;
   added_at: string;
-  // The other contexts that hold it too, by id and name.
+  // The other nodes it is filed under too, by id and name.
   also_in: { id: string; name: string }[];
-  // The feed that brought it here, by its label; empty for one added by hand.
+  // The feed that brought it here, by its label; empty for one filed by hand.
   via_label: string;
+  // Whether CODEX keeps a pointer to it; one filed by its id alone shows that id and stays not checked.
+  is_kept: boolean;
+  // Whether the item was found when last checked: null until it is checked.
+  found: boolean | null;
+  // What of the item the node's body repeats, as the restatement check last found it; empty when nothing.
+  restates: string;
 }
 
-// An item found anywhere in the app, with every context that holds it.
+// An item found anywhere in the app, with every node it is filed under.
 export interface KeptItem extends Item {
   contexts: { id: string; name: string }[];
 }

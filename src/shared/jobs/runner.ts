@@ -11,8 +11,8 @@ import { asc, eq, inArray } from "@x-tech-laboratories/x-app/drizzle";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 import { text_hash } from "@x-tech-laboratories/x-app/text_index";
 
-import { context_items, items } from "../contexts/schema.ts";
-import { contexts } from "../contexts/tree.ts";
+import { filed_items, items } from "../contexts/schema.ts";
+import { tree_nodes } from "../contexts/tree.ts";
 import { assistant_host } from "../host.ts";
 import { conversation_item_id } from "../conversations/model.ts";
 import { add_conversation_record, has_conversation, rename_conversation_record } from "../conversations/records.ts";
@@ -21,7 +21,7 @@ import { drizzle_of, new_id } from "../feature.ts";
 import { host_part, use_host } from "../host.ts";
 import { note_event_mood } from "../mood/mood.ts";
 import { proposal_of } from "../policy/proposals.ts";
-import { subtree } from "../search/documents.ts";
+import { with_beneath } from "../entries/parents.ts";
 import type { JobRun } from "./model.ts";
 import { as_run, background_setting, counted_today, fields_of, is_paused, last_mark, last_turn_at, note_check, rows_with_ids, runs_here, type JobRow } from "./records.ts";
 import { job_runs, jobs } from "./schema.ts";
@@ -55,16 +55,16 @@ export async function wait_for_job(): Promise<void> {
 
 // ── Context marks ────────────────────────────────────────────────────────────
 
-// What a context and those inside it hold now, as a hash, leaving out the job's own conversation; with no context,
-// every context and item. Equal marks mean nothing changed.
+// What a node and those beneath it hold now, as a hash, leaving out the job's own conversation; with no node, every
+// node and item. Equal marks mean nothing changed.
 export function context_mark(database: SqlDatabase, context_id: string | null, leave_out: string): string {
   const db = drizzle_of(database);
-  const all = db.select({ id: contexts.id, parent_id: contexts.parent_id, name: contexts.name, is_archived: contexts.is_archived }).from(contexts).orderBy(asc(contexts.id)).all();
-  const ids = context_id ? subtree(new Map(all.map((row) => [row.id, row])), context_id) : new Set(all.map((row) => row.id));
-  const held = db.select().from(context_items).all().filter((row) => ids.has(row.context_id) && row.item_id !== leave_out).sort((first, second) => `${first.context_id}${first.item_id}`.localeCompare(`${second.context_id}${second.item_id}`));
+  const all = db.select({ id: tree_nodes.id, parent_id: tree_nodes.parent_id, name: tree_nodes.name, is_archived: tree_nodes.is_archived }).from(tree_nodes).orderBy(asc(tree_nodes.id)).all();
+  const ids = context_id ? new Set(with_beneath(database, [context_id])) : new Set(all.map((row) => row.id));
+  const held = db.select().from(filed_items).all().filter((row) => ids.has(row.node_id) && row.item_id !== leave_out).sort((first, second) => `${first.node_id}${first.item_id}`.localeCompare(`${second.node_id}${second.item_id}`));
   const item_ids = [...new Set(held.map((row) => row.item_id))];
   const kept = item_ids.length ? db.select({ id: items.id, title: items.title, snippet: items.snippet, status: items.status, detail: items.detail }).from(items).where(inArray(items.id, item_ids)).orderBy(asc(items.id)).all() : [];
-  return text_hash(JSON.stringify([all.filter((row) => ids.has(row.id)), held.map((row) => [row.context_id, row.item_id, row.note]), kept]));
+  return text_hash(JSON.stringify([all.filter((row) => ids.has(row.id)), held.map((row) => [row.node_id, row.item_id, row.note]), kept]));
 }
 
 // ── Running ──────────────────────────────────────────────────────────────────

@@ -37,7 +37,7 @@ function table_exists(database: DatabaseSync, name: string): boolean {
 }
 
 function view_sql(database: DatabaseSync): string {
-  return (database.prepare("SELECT sql FROM sqlite_master WHERE type = 'view' AND name = 'context_tree'").get() as { sql: string }).sql;
+  return (database.prepare("SELECT sql FROM sqlite_master WHERE type = 'view' AND name = 'node_tree'").get() as { sql: string }).sql;
 }
 
 // A version as History kept it while attributes were rows: the entry's row without its column, and the rows beside it.
@@ -62,13 +62,13 @@ describe("the attributes column", () => {
     open_store(database);
     const calls = bind_methods(() => database, () => undefined);
     expect(table_exists(database, "entry_attributes")).toBe(false);
-    expect(view_sql(database)).toContain("json_extract(`entry`.`attributes`, '$.parent_id')");
+    expect(view_sql(database)).toContain("json_extract(`entry`.`attributes`, '$.archived')");
     const shed = calls.add_context("Shed");
     calls.set_context_archived(shed, true);
-    expect(JSON.parse((database.prepare("SELECT attributes FROM entries WHERE id = ?").get(shed) as { attributes: string }).attributes)).toEqual({ archived: true, parent_id: "global", position: 0 });
-    expect(database.prepare("SELECT * FROM context_tree WHERE id IN ('global', ?) ORDER BY name").all(shed).map((row) => ({ ...row }))).toEqual([
-      { id: "global", parent_id: null, name: "Global", notes: "", position: 0, is_archived: 0, created_at: expect.any(String) },
-      { id: shed, parent_id: "global", name: "Shed", notes: "", position: 0, is_archived: 1, created_at: expect.any(String) },
+    expect(JSON.parse((database.prepare("SELECT attributes FROM entries WHERE id = ?").get(shed) as { attributes: string }).attributes)).toEqual({ archived: true });
+    expect(database.prepare("SELECT * FROM node_tree WHERE id IN ('global', ?) ORDER BY name").all(shed).map((row) => ({ ...row }))).toEqual([
+      { id: "global", parent_id: null, name: "Global", position: 0, is_archived: 0, type: "note", status: "accepted", created_at: expect.any(String) },
+      { id: shed, parent_id: "global", name: "Shed", position: 0, is_archived: 1, type: "note", status: "accepted", created_at: expect.any(String) },
     ]);
   });
 
@@ -79,21 +79,22 @@ describe("the attributes column", () => {
     add_old_entry(database, "beds", "context", "Beds", { parent_id: "garden", position: 1, notes: "" });
     add_old_entry(database, "office", "upgrade_place", "Office", { city: "Oslo", floors: 3 });
     add_old_entry(database, "home", "memory", "Home", {});
-    const tree_before = database.prepare("SELECT * FROM context_tree ORDER BY id").all().map((row) => ({ ...row }));
+    const tree_before = database.prepare("SELECT id, parent_id, name, position, is_archived FROM context_tree ORDER BY id").all().map((row) => ({ ...row }));
     expect(tree_before).toHaveLength(3);
 
     open_store(database);
     const calls = bind_methods(() => database, () => undefined);
     expect(table_exists(database, "entry_attributes")).toBe(false);
+    // The attributes moved into the column; the place in the tree then moved on into the parent rows.
     expect(database.prepare("SELECT id, attributes FROM entries ORDER BY id").all().map((row) => ({ ...row }))).toEqual([
-      { id: "beds", attributes: '{"notes":"","parent_id":"garden","position":1}' },
-      { id: "garden", attributes: '{"archived":true,"notes":"Beds","parent_id":"global","position":2,"view":"cards"}' },
-      { id: "global", attributes: '{"archived":false,"notes":"","position":0}' },
+      { id: "beds", attributes: '{"notes":""}' },
+      { id: "garden", attributes: '{"archived":true,"notes":"Beds","view":"cards"}' },
+      { id: "global", attributes: '{"archived":false,"notes":""}' },
       { id: "home", attributes: "{}" },
       { id: "office", attributes: '{"city":"Oslo","floors":3}' },
     ]);
     // The tree reads as it did from the rows, and the view is the one a new store makes.
-    expect(database.prepare("SELECT * FROM context_tree ORDER BY id").all().map((row) => ({ ...row }))).toEqual(tree_before);
+    expect(database.prepare("SELECT id, parent_id, name, position, is_archived FROM node_tree WHERE id IN (SELECT id FROM entries WHERE id IN ('beds', 'garden', 'global')) ORDER BY id").all().map((row) => ({ ...row }))).toEqual(tree_before);
     const fresh = new DatabaseSync(":memory:");
     open_store(fresh);
     expect(view_sql(database)).toBe(view_sql(fresh));

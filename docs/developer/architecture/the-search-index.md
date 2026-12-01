@@ -23,12 +23,11 @@ a cache: never synced, never backed up, and rebuilt whenever it is lost.
 `documents.ts` makes one document for each of:
 
 - every context: its name (its guidance is indexed as entries, below);
-- every item some context holds: title, snippet, the user's notes on it. A conversation gives its title and notes
+- every item filed under a node: title, snippet, the words on what it is to each node. A conversation gives its title and notes
   alone, carrying no source;
-- every user and assistant message, placed in the contexts holding its conversation;
-- every entry in use and not rejected but contexts, which have documents of their own: its title, its type, an entity's
-  other names and its body, placed in the contexts it has an accepted, open `part_of` link to and carrying the entry's
-  sources (`entry:<id>`; see [Entries in search](the-knowledge-graph.md#entries-in-search)). A hit for one is of kind
+- every user and assistant message, placed under the nodes holding its conversation;
+- every node of the tree in use and not rejected: its title, its type, an entity's other names and its body, placed
+  under its parents, home and clones, and carrying the entry's sources (`entry:<id>`; see [Entries in search](the-knowledge-graph.md#entries-in-search)). A hit for one is of kind
   `entry`, its `item_kind` the entry's type. Recall matches a message against these documents' vectors by meaning
   ([Recall from long term memory](conversations-and-runs.md#recall-from-long-term-memory)), and the restatement check
   compares an entry with the text the index read from the items it references.

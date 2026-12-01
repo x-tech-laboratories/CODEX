@@ -29,7 +29,7 @@ function open_page(): Fixture {
 describe("the Notes page", () => {
   it("adds a note, shows its references with what the checks found, references an item, changes, retires and removes it", async () => {
     const fixture = open_page();
-    const home = fixture.calls.add_context("Home");
+    const home = "global";
     const task = fixture.calls.add_item([home], "x-tasks", { source_id: "t1", kind: "task", title: "Apartment cleaning", uri: "x-tasks://task/t1" });
     render(
       <>
@@ -58,7 +58,7 @@ describe("the Notes page", () => {
     fixture.calls.add_entry_reference(note.id, "trilium:n1", "supplies");
 
     // What the checks found shows on each reference.
-    fixture.database.prepare("UPDATE entry_references SET found = 0, restates = ? WHERE item_id = ?").run("its state “open”", task);
+    fixture.database.prepare("UPDATE filed_items SET found = 0, restates = ? WHERE item_id = ? AND node_id = ?").run("its state “open”", task, note.id);
     cleanup();
     render(
       <>

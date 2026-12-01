@@ -1,7 +1,7 @@
 // Undoing a change the assistant applied, by approval or at the auto level, through History: as the change is made, the
-// contexts and entries it touched are noted with the version each had before and the one it made; undoing restores the
-// version before, or removes a context or entry the change made, for as long as nothing has changed them since. A
-// change History keeps nothing of, such as a refresh, cannot be undone.
+// nodes it touched are noted with the version each had before and the one it made; undoing restores the version before,
+// or removes a node the change made, for as long as nothing has changed them since. A change History keeps nothing of,
+// such as a refresh, cannot be undone, nor can one made to a context before contexts became nodes.
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
@@ -9,7 +9,6 @@ import { eq } from "@x-tech-laboratories/x-app/drizzle";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import type { ChangeUndo, ConversationMessage, ToolCallRecord } from "../conversations/model.ts";
-import { contexts } from "../contexts/tree.ts";
 import { entries } from "../entries/schema.ts";
 import { calls_with_paths } from "../conversations/messages.ts";
 import { drizzle_of } from "../feature.ts";
@@ -91,7 +90,7 @@ function own_rows(kind: UndoKind, snapshot: Snapshot): string {
 }
 
 function name_in(snapshot: Snapshot | undefined): string {
-  return String(snapshot?.contexts?.[0]?.name ?? snapshot?.entries?.[0]?.title ?? "A context");
+  return String(snapshot?.contexts?.[0]?.name ?? snapshot?.entries?.[0]?.title ?? "A node");
 }
 
 // Whether undoing is still possible, and why not when it is not.
@@ -99,6 +98,7 @@ export function undo_state(database: SqlDatabase, call: ToolCallRecord): { state
   if (call.undo?.undone_at) return { state: "undone", reason: "" };
   if (!call.undo) return { state: "impossible", reason: "Made before undoing was recorded; History keeps its versions to restore by hand." };
   if (call.undo.steps.length === 0) return { state: "impossible", reason: "It changed nothing History keeps, such as what a refresh found, so it cannot be undone." };
+  if (call.undo.steps.some((step) => kind_of(step) === "context")) return { state: "impossible", reason: "It changed a context before contexts became notes in the tree; History keeps its versions to restore by hand." };
   for (const step of call.undo.steps) {
     const kind = kind_of(step);
     const made = snapshot_of(database, kind, step.made);
@@ -125,16 +125,15 @@ export function undo_states(database: SqlDatabase, messages: ConversationMessage
 
 // ── Undoing ──────────────────────────────────────────────────────────────────
 
-// Puts each context and entry the change touched back as it was before: one it made is removed, the rest restored, a
-// parent context before what sits inside it.
+// Puts each node the change touched back as it was before: one it made is removed, the rest restored, a parent before
+// what sits under it, so each comes back in its place.
 export function undo_steps(database: SqlDatabase, undo: ChangeUndo, remove: (kind: UndoKind, id: string) => void): void {
-  const exists = (kind: UndoKind, id: string) =>
-    kind === "entry" ? drizzle_of(database).select({ id: entries.id }).from(entries).where(eq(entries.id, id)).get() !== undefined : drizzle_of(database).select({ id: contexts.id }).from(contexts).where(eq(contexts.id, id)).get() !== undefined;
-  for (const step of undo.steps.filter((each) => each.before === null)) if (exists(kind_of(step), step.item_id)) remove(kind_of(step), step.item_id);
-  for (const step of undo.steps.filter((each) => each.before !== null && kind_of(each) === "entry")) history_of("entry").restore(database, step.before!);
-  const history = history_of("context");
-  const parent_of = (step: Step) => snapshot_of(database, "context", step.before!)?.snapshot.contexts?.[0]?.parent_id;
-  let waiting = undo.steps.filter((each) => each.before !== null && kind_of(each) === "context");
+  const exists = (id: string) => drizzle_of(database).select({ id: entries.id }).from(entries).where(eq(entries.id, id)).get() !== undefined;
+  const steps = undo.steps.filter((step) => kind_of(step) === "entry");
+  for (const step of steps.filter((each) => each.before === null)) if (exists(step.item_id)) remove("entry", step.item_id);
+  const history = history_of("entry");
+  const parent_of = (step: Step) => (snapshot_of(database, "entry", step.before!)?.snapshot.entry_parents ?? []).find((row) => Number(row.is_home) === 1)?.parent_id;
+  let waiting = steps.filter((each) => each.before !== null);
   while (waiting.length > 0) {
     const ready = waiting.filter((step) => !waiting.some((other) => other.item_id === parent_of(step)));
     const batch = ready.length > 0 ? ready : waiting;

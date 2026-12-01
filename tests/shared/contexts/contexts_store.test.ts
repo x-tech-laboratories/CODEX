@@ -88,7 +88,7 @@ describe("contexts", () => {
       ["Global", null, 0],
       ["Taxes", "global", 1],
     ]);
-    expect(() => store.move_context(garden, beds, null)).toThrow("inside itself");
+    expect(() => store.move_context(garden, beds, null)).toThrow("cannot go under itself");
     store.move_context(taxes, garden, null);
     expect(store.list_contexts(false).find((context) => context.id === taxes)).toMatchObject({ parent_id: garden, position: 1 });
     expect(() => store.add_context(" ", null)).toThrow("name");
@@ -104,12 +104,15 @@ describe("contexts", () => {
     expect((await store.get_guidance(`context:${garden}`)).text).toBe("Plot 14");
 
     store.set_context_archived(garden, true);
-    expect(store.list_contexts(false).map((context) => context.id)).toEqual([beds, "global"]);
-    expect(store.list_contexts(true)).toHaveLength(3);
+    // Its guidance is a node beneath it, so it is archived out of the list with it.
+    const notes = (include_archived: boolean) => store.list_contexts(include_archived).filter((context) => context.type === "note");
+    expect(notes(false).map((context) => context.id)).toEqual([beds, "global"]);
+    expect(notes(true)).toHaveLength(3);
+    expect(store.list_contexts(true)).toHaveLength(4);
 
     store.remove_context(garden);
     expect(store.list_contexts(true).map((context) => context.id)).toEqual(["global"]);
-    expect(() => store.get_context(garden)).toThrow("no context");
+    expect(() => store.get_context(garden)).toThrow("no node");
   });
 });
 
@@ -130,7 +133,7 @@ describe("items", () => {
     expect(in_garden[0]).toMatchObject({ title: "Order seeds", note: "Before March", also_in: [{ id: spring, name: "Spring" }] });
     expect(store.get_context(spring).items[0]!.note).toBe("This week");
     expect(store.get_item(id).contexts.map((context) => context.name)).toEqual(["Garden", "Spring"]);
-    expect(() => store.add_item([], "fake", held.t1!, "")).toThrow("at least one context");
+    expect(() => store.add_item([], "fake", held.t1!, "")).toThrow("at least one node");
   });
 
   it("leave a context without leaving their app or the other contexts", () => {
@@ -345,13 +348,13 @@ describe("the card view", () => {
     const garden = store.add_context("Garden", null);
     store.add_item([garden], "fake", held.t1!, "");
     expect(store.get_context(garden)).toMatchObject({ view: "list", card_places: [] });
-    const versions = store.list_item_history("context", garden).length;
+    const versions = store.list_item_history("entry", garden).length;
 
     store.set_context_view(garden, "cards");
     store.set_card_places(garden, [{ id: "fake:t1", x: 2, y: 0, w: 6, h: 4 }]);
 
     expect(store.get_context(garden)).toMatchObject({ view: "cards", card_places: [{ id: "fake:t1", x: 2, y: 0, w: 6, h: 4 }] });
-    expect(store.list_item_history("context", garden)).toHaveLength(versions);
+    expect(store.list_item_history("entry", garden)).toHaveLength(versions);
     const other = open_methods();
     other.import_contexts(JSON.stringify(store.export_contexts()));
     expect(other.get_context(garden).view).toBe("cards");
@@ -363,7 +366,7 @@ describe("the card view", () => {
     expect(() => store.set_context_view(garden, "board" as never)).toThrow("list");
     expect(() => store.set_card_places(garden, [{ id: "a", x: 0.5, y: 0, w: 4, h: 4 }])).toThrow("whole cells");
     expect(() => store.set_card_places(garden, [{ id: "a", x: 0, y: 0, w: 0, h: 4 }])).toThrow("whole cells");
-    expect(() => store.set_card_places("nowhere", [])).toThrow("no context");
+    expect(() => store.set_card_places("nowhere", [])).toThrow("no node");
   });
 });
 
@@ -411,7 +414,7 @@ describe("contexts from a feed group", () => {
 describe("Global", () => {
   it("is the root every context sits under, renamed and given guidance but never moved, archived or deleted", async () => {
     const store = open_methods();
-    expect(store.list_contexts(false)).toEqual([{ id: "global", parent_id: null, name: "Global", position: 0, is_archived: false, item_count: 0 }]);
+    expect(store.list_contexts(false)).toEqual([{ id: "global", parent_id: null, name: "Global", type: "note", status: "accepted", position: 0, is_archived: false, item_count: 0, also_under: [] }]);
     const garden = store.add_context("Garden");
     const taxes = store.add_context("Taxes", garden);
     store.move_context(taxes, null);
@@ -425,7 +428,7 @@ describe("Global", () => {
     expect(() => store.remove_context("global")).toThrow("cannot be moved, archived or deleted");
     expect(() => store.move_context("global", garden)).toThrow("cannot be moved");
     expect(() => store.set_context_archived("global", true)).toThrow("cannot be moved");
-    expect(() => store.move_context(garden, store.add_context("Beds", garden))).toThrow("inside itself");
+    expect(() => store.move_context(garden, store.add_context("Beds", garden))).toThrow("cannot go under itself");
 
     // Items can be kept directly in Global.
     store.add_item(["global"], "fake", held.t1!, "");

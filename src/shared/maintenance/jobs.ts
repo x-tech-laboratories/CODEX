@@ -5,7 +5,7 @@
 // ── Imports ──────────────────────────────────────────────────────────────────
 
 import type { RefreshReport } from "../contexts/model.ts";
-import { context_items } from "../contexts/schema.ts";
+import { filed_items } from "../contexts/schema.ts";
 import { assistant_host } from "../host.ts";
 import { drizzle_of } from "../feature.ts";
 import { count_out_of_step, sync_documents } from "../search/indexer.ts";
@@ -23,7 +23,7 @@ import { reference_job, restatement_job } from "./memory_checks.ts";
 // Asks every collector what became of the items kept, through the same call the page makes, so History and every page hear of it.
 const refresh_job: MaintenanceJob = {
   every_minutes: (database) => Number(read_setting(database, "refresh_minutes") ?? common_setting_defaults.refresh_minutes),
-  check: ({ database }) => ({ count: drizzle_of(database).select({ id: context_items.item_id }).from(context_items).limit(1).all().length }),
+  check: ({ database }) => ({ count: drizzle_of(database).select({ id: filed_items.item_id }).from(filed_items).limit(1).all().length }),
   async run() {
     const report = (await assistant_host().call("refresh_items", [null])) as RefreshReport;
     for (const problem of report.problems) console.warn(`refresh: ${problem}`);

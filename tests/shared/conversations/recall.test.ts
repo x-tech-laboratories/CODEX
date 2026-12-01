@@ -35,13 +35,13 @@ function memory_of(fixture: Fixture) {
   const garden = fixture.calls.add_context("Garden");
   const task = fixture.calls.add_item([home], "x-tasks", { source_id: "t1", kind: "task", title: "Apartment cleaning", snippet: "Vacuum the hallway", status: "open" });
   const cleaning = fixture.calls.add_entry("note", "Apartment cleaning", "The user tidies the apartment daily; the task and its subtasks are in X-Tasks.");
-  fixture.calls.link_entries(cleaning, kitchen, "part_of");
+  fixture.calls.move_context(cleaning, kitchen);
   fixture.calls.add_entry_reference(cleaning, task, "the task");
   fixture.calls.add_entry_reference(cleaning, "trilium:n1", "notes on supplies");
   const cleaner = fixture.calls.add_entry("entity", "Apartment cleaner", "Comes on Fridays to tidy the apartment.", { kind: "person" });
-  fixture.calls.link_entries(cleaner, home, "part_of");
+  fixture.calls.move_context(cleaner, home);
   const seeds = fixture.calls.add_entry("note", "Apartment seeds", "Seeds for the apartment balcony boxes.");
-  fixture.calls.link_entries(seeds, garden, "part_of");
+  fixture.calls.move_context(seeds, garden);
   return { home, kitchen, garden, task, cleaning, cleaner, seeds };
 }
 
@@ -52,7 +52,7 @@ describe("recall from long term memory", () => {
     const program = bind_methods(() => fixture.database, () => undefined, "program");
     program.add_entry("note", "Apartment keys", "Proposed, so not recalled.");
     const retired = fixture.calls.add_entry("note", "Apartment move", "Retired, so not recalled.");
-    fixture.calls.link_entries(retired, home, "part_of");
+    fixture.calls.move_context(retired, home);
     fixture.calls.retire_entry(retired);
 
     const { conversation_id } = await fixture.calls.send_message(home, "How do I keep the apartment cleaning going?");
@@ -74,7 +74,7 @@ describe("recall from long term memory", () => {
 
     // Global's own entries, part of Global or of no context, are recalled wherever the run is; another context's are not.
     const everywhere = fixture.calls.add_entry("note", "Apartment lease renewal", "The user renews the apartment lease each spring.");
-    fixture.calls.link_entries(everywhere, "global", "part_of");
+    fixture.calls.move_context(everywhere, "global");
     const unfiled = fixture.calls.add_entry("note", "Apartment insurance", "The user keeps apartment insurance papers.");
     const from_home = (await recall_entries(fixture.database, home, "apartment lease renewal and apartment insurance and balcony seeds", local_screen())).recalled.map((each) => each.entry.id);
     expect(from_home).toContain(everywhere);
@@ -101,10 +101,10 @@ describe("recall from long term memory", () => {
     const kept = fixture.calls.add_item([home], "trilium", { source_id: "n2", kind: "note", title: "Supplies list" });
     fixture.calls.add_entry_reference(cleaning, kept, "the list");
     const from_run = fixture.calls.add_entry("note", "Apartment rota", "Who tidies the apartment which week.");
-    fixture.calls.link_entries(from_run, home, "part_of");
+    fixture.calls.move_context(from_run, home);
     fixture.database.prepare("UPDATE entries SET sources = ? WHERE id = ?").run('["x-tasks"]', from_run);
     const private_one = fixture.calls.add_entry("note", "Apartment lease", "The apartment lease notes are in Trilium.");
-    fixture.calls.link_entries(private_one, home, "part_of");
+    fixture.calls.move_context(private_one, home);
     fixture.database.prepare("UPDATE entries SET sources = ? WHERE id = ?").run('["trilium"]', private_one);
 
     const screen = hosted_screen();

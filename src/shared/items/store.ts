@@ -1,7 +1,8 @@
-// The calls every X-app answers about its items for other apps, through X-App `items`: CODEX's own contexts,
-// conversations, entities and blueprints, never the items it merely points to in other apps, which those apps answer
-// for. A conversation is told by its title, the contexts holding it and when it was used, never by its messages. A
-// context's notes and a blueprint's body are their full text, through get_item_texts; conversations and entities have none.
+// The calls every X-app answers about its items for other apps, through X-App `items`: CODEX's own notes of the tree,
+// still of the kind "context" they were before contexts became notes, conversations, entities and blueprints, never
+// the items it merely points to in other apps, which those apps answer for. A conversation is told by its title, the
+// nodes holding it and when it was used, never by its messages. A note's guidance and a blueprint's body are their
+// full text, through get_item_texts; conversations and entities have none.
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
@@ -10,13 +11,14 @@ import { item_calls, history_item_changes, type DeletedItem, type HistoryItemKin
 import { in_transaction, type SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { blueprints } from "../blueprints/schema.ts";
-import { context_items, items } from "../contexts/schema.ts";
-import { contexts } from "../contexts/tree.ts";
+import { filed_items, items } from "../contexts/schema.ts";
+import { tree_nodes } from "../contexts/tree.ts";
 import { conversation_collector, conversation_item_id, conversation_kind } from "../conversations/model.ts";
 import { summaries_of } from "../conversations/records.ts";
 import { conversations } from "../conversations/schema.ts";
 import { define_feature, drizzle_of } from "../feature.ts";
 import { parse_attributes } from "../entries/records.ts";
+import { note_type } from "../entries/model.ts";
 import { entries } from "../entries/schema.ts";
 import { entity_type } from "../graph/model.ts";
 import { notes_target, parse_target } from "../guidance/model.ts";
@@ -53,9 +55,20 @@ const link_of = (kind: OwnKind, id: string) => `${link_scheme}://${kind}/${encod
 
 // ── Contexts ─────────────────────────────────────────────────────────────────
 
-type ContextRow = typeof contexts.$inferSelect;
+type ContextRow = Pick<typeof tree_nodes.$inferSelect, "id" | "name" | "parent_id" | "is_archived" | "created_at">;
 
-// A context as an item, its snippet its guidance; a version History kept before guidance was entries gives its notes.
+// The notes of the tree, which other apps are told of as contexts, by the ids given or all.
+function note_rows(database: SqlDatabase, ids?: string[]): ContextRow[] {
+  const db = drizzle_of(database);
+  return db
+    .select()
+    .from(tree_nodes)
+    .where(ids ? and(eq(tree_nodes.type, note_type), inArray(tree_nodes.id, ids)) : eq(tree_nodes.type, note_type))
+    .all();
+}
+
+// A note of the tree as an item of kind context, its snippet its guidance; a version History kept before guidance was
+// entries gives its notes.
 function context_fields(row: Record<string, unknown>, item_count: number, guidance = String(row.notes ?? "")): Omit<ItemFields, "id" | "kind" | "changed_at"> {
   const id = String(row.id);
   return {
@@ -83,17 +96,17 @@ function contexts_as_items(database: SqlDatabase, rows: ContextRow[]): ItemField
     ids.length === 0
       ? []
       : drizzle_of(database)
-          .select({ id: context_items.context_id, total: sql<number>`count(*)` })
-          .from(context_items)
-          .where(inArray(context_items.context_id, ids))
-          .groupBy(context_items.context_id)
+          .select({ id: filed_items.node_id, total: sql<number>`count(*)` })
+          .from(filed_items)
+          .where(inArray(filed_items.node_id, ids))
+          .groupBy(filed_items.node_id)
           .all()
           .map((row) => [row.id, row.total]),
   );
   return rows.map((row) => ({
     id: own_item_id("context", row.id),
     kind: "context",
-    changed_at: latest_version_at(database, "context", row.id, row.created_at),
+    changed_at: latest_version_at(database, "entry", row.id, row.created_at),
     ...context_fields(row, counts.get(row.id) ?? 0, guidance_of_context(database, row.id)),
   }));
 }
@@ -245,11 +258,7 @@ function search(database: SqlDatabase, query: string, limit: number): ItemFields
   const words = words_of(query);
   const db = drizzle_of(database);
   const text_holds = (columns: Parameters<typeof like>[0][]) => and(...words.map((word) => or(...columns.map((column) => like(column, `%${word}%`)))));
-  const found_contexts = db
-    .select()
-    .from(contexts)
-    .all()
-    .filter((row) => contains_all(words, `${row.name} ${guidance_of_context(database, row.id)}`));
+  const found_contexts = note_rows(database).filter((row) => contains_all(words, `${row.name} ${guidance_of_context(database, row.id)}`));
   // An entity is found by its title and other names, never its kind or body.
   const found_entities = db
     .select()
@@ -260,7 +269,7 @@ function search(database: SqlDatabase, query: string, limit: number): ItemFields
   // A conversation's title may come from its first message, so titles are matched as they read, with the notes on it.
   const conversation_ids = db.select({ id: conversations.id }).from(conversations).all().map((row) => row.id);
   const notes = new Map<string, string>();
-  for (const row of db.select({ item_id: context_items.item_id, note: context_items.note }).from(context_items).where(sql`${context_items.item_id} LIKE ${`${conversation_collector}:%`}`).all()) {
+  for (const row of db.select({ item_id: filed_items.item_id, note: filed_items.note }).from(filed_items).where(sql`${filed_items.item_id} LIKE ${`${conversation_collector}:%`}`).all()) {
     notes.set(row.item_id, `${notes.get(row.item_id) ?? ""} ${row.note}`);
   }
   const matching_conversations = summaries_of(database, conversation_ids)
@@ -285,7 +294,7 @@ function get(database: SqlDatabase, item_ids: string[]): ItemFields[] {
   }
   const db = drizzle_of(database);
   const found = [
-    ...contexts_as_items(database, wanted.context.length ? db.select().from(contexts).where(inArray(contexts.id, wanted.context)).all() : []),
+    ...contexts_as_items(database, wanted.context.length ? note_rows(database, wanted.context) : []),
     ...conversations_as_items(database, wanted.conversation),
     ...entities_as_items(database, wanted.entity.length ? db.select().from(entries).where(and(eq(entries.type, entity_type), inArray(entries.id, wanted.entity))).all() : []),
     ...blueprints_as_items(database, wanted.blueprint.length ? db.select().from(blueprints).where(inArray(blueprints.id, wanted.blueprint)).all() : []),
@@ -304,10 +313,10 @@ function texts(database: SqlDatabase, item_ids: string[]): ItemTextFields[] {
     if (parsed?.kind === "context" || parsed?.kind === "blueprint") wanted[parsed.kind].push(parsed.id);
   }
   const db = drizzle_of(database);
-  const found_contexts = wanted.context.length ? db.select().from(contexts).where(inArray(contexts.id, wanted.context)).all() : [];
+  const found_contexts = wanted.context.length ? note_rows(database, wanted.context) : [];
   const found_blueprints = wanted.blueprint.length ? db.select().from(blueprints).where(inArray(blueprints.id, wanted.blueprint)).all() : [];
   return [
-    ...found_contexts.map((row) => ({ id: own_item_id("context", row.id), text: guidance_of_context(database, row.id), format: "markdown" as const, changed_at: latest_version_at(database, "context", row.id, row.created_at) })),
+    ...found_contexts.map((row) => ({ id: own_item_id("context", row.id), text: guidance_of_context(database, row.id), format: "markdown" as const, changed_at: latest_version_at(database, "entry", row.id, row.created_at) })),
     ...found_blueprints.map((row) => ({ id: own_item_id("blueprint", row.id), text: row.body, format: "markdown" as const, changed_at: latest_version_at(database, "blueprint", row.id, row.updated_at) })),
   ].filter((each) => each.text.trim() !== "");
 }
@@ -319,15 +328,28 @@ const entity_versions: HistoryItemKind<Snapshot>["history"] = {
   read_changed_since: (database, since, limit) => history_of("entry").read_changed_since(database, since, limit).filter((version) => version.snapshot.entries?.[0]?.type === entity_type),
 };
 
-// Contexts, entities and blueprints from their versions in History; a context's version counts its memberships.
+// The entries' versions that are of a note, told as a context.
+const note_versions: HistoryItemKind<Snapshot>["history"] = {
+  read_changed_since: (database, since, limit) => history_of("entry").read_changed_since(database, since, limit).filter((version) => version.snapshot.entries?.[0]?.type === note_type),
+};
+
+// A note's version as the row of a context: its title, home parent and whether it is archived.
+function note_snapshot_row(snapshot: Snapshot): Record<string, unknown> {
+  const entry = snapshot.entries?.[0] ?? {};
+  const home = (snapshot.entry_parents ?? []).find((row) => Number(row.is_home) === 1);
+  const archived = parse_attributes(String(entry.attributes ?? "{}")).archived === true || String(entry.retired_at ?? "") !== "";
+  return { id: entry.id, name: entry.title, parent_id: home?.parent_id ?? null, is_archived: archived ? 1 : 0 };
+}
+
+// Notes told as contexts, entities and blueprints from their versions in History; a note's version counts what is filed under it.
 const history_changes = (database: SqlDatabase) =>
   history_item_changes<Snapshot>(
     [
       {
         kind: "context",
-        history: history_of("context"),
+        history: note_versions,
         id: (id) => own_item_id("context", id),
-        item: (snapshot) => context_fields(snapshot.contexts?.[0] ?? {}, snapshot.context_items?.length ?? 0),
+        item: (snapshot) => context_fields(note_snapshot_row(snapshot), snapshot.filed_items?.length ?? 0),
       },
       {
         kind: "entity",

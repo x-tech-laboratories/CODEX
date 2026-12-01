@@ -25,14 +25,18 @@ import {
   links_touching,
   now,
   parse_sources,
-  reference_row,
+  filed_id,
+  filed_row,
   resolve_evidence,
   sources_json,
   title_key,
   type EntryLinkRow,
   type EntryRow,
 } from "./records.ts";
-import { entries, entry_decisions, entry_links, entry_references } from "./schema.ts";
+import { global_context_id } from "../contexts/model.ts";
+import { context_feeds, filed_items } from "../contexts/schema.ts";
+import { remove_rows_of, removed_with, set_home } from "./parents.ts";
+import { entries, entry_decisions, entry_links, entry_parents } from "./schema.ts";
 import { checked_attributes, entry_type, guard_own_calls, identity_of, type EntryType } from "./types.ts";
 
 // ── Who decides ──────────────────────────────────────────────────────────────
@@ -140,12 +144,41 @@ export function set_entry_attributes(database: SqlDatabase, id: string, changes:
   return write_attributes(database, row.id, checked_attributes(entry_type(row.type), merged));
 }
 
-// Deletes an entry's row, its attributes with it, and its links and references, whatever its type.
+// Deletes an entry's row, its attributes with it, its links, what is filed under it, its feeds and its rows in the
+// tree, whatever its type.
 export function delete_entry_rows(database: SqlDatabase, id: string): void {
   const db = drizzle_of(database);
   db.delete(entry_links).where(or(eq(entry_links.from_id, id), eq(entry_links.to_id, id))).run();
-  db.delete(entry_references).where(eq(entry_references.entry_id, id)).run();
+  db.delete(filed_items).where(eq(filed_items.node_id, id)).run();
+  db.delete(context_feeds).where(eq(context_feeds.context_id, id)).run();
+  remove_rows_of(database, [id]);
   db.delete(entries).where(eq(entries.id, id)).run();
+}
+
+// Told, after nodes are removed, which items they left filed under no node at all, such as CODEX's own conversations,
+// which go with the last node holding them.
+type ItemsLeft = (database: SqlDatabase, item_ids: string[]) => void;
+
+const items_left_listeners: ItemsLeft[] = [];
+
+export function when_items_left(listener: ItemsLeft): void {
+  if (!items_left_listeners.includes(listener)) items_left_listeners.push(listener);
+}
+
+// Removes a node and those whose home is beneath it, with what is filed under them; one that also sits under a
+// parent outside, or one CODEX keeps under a fixed id, stays, its home moved there or to Global. Gives back the ids
+// removed.
+export function remove_node(database: SqlDatabase, id: string): string[] {
+  const db = drizzle_of(database);
+  const fixed = new Set(db.select({ id: entries.id }).from(entries).where(eq(entries.is_fixed, 1)).all().map((row) => row.id));
+  const { gone, rehomed } = removed_with(database, id, (each) => fixed.has(each));
+  for (const [child, parent] of rehomed) set_home(database, child, parent);
+  const held = gone.length > 0 ? db.select({ item_id: filed_items.item_id }).from(filed_items).where(inArray(filed_items.node_id, gone)).all().map((row) => row.item_id) : [];
+  for (const each of gone) delete_entry_rows(database, each);
+  const still = new Set(held.length > 0 ? db.select({ item_id: filed_items.item_id }).from(filed_items).where(inArray(filed_items.item_id, held)).all().map((row) => row.item_id) : []);
+  const left = [...new Set(held)].filter((item_id) => !still.has(item_id));
+  if (left.length > 0) for (const listener of items_left_listeners) listener(database, left);
+  return gone;
 }
 
 export function insert_entry(database: SqlDatabase, entry: NewEntry): string {
@@ -197,9 +230,15 @@ export function ensure_fixed_entry(database: SqlDatabase, entry: { id: string; t
 // an engine's is applied as its own; a program's is proposed, one already waiting given back and one the user rejected
 // refused. For a type with an identity of its own, such as an entity, one in use already known by a name it goes by is
 // given back to an engine or a program instead of a second.
-export function add_entry(database: SqlDatabase, type: string, title: string, body = "", attributes: Record<string, unknown> = {}, evidence: EntryEvidenceInput | null = null, maker?: EntryMakerInput): string {
+export function add_entry(database: SqlDatabase, type: string, title: string, body = "", attributes: Record<string, unknown> = {}, evidence: EntryEvidenceInput | null = null, parent_id: string | null = null, maker?: EntryMakerInput): string {
   const kind = entry_type(type);
   guard_own_calls(kind.name, "add_entry");
+  const parent = parent_id ? entry_row(database, parent_id).id : null;
+  const placed = (id: string): string => {
+    if (parent) set_home(database, id, parent);
+    else if (!drizzle_of(database).select({ id: entry_parents.child_id }).from(entry_parents).where(eq(entry_parents.child_id, id)).get()) set_home(database, id, global_context_id);
+    return id;
+  };
   const checked = { title: checked_title(title), body: checked_body(body), attributes: checked_attributes(kind, attributes) };
   const same = same_entries(database, kind, checked);
   const in_use = same.find((row) => row.status === "accepted" && row.retired_at === "");
@@ -218,12 +257,12 @@ export function add_entry(database: SqlDatabase, type: string, title: string, bo
       .where(eq(entries.id, earlier.id))
       .run();
     write_attributes(database, earlier.id, checked.attributes);
-    return earlier.id;
+    return placed(earlier.id);
   }
   if (rejected) throw new Error(`The user rejected the ${kind.name} entry “${rejected.title}” before, so it is not made again.`);
   if (proposed) return proposed.id;
   const weighed = resolve_evidence(database, evidence);
-  return insert_entry(database, { type: kind.name, ...checked, ...made, evidence_ref: weighed.ref, evidence_excerpt: weighed.excerpt, sources: [...made.sources, ...weighed.sources] });
+  return placed(insert_entry(database, { type: kind.name, ...checked, ...made, evidence_ref: weighed.ref, evidence_excerpt: weighed.excerpt, sources: [...made.sources, ...weighed.sources] }));
 }
 
 export function change_entry(database: SqlDatabase, id: string, changes: EntryChanges, maker?: EntryMakerInput): void {
@@ -279,13 +318,14 @@ export function restore_entry(database: SqlDatabase, id: string): void {
   drizzle_of(database).update(entries).set({ retired_at: "", changed_at: now() }).where(eq(entries.id, row.id)).run();
 }
 
-// Removes the entry with its links and references; History keeps it to bring back.
+// Removes the entry with its links, what is filed under it and the nodes whose home is beneath it; History keeps them
+// to bring back.
 export function remove_entry(database: SqlDatabase, id: string): void {
   const row = entry_row(database, id);
   if (row.is_fixed === 1) throw new Error(`The entry “${row.title}” is one CODEX keeps, so it cannot be removed.`);
   guard_own_calls(row.type, "remove_entry");
   guard_program(row, "an entry");
-  delete_entry_rows(database, row.id);
+  remove_node(database, row.id);
 }
 
 // ── Links ────────────────────────────────────────────────────────────────────
@@ -326,6 +366,7 @@ function record_decision(database: SqlDatabase, target: "entry" | "link", row: P
 // rejected refused.
 export function link_entries(database: SqlDatabase, from: string, to: string, type: EntryLinkType, label = "", valid_from = "", evidence: EntryEvidenceInput | null = null, maker?: EntryMakerInput): string {
   const checked = checked_link_type(type);
+  if (checked === "part_of") throw new Error("An entry sits under another in the tree rather than by a part_of link: move_context gives it a new home parent and add_node_parent puts it under a second one.");
   const [first, second] = [entry_row(database, from), entry_row(database, to)];
   if (first.id === second.id) throw new Error("A link joins two different entries.");
   for (const row of [first, second]) guard_not_rejected(row, "entry");
@@ -399,7 +440,8 @@ export function remove_entry_link(database: SqlDatabase, id: string): void {
 
 const longest_item_id = 500;
 
-// An item the entry is about, by its id; one the entry already references has its note changed instead.
+// Files an item under the entry by its id, with a few words on what it is to it; one already filed there has its
+// words changed instead. Gives back the filing's id, the entry's and the item's joined by a slash.
 export function add_entry_reference(database: SqlDatabase, entry_id: string, item_id: string, note = "", maker?: EntryMakerInput): string {
   const row = entry_row(database, entry_id);
   guard_own_calls(row.type, "add_entry_reference");
@@ -411,22 +453,21 @@ export function add_entry_reference(database: SqlDatabase, entry_id: string, ite
   const db = drizzle_of(database);
   const at = now();
   db.update(entries).set({ sources: with_maker_sources(row, maker), changed_at: at }).where(eq(entries.id, row.id)).run();
-  const existing = db.select().from(entry_references).where(and(eq(entry_references.entry_id, row.id), eq(entry_references.item_id, item))).get();
+  const existing = db.select().from(filed_items).where(and(eq(filed_items.node_id, row.id), eq(filed_items.item_id, item))).get();
   if (existing) {
-    if (words && words !== existing.note) db.update(entry_references).set({ note: words }).where(eq(entry_references.id, existing.id)).run();
-    return existing.id;
+    if (words && words !== existing.note) db.update(filed_items).set({ note: words, via: "" }).where(and(eq(filed_items.node_id, row.id), eq(filed_items.item_id, item))).run();
+    return filed_id(row.id, item);
   }
-  const id = new_id();
-  db.insert(entry_references).values({ id, entry_id: row.id, item_id: item, note: words, created_at: at }).run();
-  return id;
+  db.insert(filed_items).values({ node_id: row.id, item_id: item, note: words, added_at: at }).run();
+  return filed_id(row.id, item);
 }
 
 export function remove_entry_reference(database: SqlDatabase, id: string): void {
-  const reference = reference_row(database, id);
-  const row = entry_row(database, reference.entry_id);
+  const reference = filed_row(database, id);
+  const row = entry_row(database, reference.node_id);
   guard_own_calls(row.type, "remove_entry_reference");
   guard_program(row, "an entry");
-  drizzle_of(database).delete(entry_references).where(eq(entry_references.id, reference.id)).run();
+  drizzle_of(database).delete(filed_items).where(and(eq(filed_items.node_id, reference.node_id), eq(filed_items.item_id, reference.item_id))).run();
 }
 
 // ── Decisions ────────────────────────────────────────────────────────────────
@@ -466,12 +507,15 @@ export function decide_entries(database: SqlDatabase, ids: string[], decision: "
 
 // ── Tidying ──────────────────────────────────────────────────────────────────
 
-// Takes away links and references whose entry no longer exists, such as one removed on another device.
+// Takes away links, filed items, feeds and tree rows whose entry no longer exists, such as one removed on another
+// device; a node whose parent went is put back in the tree by the contexts feature's tidying.
 export function remove_dangling(database: SqlDatabase): void {
   const db = drizzle_of(database);
   const ids = db.select({ id: entries.id }).from(entries);
   db.delete(entry_links).where(or(notInArray(entry_links.from_id, ids), notInArray(entry_links.to_id, ids))).run();
-  db.delete(entry_references).where(notInArray(entry_references.entry_id, ids)).run();
+  db.delete(filed_items).where(notInArray(filed_items.node_id, ids)).run();
+  db.delete(context_feeds).where(notInArray(context_feeds.context_id, ids)).run();
+  db.delete(entry_parents).where(notInArray(entry_parents.child_id, ids)).run();
 }
 
 // ── Policy ───────────────────────────────────────────────────────────────────
@@ -493,10 +537,7 @@ function named_type_of_write(database: SqlDatabase, method: string, args: Record
     const row = typeof args.id === "string" ? db.select({ from_id: entry_links.from_id }).from(entry_links).where(eq(entry_links.id, args.id)).get() : undefined;
     return row ? type_of_entry(row.from_id) : null;
   }
-  if (method === "remove_entry_reference") {
-    const row = typeof args.id === "string" ? db.select({ entry_id: entry_references.entry_id }).from(entry_references).where(eq(entry_references.id, args.id)).get() : undefined;
-    return row ? type_of_entry(row.entry_id) : null;
-  }
+  if (method === "remove_entry_reference") return typeof args.id === "string" ? type_of_entry(args.id.split("/")[0]) : null;
   return type_of_entry(args.id);
 }
 

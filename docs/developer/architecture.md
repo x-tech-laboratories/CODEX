@@ -15,7 +15,7 @@ This doc describes what runs today. CODEX runs on X-Context's code, which merged
 | Part                   | What it holds                                                                                                             | Section                                          |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
 | One page, two hosts    | The same page in a browser and the desktop app, and how a call travels                                                    | [One page, two hosts](architecture/one-page-two-hosts.md)        |
-| Contexts and items     | The tree of contexts rooted at Global; items as pointers                                                                  | [Contexts and items](architecture/contexts-and-items.md)         |
+| The tree and its items | Every entry a node of one tree rooted at Global; items as pointers filed under the nodes; the tree in the sidebar and one page per node | [The tree and its items](architecture/contexts-and-items.md)     |
 | Collectors             | Plugins that find and refresh items in other apps; one generic one reads every connection that answers the item calls      | [Collectors](architecture/collectors.md)                         |
 | Search                 | A per-device FTS5 and vector index                                                                                        | [The search index](architecture/the-search-index.md)             |
 | Knowledge graph        | A drawing of the entries and their links; entities, joins and the entries' search documents                               | [The knowledge graph](architecture/the-knowledge-graph.md)       |
@@ -24,7 +24,7 @@ This doc describes what runs today. CODEX runs on X-Context's code, which merged
 | Items for other apps   | CODEX answering the X-Tech item calls                                                                                     | [Items for other apps](architecture/items-for-other-apps.md)     |
 | Declared configuration | Engines, collectors and MCP servers set by the machine's config                                                           | [Declared configuration](architecture/declared-configuration.md) |
 | Hosts and layers       | How the server, daemon and page run one app; the rule on imports                                                          | [The hosts](architecture/the-hosts.md)                           |
-| History                | Versions of contexts, entities, links and entries                                                                         | [History](architecture/history.md)                               |
+| History                | Versions of the nodes with their links, places and filed items, of blueprints and of jobs                                  | [History](architecture/history.md)                               |
 | The assistant          | Engines, runs, privacy, policy, tools, specialists, pane, blueprints, jobs, maintenance, Inbox, guidance, mood, curiosity | [The assistant](architecture/assistant.md)                   |
 
 ## Pages
@@ -32,7 +32,7 @@ This doc describes what runs today. CODEX runs on X-Context's code, which merged
 ### Hosts and data
 
 - [One page, two hosts](architecture/one-page-two-hosts.md)
-- [Contexts and items](architecture/contexts-and-items.md)
+- [The tree and its items](architecture/contexts-and-items.md)
 - [History](architecture/history.md)
 - [The hosts](architecture/the-hosts.md)
 - [Declared configuration](architecture/declared-configuration.md)

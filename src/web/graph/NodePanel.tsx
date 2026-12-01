@@ -16,7 +16,7 @@ import { Loaded } from "@x-tech-laboratories/x-app/web/react/states";
 
 import { blueprint_collector, blueprint_route } from "../../shared/blueprints/model.ts";
 import { conversation_collector, conversation_route } from "../../shared/conversations/model.ts";
-import { entry_link_types, longest_entry_body, note_type, type EntryLinkType } from "../../shared/entries/model.ts";
+import { linkable_entry_link_types, longest_entry_body, note_type, type EntryLinkType } from "../../shared/entries/model.ts";
 import { entity_type, type GraphLink, type GraphNode, type NodeLink, type NodeReference } from "../../shared/graph/model.ts";
 import type { SearchHit } from "../../shared/search/model.ts";
 import { attempt, calls, succeeds, use_data } from "../api.ts";
@@ -24,13 +24,9 @@ import { maker_text, type_name, type_text } from "./look.ts";
 
 // ── Opening ──────────────────────────────────────────────────────────────────
 
-// Where a node opens: a context its page; any other entry is shown beside the drawing.
-export function opens_page(node: Pick<GraphNode, "type">): boolean {
-  return node.type === "context";
-}
-
-export function open_node(node: Pick<GraphNode, "id" | "type">): void {
-  if (node.type === "context") window.location.hash = `/context/${node.id}`;
+// Opens a node's own page, which every node of the tree has; the drawing shows it beside itself first.
+export function open_node(node: Pick<GraphNode, "id">): void {
+  window.location.hash = `/context/${node.id}`;
 }
 
 // An item an entry references, opening where the item opens anywhere else: a conversation in the pane, a blueprint
@@ -366,7 +362,7 @@ function AddLink({ node }: { node: GraphNode }) {
   return (
     <Section title="Link to another entry">
       <div className="toolbar">
-        <Select<EntryLinkType> label="Type" options={entry_link_types.filter((each) => each !== "same_as").map((each) => [each, type_text(each)])} value={type} on_change={set_type} />
+        <Select<EntryLinkType> label="Type" options={linkable_entry_link_types.filter((each) => each !== "same_as").map((each) => [each, type_text(each)])} value={type} on_change={set_type} />
         <FormRow label="Label (optional)" id="graph-link-label">
           <input id="graph-link-label" value={label} onChange={(event) => set_label(event.target.value)} />
         </FormRow>
@@ -482,7 +478,7 @@ export function NodePanel({ node_id, on_pick, on_close }: { node_id: string; on_
           </p>
           {node.body && <Markdown text={node.body} />}
           <div className="toolbar">
-            {opens_page(node) && <button type="button" onClick={() => open_node(node)}>Open the context</button>}
+            <button type="button" onClick={() => open_node(node)}>Open its page</button>
             {node.status === "proposed" && (
               <>
                 <button type="button" onClick={() => void decide([node.id], "accept")}>Accept</button>

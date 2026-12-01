@@ -49,7 +49,8 @@ export interface IndexedEmbedder {
 export interface IndexState {
   // What is indexed, by kind.
   items: number;
-  contexts: number;
+  // The nodes of the tree, every type.
+  nodes: number;
   messages: number;
   // Pieces of text cut for embedding, how many hold a vector from the embedder in use, how many wait for one, and how
   // many are never sent to it because it is hosted and their source is not marked for hosted engines.

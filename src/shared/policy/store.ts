@@ -11,7 +11,6 @@ import type { MigrationStep, SqlDatabase } from "@x-tech-laboratories/x-app/sql"
 import { untrusted_block } from "@x-tech-laboratories/x-app/untrusted_text";
 
 import { id_of, text } from "../api_schemas.ts";
-import { contexts_feature } from "../contexts/store.ts";
 import { entries_feature } from "../entries/store.ts";
 import { assistant_host } from "../host.ts";
 import { add_message, call_at, list_messages, message_of, update_tool_call, type NewMessage } from "../conversations/messages.ts";
@@ -141,7 +140,7 @@ function undo_change(database: SqlDatabase, message_id: string, call_id: string)
   const { state, reason } = undo_state(database, call);
   if (state === "undone") throw new Error("That change was already undone.");
   if (state === "impossible") throw new Error(reason);
-  undo_steps(database, call.undo!, (kind, id) => (kind === "entry" ? entries_feature.methods.remove_entry(database, id) : contexts_feature.methods.remove_context(database, id)));
+  undo_steps(database, call.undo!, (_kind, id) => entries_feature.methods.remove_entry(database, id));
   if (has_conversation(database, message.conversation_id)) {
     update_tool_call(database, message_id, call_id, (each) => ({ ...each, undo: { ...each.undo!, undone_at: new Date().toISOString() } }));
     add_message(database, { conversation_id: message.conversation_id, role: "event", text: `Undone by you: ${call.undo!.summary}`, sources: [] });

@@ -11,7 +11,10 @@ export type EntryStatus = (typeof entry_statuses)[number];
 export const entry_makers = ["user", "rule", "engine", "program"] as const;
 export type EntryMaker = (typeof entry_makers)[number];
 
+// The link types an entry may hold; part_of only on a link kept from before the tree, which made it a parent row.
 export const entry_link_types = ["about", "related_to", "part_of", "depends_on", "same_as"] as const;
+// The types a new link may take.
+export const linkable_entry_link_types = ["about", "related_to", "depends_on", "same_as"] as const;
 export type EntryLinkType = (typeof entry_link_types)[number];
 
 // Links that read the same either way round.
@@ -130,7 +133,7 @@ export interface EntryLinkSeen extends EntryLink {
 export interface EntryReference {
   id: string;
   entry_id: string;
-  // An item's id in CODEX, such as "x-tasks:<id>"; the item need not be kept in any context.
+  // An item's id in CODEX, such as "x-tasks:<id>"; the item need not be kept.
   item_id: string;
   // A few words on what the item is to the entry.
   note: string;
@@ -153,9 +156,9 @@ export interface EntryFilter {
   status?: EntryStatus;
   // Retired entries too.
   include_retired?: boolean;
-  // Only entries with an accepted, open part_of link to this context's entry.
+  // Only the nodes directly under this node in the tree, its home children and clones alike.
   context_id?: string;
-  // With context_id, entries part of any context beneath it too.
+  // With context_id, every node beneath it, at any depth.
   include_beneath?: boolean;
 }
 

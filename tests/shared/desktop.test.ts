@@ -34,7 +34,7 @@ describe("the desktop settings", () => {
 // Tray menu
 // ============================================================================
 
-const context = (id: string, name: string, parent_id: string | null = null): ContextSummary => ({ id, name, parent_id, position: 0, is_archived: false, item_count: 0 });
+const context = (id: string, name: string, parent_id: string | null = null): ContextSummary => ({ id, name, parent_id, type: "note", status: "accepted", position: 0, is_archived: false, item_count: 0, also_under: [] });
 
 describe("the tray menu", () => {
   const labels = (state: TrayState) => tray_view(state, vi.fn()).rows.map((row) => (row.kind === "item" ? row.label : "—"));

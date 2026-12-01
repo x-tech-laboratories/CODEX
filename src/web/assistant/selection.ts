@@ -45,6 +45,6 @@ export function open_conversation(id: string, holders: string[], open_context: s
   const open = open_context ?? global_context_id;
   const target = holders.includes(open) ? open : (holders[0] ?? global_context_id);
   want_conversation(target, id);
-  const route = target === global_context_id && open_context === null ? "#/overview" : context_href(target);
+  const route = context_href(target);
   if (target !== open || window.location.hash.startsWith(conversation_route(id))) window.location.replace(route);
 }

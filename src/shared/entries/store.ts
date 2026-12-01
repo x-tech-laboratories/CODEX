@@ -1,5 +1,5 @@
-// The entries: what CODEX itself knows or does, as short typed entries linked to each other and referencing the items
-// they are about, each type registered by its own feature. What the user at the page writes is accepted at once; an
+// The entries: what CODEX itself knows or does, as short typed entries, each a node of one tree with items from other
+// apps filed under it and links to other entries, each type registered by its own feature. What the user at the page writes is accepted at once; an
 // engine's change runs under the action policy, with a level per type; a program through a token or MCP only proposes,
 // and only the user at the page accepts or rejects it. A rejected proposal is kept, so it is never made again.
 
@@ -11,7 +11,7 @@ import type { MigrationStep, SqlDatabase } from "@x-tech-laboratories/x-app/sql"
 import { id_of, text } from "../api_schemas.ts";
 import { define_feature } from "../feature.ts";
 import { migrations } from "./migrations/index.ts";
-import { entry_link_types, entry_statuses, longest_entry_body, longest_entry_title, longest_reference_note, type EntryDecisionReport } from "./model.ts";
+import { entry_statuses, linkable_entry_link_types, longest_entry_body, longest_entry_title, longest_reference_note, type EntryDecisionReport } from "./model.ts";
 import { rename_entry_types, rename_stray_entry_types } from "./renames.ts";
 import { default_entry_limit, get_entry, list_entries, list_entry_decision_counts, list_entry_proposals, list_entry_types, most_entries, search_entries } from "./reading.ts";
 import { entries_map_columns, entries_tables } from "./schema.ts";
@@ -22,8 +22,8 @@ import { add_entry, add_entry_reference, change_entry, decide_entries, link_entr
 const type_schema = text('An entry type\'s name, such as "note"; list_entry_types gives every type.');
 const link_type_schema = {
   type: "string",
-  enum: [...entry_link_types],
-  description: "about, related_to, part_of (such as an entry belonging to a context), depends_on, or same_as for two entries found to be one.",
+  enum: [...linkable_entry_link_types],
+  description: "about, related_to, depends_on, or same_as for two entries found to be one. Where an entry belongs is its place in the tree, not a link.",
 } as const;
 const attributes_schema = { type: "object", description: "The type's own attributes, in the shape list_entry_types gives for it; leave out for a type with none." } as const;
 const moment_schema = (what: string) => ({ type: "string", description: `${what}, as a date or ISO 8601 moment; empty for none.` });
@@ -44,8 +44,8 @@ const filter_schema = {
     type: type_schema,
     status: { type: "string", enum: [...entry_statuses], description: "Only entries in this state; every state but rejected unless given." },
     include_retired: { type: "boolean", description: "Retired entries too." },
-    context_id: text("Only entries that belong to this context, by an accepted part_of link to it; its id from list_contexts."),
-    include_beneath: { type: "boolean", description: "With context_id, entries belonging to any context beneath it too." },
+    context_id: text("Only the nodes directly under this node of the tree, its home children and clones alike; its id from list_contexts."),
+    include_beneath: { type: "boolean", description: "With context_id, every node beneath it at any depth." },
   },
   description: "Which entries; every type when left out.",
 } as const;
@@ -88,7 +88,7 @@ export const entries_feature = define_feature({
       params: [],
     },
     list_entries: {
-      description: "Lists entries, newest changed first, each with its type, title, Markdown body, attributes, status, who made it and the sources it carries; of one type or status when given, or those belonging to a context (and, when asked, the contexts beneath it) by an accepted part_of link, and leaving out rejected and retired ones unless asked. A context is itself an entry of type context.",
+      description: "Lists entries, newest changed first, each with its type, title, Markdown body, attributes, status, who made it and the sources it carries; of one type or status when given, or those directly under a node of the tree (and, when asked, every one beneath it), and leaving out rejected and retired ones unless asked. Every entry is a node of the one tree list_contexts gives.",
       params: [
         { name: "filter", schema: filter_schema, optional: true },
         { name: "limit", schema: limit_schema("entries"), optional: true },
@@ -96,7 +96,7 @@ export const entries_feature = define_feature({
     },
     get_entry: {
       description:
-        "Gets one entry whole: its fields, its links to other entries of any status, open or closed, each with the entry at its other end and which way it points, and the items it references, each with a few words on what the item is to it.",
+        "Gets one entry whole: its fields, its links to other entries of any status, open or closed, each with the entry at its other end and which way it points, and the items filed under it, each with a few words on what the item is to it and what the checks found.",
       params: [{ name: "id", schema: id_of("entry") }],
     },
     search_entries: {
@@ -124,6 +124,7 @@ export const entries_feature = define_feature({
         { name: "body", schema: text(`Short Markdown, at most ${longest_entry_body} characters; may be empty.`), optional: true },
         { name: "attributes", schema: attributes_schema, optional: true },
         { name: "evidence", schema: evidence_schema, optional: true },
+        { name: "parent_id", schema: { type: ["string", "null"], description: "The node it goes under in the tree, from list_contexts, such as the narrowest subject it belongs to; directly under Global when null or left out." }, optional: true },
       ],
     },
     change_entry: {
@@ -145,7 +146,7 @@ export const entries_feature = define_feature({
       ],
     },
     retire_entry: {
-      description: "Retires an entry no longer in use: it is kept with its links and references, but lists and searches leave it out unless asked; restore_entry brings it back.",
+      description: "Retires an entry no longer in use: it is kept with its links and what is filed under it, in its place in the tree shown as archived, but lists and searches leave it out unless asked; restore_entry brings it back.",
       params: [{ name: "id", schema: id_of("entry") }],
     },
     restore_entry: {
@@ -153,7 +154,7 @@ export const entries_feature = define_feature({
       params: [{ name: "id", schema: id_of("entry") }],
     },
     remove_entry: {
-      description: "Removes an entry with its links and references; History keeps it, so it can be brought back. An entry CODEX keeps itself, such as the user's own, cannot be removed.",
+      description: "Removes an entry with its links, what is filed under it and every node whose home is beneath it, but for one also under a parent elsewhere; History keeps them, so they can be brought back. An entry CODEX keeps itself, such as the user's own, cannot be removed.",
       params: [{ name: "id", schema: id_of("entry") }],
       destructive: true,
     },
@@ -187,7 +188,7 @@ export const entries_feature = define_feature({
       params: [],
     },
     add_entry_reference: {
-      description: `Notes that an entry is about an item kept in another app, such as a task in X-Tasks or a note in Trilium, by the item's id in CODEX, with a few words (at most ${longest_reference_note} characters) on what the item is to the entry; the item need not be in any context. One the entry already references has its words changed instead. Gives back the reference's id.`,
+      description: `Files an item kept in another app, such as a task in X-Tasks or a note in Trilium, under an entry of the tree by the item's id in CODEX, with a few words (at most ${longest_reference_note} characters) on what the item is to the entry; the item need not be kept by CODEX. One already filed there has its words changed instead. Gives back the filing's id, the entry's id and the item's joined by a slash.`,
       params: [
         { name: "entry_id", schema: id_of("entry") },
         { name: "item_id", schema: text('The item\'s id in CODEX, such as "x-tasks:<id>".') },
@@ -195,7 +196,7 @@ export const entries_feature = define_feature({
       ],
     },
     remove_entry_reference: {
-      description: "Removes one of an entry's references to an item; the item stays in its app.",
+      description: "Takes an item out from under an entry, by the filing's id from get_entry; the item stays in its app.",
       params: [{ name: "id", schema: id_of("reference") }],
       destructive: true,
     },
@@ -213,8 +214,8 @@ export const entries_feature = define_feature({
   },
   // An entry of a renamed type synced in from a device not yet updated takes the new name.
   on_open: (database) => rename_stray_entry_types(database),
-  // An entry removed on another device takes its links and references along here too, and one of a renamed type its
-  // new name.
+  // An entry removed on another device takes its links, filed items and rows in the tree along here too, and one of a
+  // renamed type its new name.
   after_write: (database) => {
     remove_dangling(database);
     rename_stray_entry_types(database);
