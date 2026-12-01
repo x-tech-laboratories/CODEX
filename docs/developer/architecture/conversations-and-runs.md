@@ -118,6 +118,52 @@ For `send_message`:
    (`PageApi.on_conversation`).
 3. When the run ends, its answer is kept (unless the conversation was deleted meanwhile) and `changed` is announced.
 
+## What goes with the user's message
+
+What changes from message to message (today's date, what waited and what became of it, the blueprints and entries
+recalled, the mood and the open task list) goes with the user's newest message rather than in the instructions, so the
+instructions stay the same. A small model can take any of it for the user's own words, so it is labelled
+(`message_with_volatile` in `engine.ts`): it opens with "[CODEX harness notes for this message. They come from CODEX, not
+from the user: …]", closes with "[End of CODEX's notes.]", and the user's text follows under "The user wrote:".
+
+What became of earlier proposals is told the same way at the start of the next user message when the conversation is
+replayed (`replay_turns`): "[CODEX harness note, not from the user: since your last answer, …]", then "The user wrote:".
+
+## What a reply leaves waiting
+
+When a conversation's reply ends (`leave_waiting` in `run.ts`), the conversation records in its `awaiting` column
+(`awaiting.ts`) what it left for the user:
+
+- the proposals it staged in this conversation, its specialists' among them, by id;
+- the question it ended on asking the user to confirm (`confirm_question`): a question in its last paragraph with words
+  such as approve, proceed, go ahead, confirm, "shall I" or "should I". A plan stopped on its own question is left to
+  the plan, which carries on with the answer.
+
+The user's next message is read against it in code before the engine runs (`settle_awaiting`), and the record is cleared:
+
+| The message                                                        | What happens                                                                                                  |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| a plain yes, such as "yes", "proceed", "you have my approval"        | each of those proposals still waiting is approved through `resolve_proposal`, as the Inbox approves it        |
+| a plain no, such as "no", "cancel", "don't"                         | each is rejected through `resolve_proposal`                                                                    |
+| anything else                                                      | nothing is decided                                                                                            |
+
+- Only short messages made of such words and filler count (`answer_of`); "yes but only the first" is anything else.
+- Only the proposals that reply staged in this conversation are decided; others in the Inbox stay.
+- An approval runs the change as the user's own, so the action policy, History, the event in the conversation and Undo
+  all apply as for one approved in the Inbox. Its events come after the user's message.
+- The run is told, in the labelled notes, which changes were made or rejected and that it should not propose them again,
+  or, for anything else, what still waits; and that a yes to its question means do it now without asking again. A
+  plan-first run's planner reads the same note with the message.
+
+## The task list across replies
+
+- A reply with no plan that ends asking to confirm a list of changes (`confirmed_list`: its last numbered or bulleted
+  list of at least two items), while no task list is open, leaves that list as the task list, every step to do. The
+  next reply is told it and reminded of it after each call, so what remains is not forgotten.
+- A run keeping a task list but with none written is told after its first change, made or staged, to write every change
+  it is making with `set_task_list` (`task_list.changes_reminder`); a few calls into a job with none, it is told to write
+  one as before.
+
 ## Removing a context
 
 Removing a context removes the conversations no other context holds, with their messages, proposals and any reply

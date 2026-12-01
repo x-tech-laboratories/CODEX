@@ -18,6 +18,9 @@ export const conversations = sqliteTable("conversations", {
   // A plan stopped on a question to the user, as JSON with the plan, the values found and where it stopped, so the
   // user's answer carries it on even after a restart; empty when no plan waits.
   plan_state: text().notNull().default(""),
+  // What the last reply left waiting for the user, as JSON: the changes it staged for approval here and the question it
+  // asked them to confirm, so the user's yes or no is read in code against it; empty when nothing waits.
+  awaiting: text().notNull().default(""),
 });
 
 // One message of a conversation: the user's, the engine's answer, or an event such as an approved change.

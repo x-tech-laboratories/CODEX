@@ -59,5 +59,11 @@ export const migrations: DrizzleMigration[] = [
     "statements": [
       "ALTER TABLE `conversation_messages` ADD `plan` text DEFAULT '' NOT NULL;"
     ]
+  },
+  {
+    "name": "20261201013202_awaiting",
+    "statements": [
+      "ALTER TABLE `conversations` ADD `awaiting` text DEFAULT '' NOT NULL;"
+    ]
   }
 ];
