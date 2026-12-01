@@ -8,7 +8,7 @@ entries, never copies.
 
 **Code:** `src/shared/guidance/` (`entry.ts`, `model.ts`, `store.ts`), `src/shared/policy/policy.ts`, `summaries.ts`,
 `src/shared/prompts/prompts.json`, `src/web/guidance/GuidancePage.tsx`, `GuidanceField.tsx`. Built 2026-11-30; guidance
-became entries the same day, step 5 of [the roadmap](../roadmap/README.md#long-term-memory).
+became entries the same day, step 5 of [the roadmap](../roadmap/README.md#2-long-term-memory).
 
 ![Guidance](../diagrams/architecture/guidance-1.png)
 
