@@ -24,6 +24,16 @@ export default define_site({
   sidebar: [
     { slug: "", label: "Home" },
     { label: "User guide", autogenerate: { directory: "user" } },
-    { label: "Developer guide", autogenerate: { directory: "developer" } },
+    {
+      label: "Developer guide",
+      items: [
+        { label: "Goal", autogenerate: { directory: "developer/goals" } },
+        { label: "Architecture", autogenerate: { directory: "developer/architecture" } },
+        { label: "Open questions", autogenerate: { directory: "developer/open-questions" } },
+        { label: "Decisions", autogenerate: { directory: "developer/decisions" } },
+        { label: "Roadmap", autogenerate: { directory: "developer/roadmap" } },
+        { label: "Done", collapsed: true, autogenerate: { directory: "developer/done" } },
+      ],
+    },
   ],
 });
