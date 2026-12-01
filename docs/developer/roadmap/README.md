@@ -11,7 +11,7 @@ X-Context was a separate application whose code became CODEX's skeleton on 2026-
 Decided by the owner on 2026-11-30 and first in line, before what is left of doc 4. Everything CODEX keeps becomes a
 typed entry, each a node of one tree of ever more specific subjects; items stay pointers filed under the nodes, outside
 memory and off the graph. The architecture is
-[Long term memory](../architecture/long-term-memory.md); [doc 5](../decisions/long-term-memory.md) records the decisions.
+[Long term memory](../architecture/long-term-memory.md); [the decisions](../decisions/README.md) are in one log.
 
 ### Order of work
 
@@ -219,7 +219,7 @@ holding each other back.
 
 ## Left from the merge plan
 
-What [the merge plan](../decisions/merge-with-x-context.md)'s order of work left undone.
+What [the merge plan](../done/merge-with-x-context.md)'s order of work left undone.
 
 | What                                                                                                                              | Status      |
 | --------------------------------------------------------------------------------------------------------------------------------- | ----------- |
