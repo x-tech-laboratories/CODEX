@@ -3,7 +3,7 @@
 // the answer only the user's message and what the steps found. Values pass between steps through the harness, never
 // through a model's window, and text from other apps reaches a call only inside the untrusted fence. Wrapped around
 // the engine the settings name, so every call still goes through the run's tools and the action policy, and the run
-// records and streams it as it does any engine's (doc 2, "How does it plan a job?").
+// records and streams it as it does any engine's (docs/developer/architecture/plans.md).
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
