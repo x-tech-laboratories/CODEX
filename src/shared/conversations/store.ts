@@ -21,7 +21,22 @@ import { earlier_description, earlier_params, read_earlier, type EarlierRead } f
 import { adopt_stray_conversations, conversation_ids_in, conversation_row, delete_conversation_records, rename_conversation_record, summaries_of } from "./records.ts";
 import { find_engine, is_running, run_state, start_run, stop_run_of } from "./run.ts";
 import { conversation_tables } from "./schema.ts";
-import { read_task_list, set_task_list_tool, write_task_list, type TaskStep } from "./task_list.ts";
+import { read_task_list, set_task_list_tool, task_statuses, write_task_list, type TaskStep } from "./task_list.ts";
+import {
+  add_note,
+  add_task,
+  change_note,
+  change_task,
+  clear_memory,
+  note_kinds,
+  read_working_memory,
+  remove_note,
+  remove_task,
+  set_task_status,
+  update_working_memory,
+  type TaskChanges,
+  type WorkingMemory,
+} from "./working_memory.ts";
 
 // ── Calls ────────────────────────────────────────────────────────────────────
 
@@ -32,7 +47,7 @@ function list_conversations(database: SqlDatabase, context_id: string | null = n
 function get_conversation(database: SqlDatabase, id: string): Conversation {
   conversation_row(database, id);
   const [summary] = summaries_of(database, [id], is_running);
-  return { ...summary!, messages: list_messages(database, id), compactions: list_compactions(database, id), proposals: list_proposals_of(database, id), run: run_state(id), task_list: read_task_list(database, id) };
+  return { ...summary!, messages: list_messages(database, id), compactions: list_compactions(database, id), proposals: list_proposals_of(database, id), run: run_state(id), task_list: read_task_list(database, id), working_memory: read_working_memory(database, id) };
 }
 
 // The messages folded into the conversation's latest summary, word for word; they stay in the conversation too.
@@ -43,6 +58,43 @@ function list_earlier_messages(database: SqlDatabase, id: string, query?: string
 
 function set_conversation_task_list(database: SqlDatabase, id: string, steps: unknown): TaskStep[] {
   return write_task_list(database, id, steps);
+}
+
+function get_working_memory(database: SqlDatabase, id: string): WorkingMemory {
+  return read_working_memory(database, id);
+}
+
+function add_working_task(database: SqlDatabase, id: string, text: string, parent?: string | null, after?: string | null, status?: string, note?: string): WorkingMemory {
+  return update_working_memory(database, id, (memory) => add_task(memory, { text, parent, after, status, note }));
+}
+
+function change_working_task(database: SqlDatabase, id: string, task_id: string, changes: TaskChanges): WorkingMemory {
+  const given = changes && typeof changes === "object" ? changes : {};
+  return update_working_memory(database, id, (memory) => change_task(memory, task_id, given));
+}
+
+function set_working_task_status(database: SqlDatabase, id: string, task_id: string, status: string, note?: string): WorkingMemory {
+  return update_working_memory(database, id, (memory) => set_task_status(memory, task_id, status, note));
+}
+
+function remove_working_task(database: SqlDatabase, id: string, task_id: string): WorkingMemory {
+  return update_working_memory(database, id, (memory) => remove_task(memory, task_id));
+}
+
+function add_working_note(database: SqlDatabase, id: string, text: string, kind?: string): WorkingMemory {
+  return update_working_memory(database, id, (memory) => add_note(memory, { text, kind }));
+}
+
+function change_working_note(database: SqlDatabase, id: string, note_id: string, text?: string, kind?: string): WorkingMemory {
+  return update_working_memory(database, id, (memory) => change_note(memory, note_id, { text, kind }));
+}
+
+function remove_working_note(database: SqlDatabase, id: string, note_id: string): WorkingMemory {
+  return update_working_memory(database, id, (memory) => remove_note(memory, note_id));
+}
+
+function clear_working_memory(database: SqlDatabase, id: string): WorkingMemory {
+  return update_working_memory(database, id, clear_memory);
 }
 
 async function get_assistant_status(database: SqlDatabase): Promise<AssistantStatus> {
@@ -84,12 +136,28 @@ when_items_left(forget_left_conversations);
 
 const context_param = { name: "context_id", schema: { type: ["string", "null"], description: "A context's id, from list_contexts, or null for Global, the root context." } };
 const conversation_param = { name: "id", schema: id_of("conversation") };
+const status_schema = { type: "string", enum: [...task_statuses], description: "todo, doing, waiting (for the user), done, failed or skipped; todo when left out." };
+const kind_schema = { type: "string", enum: [...note_kinds], description: "note, or decision for something settled; note when left out." };
+
+function task_ref(description: string) {
+  return { type: ["string", "null"], description };
+}
 
 export const conversations_feature = define_feature({
   id: "conversations",
   migrations: migrations.map((migration) => migration.statements),
   tables: synced_tables(conversation_tables),
-  methods: { list_conversations, get_conversation, list_earlier_messages, get_assistant_status, send_message, stop_reply, rename_conversation, delete_conversation, set_conversation_task_list },
+  methods: { list_conversations, get_conversation, list_earlier_messages, get_assistant_status, send_message, stop_reply, rename_conversation, delete_conversation, set_conversation_task_list,
+    get_working_memory,
+    add_working_task,
+    change_working_task,
+    set_working_task_status,
+    remove_working_task,
+    add_working_note,
+    change_working_note,
+    remove_working_note,
+    clear_working_memory,
+  },
   api: {
     list_conversations: {
       description:
@@ -135,6 +203,65 @@ export const conversations_feature = define_feature({
       description:
         "Replaces the assistant's task list in a conversation, the steps it keeps for the job in hand, and gives back what was kept; an empty list clears it. Each step has its text, a status (todo, doing, waiting, done, failed or skipped) and a short note.",
       params: [conversation_param, { name: "steps", schema: set_task_list_tool.parameters.properties.steps }],
+    },
+    get_working_memory: {
+      description:
+        "Gets the assistant's working memory in a conversation: the tree of tasks it is working through, each with an id (t1, t2…), the task it sits beneath, its text, a status (todo, doing, waiting, done, failed or skipped) and a short note, followed by its notes and decisions, each with an id (n1, n2…).",
+      params: [conversation_param],
+    },
+    add_working_task: {
+      description: "Adds one task to the assistant's working memory in a conversation, beneath a parent task or at the top, last among its siblings or right after the one named, and gives back the working memory as it then stands.",
+      params: [
+        conversation_param,
+        { name: "text", schema: text("What the task is, in one line.") },
+        { name: "parent", schema: task_ref("The task to put it beneath; null or left out for the top."), optional: true },
+        { name: "after", schema: task_ref("A sibling to put it right after; null or left out for last."), optional: true },
+        { name: "status", schema: status_schema, optional: true },
+        { name: "note", schema: text("What was decided or found, kept short."), optional: true },
+      ],
+    },
+    change_working_task: {
+      description: "Changes one task in the assistant's working memory: its text, status or note, or the task it sits beneath (moving it last among its new siblings, with everything beneath it). Gives back the working memory as it then stands.",
+      params: [
+        conversation_param,
+        { name: "task_id", schema: text("The task's id, such as t3.") },
+        {
+          name: "changes",
+          schema: {
+            type: "object",
+            description: "Only the fields to change.",
+            properties: { text: { type: "string" }, parent: task_ref("The task to move it beneath; null for the top."), status: status_schema, note: { type: "string" } },
+            additionalProperties: false,
+          },
+        },
+      ],
+    },
+    set_working_task_status: {
+      description: "Sets one task's status in the assistant's working memory, with a short note of what was decided or found if given, and gives back the working memory as it then stands.",
+      params: [conversation_param, { name: "task_id", schema: text("The task's id, such as t3.") }, { name: "status", schema: status_schema }, { name: "note", schema: text("What was decided or found, kept short."), optional: true }],
+    },
+    remove_working_task: {
+      description: "Removes one task from the assistant's working memory with every task beneath it, and gives back the working memory as it then stands.",
+      params: [conversation_param, { name: "task_id", schema: text("The task's id, such as t3.") }],
+      destructive: true,
+    },
+    add_working_note: {
+      description: "Adds a note or a decision to the assistant's working memory in a conversation, and gives back the working memory as it then stands.",
+      params: [conversation_param, { name: "text", schema: text("The note or decision, in a few lines at most.") }, { name: "kind", schema: kind_schema, optional: true }],
+    },
+    change_working_note: {
+      description: "Changes the text or kind of one note or decision in the assistant's working memory, and gives back the working memory as it then stands.",
+      params: [conversation_param, { name: "note_id", schema: text("The note's id, such as n2.") }, { name: "text", schema: text("The new text."), optional: true }, { name: "kind", schema: kind_schema, optional: true }],
+    },
+    remove_working_note: {
+      description: "Removes one note or decision from the assistant's working memory, and gives back the working memory as it then stands.",
+      params: [conversation_param, { name: "note_id", schema: text("The note's id, such as n2.") }],
+      destructive: true,
+    },
+    clear_working_memory: {
+      description: "Empties the assistant's working memory in a conversation, every task, note and decision; ids are not used again in it.",
+      params: [conversation_param],
+      destructive: true,
     },
   },
   settings: { ...settings_of({ [engine_setting]: "" }, { user_only: true }), ...settings_of({ [keep_thinking_setting]: true, [plan_first_setting]: true, [fold_at_setting]: fold_defaults.at, [fold_to_setting]: fold_defaults.to }) },

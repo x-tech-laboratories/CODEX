@@ -76,6 +76,17 @@
     "all_closed": "Every step is closed: give the user your answer.",
     "changes_reminder": "[You are making changes with no task list. If this job holds several changes, write every one of them with set_task_list now, so none is forgotten, then mark each done as you go.]"
   },
+  "working_memory": {
+    "empty": "Working memory is empty: no tasks and no notes.",
+    "tasks_heading": "Tasks:",
+    "no_tasks": "(none)",
+    "task_line": "{id} [{status}] {text}",
+    "task_note": " — {note}",
+    "notes_heading": "Notes and decisions:",
+    "no_notes": "(none)",
+    "note_line": "{id} note: {text}",
+    "decision_line": "{id} decision: {text}"
+  },
   "awaiting": {
     "approved": "The user said yes, so CODEX has already approved the changes your last reply left waiting, through the Inbox, as listed below. Do not propose them again; carry on with whatever is still left:\n{changes}",
     "rejected": "The user said no, so CODEX has rejected the changes your last reply left waiting; they are not made. Do not propose them again unless the user asks:\n{changes}",
