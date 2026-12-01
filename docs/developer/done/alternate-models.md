@@ -1,3 +1,6 @@
+---
+title: "Alternate models"
+---
 
  im building a llm harness that uses deterministic code to offload some of the functionality required for good reasoning like an external datastore, deterministic task decomposition and so on. the llm would be reprompted to complete hyperspecific tasks within the tree with fresh context, specific instructional prompts only relevant memories and a dedicated scratchpad to write content that will be brought foward into future steps. which model would be best suited for that.
 

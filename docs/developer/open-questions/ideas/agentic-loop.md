@@ -1,3 +1,6 @@
+---
+title: "Idea: the agentic loop"
+---
 
 * [ ] Agentic Loop
   * [ ] Repeat until

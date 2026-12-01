@@ -1,3 +1,6 @@
+---
+title: "Neurosymbolic AI"
+---
 
  the problem with ai is that llms require large datacenters which means subscription models and privacy risks. but slms struggle with outdated data and poor reasoning. could a slm be used to drive an expert system engine or vice versa to enable fact and rule based decision making for improved reasoning capabilities?
 
