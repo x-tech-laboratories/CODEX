@@ -16,7 +16,7 @@ the same loop of thinking, acting and reviewing, with the steps a mode has no us
 | --------------------- | ----------------------------------------------------------------------- | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | **Background**        | CODEX is not being used                                                 | mainly [long term memory](long-term-memory.md)                          | reviews recent events and long term memory, answers scheduled jobs and outside events, floats what the user should hear        |
 | **Open conversation** | CODEX is in focus and the user wants to talk, with no particular work   | long term memory and the one global conversation                        | converses, brings up what was floated, keeps the mood, updates memory, and starts action mode when work comes out of it |
-| **Action**            | the user has given a task, in a context's conversation                  | the conversation's own goal, plan and results, with long term memory recalled | works a task to a verified end, directed by the user, partly on its own or fully on its own                       |
+| **Action**            | the user has given a task, in a node's conversation                     | the conversation's own goal, plan and results, with long term memory recalled | works a task to a verified end, directed by the user, partly on its own or fully on its own                       |
 
 - The user switches mode in the page, or CODEX switches by what the user is doing. Two signals tell it: whether its
   window is in front, and how long it has been since the user's last input. The user sets the idle time, and whether
@@ -54,19 +54,19 @@ the same loop of thinking, acting and reviewing, with the steps a mode has no us
 
 ### Open conversation
 
-- There is one global conversation. It is not a context's, and it goes on from one sitting to the next. A sitting is a
+- There is one global conversation. It is not a node's, and it goes on from one sitting to the next. A sitting is a
   stretch of talk between idle gaps; when one ends, background mode writes its summary into long term memory.
 - It reviews recent memory when the talk calls for it.
 - It brings up what the background floated: recent events; changes to memory (something found by research, something
   linked or pruned); and what jobs and outside events did or want said, such as a reminder.
 - It manages the mood shown.
-- It updates notes and contexts as the user says things, for later prompts.
+- It updates the nodes of the tree as the user says things, for later prompts.
 - When the talk produces work, or the user gives an instruction, it starts action mode.
 
 ### Action
 
-- Each context's conversations are action mode: one conversation for one piece of work, as a session is in a coding
-  assistant. A context holds as many as the user starts.
+- Each node's conversations are action mode: one conversation for one piece of work, as a session is in a coding
+  assistant. A node holds as many as the user starts.
 - It works a task the user assigned, with the user directing each step, partly on its own, or fully on its own, as the
   action policy's levels allow.
 - It sets an end goal, makes a plan, decides how the result will be verified, and works until verification passes.

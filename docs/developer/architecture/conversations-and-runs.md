@@ -23,7 +23,7 @@ Each conversation is an item (`records.ts`):
 | Where             | What it holds                                                                                                                                                                                                                                                                         |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `items`         | `conversation:<id>` from the `conversation` collector, kind `conversation`; its title; its latest exchange clipped as the snippet; `codex://conversation/<id>` as where it opens; when it was last used, in its detail. Rewritten whenever a message is kept or it is renamed |
-| `context_items` | its place in each context, with a note                                                                                                                                                                                                                                                |
+| `filed_items`   | its place under each node, with a note                                                                                                                                                                                                                                                |
 
 So every view, History, "also in" and search take it as they take any item. One started with no context named is
 Global's.
@@ -170,8 +170,9 @@ and notes only, and the `conversation` collector counts as sendable and trusted.
 `recall.ts` picks, for each message, what long term memory brings to the run, and it goes with the message beside the
 date, the blueprints recalled and the mood, not in the instructions.
 
-- **What it may bring:** the accepted entries in use of every registered type but `context`, part of the open context
-  or of one beneath it by an accepted, open `part_of` link; in Global, every one.
+- **What it may bring:** the accepted nodes in use of every registered type beneath the open node, through clones too,
+  and those directly under Global wherever the run is; in Global, every one. The open node itself and Global are left
+  out, as the instructions hold them.
 - **Matching:** by words, as blueprints are (`content_words`, two words shared, or one when either side has hardly
   more), over the entry's title, type and body; and by meaning, through the index's vectors for its search document
   `entry:<id>` (`meaning_matches`). The two rankings are fused.

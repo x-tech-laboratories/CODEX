@@ -47,9 +47,10 @@ joined on a name alone: one of another kind is another entity.
 
 ## Links
 
-Links are `entry_links`: `about`, `related_to`, `part_of`, `depends_on` and `same_as`, with an optional label, who made
-it, its evidence, its status, its sources and when it held ([Entries](entries.md#the-tables)). Every link joins two
-entries; a context is an entry of type `context`, so linking an entry `part_of` a context places it there.
+Links are `entry_links`: `about`, `related_to`, `depends_on` and `same_as`, with an optional label, who made it, its
+evidence, its status, its sources and when it held ([Entries](entries.md#the-tables)). Every link joins two entries.
+Where an entry belongs is not a link but its place in the tree ([The tree and its items](contexts-and-items.md)); a
+`part_of` link is refused, and one kept from before the tree is read by nothing.
 
 | Call                                    | What it does                                                                                         |
 | --------------------------------------- | ---------------------------------------------------------------------------------------------------- |
@@ -94,8 +95,8 @@ Reading is in `reading.ts`.
 
 | Call                                | What it gives                                                                                                                                                                                                                                 |
 | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `get_graph(context_id?, filter?)`   | For a context: it, every context inside it, the entries `part_of` any of them by an accepted, open link, and the entries linked to those. For Global or none: every entry in use, but archived contexts. With the links among them and the `structure` (each context to its child contexts, drawn but not links) |
-| `get_node_links(id)`                | Every link of an entry of any status, open or closed, with the entry at its other end and which way it points, and the items it references with what CODEX keeps of each (title, kind, collector, address); a joined entity reads as its group |
+| `get_graph(context_id?, filter?)`   | For a node: it, every node beneath it through clones too, and the entries linked to those. For Global or none: every node in use, but archived ones. With the links among them and the `structure` (each node to the nodes beneath it by their homes, drawn but not links) |
+| `get_node_links(id)`                | Every link of an entry of any status, open or closed, with the entry at its other end and which way it points, and the items filed under it with what CODEX keeps of each (title, kind, collector, address); a joined entity reads as its group |
 | `list_entry_proposals(type?, ...)`  | What waits, entries then links ([Entries](entries.md#calls))                                                                                                                                                                                 |
 
 `get_graph`'s filter:
@@ -134,10 +135,10 @@ group. The search index's entry documents carry the entry's sources, so `search_
 
 ## Entries in search
 
-Every entry in use and not rejected, but contexts (which are documents of their own), is a document of the search
-index (`entry:<id>`): its title, its type, an entity's other names and its body. It is placed in the contexts it has an
-accepted, open `part_of` link to, so `search_index` finds it in those contexts and those above them, and carries the
-entry's sources ([The search index](the-search-index.md)).
+Every node in use and not rejected is a document of the search index (`entry:<id>`): its title, its type, an entity's
+other names and its body. It is placed under its parents, home and clones, so `search_index` finds it beneath those
+and the nodes above them, and carries the entry's sources ([The search index](the-search-index.md)). There are no
+documents of kind `context` any more; a node that was a context is found as an entry.
 
 ## The views
 

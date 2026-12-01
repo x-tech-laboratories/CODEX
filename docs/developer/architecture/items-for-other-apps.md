@@ -16,7 +16,7 @@ CODEX's own things alone.
 
 | Kind             | Id                    | Matched by search                                                                   | Text (`get_item_texts`) |
 | ---------------- | --------------------- | ----------------------------------------------------------------------------------- | ------------------------- |
-| `context`      | `context:<id>`      | Its name and its guidance                                                           | Its guidance, as Markdown |
+| `context`      | `context:<id>`      | Its name and its guidance: a note of the tree, told as the kind contexts had      | Its guidance, as Markdown |
 | `conversation` | `conversation:<id>` | Its title (its first message clipped, until named) and the notes on its memberships | None                      |
 | `entity`       | `entity:<id>`       | Its title and other names: an entry of type `entity`, never its body               | None                      |
 
@@ -31,7 +31,7 @@ CODEX's own things alone.
 | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `search_items`      | Matches every word of the query; titles that hold the query come first                                                                                                     |
 | `get_items`         | Reads the rows as they are now                                                                                                                                             |
-| `list_item_changes` | Contexts, and entities from the `entry` History versions of an entity (`history_item_changes`), a context's version changing with its memberships; conversations from `item_marks` (below) |
+| `list_item_changes` | Notes told as contexts, and entities, from the `entry` History versions of a node of that type (`history_item_changes`), a note's version changing with what is filed under it; conversations from `item_marks` (below) |
 | `get_item_texts`    | As in the table above                                                                                                                                                      |
 | `list_item_kinds`   | The kinds, with `has_text`                                                                                                                                               |
 

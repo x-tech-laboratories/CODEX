@@ -9,7 +9,8 @@ X-Context was a separate application whose code became CODEX's skeleton on 2026-
 ## Long term memory
 
 Decided by the owner on 2026-11-30 and first in line, before what is left of doc 4. Everything CODEX keeps becomes a
-typed, linked entry; items stay pointers outside memory and off the graph. The architecture is
+typed entry, each a node of one tree of ever more specific subjects; items stay pointers filed under the nodes, outside
+memory and off the graph. The architecture is
 [Long term memory](developer/architecture/long-term-memory.md); [doc 5](5-long-term-memory.md) records the decisions.
 
 ### Order of work
@@ -23,13 +24,55 @@ Each step is a pull request that leaves the app working.
 | 3    | `entity` and links on entries; the graph views read entries; item nodes, rule and similarity links and Suggest links removed | built 2026-11-30      |
 | 4    | `note` (then named `memory`) with references, the reference and restatement checks, and recall widened to entries          | built 2026-11-30      |
 | 5    | `guidance` as entries                                                                                                      | built 2026-11-30      |
-| 6    | `blueprint` as entries, no longer items                                                                                    | not started           |
-| 7    | `interest` as entries                                                                                                      | not started           |
-| 8    | `job` as entries, then event triggers                                                                                      | not started           |
-| 9    | Conversation summaries: one for each action conversation, one for each sitting of the global conversation                                                         | not started           |
-| 10   | Background questions that fill memory from items no entry references                                                         | not started           |
-| 11   | The fixed `user` and `codex` entries and the standing knowledge at the start of every run                                 | not started           |
-| 12   | Each architecture page rewritten around its entry type as its step lands; README and `AGENTS.md` brought in line           | with each step        |
+| 6    | One tree of nodes: contexts and entries one thing, every entry a node under a home parent and any clones' parents; one filing relation replacing kept items and references; the tree in the sidebar and one outline page for every node | built 2026-11-30      |
+| 7    | The tree at work: recall that walks the tree in code and walk calls for the model; an unfiled tray; checks on the tree's shape; background work that files and narrows by itself, with an undo; a background pass reviewed as one list; one table of nodes in place of the per-type pages | not started           |
+| 8    | `blueprint` as entries, no longer items                                                                                    | not started           |
+| 9    | `interest` as entries                                                                                                      | not started           |
+| 10   | `job` as entries, then event triggers                                                                                      | not started           |
+| 11   | Conversation summaries: one for each action conversation, one for each sitting of the global conversation                                                         | not started           |
+| 12   | Background questions that fill memory from items no entry references                                                         | not started           |
+| 13   | The fixed `user` and `codex` entries and the standing knowledge at the start of every run                                 | not started           |
+| 14   | Each architecture page rewritten around its entry type as its step lands; README and `AGENTS.md` brought in line           | with each step        |
+
+#### Step 6: one tree of nodes
+
+Built 2026-11-30 ([Long term memory](developer/architecture/long-term-memory.md), [Entries](developer/architecture/entries.md),
+[The tree and its items](developer/architecture/contexts-and-items.md)). The type `context` is gone: every context became
+a `note` with the same id and its place in the tree, its kept items items filed under it, each `part_of` link a parent
+row, and each reference a filed item, by forward migration steps tested on a store of the old shape. The tree lives in
+the sidebar; the main area is the open node's outline page, the same for every type, a type adding its own widget.
+Smallest readings taken where the owner had not decided, for the owner to confirm or change:
+
+- A node has one home parent, which its breadcrumb follows, and may be cloned under others, as in Trilium; the parents
+  are not equal.
+- The page calls a node by its type's name (a note, a guidance node) and the whole "the Tree"; the calls keep their
+  names from contexts (`list_contexts`, `move_context` and the rest) so tokens, MCP clients and engines keep working,
+  and gain `add_node_parent` and `remove_node_parent`.
+- A link of type `part_of` is refused; where an entry belongs is its place in the tree. Proposed and closed `part_of`
+  links of the old store stay as they were, read by nothing.
+- Removing a node removes those whose home is beneath it, but for one also under a parent outside, which stays there.
+- A retired node shows in the tree as archived; archiving stays an attribute any node may carry.
+- Recall at a node covers what is beneath it, through clones too, and what sits directly under Global; the Guidance
+  page offers the notes of the tree as its places; the item calls tell other apps of the notes as contexts.
+- Global is never listed by `list_entries`; a note made by the tree's calls need not have a unique title, one made by
+  `add_entry` still must.
+
+#### Step 7: the tree at work
+
+Not started. What the owner described with the tree and left for after it:
+
+- **Recall that walks the tree in code**, from the open node up and down, and calls for the model to walk it a level at
+  a time, in place of matching every entry by words and meaning.
+- **An unfiled tray**: items and entries that sit directly under Global and belong further down, offered for filing.
+- **Checks on the tree's shape**, such as a node with too many children, a clone that duplicates its home, or a
+  branch with nothing filed in it.
+- **Background work that files and narrows by itself**, such as making "Test on Monday" beneath "JavaScript class" and
+  moving three items into it, each with an undo.
+- **A background pass reviewed as one list** (D14's third screen): what was "Made", to undo if wrong, then what is
+  "Waiting for you", every row that changes the tree showing the branch before and after.
+- **One table of nodes** (D14's fourth screen): long term memory at scale as one table filtered by flags, type and
+  shape, with a side panel that edits in place. The Notes, Guidance, Blueprints, Jobs and Interests pages become this
+  table filtered by type, each type adding its columns through the same registry its node page widget uses.
 
 ### Existing data
 
@@ -37,6 +80,8 @@ Each step is a pull request that leaves the app working.
 - Contexts, guidance, blueprints, interests and jobs are carried into entries once, by a one-off script run against the
   owner's database and kept out of the repository, since the owner is the only user. The source holds no migration code
   for old rows.
+- The tree of nodes (step 6) carries the store over by migration steps in the source: contexts become notes, kept
+  items and references become filed items, `part_of` links become parent rows.
 - What goes from the code: the `graph_*` tables, `rules.ts`, `similarity.ts` as a maker of links, Suggest links, the
   `entity:<id>` search documents, and the blueprint collector with its `blueprint:<id>` items.
 
@@ -54,15 +99,21 @@ Built: references to apps that answer the item calls without a kept item (D6), o
 servers became connections: the reference check asks a connection's `get_items`
 ([Self-maintenance](developer/architecture/self-maintenance.md#the-built-in-jobs)).
 
-Decided but not built: refresh of every referenced item (D7) comes with step 8; the limits on summaries (D13) with step 9; the limits on background questions
-and their switch (D10) with step 10; the hosted switch for the `user` entry, research permissions and the budgets
-(D11, D12) with step 11.
+Decided but not built: refresh of every referenced item (D7) comes with step 10; the limits on summaries (D13) with step 11; the limits on background questions
+and their switch (D10) with step 12; the hosted switch for the `user` entry, research permissions and the budgets
+(D11, D12) with step 13.
+
+Decided 2026-11-30, D14, the page: (1) a node's page is an outline: breadcrumb and name, the body as a card of its own,
+what is beneath it, the items filed here, its links; (2) the tree has no page of its own and lives in the sidebar; (3) a
+background pass is reviewed as one list, "Made" (undo if wrong) then "Waiting for you", every row that changes the tree
+showing the branch before and after; (4) long term memory at scale is a table with filters (flags, type, shape) and a
+side panel that edits in place. One generic node UI serves every type, a type adding a widget or a column. 1 and 2 are
+built in step 6; 3 and 4 come with step 7.
 
 #### Design gaps
 
 | #   | Deficiency                                                                                                                                                                                                                                         | Proposal                                                                                                                                                                              |
 | --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| D14 | **The page is not designed.** Nothing says how the user reads, writes and corrects entries, or how a context's page shows them beside its items.                                                                                                     | A design pass against the Design Guidelines before step 3, since `memory` is the first type the user will edit.                                                                     |
 | D15 | **No measure of whether recall works.** Widening recall to every type is the riskiest change for answer quality, and nothing records what a good recall is.                                                                                          | A small recorded set of questions with the entries each should bring in, run before and after step 3.                                                                                  |
 
 #### Process
