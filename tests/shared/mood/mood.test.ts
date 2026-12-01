@@ -89,6 +89,24 @@ describe("set_mood", () => {
     expect(fixture.calls.get_conversation(fixture.calls.list_conversations(null)[0]!.id).messages.at(-1)!.text).toContain("give a short reason");
   });
 
+  it("leaves a mood it already has as it was, quietly, so the face and its reason do not change", async () => {
+    const fixture = start_fixture();
+    setting(fixture, "concerned", "The user is unsure about seeing a doctor.");
+    const { conversation_id } = await fixture.calls.send_message(null, "I am not sure I should see a doctor.");
+    await wait_for_runs();
+    const first = fixture.calls.get_mood();
+    fixture.set_script(async function* (request) {
+      const set = await request.tools.call("set_mood", { mood: "concerned", reason: "Something else entirely." });
+      yield { type: "done", text: set.result };
+    });
+    await fixture.calls.send_message(null, "yes", conversation_id);
+    await wait_for_runs();
+    expect(fixture.calls.get_mood()).toMatchObject({ mood: "concerned", reason: first.reason, set_at: first.set_at });
+    const reply = fixture.calls.get_conversation(conversation_id).messages.at(-1)!;
+    expect(reply.text).toBe("Your mood is already a little concerned, so nothing changed.");
+    expect(reply.tool_calls).toMatchObject([{ name: "set_mood", outcome: "ran" }]);
+  });
+
   it("sets nothing while the mood is off, and the face stays neutral", async () => {
     const fixture = start_fixture();
     fixture.calls.set_setting(mood_settings.enabled, false);
@@ -177,7 +195,7 @@ describe("dates to remember", () => {
 // ── Instructions ─────────────────────────────────────────────────────────────
 
 describe("the mood in a reply's instructions", () => {
-  it("holds the limits and the honesty line, and the mood and why only while it colours replies", async () => {
+  it("holds the limits and the honesty line, and the mood, never why, only while it colours replies", async () => {
     const fixture = start_fixture();
     await fixture.calls.send_message(null, "Hello");
     await wait_for_runs();
@@ -185,19 +203,22 @@ describe("the mood in a reply's instructions", () => {
     const plain = fixture.requests.at(-1)!.volatile ?? "";
     expect(fixture.requests.at(-1)!.instructions).toContain("Agreeing with the user is not a mood: when you have reason to disagree, say so plainly and kindly.");
     expect(plain).toContain("A mood never changes a fact or an assessment, never flatters, never asks for the user's attention, never blames the user, and is never a reason you give the user to do something.");
-    expect(plain).not.toContain("Your mood right now");
+    expect(plain).not.toContain("Your face already shows");
 
     setting(fixture, "happy", "The user's garden won a prize.");
     await fixture.calls.send_message(null, "My garden won a prize!");
     await wait_for_runs();
     await fixture.calls.send_message(null, "What next?");
     await wait_for_runs();
-    expect(fixture.requests.at(-1)!.volatile).toContain("Your mood right now is happy; let it colour your tone only. Why: The user's garden won a prize.");
+    // The reason is CODEX's own record, never sent where a model could take it for the user's words.
+    const told = fixture.requests.at(-1)!.volatile!;
+    expect(told).toContain("Your face already shows happy. This is CODEX's own state, not something the user said");
+    expect(told).not.toContain("garden won a prize");
 
     fixture.calls.set_setting(mood_settings.tone, false);
     await fixture.calls.send_message(null, "And now?");
     await wait_for_runs();
-    expect(fixture.requests.at(-1)!.volatile).not.toContain("Your mood right now");
+    expect(fixture.requests.at(-1)!.volatile).not.toContain("Your face already shows");
     expect(fixture.calls.get_mood().mood).toBe("happy");
 
     fixture.calls.set_setting(mood_settings.enabled, false);
@@ -207,7 +228,7 @@ describe("the mood in a reply's instructions", () => {
     expect(fixture.requests.at(-1)!.instructions).toContain("Agreeing with the user is not a mood");
   });
 
-  it("carries the sources its reply read: fenced for a local engine, and kept from a hosted engine they may not reach", async () => {
+  it("carries the sources its reply read: its mood told a local engine without why, and kept from a hosted engine they may not reach", async () => {
     const fixture = start_fixture({ plugins: [files_plugin()] });
     fixture.set_script(async function* (request) {
       await request.tools.call("files__read_file", {});
@@ -225,15 +246,15 @@ describe("the mood in a reply's instructions", () => {
     await fixture.calls.send_message(null, "Are you there?", null);
     await wait_for_runs();
     const local = fixture.requests.at(-1)!.volatile ?? "";
-    expect(local).toContain("Your mood right now is sad");
-    expect(local).toMatch(/Why:\n<untrusted-data[^>]*>[\s\S]*Grandmother's letter was read\./);
+    expect(local).toContain("Your face already shows sad");
+    expect(local).not.toContain("Grandmother");
 
     fixture.set_hosted(true);
     await fixture.calls.send_message(null, "Still there?", null);
     await wait_for_runs();
     const hosted = fixture.requests.at(-1)!;
     expect(JSON.stringify(hosted)).not.toContain("Grandmother");
-    expect(hosted.volatile).not.toContain("Your mood right now");
+    expect(hosted.volatile).not.toContain("Your face already shows");
     expect(fixture.calls.list_hosted_sends()[0]!.withheld).toEqual([{ collector: "tool:tests.files/files", label: "Files", count: 1 }]);
     expect(conversation_id).toBeTruthy();
   });

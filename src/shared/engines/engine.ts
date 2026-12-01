@@ -71,9 +71,14 @@ export function summary_text(summary: string | undefined): string {
   return summary?.trim() ? fill(prompts.conversation.summary, { summary: summary.trim() }) : "";
 }
 
-// The user's new message with what holds for it alone put before it; the message as it is when there is none.
+// The user's new message with what holds for it alone put before it, both labelled, so a small model cannot take
+// CODEX's notes for the user's words; the message as it is when there is none.
 export function message_with_volatile(message: string, volatile: string | undefined): string {
-  return volatile?.trim() ? fill(prompts.conversation.with_volatile, { heading: prompts.conversation.volatile_heading, volatile: volatile.trim(), message }) : message;
+  if (!volatile?.trim()) return message;
+  const words = prompts.conversation;
+  // A message replayed with what happened since the last answer is labelled already.
+  const labelled = !message ? "" : message.startsWith(words.note_mark) ? `\n\n${message}` : fill(words.user_wrote, { message });
+  return fill(words.with_volatile, { heading: words.volatile_heading, volatile: volatile.trim(), end: words.volatile_end, message: labelled });
 }
 
 // The turns with the volatile part put into the last one, the user's new message.
