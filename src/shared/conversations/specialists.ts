@@ -150,8 +150,8 @@ export async function run_specialist(host: SpecialistHost, request: EngineReques
   return { text: (final ?? text).trim(), error, rounds };
 }
 
-// The request a specialist's engine is given: its instructions, with how to keep the conversation's task list when it
-// keeps one, the brief, and only its plugin's tools or app's calls.
+// The request a specialist's engine is given: its instructions, with the conversation's working memory and how to keep it
+// when it keeps it, the brief, and only its plugin's tools or app's calls.
 export function specialist_request(group: SpecialistGroup, host: SpecialistHost, request: string, tools: EngineTools, tools_part: string, list_part = "", alone = false): EngineRequest {
   const instructions = specialist_instructions(group, tools_part, { max_rounds: host.max_rounds ?? specialist_limits.max_rounds, max_tool_calls: host.max_tool_calls ?? specialist_limits.max_tool_calls });
   return {

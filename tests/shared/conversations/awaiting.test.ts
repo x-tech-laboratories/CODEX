@@ -148,27 +148,27 @@ describe("what a reply leaves waiting", () => {
     expect(fixture.calls.get_context(uni).name).toBe("Uni");
   });
 
-  it("keeps a list of changes it asked to confirm as the task list, and the next reply is told it", async () => {
+  it("keeps a list of changes it asked to confirm as tasks in working memory, and the next reply is told them", async () => {
     const fixture = start_fixture();
     fixture.set_script(async function* () {
       yield { type: "done", text: "Proposed changes:\n1. Merge Uni into University\n2. Move Car under Personal\n3. Remove Old\n\nDo you approve these changes?" };
     });
     const { conversation_id } = await fixture.calls.send_message(null, "my tree is a bit messy. organize it");
     await wait_for_runs();
-    expect(fixture.calls.get_conversation(conversation_id).task_list).toEqual([
-      { step: "Merge Uni into University", status: "todo", note: "" },
-      { step: "Move Car under Personal", status: "todo", note: "" },
-      { step: "Remove Old", status: "todo", note: "" },
+    expect(fixture.calls.get_conversation(conversation_id).working_memory.tasks).toEqual([
+      { id: "t1", parent: null, text: "Merge Uni into University", status: "todo", note: "" },
+      { id: "t2", parent: null, text: "Move Car under Personal", status: "todo", note: "" },
+      { id: "t3", parent: null, text: "Remove Old", status: "todo", note: "" },
     ]);
     const seen: EngineRequest[] = [];
     answering(fixture, seen);
     await fixture.calls.send_message(null, "proceed", conversation_id);
     await wait_for_runs();
     expect(seen[0]!.volatile).toContain("The user said yes to your question “Do you approve these changes?”: do it now, without asking again.");
-    expect(seen[0]!.volatile).toContain("1. [todo] Merge Uni into University");
+    expect(seen[0]!.volatile).toContain("t1 [todo] Merge Uni into University");
   });
 
-  it("tells a run with no task list to write one after its first change, once", async () => {
+  it("tells a run with no tasks to add them after its first change, once", async () => {
     const fixture = start_fixture();
     const uni = fixture.calls.add_context("Uni");
     const results: string[] = [];
@@ -179,7 +179,7 @@ describe("what a reply leaves waiting", () => {
     });
     await fixture.calls.send_message(null, "Rename Uni");
     await wait_for_runs();
-    expect(results[0]).toContain("If this job holds several changes, write every one of them with set_task_list now");
-    expect(results[1]).not.toContain("set_task_list");
+    expect(results[0]).toContain("If this job holds several changes, add every one of them with write_memory now");
+    expect(results[1]).not.toContain("write_memory");
   });
 });

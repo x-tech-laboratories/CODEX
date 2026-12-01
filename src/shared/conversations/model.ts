@@ -6,8 +6,7 @@
 import { item_link } from "@x-tech-laboratories/x-app/items";
 
 import type { Proposal } from "../policy/model.ts";
-import type { TaskStatus, TaskStep } from "./task_list.ts";
-import type { WorkingMemory } from "./working_memory.ts";
+import type { TaskStatus, WorkingMemory } from "./working_memory.ts";
 
 // ── Messages ─────────────────────────────────────────────────────────────────
 
@@ -223,8 +222,6 @@ export interface Conversation extends ConversationSummary {
   compactions: ConversationCompaction[];
   proposals: Proposal[];
   run: RunState | null;
-  // The assistant's task list for the job in hand: its steps in order, each with its status and note.
-  task_list: TaskStep[];
   // The assistant's working memory: its task tree, notes and decisions.
   working_memory: WorkingMemory;
 }

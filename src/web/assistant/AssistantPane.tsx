@@ -1,6 +1,6 @@
 // The assistant's pane on the right: its face and the engine answering, a switcher between the open context's
 // conversations (those in no context when none is open), the one shown with the reply streaming in, the changes
-// waiting for the user, its task list for the job in hand, and the message box.
+// waiting for the user, its working memory for the job in hand, and the message box.
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
@@ -30,8 +30,7 @@ import { open_conversation, take_wanted, wanted_watch } from "./selection.ts";
 import { Mascot } from "./Mascot.tsx";
 import { lasting_mood, moment_after, mood_summary, type MascotMood } from "./mascot.ts";
 import { use_conversation, type LiveRun } from "./use_conversation.ts";
-import { TaskList } from "./TaskList.tsx";
-import { working_memory_route, working_memory_summary } from "./WorkingMemoryPage.tsx";
+import { MemoryPanel } from "./MemoryPanel.tsx";
 import { CallTree, grouped_parts } from "./CallTree.tsx";
 import { Thinking } from "./Thinking.tsx";
 import { CallDraft } from "./CallDraft.tsx";
@@ -474,12 +473,7 @@ export function AssistantPane({ context_id }: { context_id: string | null }) {
           <ArrowDown size={14} /> Jump to latest
         </button>
       )}
-      {shown_id && data && <TaskList conversation_id={shown_id} steps={data.task_list} is_running={is_running} />}
-      {shown_id && data && (data.working_memory.tasks.length > 0 || data.working_memory.notes.length > 0) && (
-        <p className="assistant-tasks muted small">
-          <a href={working_memory_route(shown_id)}>Working memory</a>: {working_memory_summary(data.working_memory)}
-        </p>
-      )}
+      {shown_id && data && <MemoryPanel conversation_id={shown_id} memory={data.working_memory} is_running={is_running} />}
       {engine && <Composer key={shown_id ?? "new"} context_id={context_id} conversation_id={shown_id} is_running={is_running} on_sent={(sent) => (pick(sent.conversation_id), on_sent_run(sent.run_id))} />}
     </div>
   );

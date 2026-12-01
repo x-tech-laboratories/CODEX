@@ -140,20 +140,20 @@ describe("a long conversation", () => {
   it("replays the same prefix turn after turn below the high mark, with what changes per message after it", async () => {
     const state = roomy();
     const id = await say(state, "First");
-    state.fixture.calls.set_conversation_task_list(id, [{ step: "Sort the seeds" }]);
+    state.fixture.calls.add_working_task(id, "Sort the seeds");
     await say(state, "Second", id);
-    state.fixture.calls.set_conversation_task_list(id, []);
+    state.fixture.calls.clear_working_memory(id);
     await say(state, "Third", id);
 
     const [first, second, third] = state.replies;
-    // The instructions are byte for byte the same though the task list changed, and each history only grew at its end.
+    // The instructions are byte for byte the same though working memory changed, and each history only grew at its end.
     expect(second!.instructions).toBe(first!.instructions);
     expect(third!.instructions).toBe(first!.instructions);
     expect(third!.instructions_with_specialists).toBe(first!.instructions_with_specialists);
     expect(first!.instructions).not.toContain("Today is");
     expect(second!.conversation.slice(0, first!.conversation.length)).toEqual(first!.conversation);
     expect(third!.conversation.slice(0, second!.conversation.length)).toEqual(second!.conversation);
-    // The date and the task list go with the newest message instead.
+    // The date and working memory go with the newest message instead.
     expect(first!.volatile).toMatch(/^Today is \d{4}-\d{2}-\d{2}\./);
     expect(second!.volatile).toContain("Sort the seeds");
     expect(third!.volatile).not.toContain("Sort the seeds");

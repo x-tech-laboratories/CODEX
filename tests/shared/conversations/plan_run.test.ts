@@ -144,7 +144,7 @@ describe("a plan-first reply", () => {
     expect(brief).not.toContain(user_request_label);
     expect(brief).not.toContain("Which contexts do I have?");
     expect(brief).toContain('{"names":["text"]}');
-    expect(seen.specialist[0]!.tools.definitions.map((definition) => definition.name)).not.toContain("set_task_list");
+    expect(seen.specialist[0]!.tools.definitions.map((definition) => definition.name)).not.toContain("write_memory");
     const answer = seen.answer[0]!;
     expect(answer.instructions).toContain("You are CODEX");
     expect(answer.instructions).not.toContain("planner");
@@ -157,9 +157,9 @@ describe("a plan-first reply", () => {
     expect(reply.text).toBe("You have Kitchen and Garden.");
     expect(reply.tool_calls.map((call) => `${call.name}:${call.outcome}`)).toEqual(["set_plan:ran", "ask_tree:ran"]);
     expect(reply.notices).toContain("Planned 2 steps.");
-    expect(fixture.calls.get_conversation(conversation_id).task_list).toEqual([
-      { step: "List the user's contexts by name.", status: "done", note: "" },
-      { step: "List the contexts.", status: "done", note: "" },
+    expect(fixture.calls.get_conversation(conversation_id).working_memory.tasks).toEqual([
+      { id: "t1", parent: null, text: "List the user's contexts by name.", status: "done", note: "" },
+      { id: "t2", parent: null, text: "List the contexts.", status: "done", note: "" },
     ]);
   });
 
@@ -271,7 +271,7 @@ describe("a plan-first reply", () => {
     const prompt = seen.answer[0]!.conversation[0]!.text;
     expect(prompt).toContain("- found (agent tree): stopped the plan, as names was empty");
     expect(prompt).toContain("- each (agent tree): not run");
-    expect(fixture.calls.get_conversation(reply_conversation(fixture)).task_list.map((each) => [each.status, each.note])).toEqual([
+    expect(fixture.calls.get_conversation(reply_conversation(fixture)).working_memory.tasks.map((each) => [each.status, each.note])).toEqual([
       ["done", "stopped the plan, as names was empty"],
       ["skipped", "not run"],
       ["done", ""],
@@ -287,7 +287,7 @@ describe("a plan-first reply", () => {
     await send(fixture, "Pick a context.");
 
     expect(seen.answer[0]!.conversation[0]!.text).toContain(`- judge (think): failed: ${prompts.plan_run.failed_think}`);
-    expect(fixture.calls.get_conversation(reply_conversation(fixture)).task_list[0]).toMatchObject({ status: "failed", note: `failed: ${prompts.plan_run.failed_think}` });
+    expect(fixture.calls.get_conversation(reply_conversation(fixture)).working_memory.tasks[0]).toMatchObject({ status: "failed", note: `failed: ${prompts.plan_run.failed_think}` });
   });
 
   it("pauses on a question and carries on with the user's answer in the same conversation", async () => {
@@ -303,7 +303,7 @@ describe("a plan-first reply", () => {
     // The plan waits in the conversation's own row, so a restart does not lose it, and the pane shows it waiting.
     expect(is_waiting(fixture.database, conversation_id)).toBe(true);
     expect(parse_plan_state((fixture.database.prepare("select plan_state from conversations where id = ?").get(conversation_id) as { plan_state: string }).plan_state)!.at).toBe(0);
-    expect(fixture.calls.get_conversation(conversation_id).task_list.map((each) => each.status)).toEqual(["waiting", "todo", "todo"]);
+    expect(fixture.calls.get_conversation(conversation_id).working_memory.tasks.map((each) => each.status)).toEqual(["waiting", "todo", "todo"]);
     expect(seen.specialist).toHaveLength(0);
 
     await send(fixture, "Kitchen", conversation_id);
@@ -406,7 +406,7 @@ describe("what a call is given and what runs at once", () => {
 
     expect(seen.specialist).toHaveLength(0);
     expect(seen.answer[0]!.conversation[0]!.text).toMatch(/- found \(agent tree\): failed: its call would need about \d+ tokens, more than the model's window of 900/);
-    expect(fixture.calls.get_conversation(conversation_id).task_list[0]!.status).toBe("failed");
+    expect(fixture.calls.get_conversation(conversation_id).working_memory.tasks[0]!.status).toBe("failed");
   });
 
   it("gives a step's values only the room its context leaves once the fixed part is counted", async () => {

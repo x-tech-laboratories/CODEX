@@ -11,7 +11,7 @@ Every safeguard of an ordinary run still applies inside a specialist.
 
 Built 2026-11-27 and 2026-11-28 as doc 4's step 10: tool plugins (MCP servers among them), the source apps' collectors
 and then CODEX's own calls as specialists, each told how its part or app works. With specialists in use, the
-orchestrator holds only `ask_` tools, the tree's three walk reads, `set_mood` and `set_task_list`. Since 2026-12-01 one
+orchestrator holds only `ask_` tools, the tree's three walk reads, `set_mood` and `write_memory`. Since 2026-12-01 one
 specialist, `ask_tree`, holds the tree; it replaced `ask_contexts` and `ask_graph`.
 
 ## Why

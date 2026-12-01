@@ -9,21 +9,20 @@ lands, its row leaves this page and its architecture page says what was built.
 ## 1. The planner and working memory
 
 Decided 2026-11-30 after a 4B model's plan, written in one go, was refused twice ([Plans](../architecture/plans.md)).
-Working memory as state the harness holds, with its atomic calls, and its page are built
-([Working memory](../architecture/plans.md#working-memory)). The order below is proposed, not the owner's.
+Working memory as state the harness holds, with its atomic calls, its page, and its place in every call of the main
+model in place of the task list are built ([Working memory](../architecture/plans.md#working-memory)). The order below is proposed, not the owner's.
 
 | Step | What                                                                                                                                                          |
 | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1    | That state put into every call of the main model as the same block, in place of the task list                                                                 |
-| 2    | The plan built on it a step at a time until the model is satisfied, checked on each change, then executed from the tree by the executor that exists           |
-| 3    | Guidance from the harness at specific steps, each one question over the state, such as "does this need a tool call from your set? If so, add it"             |
-| 4    | A specialist's own space in the tree: it sees the step it was given, the steps above it and what is beneath, and changes only that                            |
-| 5    | Splitting: a step the model cannot do is broken into smaller steps beneath it, and the harness drops a level and works on those                               |
-| 6    | Chunking: work reviewed and written in parts, so one instruction runs over each part when the whole is too big for the window                                |
-| 7    | The selector at the top, from [the owner's sketch](../open-questions/ideas/behaviour-tree.md): refuse or ask one question; resume what waits; answer a simple request in one turn; otherwise the long run with budgets, a gate on risky changes, and verify or plan again |
+| 1    | The plan built on it a step at a time until the model is satisfied, checked on each change, then executed from the tree by the executor that exists           |
+| 2    | Guidance from the harness at specific steps, each one question over the state, such as "does this need a tool call from your set? If so, add it"             |
+| 3    | A specialist's own space in the tree: it sees the step it was given, the steps above it and what is beneath, and changes only that                            |
+| 4    | Splitting: a step the model cannot do is broken into smaller steps beneath it, and the harness drops a level and works on those                               |
+| 5    | Chunking: work reviewed and written in parts, so one instruction runs over each part when the whole is too big for the window                                |
+| 6    | The selector at the top, from [the owner's sketch](../open-questions/ideas/behaviour-tree.md): refuse or ask one question; resume what waits; answer a simple request in one turn; otherwise the long run with budgets, a gate on risky changes, and verify or plan again |
 
 **Decided 2026-12-01:** the main model sees a specialist's space as one line of where it stands, and can ask to see it
-whole (step 4).
+whole (step 3).
 
 **How to measure:** the messy-tree eval (`evals/messy_tree/`) before and after each step, on Qwen 4B at 12,288 tokens
 and on Inkling-2-Mini: items in the right place, calls made, tokens read and written.
@@ -87,7 +86,7 @@ Decided 2026-11-30 ([Modes and the loop](../architecture/modes.md)); not started
 
 | Part of the design                         | What runs today                                                                                              |
 | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
-| Action mode's plan                         | plan-first runs: a plan the harness parses and executes, with a task list ([Plans](../architecture/plans.md))                |
+| Action mode's plan                         | plan-first runs: a plan the harness parses and executes, shown as tasks in working memory ([Plans](../architecture/plans.md))                |
 | Permission checked by the harness          | the action policy and its levels                                                                             |
 | A summary keeping the useful part of output | specialists, which answer the orchestrator in place of raw tool output; rolling compaction                   |
 | Background work, one device, giving way    | jobs and maintenance                                                                                         |

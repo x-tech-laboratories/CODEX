@@ -1,5 +1,5 @@
 // The tools a run hands its engine: CODEX's own calls under the action policy, the plugins' tools, the specialists
-// that stand for groups of them, and the task list, each use screened and recorded.
+// that stand for groups of them, and working memory, each use screened and recorded.
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
@@ -84,7 +84,7 @@ export interface ToolContext {
   results?: KeptResults;
   // Set once a specialist's call was refused for its limit of tool calls.
   hit_call_limit?: boolean;
-  // Set for a run that keeps the conversation's task list, offered set_task_list and reminded of the list
+  // Set for a run that keeps the conversation's working memory, offered the calls that change it and reminded of it
   // after each call; a specialist's leaves it out.
   task_list?: boolean;
   // Set for a run whose conversation's oldest messages were folded into the summary it reads: the last message folded,

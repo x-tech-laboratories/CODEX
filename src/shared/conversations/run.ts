@@ -39,7 +39,8 @@ import { read_plan_state, write_plan_state } from "./plan_state.ts";
 import { specialist_limits, stream_throttle, type Nest } from "./specialists.ts";
 import { fill, prompts } from "../prompts/prompts.ts";
 import { add_conversation_record, conversation_ids_in, conversation_row, has_conversation, summaries_of } from "./records.ts";
-import { is_open as is_open_step, read_task_list, task_list_part, write_task_list } from "./task_list.ts";
+import { memory_part } from "./memory_tools.ts";
+import { is_open as is_open_task, read_working_memory, replace_tasks, update_working_memory } from "./working_memory.ts";
 import { engine_tools, open_collector_sources, read_sources, run_guidance_part, type RunTool } from "./tools.ts";
 import { plugin_tools_part } from "./tool_offer.ts";
 
@@ -192,7 +193,7 @@ export async function start_run(database: SqlDatabase, context_id: string | null
   const isolated = options.isolated === true;
   const today = new Date().toISOString().slice(0, 10);
   // The instructions stay the same from message to message, so a model that keeps the prompt it read before reads them
-  // from its cache; the date, the blueprints and entries recalled, the mood and the task list go with the user's message instead.
+  // from its cache; the date, the blueprints and entries recalled, the mood and working memory go with the user's message instead.
   // An isolated run is told only what its task gives it: no identity, date, context, blueprint, entry or mood.
   const instructions: Screened<string> = isolated ? { value: "", sources: new Set(), withheld: new Map() } : screened_instructions(database, context_id, conversation_id, "", screen);
   const extra = options.instructions?.(screen);
@@ -211,8 +212,8 @@ export async function start_run(database: SqlDatabase, context_id: string | null
   // The mood colours tone only; its reason carries the sources of the reply that set it.
   const mood = !isolated && (!options.tools || options.tools.includes(set_mood_tool.name)) ? mood_part(database, screen, Date.now()) : null;
   for (const source of mood?.sources ?? []) instructions.sources.add(source);
-  // A run neither isolated nor kept to a few named tools keeps the conversation's task list, and is told what an earlier
-  // reply left open in it.
+  // A run neither isolated nor kept to a few named tools keeps the conversation's working memory, and is told all of it
+  // with every message.
   const keeps_task_list = !isolated && !options.tools;
   // With specialists the plugin tools and their guidance are theirs, so the run's instructions leave them out.
   const told = (head: string, with_specialists: boolean) => [head, extra?.value ?? "", isolated ? "" : sources_part(summaries, with_specialists), with_specialists ? "" : plugin_part, with_specialists ? "" : guidance].filter(Boolean).join("\n\n");
@@ -223,7 +224,7 @@ export async function start_run(database: SqlDatabase, context_id: string | null
   const question = add_message(database, { conversation_id, role: "user", text: text.trim(), sources: [] });
   // What the last reply left waiting is settled first, in code: a plain yes or no to its staged changes decides them.
   const waited = keeps_task_list && presence === "conversation" ? await settle_awaiting(database, host, conversation_id, text, sender === "page") : "";
-  const open_list = keeps_task_list ? task_list_part(read_task_list(database, conversation_id)) : "";
+  const open_list = keeps_task_list ? memory_part(read_working_memory(database, conversation_id)) : "";
   const volatile = isolated ? "" : [fill(prompts.conversation.today, { today }), waited, recalled.length > 0 ? recalled_part(recalled) : "", recalled_entries_part(remembered.recalled), mood?.value ?? "", open_list].filter(Boolean).join("\n\n");
   const notices = [
     ...recalled.map(({ row }) => `Recalled the blueprint “${row.title}” for this message.`),
@@ -293,7 +294,7 @@ export async function start_run(database: SqlDatabase, context_id: string | null
         user_message: waited && !read_plan_state(database, conversation_id) ? message_with_volatile(text.trim(), waited) : text.trim(),
         today,
         answer_instructions: answer_instructions(today, mood?.value ?? ""),
-        show: (steps) => void Promise.resolve(host.call("set_conversation_task_list", [conversation_id, steps], "engine")).catch(() => undefined),
+        show: (steps) => void Promise.resolve(host.call("set_working_tasks", [conversation_id, steps], "engine")).catch(() => undefined),
         load_waiting: () => (has_conversation(database, conversation_id) ? read_plan_state(database, conversation_id) : null),
         save_waiting: (state) => {
           if (has_conversation(database, conversation_id)) write_plan_state(database, conversation_id, state);
@@ -477,14 +478,14 @@ export function keeps_thinking(database: SqlDatabase): boolean {
 }
 
 // What a conversation's reply leaves waiting for the user: the changes it staged here and the question it ended on
-// asking them to confirm; and, for a reply with no plan asking to confirm a list of changes, that list as the task
-// list, so the next reply sees what remains.
+// asking them to confirm; and, for a reply with no plan asking to confirm a list of changes, that list as the tasks in
+// working memory, so the next reply sees what remains.
 function leave_waiting(database: SqlDatabase, conversation_id: string, state: RunState, text: string, error: string): void {
   // A plan stopped on its own question carries on with the answer itself, so that question is not one to confirm.
   const question = error || read_plan_state(database, conversation_id) ? "" : confirm_question(text);
   write_awaiting(database, conversation_id, { proposal_ids: staged_proposals(state.tool_calls), question });
-  const list = state.plan ? null : confirmed_list(text, read_task_list(database, conversation_id));
-  if (list) write_task_list(database, conversation_id, list);
+  const list = state.plan ? null : confirmed_list(text, read_working_memory(database, conversation_id));
+  if (list) update_working_memory(database, conversation_id, (memory) => replace_tasks(memory, list));
 }
 
 async function drive(run: Run, events: AsyncIterable<EngineEvent>, host: AssistantHost): Promise<void> {
@@ -550,9 +551,9 @@ async function drive(run: Run, events: AsyncIterable<EngineEvent>, host: Assista
   };
   if (run.abort.signal.aborted || run.stopped_by) [error, error_detail] = [stops[run.stopped_by], ""];
   else if (final_text === null && !error) error = "The engine stopped without an answer.";
-  // A reply cut short with steps still open says how to go on from where its task list stands.
-  if (error && error !== "Stopped." && run.presence === "conversation" && !run.options.isolated && has_conversation(host.database(), conversation_id) && read_task_list(host.database(), conversation_id).some(is_open_step)) {
-    error = `${error} Its task list keeps where it got to: send “carry on” to go on from there.`;
+  // A reply cut short with tasks still open says how to go on from where its working memory stands.
+  if (error && error !== "Stopped." && run.presence === "conversation" && !run.options.isolated && has_conversation(host.database(), conversation_id) && read_working_memory(host.database(), conversation_id).tasks.some(is_open_task)) {
+    error = `${error} Its working memory keeps where it got to: send “carry on” to go on from there.`;
   }
   for (const call of state.tool_calls) if (call.outcome === "pending") call.outcome = "failed";
   // Gone before the pages hear of the end, so a page loading the conversation then finds the message and no run.

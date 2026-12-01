@@ -1,5 +1,5 @@
 // How a run's tools are called: each through the action policy and the source screen, plugin tools and specialists
-// counted against their limits, what was read kept as evidence, and the task list reminded after each call.
+// counted against their limits, what was read kept as evidence, and the working memory reminded after each call.
 
 // ── Imports ───────────────────────────────────────────────────────────────
 
@@ -29,7 +29,8 @@ import { note_nested, run_specialist, specialist_limits, specialist_request, typ
 import { fill, prompts } from "../prompts/prompts.ts";
 import { read_kept, read_result_name, result_id, shown_result, type KeptResult, type KeptResults } from "./results.ts";
 import { earlier_name, read_earlier } from "./replay.ts";
-import { calls_before_nudge, engine_set_answer, no_list_reminder, read_task_list, set_task_list_tool, task_list_part, task_list_reminder, type TaskStep } from "./task_list.ts";
+import { calls_before_nudge, memory_answer, memory_part, memory_reminder, memory_tool, memory_tool_names } from "./memory_tools.ts";
+import { read_working_memory, type WorkingMemory } from "./working_memory.ts";
 import type { ToolContext } from "./tools.ts";
 import { engine_tools, read_sources } from "./tools.ts";
 import { clipped, plugin_tool_summary, plugin_tools_part, type ToolOffer } from "./tool_offer.ts";
@@ -51,7 +52,7 @@ export interface ToolRun {
   uses_here: number;
   asked: number;
   calls_made: number;
-  // Set once a run with no task list was told, after its first change, to list every change it is making.
+  // Set once a run with no tasks was told, after its first change, to add every change it is making as a task.
   told_to_list_changes: boolean;
   hosted_screen: Screen | null;
 }
@@ -243,15 +244,15 @@ async function ask_specialist(state: ToolRun, id: string, group: SpecialistGroup
   const host = context.specialists!;
   const name = group.name;
   const request = given && typeof given === "object" && typeof given.request === "string" ? given.request.trim() : "";
-  // A plan's step: its brief alone, and no task list, since the plan is the list.
+  // A plan's step: its brief alone, and no working memory, since the plan is its tasks.
   const plan_step = given && typeof given === "object" && given.plan_step === true;
   if (!request) return decided(state, name, { outcome: "failed" }, { result: fill(prompts.tool_results.missing_argument, { names: "request" }), is_error: true });
   const nest: Nest = host.nest?.(name, group.label) ?? { calls: [], thought: () => undefined, wrote: () => undefined, changed: () => undefined };
   const child = specialist_context(context, group, nest, plan_step);
   const tools = engine_tools(child);
   const signal = context.signal ?? new AbortController().signal;
-  // A specialist doing the job keeps the conversation's task list too, told what it holds so far.
-  const list_part = child.task_list ? [work_line, task_list_part(read_task_list(context.database(), context.conversation_id))].filter(Boolean).join("\n\n") : "";
+  // A specialist doing the job keeps the conversation's working memory too, told what it holds so far.
+  const list_part = child.task_list ? [work_line, memory_part(read_working_memory(context.database(), context.conversation_id))].join("\n\n") : "";
   const answer = await run_specialist(host, specialist_request(group, host, request, tools, group.tools.length > 0 ? plugin_tools_part(group.tools) : "", list_part, plan_step), signal, nest);
   // What the specialist read lowers this run as it lowered the specialist's, and a plugin's or app's answer counts as
   // that plugin's or app's; CODEX's own specialists' state.reads are already noted by their sources.
@@ -334,11 +335,13 @@ async function call_tool(state: ToolRun, id: string, name: string, given: Record
       return decided(state, name, { outcome: "failed" }, { result: fill(prompts.tool_results.error, { message: (error as Error).message }), is_error: true });
     }
   }
-  // The task list changes nothing of the user's, so it is kept at once, through the store so open pages show it.
-  if (context.task_list && name === set_task_list_tool.name) {
+  // Working memory changes nothing of the user's, so each change is kept at once, through the store so open pages show it.
+  const memory_call = context.task_list ? memory_tool(name) : undefined;
+  if (memory_call) {
     try {
-      const kept = (await context.call("set_conversation_task_list", [context.conversation_id, given && typeof given === "object" ? (given as Record<string, unknown>).steps : undefined], "engine")) as TaskStep[];
-      return decided(state, name, { outcome: "ran" }, { result: engine_set_answer(kept), is_error: false });
+      const { call, args } = memory_call.route(given && typeof given === "object" && !Array.isArray(given) ? given : {});
+      const kept = (await context.call(call, [context.conversation_id, ...args], "engine")) as WorkingMemory;
+      return decided(state, name, { outcome: "ran" }, { result: memory_answer(kept), is_error: false });
     } catch (error) {
       return decided(state, name, { outcome: "failed" }, { result: fill(prompts.tool_results.error_as_said, { message: (error as Error).message }), is_error: true });
     }
@@ -406,16 +409,17 @@ async function call_tool(state: ToolRun, id: string, name: string, given: Record
   }
 }
 
-// After each call, a run keeping a task list is told where it is in it, or, after its first change or a few calls into
-// a job with none, to write one.
+// After each call, a run keeping working memory is told which task it is on, or, after its first change or a few calls
+// into a job with no tasks, to add them.
 function with_reminder(state: ToolRun, name: string, outcome: ToolOutcome): ToolOutcome {
   const { context } = state;
-  if (!context.task_list || name === set_task_list_tool.name) return outcome;
+  if (!context.task_list || memory_tool_names.has(name)) return outcome;
   state.calls_made += 1;
-  const steps = read_task_list(context.database(), context.conversation_id);
+  const memory = read_working_memory(context.database(), context.conversation_id);
   const changed = !outcome.is_error && state.offered(name) && !is_read_only(name) && !state.told_to_list_changes;
-  if (changed && steps.length === 0) state.told_to_list_changes = true;
-  const line = steps.length > 0 ? task_list_reminder(steps) : changed ? prompts.task_list.changes_reminder : state.calls_made === calls_before_nudge ? no_list_reminder : "";
+  if (changed && memory.tasks.length === 0) state.told_to_list_changes = true;
+  const words = prompts.working_memory;
+  const line = memory.tasks.length > 0 ? memory_reminder(memory) : changed ? words.changes_reminder : state.calls_made === calls_before_nudge ? words.no_tasks_reminder : "";
   return line ? { ...outcome, result: `${outcome.result}\n${line}` } : outcome;
 }
 
