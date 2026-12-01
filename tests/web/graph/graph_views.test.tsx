@@ -107,6 +107,9 @@ describe("a context's Graph view", () => {
     expect(labels).toEqual(["Ada", "Beds", "Garden", "Seed Co", "Seed orders", "Tools"]);
     expect(drawn_data().links.find((link) => link.id === about)!.data.style).toBe("dashed");
     expect(screen.getByRole("img", { name: "Graph of Garden" })).toBeTruthy();
+    // The drawing has a section of its own, not one titled for the items it never draws.
+    expect(screen.getByRole("heading", { level: 2, name: "Graph" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { level: 2, name: /^Items filed here/ })).toBeNull();
     // Items are never drawn, and the page offers no Suggest links nor a count of links on an item.
     expect(labels).not.toContain("Order seeds");
     expect(screen.queryByRole("button", { name: "Suggest links" })).toBeNull();
