@@ -11,9 +11,7 @@ What is not decided yet, in one place, and the ideas waiting to be looked at. Wh
 | Does recall work? Nothing records what a good recall is (D15).                    | Long term memory     | A recorded set of questions with the entries each should bring in            |
 | Is a node's second parent a home and clones, as built, and what does removing one parent mean?   | The tree             | The owner's word; built as Trilium's clones                                  |
 | How far does recall reach beyond the open node and what is beneath it?                           | The tree             | The owner's word, then the recall measure above                              |
-| How long can a change made in the background be undone?                                          | Background work      | The owner's word                                                             |
 | What does the interface call a node?                                                             | The page             | The owner's word                                                             |
-| What does the main model see of a specialist's space in the plan: one line, or all of it?        | [Plans](../architecture/plans.md) | The owner's word; written as one line                           |
 | How much of the plan can a small window carry on every call, and what is shown when it cannot?   | [Plans](../architecture/plans.md) | Measuring it on a 4B model                                      |
 | Does the model or the harness choose a step's kind, such as `compute` or `for_each`?           | [Plans](../architecture/plans.md) | Trying both when the planner is built                           |
 | What do the item calls lack for X-Tasks: feeds, tag paths, parent ids?                           | Connections          | Comparing the bundled X-Tasks collector with the standard's calls            |

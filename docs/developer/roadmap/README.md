@@ -23,8 +23,8 @@ The page comes next, decided 2026-12-01; the order after it is proposed, not the
 | 7    | Chunking: work reviewed and written in parts, so one instruction runs over each part when the whole is too big for the window                                |
 | 8    | The selector at the top, from [the owner's sketch](../open-questions/ideas/behaviour-tree.md): refuse or ask one question; resume what waits; answer a simple request in one turn; otherwise the long run with budgets, a gate on risky changes, and verify or plan again |
 
-**Still open:** two rows of [the open questions](../open-questions/README.md) shape this track: what the main model sees
-of a specialist's space, and how long a background change can be undone.
+**Decided 2026-12-01:** the main model sees a specialist's space as one line of where it stands, and can ask to see it
+whole (step 5).
 
 **How to measure:** the messy-tree eval (`evals/messy_tree/`) before and after each step, on Qwen 4B at 12,288 tokens
 and on Inkling-2-Mini: items in the right place, calls made, tokens read and written.
@@ -59,7 +59,7 @@ What the owner described with the tree and left for after it:
 - **Checks on the tree's shape**, such as a node with too many children, a clone that duplicates its home, or a
   branch with nothing filed in it.
 - **Background work that files and narrows by itself**, such as making "Test on Monday" beneath "JavaScript class" and
-  moving three items into it, each with an undo.
+  moving three items into it, each with an undo that lasts as long as the node's history keeps the change (decided 2026-12-01).
 - **A background pass reviewed as one list** (D14's third screen): what was "Made", to undo if wrong, then what is
   "Waiting for you", every row that changes the tree showing the branch before and after.
 - **One table of nodes** (D14's fourth screen): long term memory at scale as one table filtered by flags, type and
