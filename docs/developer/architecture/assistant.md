@@ -8,7 +8,7 @@ reaches CODEX's data only through CODEX's own calls, under the action policy.
 **Code:** `src/shared/engines/`, `src/server/engines/`, `src/shared/conversations/`, `src/shared/privacy/`,
 `src/shared/policy/`
 
-Built 2026-11-26 on [doc 4](../decisions/merge-with-x-context.md)'s decisions 4 and 5.
+Built 2026-11-26 on [doc 4](../done/merge-with-x-context.md)'s decisions 4 and 5.
 
 ![The assistant](../diagrams/architecture/assistant-1.png)
 

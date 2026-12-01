@@ -1,5 +1,9 @@
 # Merge with X-Context
 
+> [!NOTE]
+> Archived 2026-12-01. Its decisions are in [the decisions log](../decisions/README.md), several since replaced; what is
+> built is in [the architecture](../architecture/README.md). Kept for its reasoning and its list of known gaps.
+
 The plan to make CODEX one application: a personal knowledge base, a knowledge management tool and a personal assistant. X-Context, a separate application, moved into this repository: its code became CODEX's skeleton on 2026-11-26, and its repository no longer exists. Decided 2026-11-26; where this doc and docs 0–3 disagree, this one is newer.
 
 ## What it becomes

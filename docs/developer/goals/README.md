@@ -16,7 +16,7 @@ CODEX is a personal assistant and a personal knowledge base in one application, 
 
 **The long-range aim:** an always-on assistant that perceives what happens across the user's subjects, prioritises, prepares and reflects, organising and learning in idle time.
 
-**What is settled and what is not:** [the decisions](../decisions/) record what the owner has decided, the newest winning. [The open questions](../open-questions/README.md) hold what is undecided, and [the roadmap](../roadmap/README.md) the order of work.
+**What is settled and what is not:** [the decisions](../decisions/README.md) record what the owner has decided. [The open questions](../open-questions/README.md) hold what is undecided, and [the roadmap](../roadmap/README.md) the order of work.
 
 ## The docs
 
@@ -26,7 +26,7 @@ Paths are from `docs/`.
 - `developer/goals/`: this file.
 - `developer/architecture/`: how the app is put together, starting at its `README.md`, with its reference tables in `overview.md`.
 - `developer/open-questions/`: the open questions and the unbuilt approaches that answer them, with ideas still to review in `ideas/`.
-- `developer/decisions/`: what the owner decided and when: the merge with X-Context, then long term memory, the newer winning where they disagree.
+- `developer/decisions/`: one log of what the owner decided and when, by subject, a replaced decision marked with what replaced it.
 - `developer/roadmap/`: order, status, and how to measure each step.
 - `developer/diagrams/`: the draw.io sources and their exported pictures.
 - `developer/done/`: finished designs, reports and research, kept for their reasoning.

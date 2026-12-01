@@ -1,7 +1,7 @@
 # How CODEX is put together
 
 This doc describes what runs today. CODEX runs on X-Context's code, which merged into it on 2026-11-26
-([doc 4](../decisions/merge-with-x-context.md)). X-Context was a separate application, and its repository no longer exists.
+([doc 4](../done/merge-with-x-context.md)). X-Context was a separate application, and its repository no longer exists.
 
 - The [reference page](overview.md) holds the tables: hosts, layers and features, plugin contracts, integrations and the source layout.
 - The pre-merge assistant's design is in [`done/assistant-architecture.md`](../done/assistant-architecture.md). Its code is in `legacy/`, where nothing
