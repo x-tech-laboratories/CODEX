@@ -10,6 +10,8 @@ the same loop of thinking, acting and reviewing, with the steps a mode has no us
 
 ![Modes and the loop](../../diagrams/architecture/modes-1.png)
 
+[The harness, step by step](harness-flow.md) draws the whole loop and every mode as one flowchart.
+
 ## The three modes
 
 | Mode                  | When                                                                    | Memory it works with                                                    | What it does                                                                                                           |
