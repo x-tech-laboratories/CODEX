@@ -1,31 +1,16 @@
 ---
-title: Architecture overview
+title: Architecture reference
 sidebar:
   order: 1
 ---
 
-A high-level map of CODEX for people who build, host, extend or contribute to it: its parts, its features and what it
-talks to. It points into the detailed docs rather than repeating them:
-[`architecture.md`](README.md) describes each part in depth,
-[`1-architecture-diagram.md`](diagrams.md) draws the modules, and
-[`4-merge-with-x-context.md`](../decisions/merge-with-x-context.md) says where the work is going. For using the app, see the
-[user overview](../../user/overview.md).
+The tables no other page holds: the hosts, the layers and features of the store, the plugin contracts, what CODEX
+talks to, and the source layout. [How CODEX is put together](README.md) is the entry page and links every part's own
+page; [the goal](../goals/README.md) says what CODEX is for; [the harness flow](harness-flow.md) draws how a reply
+runs. For using the app, see the [user overview](../../user/overview.md).
 
-## What CODEX is
-
-CODEX gathers tasks, notes, files, emails and links from other apps into **contexts** (a project or an area of life),
-keeping only **pointers** to them, and builds a personal assistant on top: conversations, an action policy, blueprints,
-background jobs, a knowledge graph and an Inbox of what waits for a decision. It is a TypeScript app on
-[X-App](https://github.com/x-tech-laboratories/X-App)'s base app, styled with Halon, and follows the X-Tech
-Application Standard.
-
-Two rules shape everything else:
-
-- **Pointers, not copies.** An item is a row saying what its collector last saw (title, snippet, where it opens, a
-  state). CODEX never owns another app's content. What it derives from items (the search index and embeddings)
-  can be thrown away and rebuilt.
-- **The assistant proposes; the user decides.** Every change an engine asks for goes through the action policy, and
-  text from outside makes changes wait for approval.
+The four drawings on this page were made on 2026-11-28, before the tree of nodes: where one says "contexts", read
+nodes.
 
 ## The big picture
 
@@ -47,6 +32,8 @@ Beside the store, both the server and the daemon run `codex_services` (`src/serv
 declared configuration, the search index, maintenance, the assistant and its jobs, and desktop notices. Code in the
 store reaches what only a host has through one registry, `src/shared/host.ts` (`use_host`, `host_part`).
 
+![Hosts and the store: the React page, the desktop app, the web server and the shared store](../diagrams/hosts-and-store.png)
+
 Devices and the server are **peers**: each keeps a full copy and syncs with the ones it is paired with. Only the
 search index stays per device. One device, chosen in Settings, does the background work.
 
@@ -61,21 +48,24 @@ only from its own layer and those below (`tests/shared/layers.test.ts` enforces 
 | 5 | `maintenance`, `inbox`, `items` | gather from everything below |
 | 4 | `policy`, `conversations`, `mood`, `jobs`, `tools`, `graph`, `history` | the assistant and what it changes |
 | 3 | `privacy`, `search`, `blueprints`, `interests`, `mcp`, `sources`, `guidance` | what is read and found |
-| 2 | `contexts`, `declared`, `collectors`, `embedders`, `engines` | the data and the plugin contracts |
+| 2 | `contexts`, `entries`, `declared`, `collectors`, `embedders`, `engines` | the data and the plugin contracts |
 | 1 | `prompts` | every text written for a model, in `prompts.json` |
+
+![Inside the store: contexts and items, knowledge, the assistant and the plugin host](../diagrams/inside-the-store.png)
 
 ### Feature map
 
 | Area | Feature folder | What it does |
 | ---- | -------------- | ------------ |
-| **Data** | `contexts/` | The context tree (rooted at **Global**, id `global`), items as pointers, memberships with notes, feeds, card layouts |
-| | `history/` | A version of every context, entity and link after each write; restore and undelete |
-| | `items/` | Answers the X-Tech item calls so other apps can read CODEX's contexts, conversations and entities |
+| **Data** | `entries/` | Long term memory: typed entries (`note`, `entity`, `guidance` and more), each a node of one tree rooted at **Global** (id `global`), with attributes and links |
+| | `contexts/` | The tree's places and its items: a node's parents, items as pointers filed under nodes with a line each, feeds, card layouts, and the calls that walk, move and merge nodes |
+| | `history/` | A version of the nodes with their links, places and filed items, of blueprints and of jobs after each write; restore and undelete |
+| | `items/` | Answers the X-Tech item calls so other apps can read CODEX's nodes (as kind `context`), conversations and entities |
 | | `declared/` | Reads a machine's `declared.json` (engines, embedder, collectors, MCP servers; secrets as file paths) |
 | **Knowledge** | `search/` | A separate SQLite index (FTS5 words + embedding vectors), never synced, safe to delete |
 | | `graph/` | The entity type, joining entities, and the entries and their links read for drawing; writes are entries calls |
-| | `guidance/` | One place for Global and context notes, linking rules, plugin guidance and blueprints |
-| **Assistant** | `conversations/` | Conversations (items of kind `conversation`), messages, runs, context fitting, specialists |
+| | `guidance/` | Entries of type `guidance` (an instruction or a convention) that apply at a node and beneath, and the Guidance page that edits them in one place |
+| **Assistant** | `conversations/` | Conversations (items of kind `conversation`), messages, runs, fitting the window, specialists, plans |
 | | `engines/` | The engine contract: `engine.run` returning an event stream |
 | | `policy/` | Four levels per change (never, ask, allowed while present, allowed in background), proposals, undo |
 | | `privacy/` | Per-source marks (*may be sent to a hosted engine*, *trusted content*), screening, the hosted-send log |
@@ -102,16 +92,9 @@ the plugins folder (`plugins_folder` on the server, `plugins/` in the desktop pr
 | Embedder | `src/shared/embedders/embedder.ts` | OpenAI-compatible embeddings | `src/server/embedders/` |
 | Tool plugin | `tools`: name, description, schema, `changes`, `sends_outside`, `call()` | Web (`web_fetch`, `web_search`), connections | `src/server/tools/` |
 
-## How a reply runs
-
-![How a reply runs, from send_message through the engine, policy and Inbox](../diagrams/reply-sequence.png)
-
-Key points: an engine never touches the store directly; every tool call goes back through the run. Results from a
-source not marked for hosted engines are withheld from hosted ones. Once a run has read outside text, every change it
-asks for waits, whatever its level. With many tools, the run offers a core set or hands each plugin to a
-**specialist** (`ask_<plugin>`) to fit small local models.
-
 ## Integrations
+
+![The outside world: apps CODEX reads, model endpoints and programs calling CODEX](../diagrams/outside-world.png)
 
 | Direction | Integration | How |
 | --------- | ----------- | --- |
@@ -126,8 +109,8 @@ asks for waits, whatever its level. With many tools, the run offers a core set o
 | | SearXNG, public web | The Web tool plugin, with SSRF guards on every hop |
 | Others call CODEX | REST, OpenAPI | `POST /api/call/<method>`, `GET /api/openapi.json`, bearer tokens |
 | | MCP | `/api/mcp` on the server; `http://127.0.0.1:3922/mcp` from the desktop daemon |
-| | Item calls | Other X-apps read contexts, conversations and entities |
-| | `codex://` links | The desktop app opens contexts, conversations and entities |
+| | Item calls | Other X-apps read nodes, conversations and entities |
+| | `codex://` links | The desktop app opens nodes, conversations and entities |
 | Ops | NixOS | `services.codex` (server), `programs.codex` (desktop and declared config), built by X-App's Nix lib from `nix/` |
 | | Sync, backups, accounts | X-App base app: paired peers, daily backups (last 14), passwords, 2FA, tokens |
 
@@ -154,6 +137,6 @@ legacy/        the pre-merge assistant, not built; port from it, do not revive
 
 - Building and running: the **Running it** section of the [README](../../../README.md).
 - Rules for changing code: [`CLAUDE.md`](../../../CLAUDE.md).
-- Each part in depth: [`architecture.md`](README.md).
-- Open questions and plans: [`2-open-questions-and-approaches.md`](../open-questions/README.md),
-  [`3-roadmap.md`](../roadmap/README.md), [`4-merge-with-x-context.md`](../decisions/merge-with-x-context.md).
+- Each part in depth: [How CODEX is put together](README.md).
+- What is open and what is next: [the open questions](../open-questions/README.md) and [the roadmap](../roadmap/README.md).
+- What was decided: [the decisions](../decisions/).

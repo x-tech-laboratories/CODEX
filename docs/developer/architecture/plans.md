@@ -1,0 +1,298 @@
+# Plans
+
+[How CODEX is put together](README.md) › [The assistant](assistant.md)
+
+A plan is a list of steps the model writes and the harness runs: the harness checks it, makes every call, holds every
+value, loops over items and shows the steps as the task list. Built 2026-11-28 to 2026-11-30 and on by default under
+**Plan first**. The owner has since decided how a plan is to be written from now on, [a step at a time](#decided-next-a-plan-built-a-step-at-a-time); that is
+not built.
+
+**Code:** `src/shared/conversations/plan.ts` (the schema, `check_plan`, `mend_plan`, `plan_waves`), `plan_run.ts` (the
+planner, fresh calls and executor), `plan_state.ts`, `task_list.ts`, and the planner's words under `plan` in
+`src/shared/prompts/prompts.json`.
+
+## How a plan-first run goes
+
+A plan-first reply first asks the engine for a plan of steps, then carries each step out with a fresh, narrow model
+call, and answers last from what the steps found.
+
+**When it applies:** with the synced setting `plan_first` on (on unless false; Settings → Assistant → Engine → **Plan
+first**), a conversation's reply that is neither a background job's, isolated nor kept to named tools runs through
+`plan_engine` (`conversations/plan_run.ts`).
+
+- `plan_engine` wraps the engine the settings name and makes every model call a fresh call of it.
+- `drive` records and streams its events as it does any engine's.
+- Every specialist call still goes through the run's tools and the action policy.
+
+![How a plan-first run goes](../diagrams/architecture/sources-privacy-and-trust-2.png)
+
+**1. Plan.** The engine is asked with:
+
+- `planner_instructions`: the run's `ask_` tools as labels, each with its description's first sentence;
+- today, and the last four turns cut to 400 characters;
+- the user's message alone as the conversation;
+- `set_plan` as its only tool.
+
+`check_plan` mends and checks what it sends. `mend_plan` puts right a missing answer step, a question or think step
+written as a specialist, a step with no `gives`, `gives` on a question, and a list op's parts in `args`. A refused plan
+goes back as the tool's error, so the repair is the engine's own next round, at most three. With no plan kept, or no
+`ask_` tools offered, the reply runs the engine's own loop, with a notice.
+
+**2. Steps** run in order, each kept as a task-list entry (`show`).
+
+| Step         | How it runs                                                                                                                                                                                                                                                                                                |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `agent`    | calls its `ask_` tool with the brief alone (`plan_step`: no user's message pinned, no task list for the specialist) and the step's shape as the JSON to end its answer with. The last JSON object in the answer is read into the shape (`conform`), or, failing that, read out of it by a fresh call |
+| `think`    | a fresh call with only its instruction and the values it reads, answering through a `give` tool whose schema is the step's shape                                                                                                                                                                         |
+| `compute`  | runs in code                                                                                                                                                                                                                                                                                               |
+| `plan`     | plans the rest from its values, at most three plans deep                                                                                                                                                                                                                                                   |
+| `ask_user` | ends the reply with its question and keeps the plan (see below)                                                                                                                                                                                                                                            |
+| `answer`   | the last step (see Ends)                                                                                                                                                                                                                                                                                   |
+
+- A step whose `when` does not hold is skipped, its value read as empty.
+- `for_each` runs a step once per item; its output is the list of theirs.
+- A reference in a step's text is named, not filled in (`“note.title”`). The values it reads go below it inside the
+  untrusted fence, so text from other apps never mixes with the step's own words.
+- The user's own words go in as written, through `{{request}}`.
+
+**3. Ends.** The `answer` step is a fresh call with `answer_instructions` (identity, today, mood), no tools, the user's
+message, one line per step on what it came to, and the values it reads.
+
+| Ending                                                                      | What happens                                        |
+| --------------------------------------------------------------------------- | --------------------------------------------------- |
+| `stop_if_empty`, or a failed step with `on_fail` `stop` (the default) | the plan ends there and answers from what was found |
+| `on_fail` `skip`                                                        | the step is read as empty                           |
+| `on_fail` `ask_user`                                                    | the reply answers asking how to go on               |
+| `on_fail` `replan`                                                      | it plans once more from the steps' statuses         |
+
+An `ask_user` step keeps the plan, the values found, where it stopped and each step's status in the conversation's
+`plan_state` column (`conversations/plan_state.ts`). The column syncs with the conversation and is cleared when the
+user answers, so the user's next message there is the answer and carries the plan on, even after a restart.
+
+**Size.** Each step's call is sized before it runs.
+
+- An engine may say how many tokens its model reads (`window_tokens`); direct engines give their window size.
+- The run's tools say how many characters a specialist's call takes before its brief (`fixed_chars`): its instructions
+  and the tools the direct loop would offer it at that size.
+- A step's values get the room its call has left once that, its own words and a reply's 512 tokens are counted, at
+  most 1,500 tokens (`value_budget_tokens`). Each value is cut to its share, with a line in the call saying how much
+  was left out and a notice to the user naming the references cut.
+- A step with under 100 tokens left fails, saying how many it would need. The answer is always written, told only what
+  each step came to when no values fit.
+
+**At once.** An engine may say how many calls it takes at once (`concurrent_calls`).
+
+- Hosted direct engines say 4; an engine on this computer or the user's network says nothing and is asked one at a
+  time.
+- Steps next to each other in a plan with the same wave, so none reads another's output, run together up to that
+  number, never two for one specialist (changes to one app go one at a time).
+- A `for_each` step runs its items a few at a time only when the plan gives `parallel`.
+- Their events interleave in the reply as they come.
+
+**Task list.** The pane shows the plan's steps as `doing` while they run, `waiting` for the question asked, `done`,
+`failed` with why in the note, and `skipped` for a step whose condition did not hold or that the plan ended before.
+
+**Record.** The reply keeps a record of each plan it ran (`plan` on the message, `PlanRecord` in `model.ts`), sent by
+the plan engine as `plan` events and kept by `drive`.
+
+- Why each plan was made: the user's message, a replan, a later plan, or a plan carried on after the user's answer.
+- What the checker mended in it.
+- Each step's kind, specialist, text, status, note, and start and end times.
+
+It holds the steps' own words, never the values they found. A reply written without a plan has none.
+
+**No direct calls.** A plan has no `call` steps: every app and part of CODEX is reached through its specialist, and a
+step written as a `call` is refused as a step of no known kind.
+
+## Why this shape
+
+The orchestrator used to plan in its head and keep a flat task list of steps in prose. Two planning tests with
+inkling-2-mini on 2026-11-28 showed what prose plans get wrong: a tool named wrongly mid-plan, a loop written as a
+re-read, a duplicate check whose result fed nothing, and "once" or "for each" fields that disagreed with the briefs.
+
+- **JSON, as the arguments of a `set_plan` tool.** Native tool calls already work on these models (93 of 93 calls native, [tool-calling review](../done/research-tool-calling-and-delegation-review.md), F1), and grammar-constrained decoding can force the shape. A DSL or pseudocode would need its own parser and grammar, in a language the model has never seen. The pane and the answer may still show a plan as one line per step.
+- **A flat list of steps with ids.** Nesting comes only from `for_each` over one step and from `plan` steps, so a small model never writes a tree.
+- **Typed outputs.** Each step declares what it gives. Without them the harness cannot check a reference, loop over a list or test a condition; the outside example reviewed on 2026-11-28 read `s1.premium` in its prose and `s1.monthly_premium` in its condition, and nothing could say which was right.
+- **The harness owns retries, order and read-or-change.** The model never chooses attempt counts, never declares whether a step changes something (the tool's own `changes` flag says, as for the action policy), and order follows from the references.
+- **Every model call starts fresh, and the harness holds the state** (below).
+
+## A fresh window for every call
+
+Outside a plan a specialist already starts fresh (its instructions, one user turn holding the user's message and the brief, and its own tools; `specialist_request` in `specialists.ts`), but the orchestrator carries everything: identity, the open context's listings, sources, recalled blueprints, mood, the open task list, every earlier user message and answer (`screened_turns` in `run.ts`), and every `ask_` result as the run goes. That one crowded context is where the planning happens. Under a plan no call carries another's work: each is built afresh from only what it needs, step outputs are kept by the harness, and a reference is how a value reaches a call.
+
+| Call | Gets | Never gets |
+| --- | --- | --- |
+| Planner | The user's message, the last few answers clipped short, the specialists' labels with one line each, recalled blueprints, Global's notes, and an open plan with each step's status | Tool results, item content, tools' full schemas |
+| `agent` step | The specialist's instructions and tools, and its brief with the references filled in | The user's message, other steps' outputs it does not read, the task list |
+| `think` step | Its instruction, the values it reads and the shape to answer in | Tools, the conversation, the context's listings |
+| `compute` step | No model runs | — |
+| `answer` step | The user's message, the values it reads, one line per step saying done, skipped or failed and why, identity and mood | Outputs it does not read |
+| Replan | The goal, the plan with statuses and short notes, the failure | What the outputs hold |
+
+What follows from it:
+
+- **Plan every turn.** The planner takes the place of the orchestrator's first round, so a plan of one `answer` step costs what a direct reply costs now, and a lookup is three small calls (planner, `agent`, `answer`) instead of two growing ones. Plans of one or two steps are the common case; nothing has to decide whether to plan.
+- **A brief carries no user message.** Decided 2026-11-28: a specialist in a plan sees its brief alone, so the brief must hold every name, id and date it needs, and the checker can see whether it does. The planner may still pass the user's own words on with `{{request}}`; the harness never adds them. This ends the repeated text of finding F7 ([tool-calling review](../done/research-tool-calling-and-delegation-review.md)). The orchestrator loop, kept as the fallback, still pins the user's message for its specialists.
+- **The plan is fixed before outside data is read.** The planner sees the user's words, CODEX's own text and the earlier answers, never a specialist's result; a result reaches only the steps that read it, and a replan sees statuses and failures, not content. That is an earlier recommendation ("fix the plan before untrusted mail is read") by construction, and lets taint be worked out per call from the values it was given instead of for the whole run from its first untrusted read.
+- **Each call fits by construction.** The checker sizes every step's call before values go in (`step_tokens`, the planner's budget), and the executor sizes it again with them; a step whose values would not fit runs `for_each` over pages instead, so no call is cut down after the fact.
+- **The plan's record keeps pointers, not content.** CODEX never keeps an item's content as its own, so the plan kept with the conversation holds ids, numbers, dates, statuses and short notes; text read from items lives in memory for the run only, and a reply that resumes later runs again the reads whose text it needs.
+- **Specialists in a plan keep no task list.** `for_each` does the paging a specialist's task list does now (#73), and each step is one bounded action. The orchestrator loop and the specialists' task lists stay as the fallback when a plan is refused twice.
+
+## The schema
+
+Each step has an `id` (letters, digits and `_`, unique in the plan) and exactly one of these keys:
+
+| Key | What the harness does |
+| --- | --- |
+| `agent` | Calls the specialist with that label (`car` for `ask_car`) with `task`, its references filled in. A label not offered is an error. |
+| `think` | Makes one model call with a fresh window: the instruction and only the values named in `from` or referenced in it. For extracting, comparing or judging text already in hand; no tools. |
+| `compute` | Works out a value in code with no model (below). |
+| `ask_user` | Asks the user the question, pauses the plan, and gives `{ "answer": "text" }`, read as `step.answer`. |
+| `plan` | When reached, plans the rest of a goal from the values in `from` and puts the new steps in its place (lazy planning). The last step of a plan. |
+| `answer` | Writes the reply to the user from the values in `from`. The last step of a plan. |
+
+Any step may also carry:
+
+- `gives`: the output's shape, written as an example (below). Needed by `agent`, `think` and `compute`; the other kinds take none.
+- `from`: values the step reads that are not referenced in its text, such as the inputs of a `think` or `answer`.
+- `depends_on`: optional ids to wait for. The harness adds every step a step references and rejects a dependency on itself or a later step; `depends_on` is needed only for order with no data between, such as one change that must follow another.
+- `for_each`: a reference to a list. The step runs once per item, with `{{item.field}}` for the item's values; its output is the list of each run's output.
+- `parallel`: at most this many runs of a `for_each` at once. Defaults: reads 4, changes 1.
+- `when`: a condition (below). When it is false the step is skipped.
+- `stop_if_empty`: a field of the step's own output; when it is empty, the plan stops there and the answer says why.
+- `on_fail`: `stop` (the default), `skip`, `ask_user` or `replan`.
+
+**Output shapes.** `gives` is an object whose values are `text`, `number`, `date`, `yes/no`, or a one-item list such as `[{ "id": "text", "title": "text" }]` for a list of that shape. The harness turns it into a JSON Schema and has a specialist or `think` step give its final answer in that shape, through structured output where the engine has it and a checked parse with one repair turn where it does not. Values from a specialist stay outside data: a value filled into a later brief goes inside the untrusted fence.
+
+**References.** `{{step.field}}` or `{{step.field.sub}}` inside `task`, `think`, `ask_user`, `plan` and `answer`; `{{item.field}}` inside a `for_each` step; `{{request}}` for the user's message. Inside `from`, `for_each`, `when` and a computation's arguments a reference is written bare (`s1.monthly_premium`); a bare step id reads its whole output. A reference may name only an earlier step, so the list's order is always one the steps can run in and a plan can hold no cycle. A list is read whole or gone through with `for_each`, never by a field inside it.
+
+**Batch or per item.** A `for_each` step runs per item. A step whose text references the whole list (`{{found.tasks}}`) runs once with the list, so a plan cannot say "for each" while its brief sends the batch.
+
+**Conditions.** `when` is `{ "field": <reference>, "op": <op>, "value": <value> }`, or `{ "all": [...] }` or `{ "any": [...] }` of them. Ops: `eq`, `ne`, `gt`, `gte`, `lt`, `lte` (numbers and dates), `contains` (text or list), `empty` and `not_empty` (no value). The checker rejects a field that is not a declared output and an op that does not fit its type. A threshold lives only in `when`, never also in the step's prose.
+
+**Skipped and failed steps.** A skipped step counts as finished with no output: a step that depends on it still runs, a reference to its output reads as empty (an empty list, empty text, no number), and a `when` on it sees `empty`. A failed step with `on_fail: skip` is treated the same; with `stop` the plan ends and the answer says what was done, what failed and why; `ask_user` asks how to go on; `replan` hands the plan so far, with the failure, back to the planner once.
+
+**Retries.** Set by the harness by step kind, never by the plan: a tool or specialist call is not repeated unchanged (`give_up_line`); a `think` step whose answer fails its shape gets one repair turn, and may later be sampled several times with a vote (MAKER, [task-decomposition research](../done/research-task-decomposition-harnesses.md)).
+
+**Compute ops.** Arithmetic takes `args`, each a reference or written out: `add`, `subtract`, `multiply` and `divide` two numbers, `round` a number to a number of places, `days_between` two dates (`"2026-12-25"`). List ops name their parts, so a field name is never read as a reference: `count` a `list`; `sum`, `min` and `max` a number `field` over a `list`; `filter` a `list` by `where`, a condition on a field of its items; `difference` the items of a `list` whose `key` matches no item of `other`. The op's result fixes the step's `gives`: one field, a number for arithmetic and counts, a list of the same items for `filter` and `difference`. Arithmetic and comparisons cost no model call and cannot be wrong. Matching by exact field value is brittle for text such as titles; a fuzzy match stays a `think` step.
+
+## Checks before it runs
+
+Built 2026-11-28 (`check_plan` in `conversations/plan.ts`, its words under `plan` in `prompts/prompts.json`). The plan is checked whole before any step runs, and every problem goes back at once in plain words, with one repair turn: ids unique and not `item` or `request`; one kind per step and no field that kind cannot have (so a stray `after` is caught); each `agent` a label offered, the offered ones named; every reference to an earlier step and a field its output declares; `for_each` on a list, and a `for_each` step reading its item (else it is a batch written as a loop); `parallel` only with `for_each`; `when` fields declared, ops fitting their shapes and values fitting the op; a computation's arguments fitting its op and its `gives` fitting its result; `stop_if_empty` on a field the step gives; at most 40 steps; `plan` steps nested at most 3 deep (EffGen's cap, same research); the plan ending with one `answer` or `plan` step and having no other; and, given a budget, each step's call fitting before values go in. It also works out each step's dependencies and its wave, the steps that may run together.
+
+## Order, waiting and the task list
+
+Steps run wave by wave (`plan_waves`). Steps in one wave may run at once on an engine that allows it; with one local model behind one lock they run one after another in any order, so "parallel" means independent, not simultaneous. A change waits for approval as any change does, and its step shows `waiting`; a step that depends on it waits too. The plan's record keeps each step's status and its output's pointers, so a reply that stops short carries on from the open step, as the task list does now.
+
+The task list becomes the plan's rendering: each step a `TaskStep` whose text is its task or instruction and whose note is a short form of its output, with `waiting` and `failed` added to the statuses. The pane and the reminders keep working.
+
+A blueprint can carry a plan whose references include `{{request.<slot>}}`; one `think` step fills the slots from the request, so a known shape runs as a fixed pipeline with no planning. A plan that ran well can be offered as a blueprint.
+
+The code goes in `conversations/plan.ts` beside `task_list.ts`, since the orchestrator holding the `ask_` tools is CODEX's `run.ts`; SmartHarness's `decompose` is separate. Its prompt text goes in `prompts/prompts.json`.
+
+## Examples
+
+The Trilium note to X-Tasks request from the tests:
+
+```json
+{ "steps": [
+  { "id": "note", "agent": "trilium", "task": "Read the Trilium note with id 12345. Give its title and full content.",
+    "gives": { "title": "text", "content": "text" } },
+  { "id": "existing", "agent": "x_tasks", "task": "List every open task with its id and title.",
+    "gives": { "tasks": [{ "id": "text", "title": "text" }] } },
+  { "id": "found", "think": "List each task in the note that is not already in X-Tasks.",
+    "from": ["note.content", "existing.tasks"],
+    "gives": { "tasks": [{ "title": "text", "details": "text" }] }, "stop_if_empty": "tasks" },
+  { "id": "save", "agent": "x_tasks", "for_each": "found.tasks",
+    "task": "Add this task to X-Tasks: {{item.title}}. Details: {{item.details}}", "gives": { "id": "text" } },
+  { "id": "reply", "answer": "Say which tasks were added and which were already there.", "from": ["save", "existing.tasks"] }
+] }
+```
+
+The insurance example reviewed on 2026-11-28, rewritten:
+
+```json
+{ "steps": [
+  { "id": "s1", "agent": "car", "task": "Give the auto insurance renewal date and monthly premium.",
+    "gives": { "renewal_date": "date", "monthly_premium": "number" } },
+  { "id": "s2", "agent": "finances", "task": "Give this month's discretionary budget headroom.",
+    "gives": { "headroom": "number" } },
+  { "id": "s3", "compute": "subtract", "args": ["s2.headroom", "s1.monthly_premium"],
+    "when": { "field": "s1.monthly_premium", "op": "gt", "value": 150 }, "gives": { "left": "number" } },
+  { "id": "s4", "answer": "Say when the insurance renews and whether action is needed.",
+    "from": ["s1.renewal_date", "s1.monthly_premium", "s3.left"] }
+] }
+```
+
+## What real models showed
+
+- **The planner alone** ([planner measurement](../done/research-planner-measurement.md), 2026-11-28 to 2026-11-30): of
+  24 plans each, Bonsai 9B had 6 kept at once and 17 after repair, Inkling-2-Mini 12 and 20. After the five fixes the
+  measurement named, Bonsai had 15 kept at once and 22 after repair.
+- **In a conversation** (2026-11-30, Qwen 4B at 12,288 tokens, asked to tidy a messy tree): the plan was refused twice
+  on the shapes of its `gives`, and the reply fell back to the engine's own loop.
+
+## Decided next: a plan built a step at a time
+
+Decided by the owner on 2026-11-30, after the Qwen 4B run; not built. A small model should still write plans, but
+writing a whole plan in one go is the hard part, so the plan stops being one document the model writes once.
+
+**The plan is state the harness holds.** It is a tree of steps, and the harness puts it into every call as the same
+block, so the model always sees where the work stands. The model never rewrites it whole.
+
+**Atomic calls change it.** Add a step, change a step, remove a step, set a step's status or its note. Each call
+answers with the updated plan. A plan grows a step at a time until the model is satisfied with it, and can still be
+changed while it runs.
+
+**A decision process is a question asked over that state.** Each is one small call that reads the plan and may change
+it with the atomic calls, so different processes work on the same plan without knowing of each other:
+
+| Process           | The question it asks                                                |
+| ----------------- | ------------------------------------------------------------------- |
+| Planning          | what is the next step towards the goal, if any is still missing     |
+| Tools             | does this plan need a tool call from your set; if so, add it        |
+| Review            | is anything missing, in the wrong order, or not needed              |
+| Splitting         | this step could not be done; break it into smaller steps beneath it |
+| Chunking          | this is too big for one call; which instruction runs on each part   |
+| Verifying         | did this step deliver what it was to                                |
+
+The owner named the first two; the rest are where the mechanisms planned beside it attach, and the list is open.
+
+**Who sees what.**
+
+| Call                 | Sees                                                                                         | May change                    |
+| -------------------- | -------------------------------------------------------------------------------------------- | ----------------------------- |
+| The user             | the full tree, always, with everything that is happening: every step, every specialist's space in full, live | nothing here; it is a view    |
+| The main model       | the whole plan, a specialist's own space shown as one line of where it stands                | any step outside those spaces |
+| A specialist         | the step it was given, the steps above it, and its own space: the steps beneath its step     | only its own space            |
+
+The user's view is the working memory page: the one place the whole tree is shown, whoever is working in it. A
+specialist sees only its subset.
+
+A specialist's space is its place in the tree to keep track of its own work, with the same atomic calls. It replaces
+the task list a specialist keeps today, and it is where a step is split when it turns out too big.
+
+**Working memory is that same static space, with more in it than the plan.** As the owner put it on 2026-11-30:
+a static space with notes, decisions and so on, and a task tree the model can update atomically at any point, with the
+harness giving guidance at specific steps, such as "does this task need a tool call? If yes, add one". The task tree is
+the plan above; notes and decisions are kept beside it and changed the same way.
+
+**What this replaces:** "the model writes the plan once" with its repair turns, the separate task list, and the rule
+that a step's call never sees the plan. **What stays:** the step kinds, typed outputs, references between steps, the
+checks (run on each change instead of on the whole plan at once), and the harness making every call and holding every
+value.
+
+**Planned with it** ([the roadmap](../roadmap/README.md)): a page showing the model's whole working memory, drawn from
+this same state so the owner sees exactly what the model is given (the goal, the plan tree, a scratchpad, what searches
+found, what waits); dropping a level to split a step the model cannot do; and running one instruction over chunks of
+work too big for the window.
+
+**Still to settle before it is built:** how much of the plan a small window can carry on every call, and what is
+shown when it does not fit (the path to the current step and its neighbours, with the rest counted); whether a step
+kind such as `compute` or `for_each` is still written by the model or chosen by the harness from the step's words.
+
+## Open
+
+- **Can a 4B model write it?** Partly answered above: often only after repair, and not reliably in a conversation. Building the plan a step at a time is the answer chosen; how many tokens the plan object and its questions cost in a small window is still to be measured.
+- **References in text or as objects.** `{{s1.field}}` inside prose is easy to write; `{ "ref": "s1.field" }` is easier to check but harder for a small model. Start with text and count reference errors.
+- **How short the planner's history can be.** The planner gets the last few answers clipped; how many, and whether a summary of the conversation does better, is to be measured on follow-up requests ("and the other one?").

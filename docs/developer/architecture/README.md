@@ -3,8 +3,7 @@
 This doc describes what runs today. CODEX runs on X-Context's code, which merged into it on 2026-11-26
 ([doc 4](../decisions/merge-with-x-context.md)). X-Context was a separate application, and its repository no longer exists.
 
-- [Its diagrams](diagrams.md) draw the modules.
-- The [developer overview](overview.md) is the short version of this page.
+- The [reference page](overview.md) holds the tables: hosts, layers and features, plugin contracts, integrations and the source layout.
 - The pre-merge assistant's design is in [`done/assistant-architecture.md`](../done/assistant-architecture.md). Its code is in `legacy/`, where nothing
   builds it.
 
@@ -60,6 +59,7 @@ This doc describes what runs today. CODEX runs on X-Context's code, which merged
 - [Tools and the action policy](tools-and-the-action-policy.md)
 - [Tool plugins](tool-plugins.md)
 - [Specialists](specialists.md)
+- [Plans](plans.md)
 - [The pane](the-pane.md)
 - [Blueprints](blueprints.md)
 - [Jobs and background runs](jobs-and-background-runs.md)
@@ -68,4 +68,3 @@ This doc describes what runs today. CODEX runs on X-Context's code, which merged
 - [Guidance](guidance.md)
 - [Mood](mood.md)
 - [Curiosity](curiosity.md)
-- [Still to come](still-to-come.md)
