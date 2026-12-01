@@ -746,7 +746,7 @@ describe("CODEX's own specialists", () => {
 
     const inner = fixture.requests.find(is_specialist)!;
     expect(inner.instructions).toContain("You are CODEX's contexts specialist");
-    expect(inner.instructions).toContain("Global is the root");
+    expect(inner.instructions).toContain("one tree under Global");
     expect(inner.conversation[0]!.text).toContain("Rename Kitchen to Cooking and add Garden");
     const names = inner.tools.definitions.map((each) => each.name);
     expect(names).toEqual(expect.arrayContaining(["rename_context", "add_item", "search_index"]));

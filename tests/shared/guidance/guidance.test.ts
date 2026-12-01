@@ -357,7 +357,7 @@ describe("where guidance reaches", () => {
     const fixture = start_fixture();
     const kitchen = fixture.calls.add_context("Kitchen");
     fixture.calls.set_context_notes(kitchen, "Recipes live in Trilium.");
-    expect(build_instructions(fixture.database, kitchen, "2026-11-30")).toContain("The user's guidance for it and the contexts above it:\nRecipes live in Trilium.");
+    expect(build_instructions(fixture.database, kitchen, "2026-11-30")).toContain("The user's guidance for it and the nodes above it:\nRecipes live in Trilium.");
 
     fixture.calls.set_context_notes(kitchen, `${"word ".repeat(400)}THE END`);
     const told = build_instructions(fixture.database, kitchen, "2026-11-30");
