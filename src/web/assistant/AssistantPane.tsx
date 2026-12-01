@@ -31,6 +31,7 @@ import { Mascot } from "./Mascot.tsx";
 import { lasting_mood, moment_after, mood_summary, type MascotMood } from "./mascot.ts";
 import { use_conversation, type LiveRun } from "./use_conversation.ts";
 import { TaskList } from "./TaskList.tsx";
+import { working_memory_route, working_memory_summary } from "./WorkingMemoryPage.tsx";
 import { CallTree, grouped_parts } from "./CallTree.tsx";
 import { Thinking } from "./Thinking.tsx";
 import { CallDraft } from "./CallDraft.tsx";
@@ -474,6 +475,11 @@ export function AssistantPane({ context_id }: { context_id: string | null }) {
         </button>
       )}
       {shown_id && data && <TaskList conversation_id={shown_id} steps={data.task_list} is_running={is_running} />}
+      {shown_id && data && (data.working_memory.tasks.length > 0 || data.working_memory.notes.length > 0) && (
+        <p className="assistant-tasks muted small">
+          <a href={working_memory_route(shown_id)}>Working memory</a>: {working_memory_summary(data.working_memory)}
+        </p>
+      )}
       {engine && <Composer key={shown_id ?? "new"} context_id={context_id} conversation_id={shown_id} is_running={is_running} on_sent={(sent) => (pick(sent.conversation_id), on_sent_run(sent.run_id))} />}
     </div>
   );
