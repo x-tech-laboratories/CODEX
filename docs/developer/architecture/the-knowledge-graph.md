@@ -13,7 +13,7 @@ and reads entries for drawing; every write is an entries call.
 ![The knowledge graph](../diagrams/architecture/the-knowledge-graph-1.png)
 
 Built 2026-11-26 on [doc 4](../done/merge-with-x-context.md)'s "Knowledge graph", and moved onto the entries on
-2026-11-30, step 3 of [the long term memory plan](../roadmap/README.md#long-term-memory).
+2026-11-30, step 3 of [the long term memory plan](../roadmap/README.md#2-long-term-memory).
 
 ## Entities
 

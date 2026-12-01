@@ -8,7 +8,7 @@ What is not decided yet, in one place, and the ideas waiting to be looked at. Wh
 
 | Question                                                                                         | About                | What would settle it                                                         |
 | ------------------------------------------------------------------------------------------------ | -------------------- | ---------------------------------------------------------------------------- |
-| Does recall work? Nothing records what a good recall is (D15 on the roadmap).                    | Long term memory     | A recorded set of questions with the entries each should bring in            |
+| Does recall work? Nothing records what a good recall is (D15).                    | Long term memory     | A recorded set of questions with the entries each should bring in            |
 | Is a node's second parent a home and clones, as built, and what does removing one parent mean?   | The tree             | The owner's word; built as Trilium's clones                                  |
 | How far does recall reach beyond the open node and what is beneath it?                           | The tree             | The owner's word, then the recall measure above                              |
 | How long can a change made in the background be undone?                                          | Background work      | The owner's word                                                             |
