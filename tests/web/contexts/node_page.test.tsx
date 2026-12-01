@@ -1,0 +1,121 @@
+// @vitest-environment jsdom
+import "@x-tech-laboratories/x-app/web/react/test_stubs";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+
+import type { Client } from "@x-tech-laboratories/x-app/electron/bridge";
+import { Dialogs } from "@x-tech-laboratories/x-app/web/react/dialog";
+import { ContextMenus } from "@x-tech-laboratories/x-app/web/react/menus";
+
+import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
+import { use_host } from "../../../src/shared/host.ts";
+import { set_page_api } from "../../../src/web/api.ts";
+import { NodePage } from "../../../src/web/contexts/NodePage.tsx";
+import { node_type_parts } from "../../../src/web/contexts/node_types.tsx";
+import { NodeTree, tree_rows } from "../../../src/web/contexts/NodeTree.tsx";
+import "../../../src/web/graph/node_widget.tsx";
+import "../../../src/web/guidance/node_widget.tsx";
+import type { ContextMethods } from "../../fixtures/store.ts";
+import { start_fixture, type Fixture } from "../../fixtures/assistant_fixture.ts";
+
+afterEach(async () => {
+  cleanup();
+  await wait_for_runs();
+  use_host({ assistant: null });
+});
+
+function open_page(): Fixture {
+  const fixture = start_fixture();
+  const calls = Object.fromEntries(Object.entries(fixture.calls).map(([name, call]) => [name, async (...args: unknown[]) => (call as (...args: unknown[]) => unknown)(...args)]));
+  set_page_api({ host: "web", calls: calls as unknown as Client<ContextMethods>, device: null, backups: null, on_change: () => () => undefined, on_event: () => () => undefined });
+  return fixture;
+}
+
+describe("a node's page", () => {
+  it("edits its body in place, adds a node of any type beneath it, and unfolds what is beneath to its items", async () => {
+    const fixture = open_page();
+    const course = fixture.calls.add_context("JavaScript class");
+    const test = fixture.calls.add_context("Test on Monday", course);
+    fixture.calls.add_item([test], "links", { source_id: "https://example.org/room", kind: "link", title: "Room B12", uri: "https://example.org/room" });
+    render(
+      <>
+        <NodePage id={course} />
+        <Dialogs />
+      </>,
+    );
+
+    expect(await screen.findByText("Nothing written yet. Say what this is for and where things are.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Save" })).toBeNull());
+
+    // Beneath unfolds a node to the items filed under it.
+    const beneath = screen.getByRole("tree", { name: "Beneath JavaScript class" });
+    const row = within(beneath).getByRole("treeitem", { name: /Test on Monday/ });
+    fireEvent.click(within(row).getAllByRole("button")[0]!);
+    expect(await within(beneath).findByRole("link", { name: "Room B12" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Add beneath" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add beneath" });
+    fireEvent.change(within(dialog).getByLabelText("Title"), { target: { value: "Lecture notes" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(fixture.calls.list_entries({ context_id: course }).map((entry) => entry.title).sort()).toEqual(["Lecture notes", "Test on Monday"]));
+  });
+
+  it("shows an entity's kind and other names, its links and the parents it is cloned under", async () => {
+    const fixture = open_page();
+    const office = fixture.calls.add_entry("entity", "Course office", "Sends room changes.", { kind: "organisation", other_names: ["Registry"] });
+    const degree = fixture.calls.add_context("University degree");
+    const skills = fixture.calls.add_context("Skills");
+    fixture.calls.move_context(office, degree);
+    fixture.calls.add_node_parent(office, skills);
+    const note = fixture.calls.add_entry("note", "Rooms", "", {}, null, degree);
+    fixture.calls.link_entries(note, office, "about", "room changes");
+    render(<NodePage id={office} />);
+
+    expect(await screen.findByText("Organisation")).toBeTruthy();
+    expect(screen.getByText("Registry")).toBeTruthy();
+    expect(screen.getByText("Also under Skills")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Rooms" }).getAttribute("href")).toBe(`#/context/${note}`);
+    expect(screen.getByText("room changes")).toBeTruthy();
+    expect(node_type_parts("entity").columns!.map((column) => column.label)).toEqual(["Kind", "Other names"]);
+    expect(node_type_parts("note")).toEqual({});
+  });
+
+  it("changes a guidance node's kind from its page", async () => {
+    const fixture = open_page();
+    const kitchen = fixture.calls.add_context("Kitchen");
+    fixture.calls.set_context_notes(kitchen, "Tiles first.");
+    const [guidance] = fixture.calls.list_entries({ type: "guidance" });
+    render(<NodePage id={guidance!.id} />);
+    fireEvent.change(await screen.findByLabelText("Kind"), { target: { value: "convention" } });
+    await waitFor(() => expect(fixture.calls.get_entry(guidance!.id).entry.attributes.kind).toBe("convention"));
+    expect(node_type_parts("guidance").columns![0]!.value(fixture.calls.get_entry(guidance!.id).entry)).toBe("Convention");
+  });
+});
+
+describe("the sidebar's tree", () => {
+  it("shows a clone as an also-here row whose menu takes it out from under that parent", async () => {
+    const fixture = open_page();
+    const course = fixture.calls.add_context("JavaScript class");
+    const skills = fixture.calls.add_context("Skills");
+    fixture.calls.add_node_parent(course, skills);
+    expect(tree_rows(fixture.calls.list_contexts(false)).filter((row) => row.clone_under).map((row) => row.id)).toEqual([`${course}@${skills}`]);
+    render(
+      <>
+        <NodeTree active_id={course} />
+        <ContextMenus />
+      </>,
+    );
+    const tree = await screen.findByRole("tree", { name: "Tree" });
+    fireEvent.contextMenu(await within(tree).findByText("also here"));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Take out from here" }));
+    await waitFor(() => expect(fixture.calls.get_context(course).also_under).toEqual([]));
+
+    fireEvent.contextMenu(within(tree).getByText("Skills"));
+    expect(await screen.findByRole("menuitem", { name: "Also put under…" })).toBeTruthy();
+  });
+});

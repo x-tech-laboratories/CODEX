@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { note_type } from "../../../src/shared/entries/model.ts";
 import { leveled_calls } from "../../../src/shared/policy/policy.ts";
+import { summarize_call } from "../../../src/shared/policy/summaries.ts";
 import { bind_methods, open_store } from "../../fixtures/store.ts";
 
 function open_methods() {
@@ -103,6 +104,22 @@ describe("the tree of nodes", () => {
     store.remove_node_parent(course, career);
     expect(store.get_context(course).also_under).toEqual([]);
     expect(() => store.remove_node_parent(course, career)).toThrow("It is not under that node.");
+  });
+
+  it("says a change to the tree and a filing in plain words", () => {
+    const { database, store } = open_methods();
+    const career = store.add_context("Career");
+    const course = store.add_context("JavaScript class", career);
+    const filing = store.add_entry_reference(course, "x-tasks:t1", "the test");
+    expect(filing).toBe(`${course}/x-tasks:t1`);
+    const said = (method: string, args: Record<string, unknown>) => summarize_call(database, method, args);
+    expect(said("add_node_parent", { id: course, parent_id: "global" })).toBe("Put the note “JavaScript class” under the note “Global” too, keeping its home.");
+    expect(said("remove_node_parent", { id: course, parent_id: career })).toBe("Take the note “JavaScript class” out from under the note “Career”; it stays under its home.");
+    expect(said("add_entry", { type: "note", title: "Notes", parent_id: course })).toBe("Add the note entry “Notes” under the note “JavaScript class”.");
+    expect(said("remove_entry_reference", { id: filing })).toBe("Take the item x-tasks:t1 off the note entry “JavaScript class”.");
+    store.remove_entry_reference(filing);
+    expect(() => store.remove_entry_reference(filing)).toThrow(`There is no reference ${filing}.`);
+    expect(() => store.remove_entry_reference("nothing")).toThrow("There is no reference nothing.");
   });
 
   it("removes a node with those whose home is beneath it, keeps one also under a parent outside, and History brings them back", () => {
