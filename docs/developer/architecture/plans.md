@@ -237,17 +237,50 @@ The insurance example reviewed on 2026-11-28, rewritten:
 Decided by the owner on 2026-11-30, after the Qwen 4B run; not built. A small model should still write plans, but
 writing a whole plan in one go is the hard part, so the plan stops being one document the model writes once.
 
-- **A planning object the harness holds,** shown to the model on every call.
-- **Steps added one at a time.** The model adds a step and sees the updated plan, and carries on until it is satisfied
-  with it. Then the plan executes.
-- **Reviewed from perspectives.** Before it runs, the harness asks about the plan one question at a time, such as
-  "does this plan need a tool call from your set? If so, add it", and the model changes the plan in answer.
+**The plan is state the harness holds.** It is a tree of steps, and the harness puts it into every call as the same
+block, so the model always sees where the work stands. The model never rewrites it whole.
 
-What is settled above stays: the step kinds, typed outputs, references, the checks, fresh calls and the executor.
-What changes is how the plan comes to be, which replaces "the model writes the plan once" and its repair turns.
-Planned with it ([the roadmap](../roadmap/README.md)): a page showing the model's whole working memory (the goal, the
-plan, a scratchpad, what searches found, what waits), dropping a level to split a step the model cannot do, and
-running one instruction over chunks of work too big for the window.
+**Atomic calls change it.** Add a step, change a step, remove a step, set a step's status or its note. Each call
+answers with the updated plan. A plan grows a step at a time until the model is satisfied with it, and can still be
+changed while it runs.
+
+**A decision process is a question asked over that state.** Each is one small call that reads the plan and may change
+it with the atomic calls, so different processes work on the same plan without knowing of each other:
+
+| Process           | The question it asks                                                |
+| ----------------- | ------------------------------------------------------------------- |
+| Planning          | what is the next step towards the goal, if any is still missing     |
+| Tools             | does this plan need a tool call from your set; if so, add it        |
+| Review            | is anything missing, in the wrong order, or not needed              |
+| Splitting         | this step could not be done; break it into smaller steps beneath it |
+| Chunking          | this is too big for one call; which instruction runs on each part   |
+| Verifying         | did this step deliver what it was to                                |
+
+The owner named the first two; the rest are where the mechanisms planned beside it attach, and the list is open.
+
+**Who sees what.**
+
+| Call                 | Sees                                                                                         | May change                    |
+| -------------------- | -------------------------------------------------------------------------------------------- | ----------------------------- |
+| The main model       | the whole plan, a specialist's own space shown as one line of where it stands                | any step outside those spaces |
+| A specialist         | the step it was given, the steps above it, and its own space: the steps beneath its step     | only its own space            |
+
+A specialist's space is its place in the tree to keep track of its own work, with the same atomic calls. It replaces
+the task list a specialist keeps today, and it is where a step is split when it turns out too big.
+
+**What this replaces:** "the model writes the plan once" with its repair turns, the separate task list, and the rule
+that a step's call never sees the plan. **What stays:** the step kinds, typed outputs, references between steps, the
+checks (run on each change instead of on the whole plan at once), and the harness making every call and holding every
+value.
+
+**Planned with it** ([the roadmap](../roadmap/README.md)): a page showing the model's whole working memory, drawn from
+this same state so the owner sees exactly what the model is given (the goal, the plan tree, a scratchpad, what searches
+found, what waits); dropping a level to split a step the model cannot do; and running one instruction over chunks of
+work too big for the window.
+
+**Still to settle before it is built:** how much of the plan a small window can carry on every call, and what is
+shown when it does not fit (the path to the current step and its neighbours, with the rest counted); whether a step
+kind such as `compute` or `for_each` is still written by the model or chosen by the harness from the step's words.
 
 ## Open
 
