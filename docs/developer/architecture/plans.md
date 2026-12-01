@@ -272,6 +272,11 @@ specialist sees only its subset.
 A specialist's space is its place in the tree to keep track of its own work, with the same atomic calls. It replaces
 the task list a specialist keeps today, and it is where a step is split when it turns out too big.
 
+**Working memory is that same static space, with more in it than the plan.** As the owner put it on 2026-11-30:
+a static space with notes, decisions and so on, and a task tree the model can update atomically at any point, with the
+harness giving guidance at specific steps, such as "does this task need a tool call? If yes, add one". The task tree is
+the plan above; notes and decisions are kept beside it and changed the same way.
+
 **What this replaces:** "the model writes the plan once" with its repair turns, the separate task list, and the rule
 that a step's call never sees the plan. **What stays:** the step kinds, typed outputs, references between steps, the
 checks (run on each change instead of on the whole plan at once), and the harness making every call and holding every
