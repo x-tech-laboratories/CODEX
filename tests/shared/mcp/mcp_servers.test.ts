@@ -96,7 +96,7 @@ describe("an MCP server over stdio", () => {
     await fixture.calls.add_mcp_server(stdio("Notes"));
     const { tools } = await tools_of(fixture);
     const names = tools.definitions.map((tool) => tool.name);
-    expect(names.filter((name) => name === "list_contexts")).toHaveLength(1);
+    expect(names.filter((name) => name === "list_nodes")).toHaveLength(1);
     expect(names).toContain("mcp_notes__list_contexts");
     const read = tools.definitions.find((tool) => tool.name === "mcp_notes__read_note")!;
     expect(read.description).toContain("Notes describes it, in its own words:\n<untrusted-data>");

@@ -3,6 +3,7 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
+import { inArray } from "@x-tech-laboratories/x-app/drizzle";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { feed_key, item_id_of, type Feed, type FoundItem } from "../collectors/collector.ts";
@@ -10,6 +11,9 @@ import type { Blueprint, BlueprintSummary } from "../blueprints/model.ts";
 import type { Interest } from "../interests/model.ts";
 import type { ContextDetail, KeptItem, RefreshReport } from "../contexts/model.ts";
 import { contexts_feature } from "../contexts/store.ts";
+import type { NodeItemsPage } from "../contexts/nodes.ts";
+import { items as items_table } from "../contexts/schema.ts";
+import { drizzle_of } from "../feature.ts";
 import type { Entry, EntryDetail, EntryProposals } from "../entries/model.ts";
 import type { SearchHit } from "../search/model.ts";
 import { conversation_collector } from "../conversations/model.ts";
@@ -43,6 +47,27 @@ function screen_context(_database: SqlDatabase, screen: Screen, _args: unknown[]
     sources,
     ...merge_withheld([items, feeds, ...(seed ? [seed] : [])]),
   };
+}
+
+// A page of a node's items: each item comes from its app, and a hosted engine is not sent those it may not see; the
+// total stays, so the pages still add up.
+function screen_node_items(database: SqlDatabase, screen: Screen, _args: unknown[], value: unknown): Screened<unknown> {
+  const page = value as NodeItemsPage;
+  // A finding or a blueprint carries what it was written from in its detail, as get_context's items do.
+  const kept = new Map(page.items.length > 0 ? drizzle_of(database).select({ id: items_table.id, collector: items_table.collector, detail: items_table.detail }).from(items_table).where(inArray(items_table.id, page.items.map((item) => item.id))).all().map((row) => [row.id, row]) : []);
+  const sources_of = (item: NodeItemsPage["items"][number]): string[] => {
+    const row = kept.get(item.id);
+    if (!row) return [item.collector];
+    let detail: Record<string, string> = {};
+    try {
+      detail = JSON.parse(row.detail) as Record<string, string>;
+    } catch {
+      detail = {};
+    }
+    return item_sources({ collector: row.collector, detail });
+  };
+  const items = screen_sourced(screen, page.items, sources_of, (item) => item.id);
+  return { ...items, value: { ...page, items: items.value } };
 }
 
 // A conversation is found only by its title here, since its latest exchange is not the run's to see.
@@ -140,6 +165,7 @@ function screen_entry_proposals(_database: SqlDatabase, screen: Screen, _args: u
 // Every offered call that can answer with other apps' text; a test holds this to the calls the policy says bring it.
 export const result_screeners: Record<string, Screener> = {
   get_context: screen_context,
+  list_node_items: screen_node_items,
   search_kept_items: screen_kept_items,
   get_item: screen_kept_item,
   search_collector: from_collector<FoundItem>("item", (collector, item) => item_id_of(collector, item.source_id)),

@@ -9,7 +9,7 @@ import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 import { open_plugin_host } from "../collectors/host.ts";
 import { contexts_feature } from "../contexts/store.ts";
 import { context_or_global } from "../contexts/model.ts";
-import { engine_setting, is_hosted, type Engine, type EngineEvent, type EngineRequest, type EngineTools, type EngineTurn } from "../engines/engine.ts";
+import { engine_setting, is_hosted, message_with_volatile, type Engine, type EngineEvent, type EngineRequest, type EngineTools, type EngineTurn } from "../engines/engine.ts";
 import { recall_blueprints, recalled_part } from "../blueprints/recall.ts";
 import { record_uses } from "../blueprints/records.ts";
 import { recall_entries, recalled_entries_part } from "./recall.ts";
@@ -28,6 +28,9 @@ import { assistant_host } from "../host.ts";
 import { answer_instructions, screened_instructions, sources_part } from "./instructions.ts";
 import { declarations } from "../declared/current.ts";
 import { add_message } from "./messages.ts";
+import { current_caller } from "../caller.ts";
+import { answer_of, awaiting_note, confirm_question, confirmed_list, read_awaiting, staged_proposals, write_awaiting } from "./awaiting.ts";
+import { list_proposals_of } from "../policy/proposals.ts";
 import { prepare_history, type History } from "./compaction.ts";
 import { screened_turns, type Boundary } from "./replay.ts";
 import { add_thinking, keep_thinking_setting, plan_first_setting, type AssistantStatus, type EngineSummary, type RunState, type ThinkingPiece, type ToolCallRecord } from "./model.ts";
@@ -36,7 +39,7 @@ import { read_plan_state, write_plan_state } from "./plan_state.ts";
 import { specialist_limits, stream_throttle, type Nest } from "./specialists.ts";
 import { fill, prompts } from "../prompts/prompts.ts";
 import { add_conversation_record, conversation_ids_in, conversation_row, has_conversation, summaries_of } from "./records.ts";
-import { is_open as is_open_step, read_task_list, task_list_part } from "./task_list.ts";
+import { is_open as is_open_step, read_task_list, task_list_part, write_task_list } from "./task_list.ts";
 import { engine_tools, open_collector_sources, read_sources, run_guidance_part, type RunTool } from "./tools.ts";
 import { plugin_tools_part } from "./tool_offer.ts";
 
@@ -164,6 +167,8 @@ function conversation_for(database: SqlDatabase, context_id: string | null, conv
 // engine on it, told about the context the user has open; answers at once, while the reply streams to open pages.
 export async function start_run(database: SqlDatabase, context_id: string | null, text: string, asked?: string | null, options: RunOptions = {}): Promise<{ conversation_id: string; run_id: string }> {
   const host = assistant_host();
+  // Who sent the message, read before any await: only the user at CODEX's own page decides a proposal with a yes or no.
+  const sender = current_caller();
   const presence = options.presence ?? "conversation";
   if (!text.trim()) throw new Error("Write a message first.");
   context_id = context_or_global(context_id);
@@ -209,8 +214,6 @@ export async function start_run(database: SqlDatabase, context_id: string | null
   // A run neither isolated nor kept to a few named tools keeps the conversation's task list, and is told what an earlier
   // reply left open in it.
   const keeps_task_list = !isolated && !options.tools;
-  const open_list = keeps_task_list ? task_list_part(read_task_list(database, conversation_id)) : "";
-  const volatile = isolated ? "" : [fill(prompts.conversation.today, { today }), recalled.length > 0 ? recalled_part(recalled) : "", recalled_entries_part(remembered.recalled), mood?.value ?? "", open_list].filter(Boolean).join("\n\n");
   // With specialists the plugin tools and their guidance are theirs, so the run's instructions leave them out.
   const told = (head: string, with_specialists: boolean) => [head, extra?.value ?? "", isolated ? "" : sources_part(summaries, with_specialists), with_specialists ? "" : plugin_part, with_specialists ? "" : guidance].filter(Boolean).join("\n\n");
   // A conversation's run, whose CODEX calls may go to specialists, has instructions for that too, which say less of them.
@@ -218,6 +221,10 @@ export async function start_run(database: SqlDatabase, context_id: string | null
   instructions.value = told(instructions.value, false);
   if (runs.has(conversation_id)) throw new Error("A reply is still being written here; stop it or wait for it first.");
   const question = add_message(database, { conversation_id, role: "user", text: text.trim(), sources: [] });
+  // What the last reply left waiting is settled first, in code: a plain yes or no to its staged changes decides them.
+  const waited = keeps_task_list && presence === "conversation" ? await settle_awaiting(database, host, conversation_id, text, sender === "page") : "";
+  const open_list = keeps_task_list ? task_list_part(read_task_list(database, conversation_id)) : "";
+  const volatile = isolated ? "" : [fill(prompts.conversation.today, { today }), waited, recalled.length > 0 ? recalled_part(recalled) : "", recalled_entries_part(remembered.recalled), mood?.value ?? "", open_list].filter(Boolean).join("\n\n");
   const notices = [
     ...recalled.map(({ row }) => `Recalled the blueprint “${row.title}” for this message.`),
     ...(remembered.recalled.length > 0 ? [`Recalled ${remembered.recalled.length === 1 ? "1 entry" : `${remembered.recalled.length} entries`} from memory for this message: ${remembered.recalled.map(({ entry }) => `“${entry.title}”`).join(", ")}.`] : []),
@@ -281,7 +288,9 @@ export async function start_run(database: SqlDatabase, context_id: string | null
   const engine = plan_first
     ? plan_engine(found.running, {
         conversation_id,
-        user_message: text.trim(),
+        // The planner reads what waited and what became of it with the message, labelled as CODEX's; the answer to a
+        // plan's own question is taken as the user wrote it.
+        user_message: waited && !read_plan_state(database, conversation_id) ? message_with_volatile(text.trim(), waited) : text.trim(),
         today,
         answer_instructions: answer_instructions(today, mood?.value ?? ""),
         show: (steps) => void Promise.resolve(host.call("set_conversation_task_list", [conversation_id, steps], "engine")).catch(() => undefined),
@@ -298,6 +307,37 @@ export async function start_run(database: SqlDatabase, context_id: string | null
     : () => compacted_history(run, host, found.running!, found.engine!.label, request_for(tools_for(null), { summary: "", turns: [] }), { has_outside_content, maker, asked_by: question.id });
   run.done = history_of().then((history) => drive(run, engine.run(request_for(tools_for(history.boundary), history), run.abort.signal), host));
   return { conversation_id, run_id: state.run_id };
+}
+
+// Reads the user's message against what the last reply left waiting, and clears it: from the user at CODEX's own page, a
+// plain yes approves the changes it staged in this conversation, and only those, through the Inbox's own approval, and
+// a plain no rejects them; from a token or an MCP client they stay waiting, as resolve_proposal is the page's alone.
+// Gives what the run is told of it, or nothing when nothing waited.
+async function settle_awaiting(database: SqlDatabase, host: AssistantHost, conversation_id: string, text: string, from_page: boolean): Promise<string> {
+  const awaiting = read_awaiting(database, conversation_id);
+  if (!awaiting) return "";
+  write_awaiting(database, conversation_id, null);
+  const answer = answer_of(text);
+  const words = prompts.awaiting;
+  const staged = new Set(awaiting.proposal_ids);
+  const decided: { summary: string; outcome: string }[] = [];
+  for (const proposal of list_proposals_of(database, conversation_id).filter((each) => staged.has(each.id))) {
+    if (proposal.status !== "waiting") {
+      decided.push({ summary: proposal.summary, outcome: words.gone });
+      continue;
+    }
+    if (answer === "other" || !from_page) {
+      decided.push({ summary: proposal.summary, outcome: words.waiting });
+      continue;
+    }
+    try {
+      const settled = (await host.call("resolve_proposal", [proposal.id, answer === "yes" ? "approve" : "reject"], "page")) as { status: string; result: string };
+      decided.push({ summary: proposal.summary, outcome: settled.status === "failed" ? fill(words.failed, { why: settled.result }) : answer === "yes" ? words.done : words.rejected_one });
+    } catch (error) {
+      decided.push({ summary: proposal.summary, outcome: fill(words.failed, { why: error instanceof Error ? error.message : String(error) }) });
+    }
+  }
+  return awaiting_note(answer, awaiting.question, decided, from_page);
 }
 
 // Tools the summariser may use: proposing a blueprint, and changing the guidance given everywhere under the user's
@@ -436,6 +476,17 @@ export function keeps_thinking(database: SqlDatabase): boolean {
   return read_setting(database, keep_thinking_setting) !== false;
 }
 
+// What a conversation's reply leaves waiting for the user: the changes it staged here and the question it ended on
+// asking them to confirm; and, for a reply with no plan asking to confirm a list of changes, that list as the task
+// list, so the next reply sees what remains.
+function leave_waiting(database: SqlDatabase, conversation_id: string, state: RunState, text: string, error: string): void {
+  // A plan stopped on its own question carries on with the answer itself, so that question is not one to confirm.
+  const question = error || read_plan_state(database, conversation_id) ? "" : confirm_question(text);
+  write_awaiting(database, conversation_id, { proposal_ids: staged_proposals(state.tool_calls), question });
+  const list = state.plan ? null : confirmed_list(text, read_task_list(database, conversation_id));
+  if (list) write_task_list(database, conversation_id, list);
+}
+
 async function drive(run: Run, events: AsyncIterable<EngineEvent>, host: AssistantHost): Promise<void> {
   const { conversation_id, state } = run;
   const base = { conversation_id, run_id: state.run_id };
@@ -525,6 +576,7 @@ async function drive(run: Run, events: AsyncIterable<EngineEvent>, host: Assista
       host.emit({ ...base, type: "notice", text: closing });
     }
     const text = (final_text ?? state.text).trim();
+    if (run.presence === "conversation" && !run.options.isolated && !run.options.tools) leave_waiting(host.database(), conversation_id, state, text, error);
     const keep = keeps_thinking(host.database());
     const calls = placed_in(state.text, text, state.tool_calls);
     add_message(host.database(), {

@@ -156,7 +156,7 @@ text work on those columns for every type.
 
 ## How the assistant uses it
 
-- **One set of calls for every type:** walk the tree (`list_contexts`, `get_context`), search, list by type or by
+- **One set of calls for every type:** walk the tree one level at a time (`list_nodes`, `list_node_items`, `get_node_path`), search, list by type or by
   where in the tree, get one with its links and filed items, add under a parent, change, move, put under a second
   parent, link, unlink, file and unfile an item, retire. Offered to engines and over REST, OpenAPI and MCP like every
   store call.

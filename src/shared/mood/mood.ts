@@ -7,7 +7,6 @@
 
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
-import { untrusted_block } from "@x-tech-laboratories/x-app/untrusted_text";
 import { may_send, note_source, type Screen, type Screened } from "../privacy/screen.ts";
 import { fill, prompts } from "../prompts/prompts.ts";
 import { read_setting, write_setting } from "../settings.ts";
@@ -177,6 +176,14 @@ export function engine_set_mood(database: SqlDatabase, given: Record<string, unk
   const reason = clean_reason(given.reason);
   if (!reason) return { text: prompts.mood.no_reason, is_error: true };
   if (!mood_on(database)) return { text: prompts.mood.turned_off, is_error: false };
+  // The mood it already has is left as it was, its strength and reason too; a reply that names it again only keeps it
+  // from ending with its topic.
+  const in_force = record_in_force(database, now);
+  if ((in_force?.record.mood ?? "neutral") === given.mood) {
+    const stored = stored_record(database);
+    if (stored && stored.by === "engine" && stored.mood === given.mood && stored.conversation_id === call.conversation_id) write_record(database, { ...stored, run_id: call.run_id });
+    return { text: fill(prompts.mood.unchanged, { mood: mood_words[given.mood] }), is_error: false };
+  }
   write_record(database, { mood: given.mood, strength: engine_strength, reason, set_at: new Date(now).toISOString(), by: "engine", conversation_id: call.conversation_id, run_id: call.run_id, sources: [...new Set(call.sources)].sort() });
   return { text: fill(prompts.mood.set, { mood: mood_words[given.mood] }), is_error: false };
 }
@@ -211,9 +218,9 @@ export const set_mood_brief = "Sets your mood, shown on your face; only with a c
 
 const mood_rules = prompts.mood.rules;
 
-// The mood's part of a reply's instructions with the sources its reason carries: the rules while the mood is on, and,
-// while it colours replies and is not neutral, one line saying what it is and why. Its reason is screened as the reply
-// it came from was: an engine those sources may not reach is told neither the mood nor why.
+// The mood's part of what goes with the user's message, with the sources it was set from: the rules while the mood is
+// on, and, while it colours replies and is not neutral, one line saying what it is. Its reason is never sent, so a model
+// cannot take it for something the user just said; an engine those sources may not reach is not told the mood either.
 export function mood_part(database: SqlDatabase, screen: Screen, now: number): Screened<string> {
   const sources = new Set<string>();
   const withheld = new Map<string, number>();
@@ -229,8 +236,7 @@ export function mood_part(database: SqlDatabase, screen: Screen, now: number): S
         sources.add(source);
         note_source(screen.included, source, "mood");
       }
-      const why = record.sources.length > 0 ? `\n${untrusted_block(record.reason)}` : ` ${record.reason}`;
-      lines.push(fill(prompts.mood.now, { mood: mood_words[record.mood], why }));
+      lines.push(fill(prompts.mood.now, { mood: mood_words[record.mood] }));
     }
   }
   return { value: lines.join("\n"), sources, withheld };

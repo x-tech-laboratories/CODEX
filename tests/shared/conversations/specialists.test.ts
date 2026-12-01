@@ -22,7 +22,7 @@ import { tools_chars } from "../../../src/shared/engines/fitting.ts";
 import { longest_guidance } from "../../../src/shared/guidance/model.ts";
 import { plugin_guidance_by_source, with_user_guidance } from "../../../src/shared/guidance/store.ts";
 import { page_only_methods } from "../../fixtures/store.ts";
-import { is_offered, offered_api } from "../../../src/shared/policy/policy.ts";
+import { hidden_from_engines, is_offered, offered_api } from "../../../src/shared/policy/policy.ts";
 import { tool_source_of } from "../../../src/shared/tools/model.ts";
 import { list_declared_server } from "../../../src/shared/declared/current.ts";
 import { no_declarations, type DeclaredServer } from "../../../src/shared/declared/model.ts";
@@ -183,7 +183,8 @@ describe("a specialist's run", () => {
 
     const inner = fixture.requests.find(is_specialist)!;
     expect(inner.tools.definitions.map((each) => each.name)).toEqual(["fake__lookup", "fake__post", "fake__ask_out", "set_task_list", "read_tool_result"]);
-    expect(inner.tools.core).toBeUndefined();
+    // Its calls briefly described too, for a small window.
+    expect(inner.tools.core!.map((each) => each.name)).toEqual(inner.tools.definitions.map((each) => each.name));
     expect(inner.tools.specialists).toBeUndefined();
     expect(inner.conversation).toEqual([{ role: "user", text: `${user_request_label}:\nWhere are my tiles?\n\nThe assistant's request to you:\nFind the tiles.` }]);
     expect(inner.limits).toEqual({ max_rounds: specialist_limits.max_rounds });
@@ -516,15 +517,15 @@ describe("a source app's ask_ tool", () => {
       expect(tools.specialists!.core!.some((each) => each.name === read)).toBe(false);
     }
     expect(tools.specialists!.delegated.map((each) => each.name)).toEqual(expect.arrayContaining(["search_collector", "get_source_item", "list_collector_feeds"]));
-    // The changes go to the contexts' specialist, which the app's ask names, and the reads do not.
+    // The changes go to the tree's specialist, which the app's ask names, and the reads do not.
     expect(tools.specialists!.definitions.some((each) => each.name === "add_item")).toBe(false);
-    const contexts = tools.specialists!.definitions.find((each) => each.name === "ask_contexts")!;
-    expect(contexts.description).toContain("add_item");
-    expect(contexts.description).not.toContain("search_collector");
+    const tree = tools.specialists!.definitions.find((each) => each.name === "ask_tree")!;
+    expect(tree.description).toContain("put under nodes what a source app's specialist found");
+    expect(tree.description).not.toContain("search_collector");
     const ask = tools.specialists!.definitions.find((each) => each.name === "ask_notes")!;
     expect(ask.description).toContain("calls to search it, read one item by its id there and list what a context can follow in it");
     expect(ask.description).toContain("Finds the user's notes.");
-    expect(ask.description).toContain("It changes nothing: ask ask_contexts to add what it reports to contexts or follow a feed.");
+    expect(ask.description).toContain("It changes nothing: ask ask_tree to add what it reports to contexts or follow a feed.");
     const trilium = tools.specialists!.definitions.find((each) => each.name === "ask_trilium")!;
     expect(trilium.description).toContain("calls to search it, read one item by its id there and read an item's whole current content and attributes, and answers");
     expect(trilium.description).not.toContain("follow_feed");
@@ -710,19 +711,23 @@ describe("CODEX's own specialists", () => {
   it("share every offered call by feature, the source apps' reads left to those apps, so the orchestrator holds only asks", async () => {
     const { fixture } = two_plugins();
     const groups = own_groups(is_offered);
-    expect(groups.map((group) => group.name)).toEqual(["ask_contexts", "ask_graph", "ask_guidance", "ask_interests", "ask_jobs"]);
-    expect(groups.flatMap((group) => group.own!.calls).sort()).toEqual(Object.keys(offered_api).sort());
+    expect(groups.map((group) => group.name)).toEqual(["ask_tree", "ask_guidance", "ask_interests", "ask_jobs"]);
+    // Every call shown to an engine is one part's; those named for contexts are shown as the calls named for nodes.
+    expect(groups.flatMap((group) => group.own!.calls).sort()).toEqual(Object.keys(offered_api).filter((name) => !hidden_from_engines.has(name)).sort());
+    expect(groups[0]!.own!.calls).toEqual(expect.arrayContaining(["merge_nodes", "move_node", "link_entries", "add_entry", "list_nodes"]));
     expect(groups[0]!.own!.calls).toEqual(expect.arrayContaining(["add_item", "search_index", "search_collector"]));
     expect(own_groups(is_offered, collector_read_calls)[0]!.own!.calls).not.toContain("search_collector");
-    expect(ask_name_of("Contexts", "tests.contexts/contexts", new Set())).toMatch(/^ask_contexts_[0-9a-f]{8}$/);
+    expect(ask_name_of("Tree", "tests.tree/tree", new Set())).toMatch(/^ask_tree_[0-9a-f]{8}$/);
 
     const tools = await tools_of(fixture, { collectors: await open_collector_sources(fixture.database) });
-    for (const view of [tools.specialists!.definitions, tools.specialists!.core!]) expect(view.map((each) => each.name).filter((name) => !name.startsWith("ask_"))).toEqual(["set_mood", "read_tool_result"]);
+    // The run keeps the tree's reads, so a plain read of the tree needs no specialist.
+    for (const view of [tools.specialists!.definitions, tools.specialists!.core!]) expect(view.map((each) => each.name).filter((name) => !name.startsWith("ask_"))).toEqual(["list_nodes", "list_node_items", "get_node_path", "set_mood", "read_tool_result"]);
     expect(tools.specialists!.delegated.map((each) => each.name)).toEqual(expect.arrayContaining(["add_item", "add_entry", "fake__lookup"]));
-    const graph = tools.specialists!.definitions.find((each) => each.name === "ask_graph")!;
-    expect(graph.description).toContain("list_entry_types, list_entries, get_entry, search_entries, list_entry_proposals, add_entry,");
-    expect(graph.description).toContain("add_entry_reference, remove_entry_reference.");
-    expect(graph.parameters).toMatchObject({ required: ["request"] });
+    const tree = tools.specialists!.definitions.find((each) => each.name === "ask_tree")!;
+    expect(tree.description).toMatch(/an assistant with \d+ of CODEX's calls, such as list_nodes, list_node_items, get_node_path, add_node,/);
+    expect(tree.parameters).toMatchObject({ required: ["request"] });
+    const guidance = tools.specialists!.definitions.find((each) => each.name === "ask_guidance")!;
+    expect(guidance.description).toMatch(/only these calls of CODEX's: [a-z_, ]*set_guidance/);
 
     // A run offered few calls keeps them as they are.
     const few = await tools_of(fixture, { only: new Set(["get_entry", "link_entries"]) });
@@ -735,22 +740,23 @@ describe("CODEX's own specialists", () => {
     const kitchen = fixture.calls.add_context("Kitchen");
     fixture.calls.set_action_level("rename_context", "auto");
     const seen: string[] = [];
-    const results = asks_own(fixture, "ask_contexts", async function* (request) {
-      for (const name of ["add_entry", "set_mood", "fake__lookup", "ask_graph", "ask_contexts"]) yield* call_tool(request, `s-${name}`, name, { name: "x", request: "x", q: "x" }, seen);
-      yield* call_tool(request, "s-rename", "rename_context", { id: kitchen, name: "Cooking" }, seen);
-      yield* call_tool(request, "s-add", "add_context", { name: "Garden", parent_id: null }, seen);
+    const results = asks_own(fixture, "ask_tree", async function* (request) {
+      for (const name of ["set_guidance", "set_mood", "fake__lookup", "ask_guidance", "ask_tree"]) yield* call_tool(request, `s-${name}`, name, { name: "x", request: "x", q: "x" }, seen);
+      yield* call_tool(request, "s-rename", "rename_node", { id: kitchen, name: "Cooking" }, seen);
+      yield* call_tool(request, "s-add", "add_node", { name: "Garden", parent_id: null }, seen);
       yield { type: "done", text: "Renamed Kitchen to Cooking; proposed Garden." };
     });
     const { conversation_id } = await fixture.calls.send_message(null, "Rename Kitchen to Cooking and add Garden");
     await wait_for_runs();
 
     const inner = fixture.requests.find(is_specialist)!;
-    expect(inner.instructions).toContain("You are CODEX's contexts specialist");
+    expect(inner.instructions).toContain("You are CODEX's tree specialist");
+    expect(inner.instructions).toContain("When asked to list, find or read something, answer with exactly that data");
     expect(inner.instructions).toContain("one tree under Global");
     expect(inner.conversation[0]!.text).toContain("Rename Kitchen to Cooking and add Garden");
     const names = inner.tools.definitions.map((each) => each.name);
-    expect(names).toEqual(expect.arrayContaining(["rename_context", "add_item", "search_index"]));
-    for (const absent of ["search_collector", "add_entry", "set_mood", "fake__lookup"]) expect(names).not.toContain(absent);
+    expect(names).toEqual(expect.arrayContaining(["rename_node", "add_item", "search_index", "add_entry", "link_entries"]));
+    for (const absent of ["search_collector", "set_guidance", "set_mood", "fake__lookup", "rename_context", "list_contexts"]) expect(names).not.toContain(absent);
     expect(inner.tools.specialists).toBeUndefined();
     expect(seen.slice(0, 5).every((result) => result.startsWith("There is no tool named"))).toBe(true);
     expect(calls).toEqual([]);
@@ -759,15 +765,15 @@ describe("CODEX's own specialists", () => {
 
     const answer = fixture.calls.get_conversation(conversation_id).messages[1]!;
     expect(answer.tool_calls[0]!.calls!.map((call) => `${call.name}:${call.outcome}`)).toEqual([
-      "add_entry:refused",
+      "set_guidance:refused",
       "set_mood:refused",
       "fake__lookup:refused",
-      "ask_graph:refused",
-      "ask_contexts:refused",
-      "rename_context:ran",
-      "add_context:proposed",
+      "ask_guidance:refused",
+      "ask_tree:refused",
+      "rename_node:ran",
+      "add_node:proposed",
     ]);
-    expect(fixture.calls.list_proposals(conversation_id)).toMatchObject([{ method: "add_context", status: "waiting" }]);
+    expect(fixture.calls.list_proposals(conversation_id)).toMatchObject([{ method: "add_node", status: "waiting" }]);
     expect(fixture.calls.get_context(kitchen).name).toBe("Cooking");
 
     // The change made under the ask is undone by its id path.
@@ -786,9 +792,9 @@ describe("CODEX's own specialists", () => {
     const after: string[] = [];
     asks_own(
       fixture,
-      "ask_contexts",
+      "ask_tree",
       async function* (request) {
-        yield* call_tool(request, "s1", "get_context", { id: kitchen });
+        yield* call_tool(request, "s1", "list_node_items", { id: kitchen });
         yield { type: "done", text: "It holds a link." };
       },
       async function* (request) {
@@ -831,7 +837,7 @@ describe("CODEX's own specialists", () => {
     program.add_entry("entity", "Ada", "", { kind: "person" });
     program.add_entry("entity", "Bob", "", { kind: "person" });
     const seen: string[] = [];
-    asks_own(fixture, "ask_graph", async function* (request) {
+    asks_own(fixture, "ask_tree", async function* (request) {
       yield* call_tool(request, "s1", "list_entry_proposals", { limit: 1 }, seen);
       yield* call_tool(request, "s2", "set_task_list", { steps: [{ step: "Look at Ada", status: "done", note: "kept" }, { step: "Look at Bob" }] }, seen);
       yield* call_tool(request, "s3", "list_entry_proposals", {}, seen);

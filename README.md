@@ -137,11 +137,13 @@ celebrate, or a day to remember quietly) sets it all that day, under any mood a 
 something new leaves it mildly curious, and a job failing mildly concerned. A mood fades to half each hour and is
 neutral again within the hour or two; a sad or celebrating mood a reply set ends when a later reply in that
 conversation does not keep it. Hover over the face, or tap it, to see the mood and why. While **Mood colours the tone of
-replies** is on, the assistant is told its mood and why, to colour its tone only, with the rules that a mood never
+replies** is on, the assistant is told its mood, never why, so it cannot take the reason for something you just said; it
+is told to colour its tone only and to set the mood again only when your newest message gives a new reason, and setting
+the mood it already has changes nothing. It is told the rules that a mood never
 changes a fact or an assessment, never flatters, never asks for your attention, never blames you and is never a reason
 it gives you to do something, and that agreeing with you is not a mood. The mood is never an input to the action policy,
 what reaches a hosted engine, which tools are offered or any budget, and it never notifies you, adds to the Inbox or
-starts anything. Its reason is kept from a hosted engine when the reply that set it read a source not marked for one.
+starts anything. The mood is kept from a hosted engine when the reply that set it read a source not marked for one.
 Turn **Mood** off and the face stays neutral, showing only when it is thinking. These switches and the dates are yours
 alone, at CODEX's own page.
 Enter sends, Shift+Enter starts a new line, and **Stop** ends a reply early. Each tool call it made shows where in the reply it
@@ -202,7 +204,12 @@ did. Its tools are under the same action policy, marks and log as everywhere els
 usual, and its calls show inside the ask in the reply. **Automatic** (the default) does this when the plugins' tools,
 fully described, would take half the window or more, so a local model with a small window gets specialists and a
 large hosted model usually sees the tools themselves; **Always** and **Never** fix it. A specialist takes at most 8
-rounds and 12 tool calls, cannot ask another specialist, and stops with the reply.
+rounds and 12 tool calls, cannot ask another specialist, and stops with the reply. CODEX's own calls go to specialists the
+same way: `ask_tree` holds every call that changes the tree, its nodes, their links and the items filed under them, such
+as moving or merging two nodes, while the model reads the tree itself one level at a time with `list_nodes`,
+`list_node_items` and `get_node_path`, each answering a page at a time. Asked to read, a specialist answers with the data
+alone. What CODEX tells the model with your message, such as the date or what became of a change, is labelled as
+CODEX's, never yours.
 
 **SmartHarness (experimental)** works each message as [SmartHarness](https://github.com/x-tech-laboratories/SmartHarness)'s
 task tree: it decides how to do the task, may split it into subtasks, acts through CODEX's tools, writes, checks the
@@ -221,7 +228,11 @@ calls the API and MCP serve; never your settings, plugins, accounts, sync, backu
 a level under **Settings → Assistant → Action policy**: **Never**, **Ask me first** (the default for every change),
 **Allowed while I'm in the conversation**, or **Allowed, even in the background** (for its jobs, below). A change that has to ask shows as a card in the conversation with **Approve** and **Reject**, and under
 **Why, and from what** the message that asked for it and what the assistant read first, quoting another app's text only
-when that app is marked **May be sent to a hosted engine**. Every change it made, by your approval or on its own, has
+when that app is marked **May be sent to a hosted engine**. Answering a plain yes, such as "yes" or "go ahead", right
+after a reply that proposed changes approves the changes that reply proposed, and only those, as **Approve** does; a
+plain no rejects them; anything else leaves them waiting, and the assistant is told so. Only your own answer at CODEX's
+page counts: the same words sent by a program with a token or through MCP decide nothing. A list of changes it asked you
+to confirm becomes its task list, so the next reply carries on with what is left. Every change it made, by your approval or on its own, has
 **Undo** on its row in the conversation for as long as nothing has changed those contexts since; the undo goes through
 History and is noted in the conversation, and only you can do it, from CODEX's own page. A change History keeps nothing
 of, such as a refresh, says on its row that it cannot be undone. Once a reply
@@ -248,7 +259,7 @@ until you accept it, after which it is your own.
 **Guidance** in the sidebar shows, in one place, everything you have told the assistant about how to work, kept as
 guidance entries in its memory: what goes into every conversation; each context's, which goes into its conversations
 and those of the contexts inside it (cut, with a pointer to the rest, past 1,500 characters); how information should be
-linked together and used, which the graph's specialist is given whole and a conversation shortened; each app's and
+linked together and used, which the tree's specialist is given whole and a conversation shortened; each app's and
 plugin's guidance, the same text as under **Settings → Plugins**; the conventions you keep, such as how tasks are
 titled, which the assistant follows too, in a section of their own; and the blueprints, your workflows. Each place is
 edited in place and changes the same entries a context's page or Plugins does; a context's Guidance and each guidance
@@ -507,6 +518,13 @@ The desktop app opens the profile folder `CODEX_USER_DATA` names (an absolute pa
 working directory), or the installed app's own when it is unset; a profile other than its own gets a daemon and socket
 of its own. `CODEX_SOCKET` names the socket the window and its daemon share instead.
 
+**Measuring a model's tidy-up.** `node evals/messy_tree/run.ts --endpoint http://127.0.0.1:8080/v1 --model <name>
+--window 12288` builds a deliberately messy tree in a throwaway database, asks the assistant to tidy it through any
+OpenAI-compatible endpoint, answers "yes" while changes wait and "carry on" while its task list is open, and prints how
+many items sit under the right node, how many junk and duplicate nodes are left, and the calls and tokens it took.
+`--auto` lets every change through at once, `--plan-first off` turns planning off, `--turns` caps the replies and
+`--api-key-env` names the variable a key is read from. It is never part of the tests or CI.
+
 `npm run build` type-checks and builds the page into `out/web`; `npm start` serves it. `npm run build:desktop` builds
 the desktop app into `out/`. `npm run icons` draws every icon from `resources/icon.svg`.
 
@@ -709,7 +727,8 @@ src/
   web/         the React page: pages.tsx for the base app's sidebar and pane, contexts/, assistant/, settings/, history/
   shared/      the store every host runs: contexts/, collectors/, engines/, embedders/, conversations/, policy/, privacy/,
                search/, graph/, entries/, history/ and settings
-scripts/       seed.ts for sample data, icons.ts for the icons
+scripts/       seed.ts for sample data, icons.ts for the icons, plan_eval.ts measuring the planner
+evals/         messy_tree/: a messy tree, its answer key and a scorer for a model's tidy-up, run by hand
 tests/         one *.test.ts per behaviour, mirroring src/ (shared/, server/, web/, daemon/), and fixtures/
 legacy/        the pre-merge assistant, kept for porting; not built or tested
 docs/          user/ for people using CODEX; developer/ with goals, architecture, open-questions, decisions, roadmap,

@@ -48,6 +48,9 @@ One record in the synced setting `mood.current`:
 
 - `engine_tools` offers `set_mood` to every run but one with a narrower `only`, and it is in the core set.
 - It is handled in the run itself rather than as a store call, so no program can call it.
+- `set_mood` with the mood already in force is a quiet no-op: it answers "Your mood is already X, so nothing changed."
+  and leaves the record's strength, reason and time as they were; only a sad or celebrating mood set in the same
+  conversation takes the run's id, so it does not end with its topic.
 - The call is kept with the reply as `ran`, with no level, proposal or undo.
 - When a reply ends, `settle_reply_mood` gives a mood it set the sources the whole reply read, and ends a sad or
   celebrating mood an earlier reply in that conversation set.
@@ -55,15 +58,21 @@ One record in the synced setting `mood.current`:
 
 ## In a run's instructions
 
-While the mood is on, `mood_part` adds:
+The mood is harness state. While it is on, `mood_part` adds to the labelled notes that go with the user's message
+([Conversations and runs](conversations-and-runs.md#what-goes-with-the-users-message)):
 
-1. Two lines of rules: a mood is a display, never a feeling claimed; it never changes a fact or an assessment, never
+1. Two lines of rules: set_mood changes the mood only when the user's newest message gives a clear new reason, and most
+   replies change nothing; a mood is a display, never a feeling claimed; it never changes a fact or an assessment, never
    flatters, never asks for attention, never blames the user, and is never a reason given to do something.
-2. While `mood.tone` is on and the mood is not neutral: "Your mood right now is X; let it colour your tone only. Why:"
-   and the reason, fenced when it carries sources.
+2. While `mood.tone` is on and the mood is not neutral: "Your face already shows X. This is CODEX's own state, not
+   something the user said: let it colour your tone only, and do not set it again unless the user's newest message
+   gives a new reason to change it."
+
+- The reason is never sent: it stays in the record for the face and the Mood settings, so a model cannot read it as
+  something the user just said.
 
 - Its sources join the instructions' sources, so they taint the run and reach the hosted log like any other.
-- A hosted engine a source may not reach is told neither the mood nor why, and the log counts it withheld.
+- A hosted engine a source it was set from may not reach is not told the mood, and the log counts it withheld.
 - The identity lines always say that agreeing with the user is not a mood.
 
 ## What holds it apart

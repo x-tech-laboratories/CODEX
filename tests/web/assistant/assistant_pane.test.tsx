@@ -637,13 +637,13 @@ describe("a specialist at work", () => {
         yield { type: "reasoning", text: "the contexts." };
         yield { type: "text", text: "Reading them now." };
         await held;
-        yield { type: "tool_call", id: "s1", name: "list_contexts", arguments: {} };
-        yield { type: "tool_result", id: "s1", ...(await request.tools.call("list_contexts", {})) };
+        yield { type: "tool_call", id: "s1", name: "list_nodes", arguments: {} };
+        yield { type: "tool_result", id: "s1", ...(await request.tools.call("list_nodes", {})) };
         yield { type: "done", text: "There is Global." };
         return;
       }
-      yield { type: "tool_call", id: "o1", name: "ask_contexts", arguments: { request: "List them." } };
-      yield { type: "tool_result", id: "o1", ...(await request.tools.call("ask_contexts", { request: "List them." })) };
+      yield { type: "tool_call", id: "o1", name: "ask_tree", arguments: { request: "List them." } };
+      yield { type: "tool_result", id: "o1", ...(await request.tools.call("ask_tree", { request: "List them." })) };
       yield { type: "done", text: "Asked." };
     });
     render(<AssistantPane context_id={null} />);
@@ -653,20 +653,20 @@ describe("a specialist at work", () => {
     // The page state as the events built it, while the specialist is still at work.
     const page_state = () => fixture.events.reduce<LiveRun | null>((run, event) => next_run(run, event), null)!;
     await waitFor(() => expect(page_state().specialists.o1?.text).toEqual([{ text: "Reading them now.", text_at: 0, calls_before: 0 }]));
-    expect(page_state().specialists.o1!.label).toBe("contexts");
+    expect(page_state().specialists.o1!.label).toBe("tree");
     expect(page_state().tool_calls[0]!.thinking).toEqual([{ text: "Look at the contexts.", text_at: 0, calls_before: 0 }]);
     expect(page_state().text).toBe("");
 
     // The ask at work is picked on its own, its detail streaming what the specialist thinks and writes.
-    const row = screen.getByText("ask_contexts", { selector: ".tree-label code" }).closest<HTMLElement>(".tree-item")!;
+    const row = screen.getByText("ask_tree", { selector: ".tree-label code" }).closest<HTMLElement>(".tree-item")!;
     expect(row.getAttribute("aria-selected")).toBe("true");
-    expect(within(row).getByText("→ contexts specialist")).toBeTruthy();
-    expect(within(row).getByText(/Asking the contexts specialist… \d+s/)).toBeTruthy();
-    const detail = screen.getByLabelText("ask_contexts in detail");
+    expect(within(row).getByText("→ tree specialist")).toBeTruthy();
+    expect(within(row).getByText(/Asking the tree specialist… \d+s/)).toBeTruthy();
+    const detail = screen.getByLabelText("ask_tree in detail");
     expect(await within(detail).findByText("Reading them now.")).toBeTruthy();
     expect(within(detail).getByText("Look at the contexts.")).toBeTruthy();
     expect(within(detail).getByText("Thinking…")).toBeTruthy();
-    expect(within(detail).getByRole("progressbar", { name: "Asking the contexts specialist" })).toBeTruthy();
+    expect(within(detail).getByRole("progressbar", { name: "Asking the tree specialist" })).toBeTruthy();
 
     await act(async () => {
       release();
@@ -676,10 +676,10 @@ describe("a specialist at work", () => {
     // Its text is only shown while it streams: the kept ask holds its calls and thinking alone.
     const kept = fixture.calls.list_conversations(null)[0]!;
     const ask = fixture.calls.get_conversation(kept.id).messages[1]!.tool_calls[0]!;
-    expect(ask.calls!.map((call) => call.name)).toEqual(["list_contexts"]);
+    expect(ask.calls!.map((call) => call.name)).toEqual(["list_nodes"]);
     expect(ask.thinking).toEqual([{ text: "Look at the contexts.", text_at: 0, calls_before: 0 }]);
     expect(JSON.stringify(ask)).not.toContain("Reading them now.");
-    expect(screen.queryByText(/Asking the contexts specialist/)).toBeNull();
+    expect(screen.queryByText(/Asking the tree specialist/)).toBeNull();
   });
 
   it("says whom it asks by the ask's name on a page opened after it began, and sets its text after its thinking at each call", () => {

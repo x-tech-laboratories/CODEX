@@ -67,7 +67,8 @@ second)`, which refuses anything but two entities).
 - Nothing is merged. Removing the link (`remove_entry_link`) undoes the join; a join another maker made is then kept as
   rejected.
 - Reads (`read_joins` in `records.ts`) treat a joined group as its earliest-made entity, carrying the others' names,
-  sources and links. A `same_as` link between other entries joins nothing.
+  sources and links. `link_entries` refuses a `same_as` link between entries that are not both entities, saying that
+  `merge_nodes` merges two nodes; one kept from before joins nothing.
 - From a program the join is only proposed, like every program's link.
 - The "Tidy the graph" maintenance job proposes joining two accepted entities of one kind that share a name, such as two
   devices made apart ([Self-maintenance](self-maintenance.md)). Its proposal is a link made by the rule `same_name`,
@@ -109,12 +110,12 @@ Reading is in `reading.ts`.
 
 ## Engines and the graph
 
-The graph's specialist, `ask_graph`, holds every entries call an engine is offered: `list_entry_types`,
+The tree's specialist, `ask_tree`, holds every entries call an engine is offered, beside the tree's own calls: `list_entry_types`,
 `list_entries`, `get_entry`, `search_entries`, `list_entry_proposals`, `add_entry`, `change_entry`, `retire_entry`,
 `restore_entry`, `remove_entry`, `link_entries`, `unlink_entries`, `add_entry_reference` and
 `remove_entry_reference` ([Specialists](specialists.md)).
 
-- Its prompt (`own_guidance.memory` and `own_guidance.graph` in `prompts.json`) states the boundary, filled in from
+- Its prompt (`own_guidance.tree`, `own_guidance.memory` and `own_guidance.links` in `prompts.json`) states the boundary, filled in from
   `memory.boundary`: an entry never says what an item says, whether a task is done, or a date or schedule its app
   holds; it references the item instead and reads it from its app when acting on it. It says to
   search before adding, that adding an entity gives back the one already known, and that each write follows the action

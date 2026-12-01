@@ -36,7 +36,7 @@ A place is a target and a kind. The page and the calls name the target as before
 | ----------------- | --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
 | `global`          | target `general`, directly under Global                                     | every conversation's instructions, cut past 1,500 characters                                                |
 | `context:<id>`    | target `general`, directly under that node                                  | the instructions of conversations at it and the nodes beneath it, cut the same way                         |
-| `linking`         | target `linking`, directly under Global                                     | the graph's specialist whole; a run's own instructions shortened to 300 characters, as plugin guidance is |
+| `linking`         | target `linking`, directly under Global                                     | the tree's specialist whole; a run's own instructions shortened to 300 characters, as plugin guidance is |
 | `plugin:<source>` | target `plugin:<source>`, directly under Global                             | that app's or plugin's specialist whole, the run shortened ([Specialists](specialists.md))                  |
 
 - A place's text is the bodies of its accepted entries in use, oldest first, joined by a blank line.
