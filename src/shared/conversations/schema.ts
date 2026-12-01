@@ -21,6 +21,9 @@ export const conversations = sqliteTable("conversations", {
   // What the last reply left waiting for the user, as JSON: the changes it staged for approval here and the question it
   // asked them to confirm, so the user's yes or no is read in code against it; empty when nothing waits.
   awaiting: text().notNull().default(""),
+  // The assistant's working memory, as JSON: a tree of tasks with notes and decisions beside it, changed one thing at a
+  // time; empty until the first change.
+  working_memory: text().notNull().default(""),
 });
 
 // One message of a conversation: the user's, the engine's answer, or an event such as an approved change.

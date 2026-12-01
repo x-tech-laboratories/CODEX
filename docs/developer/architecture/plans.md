@@ -4,8 +4,8 @@
 
 A plan is a list of steps the model writes and the harness runs: the harness checks it, makes every call, holds every
 value, loops over items and shows the steps as the task list. Built 2026-11-28 to 2026-11-30 and on by default under
-**Plan first**. The owner has since decided how a plan is to be written from now on, [a step at a time](#decided-next-a-plan-built-a-step-at-a-time); that is
-not built.
+**Plan first**. The owner has since decided how a plan is to be written from now on, [a step at a time](#decided-next-a-plan-built-a-step-at-a-time); of that,
+only [working memory](#working-memory), the state it is built on, is built.
 
 **Code:** `src/shared/conversations/plan.ts` (the schema, `check_plan`, `mend_plan`, `plan_waves`), `plan_run.ts` (the
 planner, fresh calls and executor), `plan_state.ts`, `task_list.ts`, and the planner's words under `plan` in
@@ -263,7 +263,7 @@ The owner named the first two; the rest are where the mechanisms planned beside 
 | Call                 | Sees                                                                                         | May change                    |
 | -------------------- | -------------------------------------------------------------------------------------------- | ----------------------------- |
 | The user             | the full tree, always, with everything that is happening: every step, every specialist's space in full, live | nothing here; it is a view    |
-| The main model       | the whole plan, a specialist's own space shown as one line of where it stands                | any step outside those spaces |
+| The main model       | the whole plan, a specialist's own space shown as one line of where it stands, whole when it asks (decided 2026-12-01) | any step outside those spaces |
 | A specialist         | the step it was given, the steps above it, and its own space: the steps beneath its step     | only its own space            |
 
 The user's view is the working memory page: the one place the whole tree is shown, whoever is working in it. A
@@ -290,6 +290,43 @@ work too big for the window.
 **Still to settle before it is built:** how much of the plan a small window can carry on every call, and what is
 shown when it does not fit (the path to the current step and its neighbours, with the rest counted); whether a step
 kind such as `compute` or `for_each` is still written by the model or chosen by the harness from the step's words.
+
+## Working memory
+
+Built 2026-12-01, the first step of the planner track on [the roadmap](../roadmap/README.md): the state the plan above
+will be built on. Nothing puts it in front of the model yet; the task list still does that job.
+
+**Code:** `src/shared/conversations/working_memory.ts`, its words under `working_memory` in
+`src/shared/prompts/prompts.json`, and the calls in `conversations/store.ts`.
+
+**What it holds.** Each conversation keeps one, as JSON in its `working_memory` column, so it syncs with the
+conversation:
+
+- **Tasks**, as a tree: each with an id (`t1`, `t2`…), the task it sits beneath or none at the top, its text, a status
+  (the task list's six: todo, doing, waiting, done, failed, skipped) and a short note.
+- **Notes and decisions** beside the tree, each with an id (`n1`, `n2`…), a kind (`note` or `decision`) and its text.
+
+Ids are never used twice in a conversation, even after a removal or a clear. Limits: 80 tasks, 6 levels, 40 notes;
+a task's text is cut to 200 characters, its note to 300, a note to 500.
+
+**Atomic calls.** Each changes one thing and gives back the whole state, so the caller always sees where the work
+stands. A refused change says why in plain words, naming the ids that do exist.
+
+| Call                      | What it does                                                                                     |
+| ------------------------- | ------------------------------------------------------------------------------------------------ |
+| `get_working_memory`      | reads it                                                                                         |
+| `add_working_task`        | adds a task beneath a parent or at the top, last among its siblings or right after the one named |
+| `change_working_task`     | changes a task's text, status or note, or moves it with everything beneath it                    |
+| `set_working_task_status` | sets a status, with a note if given                                                              |
+| `remove_working_task`     | removes a task with everything beneath it                                                        |
+| `add_working_note`, `change_working_note`, `remove_working_note` | the same for notes and decisions                                       |
+| `clear_working_memory`    | empties it, keeping the numbering                                                                |
+
+They are store calls, so the page, the REST API and MCP have them. `get_conversation` carries the state too.
+
+**As text.** `working_memory_text` writes it as the model will read it: the tree indented by level, one line a task
+with its id, status and note, then the notes and decisions with their ids. This is the block the track's next steps put
+into every call of the main model.
 
 ## Open
 

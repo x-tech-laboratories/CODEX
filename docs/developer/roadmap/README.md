@@ -9,23 +9,22 @@ lands, its row leaves this page and its architecture page says what was built.
 ## 1. The planner and working memory
 
 Decided 2026-11-30 after a 4B model's plan, written in one go, was refused twice ([Plans](../architecture/plans.md)).
-Not started. The order below is proposed, not the owner's.
+Working memory as state the harness holds, with its atomic calls, is built ([Working memory](../architecture/plans.md#working-memory)).
+The page comes next, decided 2026-12-01; the order after it is proposed, not the owner's.
 
 | Step | What                                                                                                                                                          |
 | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1    | Working memory as state the harness holds for a conversation: a task tree, notes and decisions, changed by atomic calls (add, change, remove, set a status or a note), each answering with the updated state |
+| 1    | The working memory page: the full tree, always, with everything that is happening, live                                                                       |
 | 2    | That state put into every call of the main model as the same block, in place of the task list                                                                 |
 | 3    | The plan built on it a step at a time until the model is satisfied, checked on each change, then executed from the tree by the executor that exists           |
 | 4    | Guidance from the harness at specific steps, each one question over the state, such as "does this need a tool call from your set? If so, add it"             |
 | 5    | A specialist's own space in the tree: it sees the step it was given, the steps above it and what is beneath, and changes only that                            |
-| 6    | The working memory page: the full tree, always, with everything that is happening, live                                                                       |
-| 7    | Splitting: a step the model cannot do is broken into smaller steps beneath it, and the harness drops a level and works on those                               |
-| 8    | Chunking: work reviewed and written in parts, so one instruction runs over each part when the whole is too big for the window                                |
-| 9    | The selector at the top, from [the owner's sketch](../open-questions/ideas/behaviour-tree.md): refuse or ask one question; resume what waits; answer a simple request in one turn; otherwise the long run with budgets, a gate on risky changes, and verify or plan again |
+| 6    | Splitting: a step the model cannot do is broken into smaller steps beneath it, and the harness drops a level and works on those                               |
+| 7    | Chunking: work reviewed and written in parts, so one instruction runs over each part when the whole is too big for the window                                |
+| 8    | The selector at the top, from [the owner's sketch](../open-questions/ideas/behaviour-tree.md): refuse or ask one question; resume what waits; answer a simple request in one turn; otherwise the long run with budgets, a gate on risky changes, and verify or plan again |
 
-**Before starting:** three rows of [the open questions](../open-questions/README.md) shape this track: what the main model
-sees of a specialist's space, where the working memory page comes in the order, and how long a background change can
-be undone.
+**Decided 2026-12-01:** the main model sees a specialist's space as one line of where it stands, and can ask to see it
+whole (step 5).
 
 **How to measure:** the messy-tree eval (`evals/messy_tree/`) before and after each step, on Qwen 4B at 12,288 tokens
 and on Inkling-2-Mini: items in the right place, calls made, tokens read and written.
@@ -60,7 +59,7 @@ What the owner described with the tree and left for after it:
 - **Checks on the tree's shape**, such as a node with too many children, a clone that duplicates its home, or a
   branch with nothing filed in it.
 - **Background work that files and narrows by itself**, such as making "Test on Monday" beneath "JavaScript class" and
-  moving three items into it, each with an undo.
+  moving three items into it, each with an undo that lasts as long as the node's history keeps the change (decided 2026-12-01).
 - **A background pass reviewed as one list** (D14's third screen): what was "Made", to undo if wrong, then what is
   "Waiting for you", every row that changes the tree showing the branch before and after.
 - **One table of nodes** (D14's fourth screen): long term memory at scale as one table filtered by flags, type and
