@@ -138,7 +138,8 @@ describe("reading back and text", () => {
     expect(working_memory_text(memory)).toBe(
       ["Tasks:", "t1 [todo] Plan the trip", "  t2 [done] Book the train — booked", "  t3 [todo] Book the hotel", "t4 [todo] Tell the user", "Notes and decisions:", "n1 decision: Go by train."].join("\n"),
     );
-    expect(working_memory_text(add_note(empty_memory(), { text: "only a note" }))).toBe(["Tasks:", "(none)", "Notes and decisions:", "n1 note: only a note"].join("\n"));
+    expect(working_memory_text(add_note(empty_memory(), { text: "only a note" }))).toBe(["Notes and decisions:", "n1 note: only a note"].join("\n"));
+    expect(working_memory_text(sample())).not.toContain("Notes and decisions:");
   });
 });
 

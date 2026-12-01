@@ -15,7 +15,7 @@ import { type OpenedTool } from "../collectors/tool_plugins.ts";
 import { ask_definition, collector_groups, collector_read_calls, linked_keys, own_groups, specialist_groups, type SpecialistGroup } from "./specialist_groups.ts";
 import { fill, prompts } from "../prompts/prompts.ts";
 import { read_result_tool } from "./results.ts";
-import { set_task_list_brief, set_task_list_tool } from "./task_list.ts";
+import { memory_tools } from "./memory_tools.ts";
 import { earlier_description, earlier_name, earlier_params } from "./replay.ts";
 import type { ToolContext } from "./tools.ts";
 
@@ -122,7 +122,7 @@ export function offer_tools(context: ToolContext): ToolOffer {
     ...(!only || only.has(set_mood_tool.name) ? [{ name: set_mood_tool.name, description: set_mood_tool.description, parameters: set_mood_tool.parameters as JsonSchema }] : []),
     ...(context.own_tools ?? []).map((tool) => ({ name: tool.name, description: tool.description, parameters: tool.parameters })),
     ...[...plugin_tools.values()].map((tool) => ({ name: tool.name, description: plugin_description(tool, longest_tool_description), parameters: tool.tool.parameters })),
-    ...(context.task_list ? [{ name: set_task_list_tool.name, description: set_task_list_tool.description, parameters: set_task_list_tool.parameters as JsonSchema }] : []),
+    ...(context.task_list ? memory_tools.map((tool) => ({ name: tool.name, description: tool.description, parameters: tool.parameters })) : []),
     ...(context.earlier ? [earlier_tool] : []),
     read_result_tool,
   ];
@@ -159,7 +159,7 @@ export function offer_tools(context: ToolContext): ToolOffer {
           .filter(([name]) => is_offered(name))
           .map(([name, description]) => ({ name, description, parameters: brief_schema(input_schema(offered_api[name]!)) })),
         { name: set_mood_tool.name, description: set_mood_brief, parameters: brief_schema(set_mood_tool.parameters as JsonSchema) },
-        ...(context.task_list ? [{ name: set_task_list_tool.name, description: set_task_list_brief, parameters: brief_schema(set_task_list_tool.parameters as JsonSchema) }] : []),
+        ...(context.task_list ? memory_tools.map((tool) => ({ name: tool.name, description: tool.brief, parameters: brief_schema(tool.parameters) })) : []),
         ...(context.earlier ? [{ ...earlier_tool, description: earlier_brief, parameters: brief_schema(earlier_tool.parameters) }] : []),
         read_result_tool,
         ...[...plugin_tools.values()]

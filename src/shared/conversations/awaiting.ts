@@ -13,7 +13,7 @@ import { fill, prompts } from "../prompts/prompts.ts";
 import type { ToolCallRecord } from "./model.ts";
 import { conversation_row } from "./records.ts";
 import { conversations } from "./schema.ts";
-import { clean_steps, is_open, type TaskStep } from "./task_list.ts";
+import { is_open, longest_task, type ListedTask, type WorkingMemory } from "./working_memory.ts";
 
 // ── State ────────────────────────────────────────────────────────────────────
 
@@ -81,16 +81,12 @@ export function listed_steps(text: string): string[] {
   return (blocks.filter((block) => block.length >= 2).at(-1) ?? []).filter(Boolean);
 }
 
-// The task list a reply asking to confirm a list of changes leaves, when no list is open: each change still to do.
-export function confirmed_list(text: string, open: TaskStep[]): TaskStep[] | null {
-  if (open.some(is_open) || !confirm_question(text)) return null;
-  const steps = listed_steps(text);
+// The tasks a reply asking to confirm a list of changes leaves, when no task is open: each change still to do.
+export function confirmed_list(text: string, memory: WorkingMemory): ListedTask[] | null {
+  if (memory.tasks.some(is_open) || !confirm_question(text)) return null;
+  const steps = listed_steps(text).map((step) => step.replace(/\s+/g, " ").trim().slice(0, longest_task)).filter(Boolean);
   if (steps.length < 2) return null;
-  try {
-    return clean_steps(steps.slice(0, 40).map((step) => ({ step, status: "todo" })));
-  } catch {
-    return null;
-  }
+  return steps.slice(0, 40).map((step) => ({ text: step, status: "todo", note: "" }));
 }
 
 // ── Reading the answer ───────────────────────────────────────────────────────

@@ -3,12 +3,12 @@
 [How CODEX is put together](README.md) › [The assistant](assistant.md)
 
 A plan is a list of steps the model writes and the harness runs: the harness checks it, makes every call, holds every
-value, loops over items and shows the steps as the task list. Built 2026-11-28 to 2026-11-30 and on by default under
+value, loops over items and shows the steps as the tasks in working memory. Built 2026-11-28 to 2026-11-30 and on by default under
 **Plan first**. The owner has since decided how a plan is to be written from now on, [a step at a time](#decided-next-a-plan-built-a-step-at-a-time); of that,
 only [working memory](#working-memory), the state it is built on, is built.
 
 **Code:** `src/shared/conversations/plan.ts` (the schema, `check_plan`, `mend_plan`, `plan_waves`), `plan_run.ts` (the
-planner, fresh calls and executor), `plan_state.ts`, `task_list.ts`, and the planner's words under `plan` in
+planner, fresh calls and executor), `plan_state.ts`, `working_memory.ts`, and the planner's words under `plan` in
 `src/shared/prompts/prompts.json`.
 
 ## How a plan-first run goes
@@ -42,7 +42,7 @@ goes back as the tool's error, so the repair is the engine's own next round, at 
 
 | Step         | How it runs                                                                                                                                                                                                                                                                                                |
 | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `agent`    | calls its `ask_` tool with the brief alone (`plan_step`: no user's message pinned, no task list for the specialist) and the step's shape as the JSON to end its answer with. The last JSON object in the answer is read into the shape (`conform`), or, failing that, read out of it by a fresh call |
+| `agent`    | calls its `ask_` tool with the brief alone (`plan_step`: no user's message pinned, no working memory for the specialist) and the step's shape as the JSON to end its answer with. The last JSON object in the answer is read into the shape (`conform`), or, failing that, read out of it by a fresh call |
 | `think`    | a fresh call with only its instruction and the values it reads, answering through a `give` tool whose schema is the step's shape                                                                                                                                                                         |
 | `compute`  | runs in code                                                                                                                                                                                                                                                                                               |
 | `plan`     | plans the rest from its values, at most three plans deep                                                                                                                                                                                                                                                   |
@@ -89,7 +89,7 @@ user answers, so the user's next message there is the answer and carries the pla
 - A `for_each` step runs its items a few at a time only when the plan gives `parallel`.
 - Their events interleave in the reply as they come.
 
-**Task list.** The pane shows the plan's steps as `doing` while they run, `waiting` for the question asked, `done`,
+**Working memory.** The plan's steps are written as the tasks in working memory (`set_working_tasks`, each step keeping its id while its text stays in place), so the pane and the Working memory page show them as `doing` while they run, `waiting` for the question asked, `done`,
 `failed` with why in the note, and `skipped` for a step whose condition did not hold or that the plan ended before.
 
 **Record.** The reply keeps a record of each plan it ran (`plan` on the message, `PlanRecord` in `model.ts`), sent by
@@ -136,7 +136,7 @@ What follows from it:
 - **The plan is fixed before outside data is read.** The planner sees the user's words, CODEX's own text and the earlier answers, never a specialist's result; a result reaches only the steps that read it, and a replan sees statuses and failures, not content. That is an earlier recommendation ("fix the plan before untrusted mail is read") by construction, and lets taint be worked out per call from the values it was given instead of for the whole run from its first untrusted read.
 - **Each call fits by construction.** The checker sizes every step's call before values go in (`step_tokens`, the planner's budget), and the executor sizes it again with them; a step whose values would not fit runs `for_each` over pages instead, so no call is cut down after the fact.
 - **The plan's record keeps pointers, not content.** CODEX never keeps an item's content as its own, so the plan kept with the conversation holds ids, numbers, dates, statuses and short notes; text read from items lives in memory for the run only, and a reply that resumes later runs again the reads whose text it needs.
-- **Specialists in a plan keep no task list.** `for_each` does the paging a specialist's task list does now (#73), and each step is one bounded action. The orchestrator loop and the specialists' task lists stay as the fallback when a plan is refused twice.
+- **Specialists in a plan keep no working memory.** `for_each` does the paging a specialist's working memory does (#73), and each step is one bounded action. The orchestrator loop and the specialists' task lists stay as the fallback when a plan is refused twice.
 
 ## The schema
 
@@ -180,15 +180,15 @@ Any step may also carry:
 
 Built 2026-11-28 (`check_plan` in `conversations/plan.ts`, its words under `plan` in `prompts/prompts.json`). The plan is checked whole before any step runs, and every problem goes back at once in plain words, with one repair turn: ids unique and not `item` or `request`; one kind per step and no field that kind cannot have (so a stray `after` is caught); each `agent` a label offered, the offered ones named; every reference to an earlier step and a field its output declares; `for_each` on a list, and a `for_each` step reading its item (else it is a batch written as a loop); `parallel` only with `for_each`; `when` fields declared, ops fitting their shapes and values fitting the op; a computation's arguments fitting its op and its `gives` fitting its result; `stop_if_empty` on a field the step gives; at most 40 steps; `plan` steps nested at most 3 deep (EffGen's cap, same research); the plan ending with one `answer` or `plan` step and having no other; and, given a budget, each step's call fitting before values go in. It also works out each step's dependencies and its wave, the steps that may run together.
 
-## Order, waiting and the task list
+## Order, waiting and working memory
 
 Steps run wave by wave (`plan_waves`). Steps in one wave may run at once on an engine that allows it; with one local model behind one lock they run one after another in any order, so "parallel" means independent, not simultaneous. A change waits for approval as any change does, and its step shows `waiting`; a step that depends on it waits too. The plan's record keeps each step's status and its output's pointers, so a reply that stops short carries on from the open step, as the task list does now.
 
-The task list becomes the plan's rendering: each step a `TaskStep` whose text is its task or instruction and whose note is a short form of its output, with `waiting` and `failed` added to the statuses. The pane and the reminders keep working.
+The tasks in working memory are the plan's rendering: each step a task whose text is its task or instruction and whose note is a short form of its output, with `waiting` and `failed` added to the statuses. The pane and the reminders keep working.
 
 A blueprint can carry a plan whose references include `{{request.<slot>}}`; one `think` step fills the slots from the request, so a known shape runs as a fixed pipeline with no planning. A plan that ran well can be offered as a blueprint.
 
-The code goes in `conversations/plan.ts` beside `task_list.ts`, since the orchestrator holding the `ask_` tools is CODEX's `run.ts`; SmartHarness's `decompose` is separate. Its prompt text goes in `prompts/prompts.json`.
+The code goes in `conversations/plan.ts` beside `working_memory.ts`, since the orchestrator holding the `ask_` tools is CODEX's `run.ts`; SmartHarness's `decompose` is separate. Its prompt text goes in `prompts/prompts.json`.
 
 ## Examples
 
@@ -294,7 +294,7 @@ kind such as `compute` or `for_each` is still written by the model or chosen by 
 ## Working memory
 
 Built 2026-12-01, the first step of the planner track on [the roadmap](../roadmap/README.md): the state the plan above
-will be built on. Nothing puts it in front of the model yet; the task list still does that job.
+is built on. It took the task list's place in every run on 2026-12-01 (below).
 
 **Code:** `src/shared/conversations/working_memory.ts`, its words under `working_memory` in
 `src/shared/prompts/prompts.json`, and the calls in `conversations/store.ts`.
@@ -303,7 +303,7 @@ will be built on. Nothing puts it in front of the model yet; the task list still
 conversation:
 
 - **Tasks**, as a tree: each with an id (`t1`, `t2`…), the task it sits beneath or none at the top, its text, a status
-  (the task list's six: todo, doing, waiting, done, failed, skipped) and a short note.
+  (six: todo, doing, waiting, done, failed, skipped) and a short note.
 - **Notes and decisions** beside the tree, each with an id (`n1`, `n2`…), a kind (`note` or `decision`) and its text.
 
 Ids are never used twice in a conversation, even after a removal or a clear. Limits: 80 tasks, 6 levels, 40 notes;
@@ -328,11 +328,20 @@ They are store calls, so the page, the REST API and MCP have them. `get_conversa
 `src/web/assistant/WorkingMemoryPage.tsx`) shows one conversation's working memory whole: the task tree on X-App's
 `Tree`, each task with its status, id and note; the notes and decisions; and, folded, the text the model reads. It
 follows every change as it is kept, and changes nothing. With no conversation named it shows the one used last, with a
-picker of the others. The Assistant pane links to it under the task list, with a count, once it holds anything.
+picker of the others. The Assistant pane shows it above the message box with a link here, once it holds anything.
 
 **As text.** `working_memory_text` writes it as the model will read it: the tree indented by level, one line a task
-with its id, status and note, then the notes and decisions with their ids. This is the block the track's next steps put
-into every call of the main model.
+with its id, status and note, then the notes and decisions with their ids. This is the block every call of the main model
+carries.
+
+**In every call.** Since 2026-12-01 working memory replaces the task list in runs and specialists ([Working memory in a
+run](sources-privacy-and-trust.md#working-memory-in-a-run)): every message carries the whole block with the user's
+words, the model changes it with `write_task` and `write_note`, a change per call, and a plan's steps are written into
+it as tasks. Two tools rather than one for each kind of change: on a 12,288-token window five tools (about 450 tokens
+more than `set_task_list`) pushed a tool result out of the tidy-up in `small_window.test.ts`, which then read it again;
+two (about 100 more) do not. The two tools took the orchestrator's request in `orchestrator_size.test.ts` from 4,538 to
+about 4,630 tokens, so its guard against sliding back, a share of the 7,001 tokens it cost before specialists, rose from
+65% to 67% (decided 2026-12-01).
 
 ## Open
 

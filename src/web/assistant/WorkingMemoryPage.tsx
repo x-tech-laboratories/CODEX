@@ -15,8 +15,7 @@ import { Tree } from "@x-tech-laboratories/x-app/web/react/tree";
 
 import type { Tone } from "@x-tech-laboratories/x-app/web/react/badges";
 import type { ConversationSummary } from "../../shared/conversations/model.ts";
-import type { TaskStatus } from "../../shared/conversations/task_list.ts";
-import { working_memory_text, type NoteKind, type WorkingMemory, type WorkingTask } from "../../shared/conversations/working_memory.ts";
+import { working_memory_text, type NoteKind, type TaskStatus, type WorkingMemory, type WorkingTask } from "../../shared/conversations/working_memory.ts";
 import { use_data } from "../api.ts";
 
 // ── Words ────────────────────────────────────────────────────────────────────

@@ -232,7 +232,7 @@ when that app is marked **May be sent to a hosted engine**. Answering a plain ye
 after a reply that proposed changes approves the changes that reply proposed, and only those, as **Approve** does; a
 plain no rejects them; anything else leaves them waiting, and the assistant is told so. Only your own answer at CODEX's
 page counts: the same words sent by a program with a token or through MCP decide nothing. A list of changes it asked you
-to confirm becomes its task list, so the next reply carries on with what is left. Every change it made, by your approval or on its own, has
+to confirm becomes the tasks in its working memory, so the next reply carries on with what is left. Every change it made, by your approval or on its own, has
 **Undo** on its row in the conversation for as long as nothing has changed those contexts since; the undo goes through
 History and is noted in the conversation, and only you can do it, from CODEX's own page. A change History keeps nothing
 of, such as a refresh, says on its row that it cannot be undone. Once a reply
@@ -520,7 +520,7 @@ of its own. `CODEX_SOCKET` names the socket the window and its daemon share inst
 
 **Measuring a model's tidy-up.** `node evals/messy_tree/run.ts --endpoint http://127.0.0.1:8080/v1 --model <name>
 --window 12288` builds a deliberately messy tree in a throwaway database, asks the assistant to tidy it through any
-OpenAI-compatible endpoint, answers "yes" while changes wait and "carry on" while its task list is open, and prints how
+OpenAI-compatible endpoint, answers "yes" while changes wait and "carry on" while its working memory has tasks open, and prints how
 many items sit under the right node, how many junk and duplicate nodes are left, and the calls and tokens it took.
 `--auto` lets every change through at once, `--plan-first off` turns planning off, `--turns` caps the replies and
 `--api-key-env` names the variable a key is read from. It is never part of the tests or CI.

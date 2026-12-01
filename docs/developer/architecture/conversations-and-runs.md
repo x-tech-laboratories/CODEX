@@ -6,7 +6,7 @@ A conversation is an item like a task or a note, kept in one or more contexts. S
 streams the reply to every open page and keeps the answer when it ends.
 
 **Code:** `src/shared/conversations/` (`records.ts`, `run.ts`, `instructions.ts`, `recall.ts`, `model.ts`, `specialists.ts`,
-`task_list.ts`)
+`working_memory.ts`, `memory_tools.ts`)
 
 ![Conversations and runs](../diagrams/architecture/conversations-and-runs-1.png)
 
@@ -121,7 +121,7 @@ For `send_message`:
 ## What goes with the user's message
 
 What changes from message to message (today's date, what waited and what became of it, the blueprints and entries
-recalled, the mood and the open task list) goes with the user's newest message rather than in the instructions, so the
+recalled, the mood and working memory) goes with the user's newest message rather than in the instructions, so the
 instructions stay the same. A small model can take any of it for the user's own words, so it is labelled
 (`message_with_volatile` in `engine.ts`): it opens with "[CODEX harness notes for this message. They come from CODEX, not
 from the user: …]", closes with "[End of CODEX's notes.]", and the user's text follows under "The user wrote:".
@@ -153,7 +153,7 @@ The user's next message is read against it in code before the engine runs (`sett
   stay waiting, as for anything else, and the run is told the message decided nothing and they still wait for the user
   at the page.
 - **Only conversation runs.** A background job's run and a research run never settle anything: settling happens only
-  for a run with the user present that keeps the task list. A specialist is a fresh engine run inside a run, never a
+  for a run with the user present that keeps working memory. A specialist is a fresh engine run inside a run, never a
   `start_run`, so it never reaches it.
 
 - Only short messages made of such words and filler count (`answer_of`); "yes but only the first" is anything else.
@@ -164,14 +164,14 @@ The user's next message is read against it in code before the engine runs (`sett
   or, for anything else, what still waits; and that a yes to its question means do it now without asking again. A
   plan-first run's planner reads the same note with the message.
 
-## The task list across replies
+## Working memory across replies
 
 - Whoever sent the message, a reply with no plan that ends asking to confirm a list of changes (`confirmed_list`: its last numbered or bulleted
-  list of at least two items), while no task list is open, leaves that list as the task list, every step to do. The
-  next reply is told it and reminded of it after each call, so what remains is not forgotten.
-- A run keeping a task list but with none written is told after its first change, made or staged, to write every change
-  it is making with `set_task_list` (`task_list.changes_reminder`); a few calls into a job with none, it is told to write
-  one as before.
+  list of at least two items), while no task is open, leaves that list as the tasks in working memory, every one to do.
+  The next reply is told it and reminded of it after each call, so what remains is not forgotten.
+- A run keeping working memory but with no tasks is told after its first change, made or staged, to add every change
+  it is making with `write_task` (`working_memory.changes_reminder`); a few calls into a job with none, it is told to
+  add them as before.
 
 ## Removing a context
 

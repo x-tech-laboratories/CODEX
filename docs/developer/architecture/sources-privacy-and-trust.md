@@ -7,7 +7,7 @@ screens everything it reads against them, and the settings that control this can
 page.
 
 **Code:** `src/shared/privacy/` (`screen.ts`, `results.ts`), `src/shared/page_api.ts`,
-`src/shared/conversations/task_list.ts`, `src/shared/conversations/plan_run.ts`
+`src/shared/conversations/working_memory.ts`, `src/shared/conversations/memory_tools.ts`, `src/shared/conversations/plan_run.ts`
 
 ![Sources: privacy and trust](../diagrams/architecture/sources-privacy-and-trust-1.png)
 
@@ -101,10 +101,11 @@ each device's token, so an older program token can be revoked.
 - No backup call is in the api spec, so neither MCP endpoint offers one.
 - The desktop daemon serves its backups only over its socket to the window.
 
-## The task list
+## Working memory in a run
 
-A conversation keeps the assistant's task list for the job in hand (`conversations/task_list.ts`, the `task_list`
-column): its steps in order, each with its status and a short note of what was decided.
+A conversation keeps the assistant's working memory (`conversations/working_memory.ts`, the `working_memory` column;
+[Plans](plans.md#working-memory)): a tree of tasks, each with its status and a short note of what was decided, and
+notes and decisions beside it.
 
 | Status      | Means                         |
 | ----------- | ----------------------------- |
@@ -115,16 +116,25 @@ column): its steps in order, each with its status and a short note of what was d
 | `failed`  | did not work                  |
 | `skipped` | skipped                       |
 
-- A run neither isolated nor kept to a few named tools is offered `set_task_list`, which replaces the list through
-  `set_conversation_task_list` and gives it back.
-- A specialist it asks keeps the same list, told in its instructions how to work through it and what it holds so far.
-- A run starts with any list an earlier reply left open in its instructions.
-- After each of its other calls the run is told where the list stands, or, a few calls into a job with none, to write
-  one.
+- A run neither isolated nor kept to a few named tools is offered `write_task` and `write_note`
+  (`conversations/memory_tools.ts`). Each call changes one thing through the store: without an id it adds a task, or a
+  note (a `decision` with that kind); with an id it changes that task or note, or removes it with `remove`. It answers
+  with the whole state and the task to work on now. One tool for tasks and one for notes rather than one for each
+  change, since a small window pays for every tool it is offered.
+- Every message of such a run carries the whole working memory as one block in the notes that go with the user's
+  message (`memory_part`), empty or not, so the instructions stay the same and the model always sees where the work
+  stands.
+- A specialist it asks keeps the same working memory, told in its instructions how to work through it and what it holds
+  so far. A plan's step keeps none.
+- After each of its other calls the run is told which task it is on (`current_task`: the first under way or waiting
+  with nothing open beneath it, else the first to do), or, a few calls into a job with no tasks, to add them.
 - Every run's and specialist's instructions say to work one step at a time, and to decide on one entry of a list before
   reading the next.
-- A reply that stops short with steps open says to send "carry on".
-- The pane shows the list above the message box, with Clear.
+- A reply that stops short with tasks open says to send "carry on".
+- The pane shows it above the message box, each task indented beneath its parent, with a link to the Working memory
+  page and Clear.
+- A task list kept before working memory moves into it as top-level tasks when the store opens or a device on the older
+  shape syncs one in (`adopt_task_lists`).
 
 ## Plan-first runs
 

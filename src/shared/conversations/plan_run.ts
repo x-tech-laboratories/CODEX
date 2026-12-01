@@ -16,7 +16,7 @@ import { fill, prompts } from "../prompts/prompts.ts";
 import { check_plan, deepest_plan, planner_instructions, refused_plan_text, set_plan_tool, shape_schema, yes_no_of, type CompareOp, type Condition, type Plan, type PlannerAgent, type PlanStep, type Shape } from "./plan.ts";
 import type { PlanRecord, PlanRecordPlan } from "./model.ts";
 import type { PlanState } from "./plan_state.ts";
-import type { TaskStep, TaskStatus } from "./task_list.ts";
+import type { ListedTask, TaskStatus } from "./working_memory.ts";
 
 // ── Host ─────────────────────────────────────────────────────────────────────
 
@@ -27,8 +27,8 @@ export interface PlanHost {
   today: string;
   // Identity, rules and mood for the answer step alone.
   answer_instructions: string;
-  // Shows the plan's steps as the conversation's task list.
-  show(steps: TaskStep[]): void;
+  // Shows the plan's steps as the tasks in the conversation's working memory.
+  show(steps: ListedTask[]): void;
   // The plan stopped on a question in this conversation, if one waits, and keeping or clearing it, so the user's answer
   // carries it on even after a restart.
   load_waiting(): PlanState | null;
@@ -416,11 +416,11 @@ class PlanRun {
       .join("\n");
   }
 
-  // The plan's steps as the task list: those being run now are doing, the question being asked is waiting, and once
+  // The plan's steps as the tasks in working memory: those being run now are doing, the question being asked is waiting, and once
   // the plan has ended every step it did not run is skipped.
   show(plan: Plan, doing: readonly string[] = [], waiting = "", ended = false): void {
     const words = prompts.plan_run;
-    const steps: TaskStep[] = plan.steps.map((step) => {
+    const steps: ListedTask[] = plan.steps.map((step) => {
       const said = this.statuses.get(step.id);
       const text = step.text || (step.compute ? `${step.compute.op} ${step.compute.list ?? step.compute.args.join(", ")}` : step.id);
       let status: TaskStatus;
@@ -431,7 +431,7 @@ class PlanRun {
       else if (said === words.status_done || said.startsWith("stopped")) status = "done";
       else status = said.startsWith("failed") ? "failed" : "skipped";
       const note = status === "doing" || status === "waiting" || said === words.status_done || (status === "done" && step.kind === "answer") ? "" : (said ?? (ended ? words.status_not_run : ""));
-      return { step: text, status, note };
+      return { text, status, note };
     });
     this.host.show(steps);
     const current = this.record.plans.at(-1);

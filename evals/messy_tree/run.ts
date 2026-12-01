@@ -1,6 +1,6 @@
 // Scores one tidy-up of the messy tree by a model behind an OpenAI-compatible endpoint: builds the tree in a throwaway
 // database through the store's own calls, asks the assistant to tidy it, answers "yes" while changes wait for approval
-// and "carry on" while its task list has steps open, then prints the score, the calls and the tokens. Not part of CI,
+// and "carry on" while its working memory has tasks open, then prints the score, the calls and the tokens. Not part of CI,
 // never a gate; the tests never call a model.
 //
 // node evals/messy_tree/run.ts --endpoint http://127.0.0.1:8080/v1 --model qwen3.5-4b --window 12288
@@ -24,7 +24,7 @@ import { network_plugins } from "../../src/shared/collectors/bundled.ts";
 import type { ContextPluginApi } from "../../src/shared/collectors/host.ts";
 import { wait_for_runs } from "../../src/shared/conversations/run.ts";
 import type { ToolCallRecord } from "../../src/shared/conversations/model.ts";
-import { is_open } from "../../src/shared/conversations/task_list.ts";
+import { is_open } from "../../src/shared/conversations/working_memory.ts";
 import { direct_defaults, run_direct } from "../../src/shared/engines/direct.ts";
 import { use_host } from "../../src/shared/host.ts";
 import { leveled_calls } from "../../src/shared/policy/policy.ts";
@@ -97,7 +97,7 @@ for (let turn = 0; turn < (Number(options.turns) || 1); turn += 1) {
   console.log(`< ${(reply?.error || reply?.text || "").slice(0, 600)}\n`);
   const waiting = conversation.proposals.some((each) => each.status === "waiting");
   if (waiting) message = "yes";
-  else if (conversation.task_list.some(is_open)) message = "carry on";
+  else if (conversation.working_memory.tasks.some(is_open)) message = "carry on";
   else break;
 }
 

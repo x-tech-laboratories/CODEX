@@ -131,7 +131,7 @@ The loop sends, in order (`request_messages`):
 2. The summary, as a second system message, when there is one.
 3. The turns.
 4. The user's newest message, with what holds for it alone put before it under a line saying CODEX wrote it
-   (`request.volatile`: today's date, the blueprints recalled, the mood and the open task list).
+   (`request.volatile`: today's date, the blueprints recalled, the mood and working memory).
 
 Every leading system message counts as fixed.
 

@@ -4,16 +4,19 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { eq } from "@x-tech-laboratories/x-app/drizzle";
+import { and, eq, ne } from "@x-tech-laboratories/x-app/drizzle";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { drizzle_of } from "../feature.ts";
 import { fill, prompts } from "../prompts/prompts.ts";
 import { conversation_row } from "./records.ts";
 import { conversations } from "./schema.ts";
-import { task_statuses, type TaskStatus } from "./task_list.ts";
 
 // ── Shapes ───────────────────────────────────────────────────────────────────
+
+export const task_statuses = ["todo", "doing", "waiting", "done", "failed", "skipped"] as const;
+
+export type TaskStatus = (typeof task_statuses)[number];
 
 export interface WorkingTask {
   // "t" and a number, never reused in its conversation.
@@ -44,6 +47,13 @@ export interface WorkingMemory {
   // The numbers the next task and note take.
   next_task: number;
   next_note: number;
+}
+
+// A task the harness writes from a list, such as a plan's steps: its text, status and note, with no place in a tree.
+export interface ListedTask {
+  text: string;
+  status: TaskStatus;
+  note: string;
 }
 
 export interface TaskChanges {
@@ -210,6 +220,35 @@ export function clear_memory(memory: WorkingMemory): WorkingMemory {
   return { ...memory, tasks: [], notes: [] };
 }
 
+// Replaces every task with the list given, each at the top, keeping the notes; a task with the same text in the same
+// place keeps its id, so a list written again as it changes keeps its ids.
+export function replace_tasks(memory: WorkingMemory, listed: ListedTask[]): WorkingMemory {
+  const tops = memory.tasks.filter((each) => each.parent === null);
+  let next_task = memory.next_task;
+  const tasks = listed.slice(0, most_tasks).flatMap((each, at): WorkingTask[] => {
+    const text = flat(each.text, longest_task);
+    if (!text) return [];
+    const kept = tops[at]?.text === text ? tops[at]!.id : `t${next_task++}`;
+    return [{ id: kept, parent: null, text, status: status_of(each.status), note: flat(each.note, longest_task_note) }];
+  });
+  return { ...memory, tasks, next_task };
+}
+
+// ── Reading ──────────────────────────────────────────────────────────────────
+
+// Open means still to be worked on: to do, being done, or waiting for the user's answer.
+export function is_open(task: WorkingTask): boolean {
+  return task.status === "todo" || task.status === "doing" || task.status === "waiting";
+}
+
+// The task to work on now: the first one being done or waiting with nothing open beneath it, or else the first to do
+// with nothing open beneath it; null when every task is closed.
+export function current_task(memory: WorkingMemory): WorkingTask | null {
+  const open = memory.tasks.filter(is_open);
+  const leaves = open.filter((each) => !open.some((other) => other.parent === each.id));
+  return leaves.find((each) => each.status !== "todo") ?? leaves[0] ?? null;
+}
+
 // ── Reading back ─────────────────────────────────────────────────────────────
 
 function whole_number(given: unknown, least: number): number {
@@ -248,18 +287,13 @@ export function parse_working_memory(stored: string): WorkingMemory {
 // ── Words ────────────────────────────────────────────────────────────────────
 
 // The state as the model reads it: the task tree indented by level, each task with its id, status and note, then the
-// notes and decisions with their ids.
+// notes and decisions with their ids; a part with nothing in it is left out.
 export function working_memory_text(memory: WorkingMemory): string {
   if (memory.tasks.length === 0 && memory.notes.length === 0) return prompts.working_memory.empty;
   const words = prompts.working_memory;
   const tasks = memory.tasks.map((each) => `${"  ".repeat(depth_of(memory, each.id) - 1)}${fill(words.task_line, { id: each.id, status: each.status, text: each.text })}${each.note ? fill(words.task_note, { note: each.note }) : ""}`);
   const notes = memory.notes.map((each) => fill(each.kind === "decision" ? words.decision_line : words.note_line, { id: each.id, text: each.text }));
-  return [
-    words.tasks_heading,
-    ...(tasks.length > 0 ? tasks : [words.no_tasks]),
-    words.notes_heading,
-    ...(notes.length > 0 ? notes : [words.no_notes]),
-  ].join("\n");
+  return [...(tasks.length > 0 ? [words.tasks_heading, ...tasks] : []), ...(notes.length > 0 ? [words.notes_heading, ...notes] : [])].join("\n");
 }
 
 // ── Records ──────────────────────────────────────────────────────────────────
@@ -273,4 +307,32 @@ export function update_working_memory(database: SqlDatabase, conversation_id: st
   const memory = change(read_working_memory(database, conversation_id));
   drizzle_of(database).update(conversations).set({ working_memory: JSON.stringify(memory) }).where(eq(conversations.id, conversation_id)).run();
   return memory;
+}
+
+// A task list kept before working memory, read as its tasks; whatever no longer reads as a step is left out.
+function listed_from(stored: string): ListedTask[] {
+  try {
+    const parsed: unknown = JSON.parse(stored);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.flatMap((each): ListedTask[] => {
+      const entry = each && typeof each === "object" ? (each as Record<string, unknown>) : {};
+      const status = (task_statuses as readonly unknown[]).includes(entry.status) ? (entry.status as TaskStatus) : "todo";
+      return typeof entry.step === "string" && entry.step.trim() ? [{ text: entry.step, status, note: typeof entry.note === "string" ? entry.note : "" }] : [];
+    });
+  } catch {
+    return [];
+  }
+}
+
+// Every conversation still holding a task list from before working memory, and any a device on that shape syncs in,
+// has it moved into its working memory as top-level tasks, and the list emptied.
+export function adopt_task_lists(database: SqlDatabase): void {
+  const db = drizzle_of(database);
+  const rows = db.select({ id: conversations.id, task_list: conversations.task_list, working_memory: conversations.working_memory }).from(conversations).where(ne(conversations.task_list, "[]")).all();
+  for (const row of rows) {
+    const memory = parse_working_memory(row.working_memory);
+    const listed = memory.tasks.length === 0 ? listed_from(row.task_list) : [];
+    const moved = listed.length > 0 ? { task_list: "[]", working_memory: JSON.stringify(replace_tasks(memory, listed)) } : { task_list: "[]" };
+    db.update(conversations).set(moved).where(and(eq(conversations.id, row.id), eq(conversations.task_list, row.task_list))).run();
+  }
 }

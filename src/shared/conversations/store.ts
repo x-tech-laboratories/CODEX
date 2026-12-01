@@ -21,8 +21,8 @@ import { earlier_description, earlier_params, read_earlier, type EarlierRead } f
 import { adopt_stray_conversations, conversation_ids_in, conversation_row, delete_conversation_records, rename_conversation_record, summaries_of } from "./records.ts";
 import { find_engine, is_running, run_state, start_run, stop_run_of } from "./run.ts";
 import { conversation_tables } from "./schema.ts";
-import { read_task_list, set_task_list_tool, task_statuses, write_task_list, type TaskStep } from "./task_list.ts";
 import {
+  adopt_task_lists,
   add_note,
   add_task,
   change_note,
@@ -32,8 +32,11 @@ import {
   read_working_memory,
   remove_note,
   remove_task,
+  replace_tasks,
   set_task_status,
+  task_statuses,
   update_working_memory,
+  type ListedTask,
   type TaskChanges,
   type WorkingMemory,
 } from "./working_memory.ts";
@@ -47,17 +50,13 @@ function list_conversations(database: SqlDatabase, context_id: string | null = n
 function get_conversation(database: SqlDatabase, id: string): Conversation {
   conversation_row(database, id);
   const [summary] = summaries_of(database, [id], is_running);
-  return { ...summary!, messages: list_messages(database, id), compactions: list_compactions(database, id), proposals: list_proposals_of(database, id), run: run_state(id), task_list: read_task_list(database, id), working_memory: read_working_memory(database, id) };
+  return { ...summary!, messages: list_messages(database, id), compactions: list_compactions(database, id), proposals: list_proposals_of(database, id), run: run_state(id), working_memory: read_working_memory(database, id) };
 }
 
 // The messages folded into the conversation's latest summary, word for word; they stay in the conversation too.
 function list_earlier_messages(database: SqlDatabase, id: string, query?: string, offset?: number, limit?: number): EarlierRead {
   conversation_row(database, id);
   return read_earlier(database, id, boundary_of(list_compactions(database, id).at(-1) ?? null), { query: query ?? "", offset: offset ?? 0, limit: limit ?? 0 });
-}
-
-function set_conversation_task_list(database: SqlDatabase, id: string, steps: unknown): TaskStep[] {
-  return write_task_list(database, id, steps);
 }
 
 function get_working_memory(database: SqlDatabase, id: string): WorkingMemory {
@@ -91,6 +90,11 @@ function change_working_note(database: SqlDatabase, id: string, note_id: string,
 
 function remove_working_note(database: SqlDatabase, id: string, note_id: string): WorkingMemory {
   return update_working_memory(database, id, (memory) => remove_note(memory, note_id));
+}
+
+function set_working_tasks(database: SqlDatabase, id: string, tasks: ListedTask[]): WorkingMemory {
+  if (!Array.isArray(tasks)) throw new Error("tasks must be a list.");
+  return update_working_memory(database, id, (memory) => replace_tasks(memory, tasks));
 }
 
 function clear_working_memory(database: SqlDatabase, id: string): WorkingMemory {
@@ -147,7 +151,15 @@ export const conversations_feature = define_feature({
   id: "conversations",
   migrations: migrations.map((migration) => migration.statements),
   tables: synced_tables(conversation_tables),
-  methods: { list_conversations, get_conversation, list_earlier_messages, get_assistant_status, send_message, stop_reply, rename_conversation, delete_conversation, set_conversation_task_list,
+  methods: {
+    list_conversations,
+    get_conversation,
+    list_earlier_messages,
+    get_assistant_status,
+    send_message,
+    stop_reply,
+    rename_conversation,
+    delete_conversation,
     get_working_memory,
     add_working_task,
     change_working_task,
@@ -156,6 +168,7 @@ export const conversations_feature = define_feature({
     add_working_note,
     change_working_note,
     remove_working_note,
+    set_working_tasks,
     clear_working_memory,
   },
   api: {
@@ -166,7 +179,7 @@ export const conversations_feature = define_feature({
     },
     get_conversation: {
       description:
-        "Gets one conversation with the assistant: every message oldest first, each answer with the engine and model that wrote it, the tool calls it made and what a reasoning model thought, where it happened, each fold of its oldest messages into the summary the assistant reads in their place, the changes proposed in it, the reply being written now, if any, and the assistant's task list for the job in hand.",
+        "Gets one conversation with the assistant: every message oldest first, each answer with the engine and model that wrote it, the tool calls it made and what a reasoning model thought, where it happened, each fold of its oldest messages into the summary the assistant reads in their place, the changes proposed in it, the reply being written now, if any, and the assistant's working memory: its tasks, notes and decisions.",
       params: [conversation_param],
     },
     list_earlier_messages: {
@@ -198,11 +211,6 @@ export const conversations_feature = define_feature({
       description: "Deletes a conversation with every message and proposal in it, from every context holding it, and stops a reply being written there.",
       params: [conversation_param],
       destructive: true,
-    },
-    set_conversation_task_list: {
-      description:
-        "Replaces the assistant's task list in a conversation, the steps it keeps for the job in hand, and gives back what was kept; an empty list clears it. Each step has its text, a status (todo, doing, waiting, done, failed or skipped) and a short note.",
-      params: [conversation_param, { name: "steps", schema: set_task_list_tool.parameters.properties.steps }],
     },
     get_working_memory: {
       description:
@@ -258,6 +266,20 @@ export const conversations_feature = define_feature({
       params: [conversation_param, { name: "note_id", schema: text("The note's id, such as n2.") }],
       destructive: true,
     },
+    set_working_tasks: {
+      description:
+        "Replaces every task in the assistant's working memory in a conversation with the list given, each at the top, keeping its notes and decisions; a task with the same text in the same place keeps its id. CODEX shows a plan's steps this way. Gives back the working memory as it then stands.",
+      params: [
+        conversation_param,
+        {
+          name: "tasks",
+          schema: {
+            type: "array",
+            items: { type: "object", properties: { text: { type: "string" }, status: status_schema, note: { type: "string" } }, required: ["text", "status", "note"], additionalProperties: false },
+          },
+        },
+      ],
+    },
     clear_working_memory: {
       description: "Empties the assistant's working memory in a conversation, every task, note and decision; ids are not used again in it.",
       params: [conversation_param],
@@ -266,6 +288,13 @@ export const conversations_feature = define_feature({
   },
   settings: { ...settings_of({ [engine_setting]: "" }, { user_only: true }), ...settings_of({ [keep_thinking_setting]: true, [plan_first_setting]: true, [fold_at_setting]: fold_defaults.at, [fold_to_setting]: fold_defaults.to }) },
   // Every conversation kept before conversations were items, and any a device still on that shape syncs in, becomes one.
-  on_open: (database) => void adopt_stray_conversations(database),
-  after_write: (database) => void adopt_stray_conversations(database),
+  // A task list kept before working memory moves into it.
+  on_open: (database) => {
+    adopt_stray_conversations(database);
+    adopt_task_lists(database);
+  },
+  after_write: (database) => {
+    adopt_stray_conversations(database);
+    adopt_task_lists(database);
+  },
 });
