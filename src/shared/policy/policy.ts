@@ -62,6 +62,18 @@ export const offered_api: Record<string, MethodSpec> = {
   ...Object.fromEntries(Object.entries(entries_feature.api as Record<string, MethodSpec>).filter(([name]) => !entries_not_offered.has(name))),
 };
 
+// The tree's calls named for nodes, each the same change as the call it stands for, under that call's level.
+export const node_call_aliases: Readonly<Record<string, string>> = { add_node: "add_context", rename_node: "rename_context", move_node: "move_context", archive_node: "set_context_archived", remove_node: "remove_context" };
+
+// The calls named for contexts, which tokens, MCP clients and the page still use, left out of what an engine is shown
+// since a call named for nodes does the same; an engine that names one still has it run.
+export const hidden_from_engines: ReadonlySet<string> = new Set(["list_contexts", "get_context", ...Object.values(node_call_aliases)]);
+
+// Whether an engine is shown this offered call.
+export function is_shown(method: string): boolean {
+  return is_offered(method) && !hidden_from_engines.has(method);
+}
+
 // The spec of a call a proposal may be for: one an engine is offered.
 export function proposable_spec(method: string): MethodSpec | undefined {
   return offered_api[method];
@@ -72,20 +84,23 @@ export function proposable_spec(method: string): MethodSpec | undefined {
 // reading one blueprint whole and the two blueprint proposing calls, so a small model can save and amend what the user
 // teaches it, and saving guidance; recall lists the rest.
 export const core_tools: Record<string, string> = {
-  list_contexts: "Lists the contexts as a tree, with their ids.",
-  get_context: "Gets one context and the items it holds.",
-  get_item: "Gets one item and the contexts holding it.",
-  search_index: "Searches items, contexts and messages by their words and meaning.",
+  list_nodes: "Lists the nodes beneath a node, Global if none, a page at a time.",
+  list_node_items: "Lists the items filed under one node, a page at a time.",
+  get_node_path: "Gives the path from Global down to one node.",
+  get_item: "Gets one item and the nodes holding it.",
+  search_index: "Searches items, nodes and messages by their words and meaning.",
   search_collector: "Searches a source app, such as Trilium, for items not yet kept.",
   get_source_item: "Reads one item from a source app by its id there.",
-  add_item: "Puts an item found in a source app into contexts.",
-  add_context: "Adds a context; parent_id null puts it directly under Global.",
-  rename_context: "Renames a context.",
-  set_context_notes: "Sets a context's guidance, in Markdown; get_guidance reads it.",
-  set_item_note: "Sets the note on why an item is in a context.",
-  move_item: "Moves an item from one context to another.",
-  add_item_to_contexts: "Puts a kept item in more contexts.",
-  remove_item: "Takes an item out of a context; it stays in its own app.",
+  add_item: "Files an item found in a source app under nodes.",
+  add_node: "Adds a note under a node; parent_id null puts it directly under Global.",
+  rename_node: "Renames a node.",
+  move_node: "Moves a node under another node; a node's place is never an attribute.",
+  merge_nodes: "Merges one node into another, its children and items too.",
+  set_context_notes: "Sets a node's guidance, in Markdown; get_guidance reads it.",
+  set_item_note: "Sets the note on why an item is filed under a node.",
+  move_item: "Moves an item from one node to another.",
+  add_item_to_contexts: "Files a kept item under more nodes.",
+  remove_item: "Takes an item out from under a node; it stays in its own app.",
   search_entries: "Finds what you remember, entities among it, by words in its title or body.",
   get_entry: "Gets one entry with its links and the items it references.",
   add_entry: "Adds an entry, such as a note or an entity; one already known is given back.",
@@ -128,7 +143,7 @@ export function typed_key(method: string, type: string): string {
 // the guidance calls have the entries' levels instead.
 export function leveled_calls(): string[] {
   const types = entry_types().map((type) => type.name);
-  return changing_calls().filter((method) => !guidance_calls.has(method)).flatMap((method) => (typed_calls.has(method) ? types.filter((type) => takes_type(method, type)).map((type) => typed_key(method, type)) : [method]));
+  return changing_calls().filter((method) => !guidance_calls.has(method) && !Object.hasOwn(node_call_aliases, method)).flatMap((method) => (typed_calls.has(method) ? types.filter((type) => takes_type(method, type)).map((type) => typed_key(method, type)) : [method]));
 }
 
 // The call a level's key is for, and the entry type for an entries change.
@@ -139,7 +154,7 @@ export function split_key(key: string): { method: string; type: string | null } 
 
 // Reads that give back only what the user wrote in CODEX, its jobs and guidance included; every other offered read carries text from
 // other apps, such as a collector's search, an item's title or a feed.
-const own_reads = new Set(["list_contexts", "list_collectors", "list_jobs", "list_guidance", "get_guidance", "list_entry_types"]);
+const own_reads = new Set(["list_nodes", "get_node_path", "list_contexts", "list_collectors", "list_jobs", "list_guidance", "get_guidance", "list_entry_types"]);
 
 // Changes whose answer carries text from other apps: what a refresh found, or the items a feed brought.
 const changes_with_outside_content = new Set(["refresh_items", "follow_feed"]);
@@ -176,6 +191,7 @@ export function level_of_key(database: SqlDatabase, key: string): PolicyLevel {
 // The level of a call made with these arguments by name: an entries change at the level of the entry's type, or the
 // default when the entry it names is not found.
 export function level_of(database: SqlDatabase, method: string, args: Record<string, unknown> = {}): PolicyLevel {
+  if (Object.hasOwn(node_call_aliases, method)) return level_of_key(database, node_call_aliases[method]!);
   if (guidance_calls.has(method)) {
     const levels = guidance_writes(database, method, args ?? {}).map((call) => level_of_key(database, typed_key(call, guidance_type)));
     return policy_levels.find((level) => levels.includes(level)) ?? default_level;

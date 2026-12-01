@@ -136,8 +136,8 @@ contexts feature's calls ([The tree and its items](contexts-and-items.md#writing
 ## Engines
 
 Every call but the two page-only ones, `remove_entry_link` and `list_entry_decision_counts` is offered to engines,
-through the graph's specialist (`ask_graph`, whose guidance is `own_guidance.memory` and `own_guidance.graph` in
-`prompts.json`). The graph draws the entries, so its specialist is theirs ([The knowledge graph](the-knowledge-graph.md#engines-and-the-graph)).
+through the tree's specialist (`ask_tree`, whose guidance is `own_guidance.tree`, `own_guidance.memory` and
+`own_guidance.links` in `prompts.json`). The graph draws the entries, so its specialist is theirs ([The knowledge graph](the-knowledge-graph.md#engines-and-the-graph)).
 
 ### The action policy
 

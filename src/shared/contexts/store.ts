@@ -39,6 +39,7 @@ import {
 } from "./records.ts";
 import { add_contexts_from_feed_group, add_contexts_from_feeds, follow_feed, get_source_content, get_source_item, list_collector_feeds, list_collectors, list_feed_group_news, refresh_items, search_collector, unfollow_feed } from "./feeds.ts";
 import { export_contexts, import_contexts } from "./transfer.ts";
+import { get_node_path, list_node_items, list_nodes, merge_nodes, node_page } from "./nodes.ts";
 
 // ── Feature ──────────────────────────────────────────────────────────────────
 
@@ -61,10 +62,10 @@ const found_item_schema = {
   description: "The item as its collector describes it.",
 } as const;
 
-const context_ids_schema = { type: "array", items: { type: "string" }, minItems: 1, description: "The ids of the nodes to file it under, from list_contexts." } as const;
+const context_ids_schema = { type: "array", items: { type: "string" }, minItems: 1, description: "The ids of the nodes to file it under, from list_nodes." } as const;
 const collector_schema = text("The collector's id, from list_collectors, such as x-tasks, trilium, files, links or email.");
-const nullable_context = { type: ["string", "null"], description: "A node's id, from list_contexts; null for Global, the root every other node sits beneath." } as const;
-const node_id = (what = "The node's id, from list_contexts.") => ({ ...id_of("node"), description: what });
+const nullable_context = { type: ["string", "null"], description: "A node's id, from list_nodes; null for Global, the root every other node sits beneath." } as const;
+const node_id = (what = "The node's id, from list_nodes.") => ({ ...id_of("node"), description: what });
 
 export const contexts_feature = define_feature({
   id: "contexts",
@@ -109,8 +110,78 @@ export const contexts_feature = define_feature({
     add_contexts_from_feed_group,
     stop_feed_group_news: (database: SqlDatabase, id: string): void => set_seed(database, id, null),
     import_contexts,
+    list_nodes,
+    list_node_items,
+    get_node_path,
+    add_node: (database: SqlDatabase, name: string, parent_id?: string | null): string => add_context(database, name, parent_id ?? null),
+    rename_node: (database: SqlDatabase, id: string, name: string): void => rename_context(database, id, name),
+    move_node: (database: SqlDatabase, id: string, parent_id: string | null, position?: number | null): void => move_context(database, id, parent_id, position ?? null),
+    archive_node: (database: SqlDatabase, id: string, is_archived: boolean): void => set_context_archived(database, id, is_archived),
+    remove_node: (database: SqlDatabase, id: string): void => remove_context(database, id),
+    merge_nodes,
   },
   api: {
+    list_nodes: {
+      description: `Lists the nodes directly beneath one node, a page at a time: each with its id, name, type, how many nodes sit beneath it (children), how many items are filed under it (items) and, when it says something of the user's own, its first line. Gives the total and, when there is more, next_offset for the next page. Leave parent_id out for the top of the tree, beneath Global; call it again on a child to go one level down.`,
+      params: [
+        { name: "parent_id", schema: { ...nullable_context, description: "The node whose children to list; null or left out for Global, the root." }, optional: true },
+        { name: "offset", schema: { type: "number", description: "How many to skip; 0 or left out starts at the first." }, optional: true },
+        { name: "limit", schema: { type: "number", description: `How many to list, at most ${node_page.most}; ${node_page.size} when left out.` }, optional: true },
+      ],
+    },
+    list_node_items: {
+      description: "Lists the items filed directly under one node, newest first, a page at a time: each with its id, app, kind, title, state, what it is to the node and how many other nodes hold it. Gives the total and, when there is more, next_offset for the next page.",
+      params: [
+        { name: "id", schema: node_id() },
+        { name: "offset", schema: { type: "number", description: "How many to skip; 0 or left out starts at the newest." }, optional: true },
+        { name: "limit", schema: { type: "number", description: `How many to list, at most ${node_page.most}; ${node_page.size} when left out.` }, optional: true },
+      ],
+    },
+    get_node_path: {
+      description: "Gives the path from Global down to one node along its home parents, each step with its id, name and type.",
+      params: [{ name: "id", schema: node_id() }],
+    },
+    add_node: {
+      description: "Adds a note under another node, or directly under Global, and gives back its id. Names need not be unique.",
+      params: [
+        { name: "name", schema: text("Its title, such as a project's or a subject's.") },
+        { name: "parent_id", schema: nullable_context, optional: true },
+      ],
+    },
+    rename_node: {
+      description: "Renames a node of the tree, Global included.",
+      params: [
+        { name: "id", schema: node_id() },
+        { name: "name", schema: text("The new name.") },
+      ],
+    },
+    move_node: {
+      description: "Moves a node under another node, or directly under Global for null; what is beneath it moves with it. A node's place is changed only by this call, never by an attribute. Nothing goes under itself or what is beneath it.",
+      params: [
+        { name: "id", schema: node_id() },
+        { name: "parent_id", schema: nullable_context },
+        { name: "position", schema: { type: ["number", "null"], description: "Its place among its new siblings; null puts it last." }, optional: true },
+      ],
+    },
+    archive_node: {
+      description: "Archives a node, hiding it from the tree, or brings it back. Global cannot be archived.",
+      params: [
+        { name: "id", schema: node_id() },
+        { name: "is_archived", schema: { type: "boolean", description: "True to archive, false to bring back." } },
+      ],
+    },
+    remove_node: {
+      description: "Deletes a node and every node whose home is beneath it, with what is filed under them; the items stay in their own apps. To keep what is beneath it, merge_nodes it into another node instead. Global cannot be deleted.",
+      params: [{ name: "id", schema: node_id() }],
+      destructive: true,
+    },
+    merge_nodes: {
+      description: "Merges one node into another, as one change: the nodes beneath it, the items filed under it, the feeds it follows and what it says go to the other node, then it is removed. Use it for two nodes of one subject, such as \"Uni\" and \"University\". A same_as link does not merge nodes.",
+      params: [
+        { name: "id", schema: node_id("The node that goes.") },
+        { name: "into_id", schema: node_id("The node that stays and takes in what it held.") },
+      ],
+    },
     list_contexts: {
       description: "Lists the tree of nodes: every entry CODEX keeps is a node, of a type such as note, guidance or job, under a home parent (parent_id) at a place among its siblings, and possibly under more parents as clones (also_under), with how many items are filed under each. Global, id \"global\", is the root: every other node sits beneath it, guidance directly under it applies everywhere, and it can hold items of its own. Narrower subjects sit beneath broader ones, so walk down from Global to find where something belongs.",
       params: [{ name: "include_archived", schema: { type: "boolean", description: "Whether archived and retired nodes are listed too; they are not unless true." }, optional: true }],

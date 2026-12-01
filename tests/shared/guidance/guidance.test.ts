@@ -366,22 +366,22 @@ describe("where guidance reaches", () => {
     expect(told.length).toBeLessThan(longest_global_notes * 4);
   });
 
-  it("gives the linking guidance whole to the graph's specialist, and shortened to a run", async () => {
+  it("gives the linking guidance whole to the tree's specialist, and shortened to a run", async () => {
     const fixture = start_fixture();
     const linking = `Link each task to its project's note. ${"More detail. ".repeat(60)}LAST WORDS`;
     await fixture.calls.set_guidance("linking", linking);
     await fixture.calls.set_guidance("linking", "Entities are named in full.", "", "convention");
 
-    const graph = own_groups(is_offered, new Set(), { graph: linking }).find((group) => group.name === "ask_graph")!;
+    const graph = own_groups(is_offered, new Set(), { tree: linking }).find((group) => group.name === "ask_tree")!;
     const told = specialist_instructions(graph, "");
     expect(told).toContain("The user's guidance on how information should be linked together and used");
     expect(told).toContain("LAST WORDS");
-    expect(own_groups(is_offered).find((group) => group.name === "ask_graph")!.guidance.user).toBe("");
+    expect(own_groups(is_offered).find((group) => group.name === "ask_tree")!.guidance.user).toBe("");
 
-    // A run with specialists hands its graph specialist the guidance kept, with the conventions after.
+    // A run with specialists hands its tree specialist the guidance kept, with the conventions after.
     const { context } = tools_of(fixture);
     const offer = offer_tools({ ...context, specialists: {} as SpecialistHost });
-    expect(offer.asks.get("ask_graph")!.guidance.user).toBe(`${linking.trim()}\n\nConventions the user keeps, which you follow too:\nEntities are named in full.`);
+    expect(offer.asks.get("ask_tree")!.guidance.user).toBe(`${linking.trim()}\n\nConventions the user keeps, which you follow too:\nEntities are named in full.`);
     expect([...offer.asks.keys()]).toContain("ask_guidance");
     expect(offer.asks.get("ask_guidance")!.own!.calls).toEqual(["list_blueprints", "get_blueprint", "propose_blueprint", "propose_blueprint_change", "list_guidance", "get_guidance", "set_guidance"]);
 

@@ -5,7 +5,7 @@
 import { untrusted_block } from "@x-tech-laboratories/x-app/untrusted_text";
 
 import type { ToolDefinition } from "../engines/engine.ts";
-import { offered_api } from "../policy/policy.ts";
+import { hidden_from_engines, offered_api } from "../policy/policy.ts";
 import { fill, fill_each, prompts } from "../prompts/prompts.ts";
 import { longest_tool_name, namespace_of, type OpenedTool } from "../collectors/tool_plugins.ts";
 import { give_up_line, one_at_a_time_line } from "./instructions.ts";
@@ -165,7 +165,7 @@ export function collector_groups(sources: CollectorSource[], offered: (name: str
 export interface OwnSpecialist {
   name: string;
   label: string;
-  // Its calls; the contexts' takes every offered call no other part names.
+  // Its calls; the tree's takes every offered call no other part names.
   calls?: readonly string[];
   use: string;
   guidance: string;
@@ -173,32 +173,10 @@ export interface OwnSpecialist {
 
 export const own_specialists: readonly OwnSpecialist[] = [
   {
-    name: "ask_contexts",
-    label: "contexts",
-    use: "Use it to read, search or change the contexts and the items they hold, with their notes and the feeds they follow, and to put in contexts what a source app's specialist found.",
-    guidance: prompts.specialists.own_guidance.contexts,
-  },
-  {
-    name: "ask_graph",
-    label: "graph",
-    calls: [
-      "list_entry_types",
-      "list_entries",
-      "get_entry",
-      "search_entries",
-      "list_entry_proposals",
-      "add_entry",
-      "change_entry",
-      "retire_entry",
-      "restore_entry",
-      "remove_entry",
-      "link_entries",
-      "unlink_entries",
-      "add_entry_reference",
-      "remove_entry_reference",
-    ],
-    use: "Use it to read or write what you remember between conversations: entries such as notes and entities (people, organisations, topics, places), how they link to each other and to contexts, the items each references, and what waits for the user.",
-    guidance: `${fill(prompts.specialists.own_guidance.memory, { boundary: prompts.memory.boundary })} ${prompts.specialists.own_guidance.graph}`,
+    name: "ask_tree",
+    label: "tree",
+    use: "Use it to change the tree: add, rename, move, merge, archive or remove nodes, file, move or take out items, link entries such as notes and entities (people, organisations, topics, places), and to put under nodes what a source app's specialist found; also to search entries and their links, and what waits for the user.",
+    guidance: `${prompts.specialists.own_guidance.tree} ${fill(prompts.specialists.own_guidance.memory, { boundary: prompts.memory.boundary })} ${prompts.specialists.own_guidance.links}`,
   },
   {
     name: "ask_guidance",
@@ -225,7 +203,7 @@ export const own_specialists: readonly OwnSpecialist[] = [
 
 export const own_specialist_names: ReadonlySet<string> = new Set(own_specialists.map((each) => each.name));
 
-// The user's guidance each part of CODEX's own is given whole, by its label: the graph's is how information is linked.
+// The user's guidance each part of CODEX's own is given whole, by its label: the tree's is how information is linked.
 export type OwnGuidance = Readonly<Record<string, string>>;
 
 // A group for each part of CODEX's own calls that `offered` allows, but for those left to other specialists.
@@ -233,7 +211,7 @@ export function own_groups(offered: (name: string) => boolean, left_out: Readonl
   const named = new Set(own_specialists.flatMap((each) => each.calls ?? []));
   const groups: SpecialistGroup[] = [];
   for (const part of own_specialists) {
-    const calls = Object.keys(offered_api).filter((name) => offered(name) && !left_out.has(name) && (part.calls ? part.calls.includes(name) : !named.has(name)));
+    const calls = Object.keys(offered_api).filter((name) => offered(name) && !hidden_from_engines.has(name) && !left_out.has(name) && (part.calls ? part.calls.includes(name) : !named.has(name)));
     if (calls.length === 0) continue;
     const guidance = { own: part.guidance, own_words: true, user: user_guidance[part.label] ?? "" };
     groups.push({ name: part.name, key: `codex:${part.label}`, label: part.label, description: part.use, own_words: true, tools: [], own: { calls }, guidance });
@@ -308,11 +286,19 @@ export function ask_definition(group: SpecialistGroup, adder = ""): ToolDefiniti
   const own = said ? (group.own_words ? ` ${said}` : ` ${group.label} describes itself, in its own words:\n${untrusted_block(said)}\n`) : "";
   const parameters = structuredClone(ask_parameters);
   if (group.collector) return { name: group.name, description: collector_description(group, own.trim(), adder), parameters };
-  if (group.own) return { name: group.name, description: `Asks CODEX's ${group.label} specialist, an assistant with only these calls of CODEX's: ${group.own.calls.join(", ")}. ${group.description}`, parameters };
+  if (group.own) {
+    // A part with many calls is named by a few, since its use says what it is for and each name costs a small window.
+    const { calls } = group.own;
+    const named = calls.length > listed_own_calls ? `${calls.length} of CODEX's calls, such as ${calls.slice(0, listed_own_calls).join(", ")}` : `only these calls of CODEX's: ${calls.join(", ")}`;
+    return { name: group.name, description: `Asks CODEX's ${group.label} specialist, an assistant with ${named}. ${group.description}`, parameters };
+  }
   const facts = tool_facts(group.tools);
   const description = [`Asks the ${group.label} specialist, an assistant with only the ${group.label} plugin's tools.`, own, `Its tools: ${listed}.`, ...facts].filter(Boolean).join(" ");
   return { name: group.name, description, parameters };
 }
+
+// The most of its calls a part of CODEX's own ask names.
+export const listed_own_calls = 12;
 
 // The line before the user's own words in a specialist's brief, as SmartHarness pins them into every agent's.
 export const user_request_label = prompts.specialists.user_request_label;
@@ -326,7 +312,7 @@ function remainder_line(limits: { max_rounds: number; max_tool_calls: number }):
 export function specialist_instructions(group: SpecialistGroup, tools_part: string, limits: { max_rounds: number; max_tool_calls: number } = specialist_limits): string {
   const remainder = `${remainder_line(limits)}\n${give_up_line}\n${one_at_a_time_line}`;
   const words = prompts.specialists;
-  const values = { label: group.label, remainder };
+  const values = { label: group.label, remainder, reads_only: words.reads_only };
   if (group.own) return [...fill_each(words.own, values), group.guidance.own, group.guidance.user.trim() ? fill(prompts.guidance.linking_whole, { guidance: group.guidance.user.trim() }) : ""].filter(Boolean).join("\n\n");
   const guidance = guidance_text(group.label, group.guidance);
   if (group.collector && group.tools.length > 0) {

@@ -17,7 +17,7 @@ import { parse_target } from "../guidance/model.ts";
 import { job_schedule_limits } from "../jobs/model.ts";
 import { jobs } from "../jobs/schema.ts";
 import { parse_sources } from "../entries/records.ts";
-import { offered_api } from "./policy.ts";
+import { node_call_aliases, offered_api } from "./policy.ts";
 
 // ── Names ────────────────────────────────────────────────────────────────────
 
@@ -71,6 +71,7 @@ const summaries: Record<string, (database: SqlDatabase, args: Args) => string> =
   add_node_parent: (database, args) => `Put ${context_name(database, args.id)} under ${context_name(database, args.parent_id)} too, keeping its home.`,
   remove_node_parent: (database, args) => `Take ${context_name(database, args.id)} out from under ${context_name(database, args.parent_id)}; it stays under its home.`,
   remove_context: (database, args) => `Delete ${context_name(database, args.id)} and every node whose home is beneath it; the items stay in their apps.`,
+  merge_nodes: (database, args) => `Merge ${context_name(database, args.id)} into ${context_name(database, args.into_id)}: what is beneath it and filed under it goes there, then it is removed.`,
   add_item: (database, args) => `File ${quote((args.item as Args | undefined)?.title)} from ${String(args.collector)} under ${context_names(database, args.context_ids)}.`,
   add_manual_item: (database, args) => {
     const values = (args.values ?? {}) as Args;
@@ -167,7 +168,7 @@ function job_words(database: SqlDatabase, lead: string, fields: Args): string {
 
 // The change in plain words; a call without words of its own gets its description and arguments.
 export function summarize_call(database: SqlDatabase, method: string, args: Args): string {
-  const summary = summaries[method];
+  const summary = summaries[node_call_aliases[method] ?? method];
   if (summary) return summary(database, args);
   const description = offered_api[method]?.description ?? method;
   return `${description} (${JSON.stringify(args)})`;

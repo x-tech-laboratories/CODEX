@@ -16,11 +16,30 @@ The tools are the contexts feature's calls (contexts, items, collectors and feed
 `add_item_to_contexts` among them), built from their api specs, less export, import and the card layout calls
 (`src/shared/policy/policy.ts`). The policy's own calls and the conversations' are never offered.
 
+**Named for nodes.** The tree's calls an engine is shown are named for nodes: the walk reads `list_nodes`,
+`list_node_items` and `get_node_path`, and `add_node`, `rename_node`, `move_node`, `archive_node`, `remove_node` and
+`merge_nodes` ([The tree and its items](contexts-and-items.md#writing-the-tree)). The calls named for contexts they stand
+for (`hidden_from_engines`: `list_contexts`, `get_context`, `add_context`, `rename_context`, `move_context`,
+`set_context_archived`, `remove_context`) stay offered, so tokens, MCP clients, the page and an engine that names one keep
+working, but no engine is shown them, in the full set, the core set or a specialist's. Each of `node_call_aliases` is the
+same change as the call it stands for: it has that call's level, summary and undo, and the policy page lists only the
+call named for contexts. `merge_nodes` is new and has a level of its own.
+
+**Errors that teach.** A call a model reaches for that cannot do what it wants says which call can:
+
+- `change_entry` with a place in its attributes (`parent_id`, `position` and the like) is refused, naming `move_node`,
+  `add_node_parent` and `merge_nodes`;
+- `link_entries` with `same_as` between two nodes that are not both entities is refused, naming `merge_nodes` and
+  `move_node`; a `part_of` link names `move_node`;
+- a tool that does not exist, named as if it merged, moved or walked the tree, such as `merge_contexts`, is answered
+  with the call that does (`no_such_tool_text`).
+
 ## Reads
 
 - A read runs at once.
-- What it gives back is fenced, unless it is only the user's own words (`list_contexts`, `list_collectors`) or holds no
-  other app's text once screened.
+- What it gives back is fenced, unless it is only the user's own words (`list_nodes`, `get_node_path`, `list_contexts`,
+  `list_collectors`) or holds no other app's text once screened. `list_nodes` gives a node's first line only when its
+  body carries no sources, so it stays the user's own; `list_node_items` is screened item by item like `get_context`.
 - Holding text from a source not marked trusted marks the run as having read outside content, as does such an item in
   the open context's instructions.
 

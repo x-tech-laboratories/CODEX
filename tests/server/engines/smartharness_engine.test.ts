@@ -326,7 +326,7 @@ describe("the SmartHarness engine", () => {
 
 describe("the SmartHarness engine in CODEX", () => {
   it("answers a conversation through the action policy, its calls kept with the reply", async () => {
-    const scripted = scripted_model({ calls: [{ name: "mcp__codex__add_context", arguments: { name: "Garden", parent_id: null } }], answer: "I asked to add Garden." });
+    const scripted = scripted_model({ calls: [{ name: "mcp__codex__add_node", arguments: { name: "Garden", parent_id: null } }], answer: "I asked to add Garden." });
     const fixture = start_fixture({ plugins: [smartharness_plugin({ make: () => scripted.model, read: async () => "" })] });
     // With specialists off, CODEX's own calls go to the harness as they are.
     fixture.calls.set_setting("plugins", { "codex.smartharness": { enabled: true, settings: { ...settings, specialists: "off" } } });
@@ -335,7 +335,7 @@ describe("the SmartHarness engine in CODEX", () => {
     await wait_for_runs();
     const reply = fixture.calls.get_conversation(conversation_id).messages[1]!;
     expect(reply).toMatchObject({ role: "assistant", text: "I asked to add Garden.", engine: "SmartHarness", model: "small-model", error: "" });
-    expect(reply.tool_calls.map((call) => [call.name, call.outcome])).toEqual([["add_context", "proposed"]]);
+    expect(reply.tool_calls.map((call) => [call.name, call.outcome])).toEqual([["add_node", "proposed"]]);
     expect(fixture.calls.list_proposals(conversation_id)).toHaveLength(1);
     expect(fixture.calls.list_contexts().map((context) => context.name)).not.toContain("Garden");
     expect(reply.notices.at(-1)).toMatch(/^Answered by SmartHarness's task tree/);
