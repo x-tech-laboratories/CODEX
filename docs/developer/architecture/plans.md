@@ -262,8 +262,12 @@ The owner named the first two; the rest are where the mechanisms planned beside 
 
 | Call                 | Sees                                                                                         | May change                    |
 | -------------------- | -------------------------------------------------------------------------------------------- | ----------------------------- |
+| The user             | the full tree, always, with everything that is happening: every step, every specialist's space in full, live | nothing here; it is a view    |
 | The main model       | the whole plan, a specialist's own space shown as one line of where it stands                | any step outside those spaces |
 | A specialist         | the step it was given, the steps above it, and its own space: the steps beneath its step     | only its own space            |
+
+The user's view is the working memory page: the one place the whole tree is shown, whoever is working in it. A
+specialist sees only its subset.
 
 A specialist's space is its place in the tree to keep track of its own work, with the same atomic calls. It replaces
 the task list a specialist keeps today, and it is where a step is split when it turns out too big.
