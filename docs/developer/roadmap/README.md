@@ -23,6 +23,10 @@ Not started. The order below is proposed, not the owner's.
 | 8    | Chunking: work reviewed and written in parts, so one instruction runs over each part when the whole is too big for the window                                |
 | 9    | The selector at the top, from [the owner's sketch](../open-questions/ideas/behaviour-tree.md): refuse or ask one question; resume what waits; answer a simple request in one turn; otherwise the long run with budgets, a gate on risky changes, and verify or plan again |
 
+**Before starting:** three rows of [the open questions](../open-questions/README.md) shape this track: what the main model
+sees of a specialist's space, where the working memory page comes in the order, and how long a background change can
+be undone.
+
 **How to measure:** the messy-tree eval (`evals/messy_tree/`) before and after each step, on Qwen 4B at 12,288 tokens
 and on Inkling-2-Mini: items in the right place, calls made, tokens read and written.
 
