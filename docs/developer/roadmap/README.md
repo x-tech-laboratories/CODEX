@@ -269,20 +269,20 @@ how much of the instructions each part takes, since the 4B model's window is 6,1
 
 A plan the harness parses into calls, so the harness rather than the model drives specialist calls, loops over items
 and parallel steps, every model call starts with a fresh window, and the task list (`task_list.ts`) becomes its
-rendering. Design in doc 2, "How does it plan a job?"; it supersedes prompt change 3's step lines, whose rules become
+rendering. Design in [Plans](../architecture/plans.md); it supersedes prompt change 3's step lines, whose rules become
 the planner's instructions for `set_plan`. In order:
 
 1. ~~Parser and checker~~ (built 2026-11-28: `check_plan`, `plan_waves`, `step_tokens` and `shape_schema` in
    `conversations/plan.ts`, with tests built from the two planning tests' plans and the insurance example).
-2. ~~Fresh-call builders~~ (built 2026-11-30 in `conversations/plan_run.ts`; tests hold each call to what doc 2's
-   table gives it: the brief alone, a think step's values, the answer's findings).
+2. ~~Fresh-call builders~~ (built 2026-11-30 in `conversations/plan_run.ts`; tests hold each call to what the
+   [Plans](../architecture/plans.md) table gives it: the brief alone, a think step's values, the answer's findings).
 3. ~~Measure the planner alone~~ (done 2026-11-30, [planner measurement](../done/research-planner-measurement.md)):
    Bonsai 9B kept 6 / 24 plans at once and 17 after repair, Inkling-2-Mini 12 and 20, every kept plan of the right
    shape but Inkling's no_mail. The five fixes it named are built (`mend_plan`, yes/no words, the planner's
    instructions): Bonsai then kept 15 / 24 at once and 22 after repair, 2 refused. A step with no `gives` and
    `"agent": "think"` are mended too since (2026-11-30); not measured again yet.
 4. ~~Executor~~ (built 2026-11-30: `for_each`, `when`, `compute`, `stop_if_empty`, `on_fail`, questions that pause the
-   plan, later plans; doc 1, "Plan-first runs"). Built since (2026-11-30): steps of one wave at once on an engine that
+   plan, later plans; [Plans](../architecture/plans.md)). Built since (2026-11-30): steps of one wave at once on an engine that
    allows it, a waiting plan kept across restarts, `waiting` and `failed` in the task list, values cut to fit a call.
    Built since: a call's fixed part counted in its size, a record of each plan run kept with the reply; direct `call`
    steps dropped, since every app is reached through its specialist.

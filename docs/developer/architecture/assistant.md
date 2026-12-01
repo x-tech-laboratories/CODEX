@@ -23,6 +23,7 @@ Built 2026-11-26 on [doc 4](../decisions/merge-with-x-context.md)'s decisions 4 
 - [Tools and the action policy](tools-and-the-action-policy.md)
 - [Tool plugins](tool-plugins.md)
 - [Specialists](specialists.md)
+- [Plans](plans.md)
 - [The pane](the-pane.md)
 - [Blueprints](blueprints.md)
 - [Jobs and background runs](jobs-and-background-runs.md)

@@ -59,6 +59,7 @@ This doc describes what runs today. CODEX runs on X-Context's code, which merged
 - [Tools and the action policy](tools-and-the-action-policy.md)
 - [Tool plugins](tool-plugins.md)
 - [Specialists](specialists.md)
+- [Plans](plans.md)
 - [The pane](the-pane.md)
 - [Blueprints](blueprints.md)
 - [Jobs and background runs](jobs-and-background-runs.md)
