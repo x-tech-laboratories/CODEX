@@ -147,6 +147,15 @@ The user's next message is read against it in code before the engine runs (`sett
 | a plain no, such as "no", "cancel", "don't"                         | each is rejected through `resolve_proposal`                                                                    |
 | anything else                                                      | nothing is decided                                                                                            |
 
+- **Only at the page.** A typed yes or no decides only when the message came from the user at CODEX's own page (a
+  signed-in browser or the desktop window): `start_run` reads the caller of `send_message` (`current_caller`) before
+  anything else, and `resolve_proposal` is the page's alone. From a token over the API or an MCP client the proposals
+  stay waiting, as for anything else, and the run is told the message decided nothing and they still wait for the user
+  at the page.
+- **Only conversation runs.** A background job's run and a research run never settle anything: settling happens only
+  for a run with the user present that keeps the task list. A specialist is a fresh engine run inside a run, never a
+  `start_run`, so it never reaches it.
+
 - Only short messages made of such words and filler count (`answer_of`); "yes but only the first" is anything else.
 - Only the proposals that reply staged in this conversation are decided; others in the Inbox stay.
 - An approval runs the change as the user's own, so the action policy, History, the event in the conversation and Undo
@@ -157,7 +166,7 @@ The user's next message is read against it in code before the engine runs (`sett
 
 ## The task list across replies
 
-- A reply with no plan that ends asking to confirm a list of changes (`confirmed_list`: its last numbered or bulleted
+- Whoever sent the message, a reply with no plan that ends asking to confirm a list of changes (`confirmed_list`: its last numbered or bulleted
   list of at least two items), while no task list is open, leaves that list as the task list, every step to do. The
   next reply is told it and reminded of it after each call, so what remains is not forgotten.
 - A run keeping a task list but with none written is told after its first change, made or staged, to write every change

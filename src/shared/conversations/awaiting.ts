@@ -168,11 +168,13 @@ export function answer_of(message: string): "yes" | "no" | "other" {
 // ── Words ────────────────────────────────────────────────────────────────────
 
 // What the run is told, with the user's message, of what waited and what became of it.
-export function awaiting_note(answer: "yes" | "no" | "other", question: string, decided: { summary: string; outcome: string }[]): string {
+// A yes or no from a token or an MCP client decides nothing, so what it staged is told as still waiting for the page.
+export function awaiting_note(answer: "yes" | "no" | "other", question: string, decided: { summary: string; outcome: string }[], from_page = true): string {
   const words = prompts.awaiting;
   const lines = decided.map((each) => `- ${each.summary} (${each.outcome})`).join("\n");
+  const told = answer === "other" ? words.still_waiting : !from_page ? words.not_from_page : answer === "yes" ? words.approved : words.rejected;
   const parts = [
-    decided.length > 0 ? fill(answer === "yes" ? words.approved : answer === "no" ? words.rejected : words.still_waiting, { changes: lines }) : "",
+    decided.length > 0 ? fill(told, { changes: lines }) : "",
     question ? fill(answer === "yes" ? words.question_yes : answer === "no" ? words.question_no : words.question_waiting, { question }) : "",
   ];
   return parts.filter(Boolean).join("\n");

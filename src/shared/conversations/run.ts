@@ -28,6 +28,7 @@ import { assistant_host } from "../host.ts";
 import { answer_instructions, screened_instructions, sources_part } from "./instructions.ts";
 import { declarations } from "../declared/current.ts";
 import { add_message } from "./messages.ts";
+import { current_caller } from "../caller.ts";
 import { answer_of, awaiting_note, confirm_question, confirmed_list, read_awaiting, staged_proposals, write_awaiting } from "./awaiting.ts";
 import { list_proposals_of } from "../policy/proposals.ts";
 import { prepare_history, type History } from "./compaction.ts";
@@ -166,6 +167,8 @@ function conversation_for(database: SqlDatabase, context_id: string | null, conv
 // engine on it, told about the context the user has open; answers at once, while the reply streams to open pages.
 export async function start_run(database: SqlDatabase, context_id: string | null, text: string, asked?: string | null, options: RunOptions = {}): Promise<{ conversation_id: string; run_id: string }> {
   const host = assistant_host();
+  // Who sent the message, read before any await: only the user at CODEX's own page decides a proposal with a yes or no.
+  const sender = current_caller();
   const presence = options.presence ?? "conversation";
   if (!text.trim()) throw new Error("Write a message first.");
   context_id = context_or_global(context_id);
@@ -219,7 +222,7 @@ export async function start_run(database: SqlDatabase, context_id: string | null
   if (runs.has(conversation_id)) throw new Error("A reply is still being written here; stop it or wait for it first.");
   const question = add_message(database, { conversation_id, role: "user", text: text.trim(), sources: [] });
   // What the last reply left waiting is settled first, in code: a plain yes or no to its staged changes decides them.
-  const waited = keeps_task_list && presence === "conversation" ? await settle_awaiting(database, host, conversation_id, text) : "";
+  const waited = keeps_task_list && presence === "conversation" ? await settle_awaiting(database, host, conversation_id, text, sender === "page") : "";
   const open_list = keeps_task_list ? task_list_part(read_task_list(database, conversation_id)) : "";
   const volatile = isolated ? "" : [fill(prompts.conversation.today, { today }), waited, recalled.length > 0 ? recalled_part(recalled) : "", recalled_entries_part(remembered.recalled), mood?.value ?? "", open_list].filter(Boolean).join("\n\n");
   const notices = [
@@ -306,10 +309,11 @@ export async function start_run(database: SqlDatabase, context_id: string | null
   return { conversation_id, run_id: state.run_id };
 }
 
-// Reads the user's message against what the last reply left waiting, and clears it: a plain yes approves the changes it
-// staged in this conversation, and only those, through the Inbox's own approval, and a plain no rejects them; gives
-// what the run is told of it, or nothing when nothing waited.
-async function settle_awaiting(database: SqlDatabase, host: AssistantHost, conversation_id: string, text: string): Promise<string> {
+// Reads the user's message against what the last reply left waiting, and clears it: from the user at CODEX's own page, a
+// plain yes approves the changes it staged in this conversation, and only those, through the Inbox's own approval, and
+// a plain no rejects them; from a token or an MCP client they stay waiting, as resolve_proposal is the page's alone.
+// Gives what the run is told of it, or nothing when nothing waited.
+async function settle_awaiting(database: SqlDatabase, host: AssistantHost, conversation_id: string, text: string, from_page: boolean): Promise<string> {
   const awaiting = read_awaiting(database, conversation_id);
   if (!awaiting) return "";
   write_awaiting(database, conversation_id, null);
@@ -322,7 +326,7 @@ async function settle_awaiting(database: SqlDatabase, host: AssistantHost, conve
       decided.push({ summary: proposal.summary, outcome: words.gone });
       continue;
     }
-    if (answer === "other") {
+    if (answer === "other" || !from_page) {
       decided.push({ summary: proposal.summary, outcome: words.waiting });
       continue;
     }
@@ -333,7 +337,7 @@ async function settle_awaiting(database: SqlDatabase, host: AssistantHost, conve
       decided.push({ summary: proposal.summary, outcome: fill(words.failed, { why: error instanceof Error ? error.message : String(error) }) });
     }
   }
-  return awaiting_note(answer, awaiting.question, decided);
+  return awaiting_note(answer, awaiting.question, decided, from_page);
 }
 
 // Tools the summariser may use: proposing a blueprint, and changing the guidance given everywhere under the user's

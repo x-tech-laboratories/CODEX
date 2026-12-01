@@ -38,8 +38,8 @@ The **Inbox** page decides in place through the features' own page-only calls:
 | `dismiss_job_runs`                                           | a run or digest set aside          |
 
 - Ticked entries can be decided together after a confirmation.
-- A plain yes or no in the conversation that staged policy proposals decides those proposals through
-  `resolve_proposal` too, and no others ([Conversations and runs](conversations-and-runs.md#what-a-reply-leaves-waiting)).
+- A plain yes or no typed at CODEX's own page, in the conversation that staged policy proposals, decides those
+  proposals through `resolve_proposal` too, and no others; the same words from a token or an MCP client decide nothing ([Conversations and runs](conversations-and-runs.md#what-a-reply-leaves-waiting)).
 - An interest has no tick box and is never decided with others. Its **Accept…** opens the interests' own dialog
   (`open_topic_dialog`), showing the exact topic as an editable field, and calls `accept_interest` from there.
 

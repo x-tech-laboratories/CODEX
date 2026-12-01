@@ -9,6 +9,7 @@ import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
 import type { EngineRequest } from "../../../src/shared/engines/engine.ts";
 import { use_host } from "../../../src/shared/host.ts";
 import { start_fixture, type Fixture } from "../../fixtures/assistant_fixture.ts";
+import { bind_methods } from "../../fixtures/store.ts";
 
 afterEach(async () => {
   await wait_for_runs();
@@ -83,6 +84,40 @@ describe("what a reply leaves waiting", () => {
     ]);
     expect(fixture.calls.list_change_undos(conversation_id).map((each) => each.state)).toEqual(["possible", "possible"]);
     expect(read_awaiting(fixture.database, conversation_id)).toBeNull();
+  });
+
+  it("decides nothing on a yes or no from a token or an MCP client, which only the user at the page may", async () => {
+    const fixture = start_fixture();
+    const uni = fixture.calls.add_context("Uni");
+    proposing(fixture, [uni]);
+    const { conversation_id } = await fixture.calls.send_message(null, "Rename Uni");
+    await wait_for_runs();
+    const program = bind_methods(() => fixture.database, () => undefined, "program");
+
+    const seen: EngineRequest[] = [];
+    answering(fixture, seen);
+    await program.send_message(null, "yes", conversation_id);
+    await wait_for_runs();
+    expect(fixture.calls.list_proposals(conversation_id).map((each) => each.status)).toEqual(["waiting"]);
+    expect(fixture.calls.get_context(uni).name).toBe("Uni");
+    expect(seen[0]!.volatile).toContain("This message did not come from the user at CODEX's own page, so it decides nothing");
+
+    proposing(fixture, [uni]);
+    await fixture.calls.send_message(null, "Rename Uni again", conversation_id);
+    await wait_for_runs();
+    answering(fixture, seen);
+    await program.send_message(null, "no", conversation_id);
+    await wait_for_runs();
+    expect(fixture.calls.list_proposals(conversation_id).map((each) => each.status)).toEqual(["waiting", "waiting"]);
+
+    // The same yes from the page approves what the last reply staged.
+    proposing(fixture, [uni]);
+    await fixture.calls.send_message(null, "Rename Uni once more", conversation_id);
+    await wait_for_runs();
+    answering(fixture, seen);
+    await fixture.calls.send_message(null, "yes", conversation_id);
+    await wait_for_runs();
+    expect(fixture.calls.list_proposals(conversation_id).map((each) => each.status)).toEqual(["waiting", "waiting", "approved"]);
   });
 
   it("rejects them on a plain no, and on anything else tells the model what still waits", async () => {

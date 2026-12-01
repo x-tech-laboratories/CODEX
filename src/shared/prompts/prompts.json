@@ -80,6 +80,7 @@
     "approved": "The user said yes, so CODEX has already approved the changes your last reply left waiting, through the Inbox, as listed below. Do not propose them again; carry on with whatever is still left:\n{changes}",
     "rejected": "The user said no, so CODEX has rejected the changes your last reply left waiting; they are not made. Do not propose them again unless the user asks:\n{changes}",
     "still_waiting": "Your last reply left these changes waiting for the user's approval in the Inbox. The user's message does not plainly say yes or no to them, so answer what the user wrote; they still wait:\n{changes}",
+    "not_from_page": "This message did not come from the user at CODEX's own page, so it decides nothing: the changes your last reply left waiting still wait for the user to approve or reject them there. Do not say they were made:\n{changes}",
     "question_yes": "The user said yes to your question “{question}”: do it now, without asking again.",
     "question_no": "The user said no to your question “{question}”: do not do it.",
     "question_waiting": "Your last reply asked “{question}”; the user's message does not plainly answer it.",

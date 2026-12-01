@@ -230,7 +230,8 @@ a level under **Settings → Assistant → Action policy**: **Never**, **Ask me 
 **Why, and from what** the message that asked for it and what the assistant read first, quoting another app's text only
 when that app is marked **May be sent to a hosted engine**. Answering a plain yes, such as "yes" or "go ahead", right
 after a reply that proposed changes approves the changes that reply proposed, and only those, as **Approve** does; a
-plain no rejects them; anything else leaves them waiting, and the assistant is told so. A list of changes it asked you
+plain no rejects them; anything else leaves them waiting, and the assistant is told so. Only your own answer at CODEX's
+page counts: the same words sent by a program with a token or through MCP decide nothing. A list of changes it asked you
 to confirm becomes its task list, so the next reply carries on with what is left. Every change it made, by your approval or on its own, has
 **Undo** on its row in the conversation for as long as nothing has changed those contexts since; the undo goes through
 History and is noted in the conversation, and only you can do it, from CODEX's own page. A change History keeps nothing

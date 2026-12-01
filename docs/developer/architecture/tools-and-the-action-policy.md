@@ -71,6 +71,9 @@ to drop; approving one whose call is no longer offered says so.
 2. It adds an event to the conversation saying the user approved it and what came back.
 3. Rejecting adds an event saying so.
 4. The engine reads those events at the start of the user's next message.
+5. A plain yes or no the user types at the page, right after a reply that staged proposals, approves or rejects those
+   proposals the same way; typed by a token or an MCP client it decides nothing
+   ([Conversations and runs](conversations-and-runs.md#what-a-reply-leaves-waiting)).
 
 `resolve_proposal`, `set_action_level` and the privacy feature's `set_source_mark` answer only the page.
 `page_only_methods` in `page_api.ts` marks their specs `page_only` (X-App `api_spec`), so:
