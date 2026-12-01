@@ -13,7 +13,7 @@
 
 ## This repository
 
-CODEX gathers tasks, notes, files, emails and links from other apps into contexts, keeping only pointers to them, and is
+CODEX files tasks, notes, files, emails and links from other apps under the nodes of one tree, keeping only pointers to them, and is
 growing back into a personal assistant. It is a React page that runs in a browser against its own server and in
 Electron with its own daemon and database, its devices and server syncing as paired peers, all run by X-App's base
 app from `src/app.ts`. Its Thunderbird add-on lives in X-Mail.

@@ -52,7 +52,7 @@ describe("the levels", () => {
     expect(policy.map((entry) => entry.method)).toEqual(leveled_calls());
     expect(policy.filter((entry) => split_key(entry.method).type === "note").map((entry) => entry.method)).toContain("add_entry:note");
     expect(new Set(policy.map((entry) => entry.level))).toEqual(new Set(["proposal"]));
-    expect(policy.find((entry) => entry.method === "remove_context")).toMatchObject({ destructive: true, description: expect.stringContaining("Deletes a context") });
+    expect(policy.find((entry) => entry.method === "remove_context")).toMatchObject({ destructive: true, description: expect.stringContaining("Deletes a node") });
     expect(policy.some((entry) => entry.method.startsWith("get_") || entry.method.startsWith("list_"))).toBe(false);
 
     fixture.calls.set_action_level("rename_context", "auto");
@@ -101,6 +101,7 @@ const allowed_tools = [
   "add_item_to_contexts",
   "add_job",
   "add_manual_item",
+  "add_node_parent",
   "change_entry",
   "change_job",
   "follow_feed",
@@ -135,6 +136,7 @@ const allowed_tools = [
   "remove_entry_reference",
   "remove_item",
   "remove_job",
+  "remove_node_parent",
   "rename_context",
   "restore_entry",
   "retire_entry",
@@ -251,7 +253,7 @@ describe("a run's tools", () => {
 
     expect(await tools.call("set_setting", { key: "engine", value: "x" })).toEqual({ result: "There is no tool named set_setting.", is_error: true });
     expect(await tools.call("rename_context", { id: kitchen, colour: "red" })).toEqual({ result: "Tool error: unknown argument colour.", is_error: true });
-    expect(await tools.call("get_context", { id: "nowhere" })).toEqual({ result: "Tool error: There is no context nowhere.", is_error: true });
+    expect(await tools.call("get_context", { id: "nowhere" })).toEqual({ result: "Tool error: There is no node nowhere in the tree.", is_error: true });
     expect(decided).toEqual(["list_contexts:ran", "get_context:ran", "set_setting:refused", "rename_context:failed", "get_context:failed"]);
     expect(tools.definitions.find((tool) => tool.name === "rename_context")!.parameters).toMatchObject({ type: "object", required: ["id", "name"] });
   });
@@ -360,7 +362,7 @@ describe("a run's tools", () => {
     expect(proposed.result).toContain("Not done yet: this change waits for the user's approval.");
     expect((await fixture.calls.get_guidance(`context:${kitchen}`)).text).toBe("");
     expect(decided).toEqual(["remove_context:refused", "rename_context:ran:engine_auto", "set_context_notes:proposed"]);
-    expect(fixture.calls.list_proposals(null, "waiting")).toMatchObject([{ method: "set_context_notes", arguments: { id: kitchen, notes: "Tiles first." }, summary: 'Replace the guidance in the context “Cooking” with “Tiles first.”.', reason: "level" }]);
+    expect(fixture.calls.list_proposals(null, "waiting")).toMatchObject([{ method: "set_context_notes", arguments: { id: kitchen, notes: "Tiles first." }, summary: 'Replace the guidance in the note “Cooking” with “Tiles first.”.', reason: "level" }]);
   });
 
   it("propose every change once the run has read outside content, whatever the level", async () => {
@@ -394,7 +396,7 @@ describe("proposals", () => {
     await wait_for_runs();
     const conversation = fixture.calls.get_conversation(conversation_id);
     const [proposal] = conversation.proposals;
-    expect(proposal).toMatchObject({ conversation_id, method: "rename_context", status: "waiting", summary: "Rename the context “Kitchen” to “Cooking”." });
+    expect(proposal).toMatchObject({ conversation_id, method: "rename_context", status: "waiting", summary: "Rename the note “Kitchen” to “Cooking”." });
     expect(conversation.messages[1]!.tool_calls).toMatchObject([{ id: "t1", outcome: "proposed", proposal_id: proposal!.id }]);
     expect(fixture.calls.get_context(kitchen).name).toBe("Kitchen");
 
@@ -404,10 +406,10 @@ describe("proposals", () => {
     expect(approved.resolved_at).not.toBe("");
     expect(fixture.calls.get_context(kitchen).name).toBe("Cooking");
     const event = fixture.calls.get_conversation(conversation_id).messages.at(-1)!;
-    expect(event).toMatchObject({ role: "event", text: "Approved and done: Rename the context “Kitchen” to “Cooking”." });
+    expect(event).toMatchObject({ role: "event", text: "Approved and done: Rename the note “Kitchen” to “Cooking”." });
     expect(event.tool_calls).toMatchObject([{ name: "rename_context", outcome: "ran", applied_by: "user_approval", proposal_id: proposal!.id }]);
     // The change is in History like any other.
-    expect(fixture.calls.list_item_history("context", kitchen).length).toBeGreaterThan(1);
+    expect(fixture.calls.list_item_history("entry", kitchen).length).toBeGreaterThan(1);
     await expect(fixture.calls.resolve_proposal(proposal!.id, "reject")).rejects.toThrow("That proposal was already approved.");
   });
 
@@ -426,7 +428,7 @@ describe("proposals", () => {
     await fixture.calls.resolve_proposal(remove!.id, "approve");
     const failed = await fixture.calls.resolve_proposal(again!.id, "approve");
 
-    expect(failed).toMatchObject({ status: "failed", result: `There is no context ${kitchen}.` });
+    expect(failed).toMatchObject({ status: "failed", result: `There is no node ${kitchen} in the tree.` });
     const events = fixture.calls.get_conversation("general").messages.map((message) => [message.role, message.text.split(":")[0]]);
     expect(events).toEqual([
       ["event", "Rejected"],
@@ -462,28 +464,28 @@ describe("proposals", () => {
     const item = fixture.calls.add_item([kitchen], "links", { source_id: "https://example.org", kind: "link", title: "Tiles" });
     const said = (method: string, args: Record<string, unknown>) => summarize_call(fixture.database, method, args);
 
-    expect(said("add_context", { name: "Pantry", parent_id: kitchen })).toBe("Add a context named “Pantry” inside the context “Kitchen”.");
-    expect(said("add_context", { name: "Work" })).toBe("Add a context named “Work” at the top level.");
-    expect(said("set_context_archived", { id: kitchen, is_archived: true })).toBe("Archive the context “Kitchen”.");
-    expect(said("set_context_archived", { id: kitchen, is_archived: false })).toBe("Bring back the context “Kitchen”.");
-    expect(said("move_context", { id: kitchen, parent_id: null })).toBe("Move the context “Kitchen” at the top level.");
-    expect(said("remove_context", { id: "gone" })).toBe("Delete a context that does not exist (gone) and every context inside it; the items stay in their apps.");
-    expect(said("add_item", { context_ids: [kitchen, home], collector: "links", item: { title: "Grout" } })).toBe("Add “Grout” from links to the contexts “Kitchen”, “Home”.");
-    expect(said("add_manual_item", { context_ids: [kitchen], collector: "links", values: { url: "https://example.org/x" } })).toBe("Add “https://example.org/x” to the context “Kitchen”.");
-    expect(said("set_item_note", { context_id: kitchen, item_id: item, note: "floor" })).toBe("Set the note on “Tiles” in the context “Kitchen” to “floor”.");
-    expect(said("remove_item", { context_id: kitchen, item_id: "nope" })).toBe("Take the item nope out of the context “Kitchen”.");
-    expect(said("move_item", { context_id: kitchen, item_id: item, to_context_id: home })).toBe("Move “Tiles” from the context “Kitchen” to the context “Home”.");
-    expect(said("add_item_to_contexts", { item_id: item, context_ids: [home], note: "too" })).toBe("Add “Tiles” to the context “Home” with the note “too”.");
+    expect(said("add_context", { name: "Pantry", parent_id: kitchen })).toBe("Add a note named “Pantry” under the note “Kitchen”.");
+    expect(said("add_context", { name: "Work" })).toBe("Add a note named “Work” directly under Global.");
+    expect(said("set_context_archived", { id: kitchen, is_archived: true })).toBe("Archive the note “Kitchen”.");
+    expect(said("set_context_archived", { id: kitchen, is_archived: false })).toBe("Bring back the note “Kitchen”.");
+    expect(said("move_context", { id: kitchen, parent_id: null })).toBe("Move the note “Kitchen” directly under Global.");
+    expect(said("remove_context", { id: "gone" })).toBe("Delete a node that does not exist (gone) and every node whose home is beneath it; the items stay in their apps.");
+    expect(said("add_item", { context_ids: [kitchen, home], collector: "links", item: { title: "Grout" } })).toBe("File “Grout” from links under “Kitchen”, “Home”.");
+    expect(said("add_manual_item", { context_ids: [kitchen], collector: "links", values: { url: "https://example.org/x" } })).toBe("File “https://example.org/x” under the note “Kitchen”.");
+    expect(said("set_item_note", { context_id: kitchen, item_id: item, note: "floor" })).toBe("Set the note on “Tiles” in the note “Kitchen” to “floor”.");
+    expect(said("remove_item", { context_id: kitchen, item_id: "nope" })).toBe("Take the item nope out from under the note “Kitchen”.");
+    expect(said("move_item", { context_id: kitchen, item_id: item, to_context_id: home })).toBe("Move “Tiles” from the note “Kitchen” to the note “Home”.");
+    expect(said("add_item_to_contexts", { item_id: item, context_ids: [home], note: "too" })).toBe("File “Tiles” under the note “Home” with the note “too”.");
     fixture.database.prepare("INSERT INTO items (id, collector, source_id, kind, title, created_at) VALUES ('conversation:c1', 'conversation', 'c1', 'conversation', 'Plans', '')").run();
-    expect(said("add_item_to_contexts", { item_id: "conversation:c1", context_ids: [kitchen] })).toBe("Add the conversation “Plans” to the context “Kitchen”.");
-    expect(said("refresh_items", {})).toBe("Ask the apps what became of the items in every context.");
-    expect(said("follow_feed", { context_id: kitchen, collector: "x-tasks", feed_id: "tag:1", label: "Renovation" })).toBe("Make the context “Kitchen” follow “Renovation” in x-tasks.");
-    expect(said("unfollow_feed", { context_id: kitchen, collector: "x-tasks", feed_id: "tag:1" })).toBe("Stop the context “Kitchen” following tag:1 in x-tasks.");
-    expect(said("add_contexts_from_feeds", { collector: "x-tasks", feeds: [{ id: "a", label: "A" }] })).toBe("Make a context following each of “A” in x-tasks, at the top level.");
-    expect(said("add_contexts_from_feed_group", { collector: "x-tasks", group_id: "g" })).toBe("Make contexts from the group g in x-tasks, at the top level.");
-    expect(said("stop_feed_group_news", { id: kitchen })).toBe("Stop offering the context “Kitchen” the feeds added to the group it was made from.");
-    expect(said("set_context_notes", { id: 7, notes: "x".repeat(300) })).toMatch(/^Replace the guidance in a context with “x+…”\.$/);
-    expect(said("add_item", { context_ids: [], collector: "links" })).toBe("Add “” from links to no context.");
+    expect(said("add_item_to_contexts", { item_id: "conversation:c1", context_ids: [kitchen] })).toBe("File the conversation “Plans” under the note “Kitchen”.");
+    expect(said("refresh_items", {})).toBe("Ask the apps what became of the items in every node.");
+    expect(said("follow_feed", { context_id: kitchen, collector: "x-tasks", feed_id: "tag:1", label: "Renovation" })).toBe("Make the note “Kitchen” follow “Renovation” in x-tasks.");
+    expect(said("unfollow_feed", { context_id: kitchen, collector: "x-tasks", feed_id: "tag:1" })).toBe("Stop the note “Kitchen” following tag:1 in x-tasks.");
+    expect(said("add_contexts_from_feeds", { collector: "x-tasks", feeds: [{ id: "a", label: "A" }] })).toBe("Make a note following each of “A” in x-tasks, directly under Global.");
+    expect(said("add_contexts_from_feed_group", { collector: "x-tasks", group_id: "g" })).toBe("Make notes from the group g in x-tasks, directly under Global.");
+    expect(said("stop_feed_group_news", { id: kitchen })).toBe("Stop offering the note “Kitchen” the feeds added to the group it was made from.");
+    expect(said("set_context_notes", { id: 7, notes: "x".repeat(300) })).toMatch(/^Replace the guidance in a node with “x+…”\.$/);
+    expect(said("add_item", { context_ids: [], collector: "links" })).toBe("File “” from links under no node.");
     expect(said("made_up", { a: 1 })).toBe('made_up ({"a":1})');
   });
 });
@@ -514,7 +516,7 @@ describe("undoing applied changes", () => {
 
     expect(fixture.calls.get_context(kitchen).name).toBe("Kitchen");
     const messages = fixture.calls.get_conversation(conversation_id).messages;
-    expect(messages.at(-1)).toMatchObject({ role: "event", text: "Undone by you: Rename the context “Kitchen” to “Cooking”." });
+    expect(messages.at(-1)).toMatchObject({ role: "event", text: "Undone by you: Rename the note “Kitchen” to “Cooking”." });
     expect(messages[1]!.tool_calls[0]!.undo!.undone_at).toBeTruthy();
     expect(fixture.calls.list_change_undos(conversation_id)).toMatchObject([{ call_id: "t1", state: "undone" }]);
     expect(() => fixture.calls.undo_change(message_id, "t1")).toThrow("already undone");
@@ -563,7 +565,7 @@ describe("undoing applied changes", () => {
     const records: Pick<ToolCallRecord, "undo">[] = [];
     const context: ToolContext = { ...tools_of(fixture).context, on_decided: (_name, record) => void records.push(record) };
     await engine_tools(context).call("refresh_items", {});
-    expect(records).toMatchObject([{ undo: { summary: "Ask the apps what became of the items in every context.", steps: [] } }]);
+    expect(records).toMatchObject([{ undo: { summary: "Ask the apps what became of the items in every node.", steps: [] } }]);
     // The call kept on an answer, as a run keeps it, beside one kept before undoing was recorded.
     const call = { id: "r1", name: "refresh_items", arguments: {}, result: "", is_error: false, outcome: "ran" as const, applied_by: "engine_auto" as const, undo: records[0]!.undo! };
     const message = add_message(fixture.database, { conversation_id: "general", role: "assistant", text: "Refreshed.", tool_calls: [call, { ...call, id: "r0", undo: undefined }], sources: [] });
@@ -608,7 +610,7 @@ describe("a proposal's evidence", () => {
     // The user's own words may be quoted; Web links is not marked to leave this computer, so its read is named, not quoted.
     expect(proposal!.evidence.reads[0]!.excerpt).toContain("Kitchen");
     expect(proposal!.evidence.reads[1]!.excerpt).toBe("");
-    expect(proposal!.summary).toBe("Rename the context “Kitchen” to “Tiling”.");
+    expect(proposal!.summary).toBe("Rename the note “Kitchen” to “Tiling”.");
 
     fixture.calls.set_source_mark("codex.links", "send_to_hosted", true);
     fixture.set_script(async function* (request) {

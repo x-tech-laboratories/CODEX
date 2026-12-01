@@ -126,7 +126,7 @@ export async function index_state(database: SqlDatabase, index: SqlDatabase): Pr
   const embedded = found ? count("SELECT COUNT(*) AS total FROM vectors WHERE embedder = ? AND model = ?", found.id, found.embedder.model()) : 0;
   return {
     items: count("SELECT COUNT(*) AS total FROM docs WHERE kind = 'item'"),
-    contexts: count("SELECT COUNT(*) AS total FROM docs WHERE kind = 'context'"),
+    nodes: count("SELECT COUNT(*) AS total FROM docs WHERE kind = 'entry'"),
     messages: count("SELECT COUNT(*) AS total FROM docs WHERE kind = 'message'"),
     chunks,
     embedded,

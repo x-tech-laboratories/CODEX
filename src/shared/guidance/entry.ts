@@ -1,6 +1,7 @@
 // The guidance type: what the user wants the assistant to follow, registered with the entries. Its kind says whether it
 // is an instruction or a convention, and its target whether it is for general use, for linking or for one plugin;
-// which context it applies in is its part_of link, never an attribute, and with none it applies everywhere.
+// where it applies is its place in the tree, never an attribute: at its parent and everything beneath it, everywhere
+// when directly under Global.
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
@@ -23,6 +24,6 @@ export const guidance_attributes = z.strictObject({
 register_entry_type({
   name: guidance_type,
   description:
-    "How the user wants the assistant to work (kind instruction), or how things are named, formatted and organised, which the user follows too (kind convention); for general use, for linking information together (target linking) or with one source app or tool plugin (target plugin:<source>). It applies in the contexts it is linked part_of and those beneath them, and everywhere when linked to Global or to none. set_guidance writes the guidance of one place whole.",
+    "How the user wants the assistant to work (kind instruction), or how things are named, formatted and organised, which the user follows too (kind convention); for general use, for linking information together (target linking) or with one source app or tool plugin (target plugin:<source>). It applies at the node it sits under and everything beneath that node, and everywhere when directly under Global. set_guidance writes the guidance of one place whole.",
   attributes: guidance_attributes,
 });

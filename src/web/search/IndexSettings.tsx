@@ -25,7 +25,7 @@ function plural(count: number, one: string, many = `${one}s`): string {
 
 // What the index holds, in words.
 export function held_words(state: IndexState): string {
-  return `${plural(state.items, "item")}, ${plural(state.contexts, "context")} and ${plural(state.messages, "message")}.`;
+  return `${plural(state.items, "item")}, ${plural(state.nodes, "node")} and ${plural(state.messages, "message")}.`;
 }
 
 // How far embedding has come, in words.

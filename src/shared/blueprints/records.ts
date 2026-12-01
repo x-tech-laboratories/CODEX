@@ -8,8 +8,9 @@ import { and, asc, desc, eq, inArray, sql } from "@x-tech-laboratories/x-app/dri
 import { in_transaction, type SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { context_or_global, global_context_id } from "../contexts/model.ts";
-import { context_items, items } from "../contexts/schema.ts";
-import { contexts } from "../contexts/tree.ts";
+import { filed_items, items } from "../contexts/schema.ts";
+import { tree_nodes } from "../contexts/tree.ts";
+import { above } from "../entries/parents.ts";
 import { drizzle_of, new_id } from "../feature.ts";
 import { parse_sources } from "../privacy/sources.ts";
 import {
@@ -71,11 +72,11 @@ function holders_of(database: SqlDatabase, ids: string[]): Map<string, { id: str
   const holders = new Map<string, { id: string; name: string }[]>();
   if (ids.length === 0) return holders;
   const rows = drizzle_of(database)
-    .select({ item_id: context_items.item_id, id: contexts.id, name: contexts.name })
-    .from(context_items)
-    .innerJoin(contexts, eq(contexts.id, context_items.context_id))
-    .where(inArray(context_items.item_id, ids.map(blueprint_item_id)))
-    .orderBy(asc(contexts.name))
+    .select({ item_id: filed_items.item_id, id: tree_nodes.id, name: tree_nodes.name })
+    .from(filed_items)
+    .innerJoin(tree_nodes, eq(tree_nodes.id, filed_items.node_id))
+    .where(inArray(filed_items.item_id, ids.map(blueprint_item_id)))
+    .orderBy(asc(tree_nodes.name))
     .all();
   for (const row of rows) {
     const id = row.item_id.slice(blueprint_collector.length + 1);
@@ -149,21 +150,19 @@ export function blueprint_of(database: SqlDatabase, id: string): Blueprint {
 // The ids of the blueprints a context holds, Global's for null: those apply everywhere.
 export function blueprint_ids_in(database: SqlDatabase, context_id: string | null): string[] {
   const held = drizzle_of(database)
-    .select({ item_id: context_items.item_id })
-    .from(context_items)
-    .where(and(eq(context_items.context_id, context_or_global(context_id)), sql`${context_items.item_id} LIKE ${`${blueprint_collector}:%`}`))
+    .select({ item_id: filed_items.item_id })
+    .from(filed_items)
+    .where(and(eq(filed_items.node_id, context_or_global(context_id)), sql`${filed_items.item_id} LIKE ${`${blueprint_collector}:%`}`))
     .all();
   return held.map((row) => row.item_id.slice(blueprint_collector.length + 1));
 }
 
-// The context and every context above it, nearest first, Global last; one with no parent synced in sits under Global.
+// The node and every node above it through home rows and clones alike, nearest first, Global last; one whose home row
+// is not synced yet sits under Global.
 export function context_and_above(database: SqlDatabase, context_id: string): string[] {
-  const rows = drizzle_of(database).select({ id: contexts.id, parent_id: contexts.parent_id }).from(contexts).all();
-  const parent_of = new Map(rows.map((row) => [row.id, row.id === global_context_id ? null : (row.parent_id ?? global_context_id)]));
-  if (!parent_of.has(context_id)) throw new Error(`There is no context ${context_id}.`);
-  const path: string[] = [];
-  for (let at: string | null | undefined = context_id; at && !path.includes(at); at = parent_of.get(at)) path.push(at);
-  return path;
+  if (!drizzle_of(database).select({ id: tree_nodes.id }).from(tree_nodes).where(eq(tree_nodes.id, context_id)).get()) throw new Error(`There is no node ${context_id} in the tree.`);
+  const up = [...above(database, context_id)].filter((id) => id !== global_context_id);
+  return context_id === global_context_id ? [global_context_id] : [context_id, ...up, global_context_id];
 }
 
 // The blueprints that apply in a context: its own and those of the contexts above it, up to Global's, which apply
@@ -243,7 +242,7 @@ export function insert_blueprint(database: SqlDatabase, values: NewBlueprint, co
       .values({ id, ...values, engine: values.engine ?? "", model: values.model ?? "", sources: JSON.stringify([...new Set(values.sources ?? [])].sort()), conversation_id: values.conversation_id ?? "", created_at: at, updated_at: at })
       .run();
     refresh_blueprint_items(database, [id]);
-    drizzle_of(database).insert(context_items).values({ context_id: context_or_global(context_id), item_id: blueprint_item_id(id), note: "", added_at: at }).onConflictDoNothing().run();
+    drizzle_of(database).insert(filed_items).values({ node_id: context_or_global(context_id), item_id: blueprint_item_id(id), note: "", added_at: at }).onConflictDoNothing().run();
   });
   return id;
 }
@@ -260,8 +259,8 @@ export function place_blueprint_record(database: SqlDatabase, id: string, given_
   in_transaction(database, () => {
     const db = drizzle_of(database);
     const item_id = blueprint_item_id(id);
-    db.delete(context_items).where(and(eq(context_items.item_id, item_id), sql`${context_items.context_id} != ${context_id}`)).run();
-    db.insert(context_items).values({ context_id, item_id, note: "", added_at: now() }).onConflictDoNothing().run();
+    db.delete(filed_items).where(and(eq(filed_items.item_id, item_id), sql`${filed_items.node_id} != ${context_id}`)).run();
+    db.insert(filed_items).values({ node_id: context_id, item_id, note: "", added_at: now() }).onConflictDoNothing().run();
   });
 }
 
@@ -272,7 +271,7 @@ export function delete_blueprint_records(database: SqlDatabase, id: string): voi
     db.delete(blueprint_changes).where(eq(blueprint_changes.blueprint_id, id)).run();
     db.delete(blueprint_uses).where(eq(blueprint_uses.blueprint_id, id)).run();
     db.delete(blueprints).where(eq(blueprints.id, id)).run();
-    db.delete(context_items).where(eq(context_items.item_id, blueprint_item_id(id))).run();
+    db.delete(filed_items).where(eq(filed_items.item_id, blueprint_item_id(id))).run();
     refresh_blueprint_items(database, [id]);
   });
 }

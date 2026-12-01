@@ -1,7 +1,7 @@
 // Guidance: what the user wants the assistant to follow, kept as entries of type `guidance` and read here in one place.
-// Each place is a target (Global, one context, linking, or one source app or tool plugin) and a kind (instruction or
-// convention); its guidance is the bodies of the accepted guidance entries in use for that target, part_of that
-// context, or for every other target part_of Global or of none. set_guidance writes one place whole through the
+// Each place is a target (Global, one node of the tree, linking, or one source app or tool plugin) and a kind
+// (instruction or convention); its guidance is the bodies of the accepted guidance nodes in use for that target
+// directly under that node, or for every other target directly under Global. set_guidance writes one place whole through the
 // entries' own calls, so the user's edits are theirs and the assistant's are its own under the action policy at the
 // entries' levels for guidance. Blueprints stay blueprints; the Guidance page lists them as the workflows.
 
@@ -16,13 +16,14 @@ import { blueprints_feature } from "../blueprints/store.ts";
 import type { OpenedTool } from "../collectors/tool_plugins.ts";
 import { open_tool_plugins } from "../collectors/tool_plugins.ts";
 import { context_or_global, global_context_id } from "../contexts/model.ts";
-import { contexts } from "../contexts/tree.ts";
+import { tree_nodes } from "../contexts/tree.ts";
 import { contexts_feature } from "../contexts/store.ts";
 import { conversation_collector } from "../conversations/model.ts";
-import type { EntryMakerInput, EntryWriteCall } from "../entries/model.ts";
-import { as_entries, is_open } from "../entries/records.ts";
-import { entries, entry_links } from "../entries/schema.ts";
-import { add_entry, change_entry, link_entries, remove_entry } from "../entries/writing.ts";
+import { note_type, type EntryMakerInput, type EntryWriteCall } from "../entries/model.ts";
+import { above } from "../entries/parents.ts";
+import { as_entries } from "../entries/records.ts";
+import { entries, entry_parents } from "../entries/schema.ts";
+import { add_entry, change_entry, remove_entry } from "../entries/writing.ts";
 import { define_feature, drizzle_of } from "../feature.ts";
 import { finding_collector } from "../interests/model.ts";
 import { fill, prompts } from "../prompts/prompts.ts";
@@ -51,7 +52,7 @@ import {
 
 // ── Reading ──────────────────────────────────────────────────────────────────
 
-// A guidance entry in use with what it is and the contexts it is part_of.
+// A guidance node in use with what it is and the parents it sits under, its home and clones.
 interface GuidanceRow {
   id: string;
   body: string;
@@ -60,7 +61,7 @@ interface GuidanceRow {
   contexts: string[];
 }
 
-// Every accepted guidance entry in use, oldest first, with the contexts its accepted, open part_of links reach.
+// Every accepted guidance node in use, oldest first, with the parents it sits under.
 function guidance_rows(database: SqlDatabase): GuidanceRow[] {
   const db = drizzle_of(database);
   const found = as_entries(
@@ -72,14 +73,13 @@ function guidance_rows(database: SqlDatabase): GuidanceRow[] {
       .all(),
   );
   if (found.length === 0) return [];
-  const context_ids = new Set(db.select({ id: contexts.id }).from(contexts).all().map((row) => row.id));
   const parts = new Map<string, string[]>();
-  for (const link of db
+  for (const row of db
     .select()
-    .from(entry_links)
-    .where(and(eq(entry_links.type, "part_of"), eq(entry_links.status, "accepted"), inArray(entry_links.from_id, found.map((entry) => entry.id))))
+    .from(entry_parents)
+    .where(inArray(entry_parents.child_id, found.map((entry) => entry.id)))
     .all()) {
-    if (is_open(link) && context_ids.has(link.to_id)) parts.set(link.from_id, [...(parts.get(link.from_id) ?? []), link.to_id]);
+    parts.set(row.child_id, [...(parts.get(row.child_id) ?? []), row.parent_id]);
   }
   return found.map((entry) => ({
     id: entry.id,
@@ -90,12 +90,12 @@ function guidance_rows(database: SqlDatabase): GuidanceRow[] {
   }));
 }
 
-// Whether an entry is given everywhere: part_of Global, or of no context.
+// Whether a guidance node is given everywhere: directly under Global, or, as one not yet placed, under nothing.
 function is_everywhere(row: GuidanceRow): boolean {
   return row.contexts.length === 0 || row.contexts.includes(global_context_id);
 }
 
-// The entries of one place and kind: a context's are part_of it, every other target's part_of Global or of none.
+// The guidance nodes of one place and kind: a node's are directly under it, every other target's directly under Global.
 function place_rows(rows: GuidanceRow[], target: GuidanceTarget, kind: GuidanceEntryKind): GuidanceRow[] {
   const attribute = target_attribute(target);
   return rows.filter((row) => row.kind === kind && row.target === attribute && (target.kind === "context" ? row.contexts.includes(target.id) : is_everywhere(row)));
@@ -108,17 +108,19 @@ function joined(rows: GuidanceRow[]): string {
     .join("\n\n");
 }
 
-// The context and every context above it up to Global, nearest last.
+// The node and every node above it by home rows up to Global, nearest last.
 function contexts_up(database: SqlDatabase, context_id: string): string[] {
-  const parent_of = new Map(drizzle_of(database).select({ id: contexts.id, parent_id: contexts.parent_id }).from(contexts).all().map((row) => [row.id, row.parent_id]));
+  const parent_of = new Map(drizzle_of(database).select({ id: tree_nodes.id, parent_id: tree_nodes.parent_id }).from(tree_nodes).all().map((row) => [row.id, row.parent_id]));
   const path: string[] = [];
   for (let at: string | null | undefined = context_id; at && parent_of.has(at) && !path.includes(at); at = parent_of.get(at)) path.unshift(at);
   return path;
 }
 
-// The guidance entries that apply in a context: those part_of it or a context above it, Global's and those of none.
+// The guidance nodes that apply at a node: those directly under it or under any node above it, through home rows and
+// clones alike, Global's included.
 function applying_rows(database: SqlDatabase, context_id: string | null): GuidanceRow[] {
-  const up = new Set(contexts_up(database, context_or_global(context_id)));
+  const open = context_or_global(context_id);
+  const up = new Set([open, ...above(database, open)]);
   return guidance_rows(database).filter((row) => row.contexts.length === 0 || row.contexts.some((id) => up.has(id)));
 }
 
@@ -177,8 +179,8 @@ export function with_user_guidance(database: SqlDatabase, tools: OpenedTool[], c
   });
 }
 
-function context_name(database: SqlDatabase, id: string): string | undefined {
-  return drizzle_of(database).select({ name: contexts.name }).from(contexts).where(eq(contexts.id, id)).get()?.name;
+function context_name(database: SqlDatabase, id: string): { name: string; type: string } | undefined {
+  return drizzle_of(database).select({ name: tree_nodes.name, type: tree_nodes.type }).from(tree_nodes).where(eq(tree_nodes.id, id)).get();
 }
 
 // The place's name in words, as the page and a proposal show it.
@@ -186,9 +188,9 @@ function label_of(database: SqlDatabase, target: GuidanceTarget, kind: GuidanceE
   const what = kind === "convention" ? "Conventions" : "Guidance";
   if (target.kind === "global") return `${what} everywhere`;
   if (target.kind === "context") {
-    const name = context_name(database, target.id);
-    if (name === undefined) throw new Error(`There is no context ${target.id}; list_guidance lists them.`);
-    return `${what} in the context “${name}”`;
+    const node = context_name(database, target.id);
+    if (node === undefined) throw new Error(`There is no node ${target.id} in the tree; list_guidance lists the notes guidance is given at.`);
+    return `${what} in the ${node.type} “${node.name}”`;
   }
   if (target.kind === "linking") return kind === "convention" ? "Conventions for linking information together" : "How information is linked together and used";
   return `${what} for ${target.id}`;
@@ -206,12 +208,14 @@ function piece(database: SqlDatabase, target: GuidanceTarget, kind: GuidanceEntr
   return { target: target_text(target), kind: target.kind, guidance_kind: kind, label: extra.label ?? now.label, text: now.text, entry_ids: now.entry_ids, ...extra };
 }
 
-// The contexts in tree order, each under its parent, with how deep it sits; Global left out.
+// The notes of the tree, the places guidance is given at as contexts were, in tree order, each under its parent, with
+// how deep it sits; Global left out.
 function contexts_in_tree(database: SqlDatabase): { id: string; parent_id: string | null; name: string; depth: number; is_archived: boolean }[] {
   const rows = drizzle_of(database)
-    .select({ id: contexts.id, parent_id: contexts.parent_id, name: contexts.name, is_archived: contexts.is_archived })
-    .from(contexts)
-    .orderBy(asc(contexts.position), asc(contexts.name))
+    .select({ id: tree_nodes.id, parent_id: tree_nodes.parent_id, name: tree_nodes.name, is_archived: tree_nodes.is_archived })
+    .from(tree_nodes)
+    .where(eq(tree_nodes.type, note_type))
+    .orderBy(asc(tree_nodes.position), asc(tree_nodes.name))
     .all();
   const children = new Map<string, typeof rows>();
   for (const row of rows) {
@@ -330,7 +334,7 @@ function plan_of(database: SqlDatabase, target: GuidanceTarget, kind: GuidanceEn
 }
 
 // Writes the place whole through the entries' calls, as the caller in hand: its entries take the parts in order, new
-// ones are added part_of the place's context, and those left over are removed, which History keeps.
+// ones are added under the place's node, and those left over are removed, which History keeps.
 function write_place(database: SqlDatabase, target: GuidanceTarget, kind: GuidanceEntryKind, text: string, maker?: EntryMakerInput): void {
   const { held, parts } = plan_of(database, target, kind, text);
   const label = label_of(database, target, kind);
@@ -341,8 +345,7 @@ function write_place(database: SqlDatabase, target: GuidanceTarget, kind: Guidan
       if (row.body !== part) change_entry(database, row.id, { body: part }, maker);
       return;
     }
-    const id = add_entry(database, guidance_type, free_title(database, label, at + 1), part, { kind, target: target_attribute(target) }, null, maker);
-    link_entries(database, id, context, "part_of", "", "", null, maker);
+    add_entry(database, guidance_type, free_title(database, label, at + 1), part, { kind, target: target_attribute(target) }, null, context, maker);
   });
   for (const row of held.slice(parts.length)) remove_entry(database, row.id);
 }
@@ -350,7 +353,7 @@ function write_place(database: SqlDatabase, target: GuidanceTarget, kind: Guidan
 // The entries' changes writing a place would make, so the action policy gives the call the levels of those changes for
 // guidance; every change it could make when the place cannot be read.
 export function guidance_writes(database: SqlDatabase, method: string, args: Record<string, unknown>): EntryWriteCall[] {
-  const all: EntryWriteCall[] = ["add_entry", "link_entries", "change_entry", "remove_entry"];
+  const all: EntryWriteCall[] = ["add_entry", "change_entry", "remove_entry"];
   try {
     const target = method === "set_context_notes" ? checked_target(notes_target(String(args.id ?? ""))) : method === "set_plugin_guidance" ? checked_target(plugin_target(String(args.source ?? ""))) : checked_target(args.target);
     const kind = checked_guidance_kind(args.kind);
@@ -358,7 +361,7 @@ export function guidance_writes(database: SqlDatabase, method: string, args: Rec
     label_of(database, target, kind);
     const { held, parts } = plan_of(database, target, kind, said);
     const calls: EntryWriteCall[] = [];
-    if (parts.length > held.length) calls.push("add_entry", "link_entries");
+    if (parts.length > held.length) calls.push("add_entry");
     if (parts.some((part, at) => held[at] && held[at].body !== part)) calls.push("change_entry");
     if (held.length > parts.length) calls.push("remove_entry");
     return calls.length > 0 ? calls : ["change_entry"];

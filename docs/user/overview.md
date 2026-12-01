@@ -10,38 +10,43 @@ in the [README](../../README.md). If you build or host CODEX, see the
 
 ## What CODEX does
 
-CODEX brings together everything that belongs to one part of your life (your tasks, notes, files, emails, bookmarks
-and links) in one place called a **context**, such as a kitchen renovation or this year's taxes. It does not copy
-them: each item stays in the app that keeps it, and opens there. CODEX also has an **assistant** you can talk to about
-whatever context you have open, and it only changes what you allow.
+CODEX keeps one **tree** of the subjects of your life, ever more specific beneath broader ones, such as Career ›
+University degree › Semester 4 › JavaScript class › Test on Monday, and files under each the things that belong to it:
+your tasks, notes, files, emails, bookmarks and links. It does not copy them: each item stays in the app that keeps it,
+and opens there. CODEX also has an **assistant** you can talk to about whatever you have open, and it only changes what
+you allow.
 
 ## The parts
 
-![The parts of CODEX: conversations, Inbox, contexts, search and the knowledge graph, with you, a model and your apps](../diagrams/user-overview.png)
+![The parts of CODEX: conversations, Inbox, the tree, search and the knowledge graph, with you, a model and your apps](../diagrams/user-overview.png)
 
 ### Your knowledge
 
-- **Global and contexts.** Global is the top of the tree; every context sits under it, and contexts nest (Home holds
-  Kitchen and Garden). Each has Markdown notes and its items grouped by kind, each with a note on why it is there. An
-  item can be in several contexts.
-- **Views.** See a context as a **List**, as **Cards** you drag and resize, as **Grouped** cards per kind, or as a
-  **Graph**.
-- **Following.** A context can follow a group in another app, such as an X-Tasks tag, so new items join and finished
-  ones leave on their own.
-- **Search.** The first page searches everything kept: titles, your notes and, where it is cheap to read, the items'
+- **The tree.** The tree is in the sidebar, with Global at the top. Every note, guidance, entity and the rest is a node
+  of it, any type beneath any other; drag one to move it, or put one that belongs in two places under a second parent
+  too, where it shows as an italic "also here". An item can be filed under several nodes.
+- **A node's page.** Open a node and the page shows where it sits, its body (what it is for and where things are) in a
+  card of its own, what is beneath it unfolding to the items, the items filed here, each with a note on what it is
+  there, and its links.
+- **Views.** See a node's items as a **List**, as **Cards** you drag and resize, as **Grouped** cards per kind, or as
+  a **Graph**.
+- **Following.** A node can follow a group in another app, such as an X-Tasks tag, so new items join and finished ones
+  leave on their own.
+- **Search.** The **Search** page searches everything kept: titles, your notes and, where it is cheap to read, the items'
   own text. Add an embedding model under **Settings → Index** and it finds by meaning too.
-- **Knowledge graph.** What CODEX remembers, its contexts, notes and the people, organisations, topics and places
+- **Knowledge graph.** What CODEX remembers, its notes and the people, organisations, topics and places
   your items are about, drawn with the links between them. What the assistant adds asks you first unless you allow it;
   what other programs add is proposed and waits for you to accept or reject.
-- **Notes.** What a group of items is for and where each is found, written by you or the assistant, pointing at the
-  items rather than copying them. The **Notes** page lists them and flags one that points at something gone or repeats
+- **Notes.** A note is a subject of the tree: what the items filed under it are for and where each is found, written
+  by you or the assistant, pointing at the items rather than copying them. The **Notes** page lists them and flags one that points at something gone or repeats
   what an item says; the ones that match what you write to the assistant go with your message.
-- **History.** Every change to a context is kept, and any version can be restored, a deleted context included.
+- **History.** Every change to a node is kept, and any version can be restored, a deleted node included with what was
+  beneath it.
 
 ### Your assistant
 
-- **Conversations** sit in the **Assistant** pane on the right. Each belongs to a context and is kept like any other
-  item. The assistant can read and change your contexts and items, search your apps, and use the tools you give it.
+- **Conversations** sit in the **Assistant** pane on the right. Each is filed under a node and kept like any other
+  item. The assistant can read and change your tree and its items, search your apps, and use the tools you give it.
 - **Engines.** Choose what answers under **Settings → Assistant → Engine**: Anthropic, any OpenAI-compatible server
   (such as Ollama or llama.cpp on your own computer), or the experimental SmartHarness engine for small local models.
 - **Action policy.** Each kind of change has a level: **Never**, **Ask me first** (the default), **Allowed while I'm in

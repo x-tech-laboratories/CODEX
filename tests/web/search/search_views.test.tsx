@@ -15,7 +15,7 @@ import { open_index } from "../../../src/shared/search/index_tables.ts";
 import type { IndexState, SearchHit } from "../../../src/shared/search/model.ts";
 import type { ContextMethods } from "../../fixtures/store.ts";
 import { set_page_api } from "../../../src/web/api.ts";
-import { group_hits, HomeView } from "../../../src/web/contexts/HomeView.tsx";
+import { group_hits, SearchPage } from "../../../src/web/search/SearchPage.tsx";
 import { row_icon } from "../../../src/web/contexts/kinds.tsx";
 import { forget_page_plugins } from "../../../src/web/plugins/plugins.tsx";
 import { embedding_words, held_words, StateRows } from "../../../src/web/search/IndexSettings.tsx";
@@ -62,14 +62,14 @@ describe("the first page's search", () => {
     add_message(fixture.database, { conversation_id: "c1", role: "user", text: "Remind me about the grout." });
     add_message(fixture.database, { conversation_id: "c1", role: "assistant", text: "The grout is grey.", sources: [] });
     await index_now();
-    render(<HomeView />);
+    render(<SearchPage />);
 
     fireEvent.change(await screen.findByLabelText("Search everything kept"), { target: { value: "grout" } });
     const found = (await screen.findByText("Found")).closest("section")!;
     const link = await within(found).findByRole("link", { name: "Grout guide" });
     expect(link.getAttribute("href")).toBe("https://example.org/grout");
     // The kitchen's guidance is an entry, found by its words and placed in the kitchen.
-    expect(within(found).getByRole("link", { name: "Guidance in the context “Kitchen”" })).toBeTruthy();
+    expect(within(found).getByRole("link", { name: "Guidance in the note “Kitchen”" })).toBeTruthy();
     // Messages are gathered under their conversation, which opens in the pane on a context holding it.
     const in_conversation = within(found).getByRole("link", { name: "Floor plans" });
     expect(in_conversation.getAttribute("href")).toBe("#/conversation/c1");
@@ -100,7 +100,7 @@ describe("Settings → Index", () => {
     );
 
     const section = (await screen.findByRole("heading", { name: "Index" })).closest("section")!;
-    expect(await within(section).findByText("0 items, 2 contexts and 0 messages.")).toBeTruthy();
+    expect(await within(section).findByText("0 items, 2 nodes and 0 messages.")).toBeTruthy();
     expect(within(section).getByText("No embedder is chosen, so search finds words only.")).toBeTruthy();
     expect(within(section).getByText("OpenAI-compatible embeddings")).toBeTruthy();
     const choice = within(section).getByLabelText("Embedder") as HTMLSelectElement;
@@ -117,7 +117,7 @@ describe("Settings → Index", () => {
   it("says how far embedding has come in plain words", () => {
     const state: IndexState = {
       items: 1,
-      contexts: 2,
+      nodes: 2,
       messages: 3,
       chunks: 10,
       embedded: 4,
@@ -131,7 +131,7 @@ describe("Settings → Index", () => {
       last_error: "",
       last_error_detail: "",
     };
-    expect(held_words(state)).toBe("1 item, 2 contexts and 3 messages.");
+    expect(held_words(state)).toBe("1 item, 2 nodes and 3 messages.");
     expect(embedding_words(state)).toBe("4 of 7 pieces of text embedded; 3 waiting; 3 never sent, since the embedder is hosted and their sources are not marked for hosted engines.");
     expect(embedding_words({ ...state, embedder: null, embedder_problem: "The x embedder is not running." })).toBe("The x embedder is not running.");
 

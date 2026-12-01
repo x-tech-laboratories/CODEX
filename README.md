@@ -2,10 +2,12 @@
 
 <a href="https://liberapay.com/BeatLink/donate"><img alt="Donate using Liberapay" src="https://liberapay.com/assets/widgets/donate.svg"></a> <a href="https://ko-fi.com/I4V52ANK6N"><img alt="Support me on Ko-fi" src="https://ko-fi.com/img/githubbutton_sm.svg"></a>
 
-A personal knowledge base on its way to being a personal assistant as well. Today CODEX keeps contexts: a context is a
-project or an area of your life, such as a kitchen renovation or this year's taxes, and it gathers the tasks, notes,
-files, emails and links that belong to it, from the apps that keep them. CODEX never keeps the items themselves: each
-is a pointer with what was last seen of it, and it opens in its own app.
+A personal knowledge base on its way to being a personal assistant as well. CODEX keeps one tree of subjects, ever more
+specific beneath broader ones, such as Career › Qualifications › University degree › Semester 4 › JavaScript class ›
+Test on Monday, and files under each the tasks, notes, files, emails and links that belong to it, from the apps that
+keep them. CODEX never keeps the items themselves: each is a pointer with what was last seen of it, and it opens in its
+own app. The calls and some of the words below still say "context", the name a node of the tree had before: a context
+is a note that has nodes beneath it, and every call that takes one takes any node.
 
 **The assistant is coming back.** CODEX was an assistant on [SmartHarness](https://github.com/x-tech-laboratories/SmartHarness)
 until version 0.2.1; from 0.3.0 it is built on the code of X-Context, a separate application whose code became CODEX's
@@ -14,29 +16,36 @@ engines, the action policy, the Inbox, the background queue and the graph view a
 [docs/4-merge-with-x-context.md](docs/4-merge-with-x-context.md) sets out. What is left of the old assistant's code,
 such as its workbench and command line, sits in [`legacy/`](legacy/README.md), where nothing builds or tests it.
 
-- **Global** is the root of the tree: every other context sits under it, it is open whenever no other context is, and
-  it cannot be moved, archived or deleted, though it can be renamed. Its guidance is your standing guidance, given to the
-  assistant in every conversation wherever it was started (long guidance is cut short there, with a pointer to the
-  rest). Conversations started with nothing else open are Global's, items can be kept in it directly as a catch-all,
-  and in Global search and the assistant cover everything.
-- **Contexts** nest, so Global holds Home, and Home holds Kitchen and Garden. Each has its guidance in Markdown and its items grouped by kind, each
-  with a note on why it is there and the other contexts that hold it too; a task shows an empty circle while open and a
-  ticked one once done. **Move to…** and **Also add to…** on any
-  item's menu move it to another context or put it in more; the conversations with the assistant are items too.
+- **The tree** is in the sidebar, every node in it: notes, guidance, entities and, as they come, jobs and the rest,
+  each with a dot in its type's colour. Any node can have nodes of any type beneath it, so a job sits beneath the note
+  it watches. Drag a row onto or beside another to move it; a node that genuinely belongs in two places can be put under
+  a second parent with **Also put under…**, and shows there too as an italic "also here" row, while its breadcrumb
+  follows its home.
+- **Global** is the root of the tree: it is open whenever no other node is, and it cannot be moved, archived or deleted,
+  though it can be renamed. Guidance directly under it is your standing guidance, given to the assistant in every
+  conversation wherever it was started (long guidance is cut short there, with a pointer to the rest). Conversations
+  started with nothing else open are Global's, items can be filed under it directly as a catch-all, and in Global search
+  and the assistant cover everything.
+- **A node's page** is the same outline for every type: its breadcrumb and name; its body, what it is for and where
+  things are, in a card of its own you edit in place; what its type adds, such as a guidance node's kind; **Beneath**,
+  the narrower nodes unfolding down to their items; **Items filed here**, each with a few words on what it is to the
+  node, what the checks found (Missing, Not checked, Restates) and the other nodes it is filed under; and its
+  **Links**. A task shows an empty circle while open and a ticked one once done. **Move to…** and **Also file under…** on
+  any item's menu move it to another node or file it under more; the conversations with the assistant are items too.
 - **Collectors** are plugins that bring items from other apps. Each searches its app, or takes items typed in by hand,
   or is sent items from elsewhere, and says what became of them: a refresh keeps new titles and states, and marks
   missing an item its app no longer has.
-- **Cards:** a context's items show as a list grouped by kind, as a **Graph** (see below), or switched to **Cards**, as cards in a grid you drag
+- **Cards:** a node's items show as a list grouped by kind, as a **Graph** (see below), or switched to **Cards**, as cards in a grid you drag
   by their handle and resize from their corner (or move with the arrow keys, and resize with Shift and the arrows).
   **Grouped** puts a card per kind instead, such as one holding every task and one every link, each listing its items.
-  Where each card sits is kept with the context, for each view, and syncs, but leaves no version in History.
-- **The first page** searches everything kept, and shows each context directly under Global with what is inside it.
+  Where each card sits is kept with the node, for each view, and syncs, but leaves no version in History.
+- **Search** in the sidebar searches everything kept.
 
 ## Search
 
-The search on the first page, and the assistant's `search_index` tool, look through a search index CODEX keeps beside
-its data: every item in a context with your notes on it and, where its app can give it cheaply, its text (plain text
-and Markdown files up to 256 KB, an X-Tasks task's notes, a Trilium text or code note), every context's name, what CODEX remembers (its entries, your guidance among them),
+The **Search** page, and the assistant's `search_index` tool, look through a search index CODEX keeps beside
+its data: every item filed under a node with your notes on it and, where its app can give it cheaply, its text (plain text
+and Markdown files up to 256 KB, an X-Tasks task's notes, a Trilium text or code note), every node of the tree (its notes, entities and guidance among them),
 and the conversations. It finds by words at once. To find by meaning too, run an embedding model, such as Ollama's
 (`ollama pull nomic-embed-text`), and under **Settings → Index** pick **OpenAI-compatible embeddings** as the
 embedder; its row holds the endpoint (`http://localhost:11434/v1` unless changed), the model, its dimensions (768 for
@@ -59,11 +68,12 @@ server's), never synced and never in backups. It is safe to delete, and **Rebuil
 
 ## The knowledge graph
 
-What CODEX remembers between conversations is kept as entries: its contexts, notes, and the people, organisations,
-topics, places and other things your items are about (entities, each with its kind and other names), joined by typed
-links (about, related to, part of, depends on, or same as for two entities that are one). The graph draws those
+What CODEX remembers between conversations is kept as entries, each a node of the tree: notes, guidance, and the
+people, organisations, topics, places and other things your items are about (entities, each with its kind and other
+names), also joined by typed links (about, related to, depends on, or same as for two entities that are one). Where a
+node sits in the tree matters more than its links. The graph draws those
 entries and their links; the tasks, notes, files and emails themselves are never drawn, and CODEX never links one item
-to another. An entry instead references the items it is about, and opens each in its own app. Each link says who made
+to another. An entry instead has the items it is about filed under it, and opens each in its own app. Each link says who made
 it, where it came from, and when it was true; a link that stops being true is closed rather than deleted.
 
 - **By the assistant:** it adds entities and links with the same calls as any entry, under the Action policy for each
@@ -75,10 +85,10 @@ it, where it came from, and when it was true; a link that stops being true is cl
 - **By other programs:** an entry or link added through a token or MCP is proposed, made by a program, and waits for
   you; what you add at CODEX's own page is yours and accepted at once.
 
-**Seeing it:** **Graph** beside List, Cards and Grouped on a context's page draws the context, the contexts inside it,
-the entries that are part of them and those linked to them, with proposed links dashed; **Show everything** widens it
-to every entry, which the **Graph** page in the sidebar also draws, with a box to find an entry by name. Contexts are
-squares, entities hexagons and every other entry a circle. Choosing an entry shows its type, title and text beside the
+**Seeing it:** **Graph** beside List, Cards and Grouped on a node's page draws the node, every node beneath it and
+those linked to them, with proposed links dashed; **Show everything** widens it
+to every entry, which the **Graph** page in the sidebar also draws, with a box to find an entry by name. Entities are
+hexagons and every other entry a circle. Choosing an entry shows its type, title and text beside the
 drawing, its links with who made each, and the items it references, each opening in its app: link it to another entry
 found by search, close or remove a link, accept or reject a proposal, or rename, remove or join an entity (and undo a
 join). **Proposals** under the drawing lists what waits, with where each came from, to accept or reject one by one or a
@@ -582,8 +592,8 @@ an admin's to manage, but restoring one, deleting one or changing the schedule i
 with a password: every token is refused them, an admin's and a device's included, and MCP offers no backup call, since
 a restored backup could rewrite the settings only you may change. Listing backups and taking one stay open to an
 admin's token. Every change to a
-context, its name and the items it holds, is kept under **History**, where any version can be restored and a
-deleted context brought back with its links to what still exists; a refresh is left out, since it changes only what
+node, its name, its place in the tree and the items filed under it, is kept under **History**, where any version can be
+restored and a deleted node brought back, with what was beneath it and its links to what still exists; a refresh is left out, since it changes only what
 the apps said.
 
 **Updating to Global** (2026-11-27): the first time an updated copy opens its data, it makes Global, puts every
@@ -593,6 +603,13 @@ id is always `global`, sync merges them into one. A copy not yet updated keeps w
 top-level context holding everything, and a context it makes at the top level, or a conversation it starts with none
 open, lands in Global on the updated copies. Do not delete Global from a copy not yet updated, since that copy would
 delete everything inside it too (History can bring it back); update every device instead.
+
+**Updating to the tree of nodes** (2026-11-30): the first time an updated copy opens its data, every context becomes a
+note with the same id in the same place, the items it kept and the items entries referenced become items filed under
+them, and an entry's `part_of` links become its places in the tree. Every device does the same on its own. A copy not
+yet updated keeps its own tree as it was, and the items it files do not reach the updated copies, nor theirs it, while
+a context it makes or moves is taken in by them as a note in that place; update every device
+([The tree and its items](docs/developer/architecture/contexts-and-items.md#a-device-not-yet-updated)).
 
 ## Coming from X-Context
 

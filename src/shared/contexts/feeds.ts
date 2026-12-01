@@ -1,4 +1,4 @@
-// What the collectors say: searching and reading their apps, the feeds a context follows, and the refresh that asks
+// What the collectors say: searching and reading their apps, the feeds a node follows, and the refresh that asks
 // each collector what became of its items.
 
 // ── Imports ──────────────────────────────────────────────────────────────────
@@ -10,7 +10,7 @@ import { feed_key, item_id_of, type CollectorSummary, type Feed, type FoundItem,
 import { open_plugin_host } from "../collectors/host.ts";
 import { drizzle_of } from "../feature.ts";
 import { scope_of, type RefreshReport } from "./model.ts";
-import { context_feeds, context_items, items } from "./schema.ts";
+import { context_feeds, filed_items, items } from "./schema.ts";
 import { add_context, context_row, feeds_of, holders_of, keep_item, now, seed_of, set_seed, subtree_of } from "./records.ts";
 
 // ── Collectors ───────────────────────────────────────────────────────────────
@@ -104,17 +104,17 @@ async function sync_feeds(database: SqlDatabase, context_id: string, collectors:
   }
   in_transaction(database, () => {
     const db = drizzle_of(database);
-    const held = new Map(db.select().from(context_items).where(eq(context_items.context_id, context_id)).all().map((row) => [row.item_id, row]));
+    const held = new Map(db.select().from(filed_items).where(eq(filed_items.node_id, context_id)).all().map((row) => [row.item_id, row]));
     for (const [id, { collector, item, via }] of wanted) {
       keep_item(database, collector, item);
       if (held.has(id)) continue;
-      db.insert(context_items).values({ context_id, item_id: id, note: "", added_at: now(), via }).run();
+      db.insert(filed_items).values({ node_id: context_id, item_id: id, note: "", added_at: now(), via }).run();
       report.joined++;
     }
     // A feed that could not answer keeps what it brought until it can.
     for (const row of held.values()) {
       if (!row.via || !answered.has(row.via) || wanted.has(row.item_id)) continue;
-      db.delete(context_items).where(and(eq(context_items.context_id, context_id), eq(context_items.item_id, row.item_id))).run();
+      db.delete(filed_items).where(and(eq(filed_items.node_id, context_id), eq(filed_items.item_id, row.item_id))).run();
       report.left++;
     }
   });
@@ -144,7 +144,7 @@ export function unfollow_feed(database: SqlDatabase, context_id: string, collect
   in_transaction(database, () => {
     const db = drizzle_of(database);
     db.delete(context_feeds).where(and(eq(context_feeds.context_id, context_id), eq(context_feeds.collector, collector), eq(context_feeds.feed_id, feed_id))).run();
-    db.delete(context_items).where(and(eq(context_items.context_id, context_id), eq(context_items.via, feed_key(collector, feed_id)))).run();
+    db.delete(filed_items).where(and(eq(filed_items.node_id, context_id), eq(filed_items.via, feed_key(collector, feed_id)))).run();
   });
 }
 
@@ -210,7 +210,7 @@ export async function refresh_items(database: SqlDatabase, given_context: string
   const rows =
     context_id === null
       ? db.select().from(items).all()
-      : db.select({ item: items }).from(items).innerJoin(context_items, eq(context_items.item_id, items.id)).where(eq(context_items.context_id, context_id)).all().map((row) => row.item);
+      : db.select({ item: items }).from(items).innerJoin(filed_items, eq(filed_items.item_id, items.id)).where(eq(filed_items.node_id, context_id)).all().map((row) => row.item);
   for (const { id, value } of collectors) {
     const resolve = value.resolve;
     const own = rows.filter((row) => row.collector === id);

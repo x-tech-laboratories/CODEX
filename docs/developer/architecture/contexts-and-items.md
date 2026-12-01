@@ -1,180 +1,199 @@
-# Contexts and items
+# The tree and its items
 
 [How CODEX is put together](../architecture.md)
 
-A context is an entry of type `context` in [long term memory](long-term-memory.md): a node in a tree of projects and
-areas, rooted at Global. An item is a pointer to one thing in another app, holding only what that app last said about
-it. Contexts hold items, each with a note; other entries belong to a context by a `part_of` link.
+Everything CODEX keeps is a node of one tree: every entry of [long term memory](long-term-memory.md), whatever its
+type, with Global at the root and ever more specific subjects beneath broader ones. An item is a pointer to one thing in
+another app, holding only what that app last said about it, filed under the nodes it belongs to. This page is the tree's
+rules, the filing of items and the page that shows them; [Entries](entries.md) is the store of the nodes themselves.
 
-**Code:** `src/shared/contexts/` (`schema.ts`, `tree.ts`, `model.ts`, `records.ts`, `transfer.ts`, migrations),
-`src/shared/history/store.ts` (the `context` kind), `src/shared/policy/undo.ts`, `tests/shared/contexts/`,
-`tests/shared/history/global_context.test.ts`. Built on [entries](entries.md) 2026-11-30.
+**Code:** `src/shared/contexts/` (`schema.ts`, `tree.ts`, `model.ts`, `records.ts`, `feeds.ts`, `transfer.ts`,
+migrations), `src/shared/entries/parents.ts`, `src/web/contexts/` (`NodeTree.tsx`, `NodePage.tsx`, `node_types.tsx`),
+`tests/shared/contexts/`, `tests/shared/history/global_context.test.ts`. Built 2026-11-30; contexts became notes of the
+tree the same day.
 
-## A context is an entry
+![Long term memory](../../diagrams/architecture/long-term-memory-1.png)
 
-The contexts feature registers the entry type `context` (`register_entry_type` in `records.ts`) and keeps the tree's
-rules. Each context is one row of `entries`:
+## The tree
 
-| Part of the context | Where it is kept                                                                 |
-| ------------------- | -------------------------------------------------------------------------------- |
-| Its id              | The entry's id; Global's is the fixed id `global`                                |
-| Its name            | The entry's title                                                                |
-| Its purpose         | The entry's body, empty until the purpose is asked for                           |
-| Its parent          | The attribute `parent_id`; Global has none                                       |
-| Its place among its siblings | The attribute `position`                                                |
-| Archived            | The attribute `archived`                                                         |
-| How the assistant works in it | [Guidance](guidance.md) entries part_of it, not an attribute; notes kept in the attribute `notes` before are left unused |
-| How its page shows its items | The attributes `view` and `card_places`                                 |
-| The group its children were made from | The attribute `seeded_from`, such as an X-Tasks filter group   |
+Every entry is a node. Its place is its rows in `entry_parents`:
 
-- **The tree is these attributes, not links.** A context's parent is a value on it, so moving one is one write, and
-  sync merges it like any other attribute.
-- **Attributes are one map column** (`entries.attributes`), each key merged on its own by sync, so two devices changing
-  different attributes of one context, or its name on one and its archived flag on the other, both keep their change.
-- **Every attribute may be missing**, as a key not yet synced is, and reads as its default: a context with no parent
-  reads as under Global.
-- **Entries belong to a context** by an accepted, open `part_of` link to its entry, and may belong to several.
-  `list_entries` takes `context_id`, and `include_beneath` for the contexts under it too.
+| Part of a node        | Where it is kept                                                                                          |
+| --------------------- | --------------------------------------------------------------------------------------------------------- |
+| Its id, type and name | The entry's id, type and title; Global is the fixed note `global`                                         |
+| What it is for        | The entry's body                                                                                           |
+| Its home parent       | Its one row with `is_home` 1; its breadcrumb follows it; Global has none                                   |
+| Its place among its siblings | That row's `position`                                                                              |
+| A second parent       | A row with `is_home` 0, a clone: one node shown in both places                                              |
+| Archived              | The attribute `archived`; a retired node reads as archived too                                             |
+| How its page shows its items | The attributes `view` and `card_places`                                                             |
+| The group its children were made from | The attribute `seeded_from`, such as an X-Tasks filter group                               |
+
+- **A type says what a node can do, never where it may sit.** Any type may have nodes of any type beneath it: a job
+  beneath the note it watches, a note beneath a guidance node.
+- **One home, any clones, no cycle.** A node sits under a second parent only where it genuinely belongs in both; what is
+  beneath it shows in both places, and recall and guidance reach it from either.
+- **The node is the only grouping.** What contexts were, projects and areas of life, are notes that have children.
+- **A row is keyed by the child and the parent**, so a move is a write of rows, and two devices filing the same node
+  under the same parent make one row.
 
 ### Reading the tree
 
-`tree.ts` gives the view `context_tree`, one row per context entry, reading its attributes from `entries.attributes`
-with `json_extract`, in the columns the tree is read in: `id`,
-`parent_id`, `name`, `position`, `is_archived` and `created_at`; its SQL still gives the unused `notes`, which `tree.ts` leaves out. Global's `parent_id` is null, and any other
-context with none reads as under Global. Search's tree, scopes, jobs, blueprints, guidance, the graph, conversations
-and the item calls read contexts through it. Nothing writes to it.
+`tree.ts` gives the view `node_tree`, one row per entry not rejected, in the columns the tree is read in: `id`, its home
+`parent_id`, `name`, `position`, `is_archived`, `type`, `status` and `created_at`. Global's `parent_id` is null, and any
+node whose home row is missing, as one not yet synced, reads as under Global. Search, scopes, jobs, blueprints,
+guidance, the graph, conversations and the item calls read the tree through it, and what is beneath a node, through
+clones too, through `with_beneath` in `parents.ts`. Nothing writes to the view.
 
 ### Writing the tree
 
-Only the context calls write a context, each keeping its name, arguments, result, policy level and summary:
-`add_context`, `rename_context`, `set_context_archived`, `move_context`, `remove_context`,
-`set_context_view`, `set_card_places`, the feed calls and `import_contexts`.
+The calls keep the names they had when the nodes were contexts, so tokens, MCP clients and engines made before keep
+working, each with its policy level and summary:
 
-- A context is accepted whoever makes it, made by `user` at the page, or by the `engine` or `program` that called.
-- Names need not be unique: two contexts of the same name may sit in different places.
-- `remove_context` removes the context and every one inside it, with their memberships, feeds, attributes and links,
-  and the guidance entries part_of them and of no other context.
-- A context's guidance is written with `set_context_notes` or `set_guidance` from the guidance feature
-  ([Guidance](guidance.md)); `get_context` no longer gives notes.
+| Call                                             | What it does                                                                                              |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
+| `list_contexts(include_archived?)`               | Every node with its home parent, place, type, clones' parents (`also_under`) and how many items are filed under it |
+| `get_context(id)`                                | One node whole: its body, its parents, the items filed under it with what the checks found, its feeds and view |
+| `add_context(name, parent_id?)`                  | Adds a note under the node given, or directly under Global; titles need not be unique                    |
+| `rename_context`, `set_context_archived`         | Renames a node, Global included; archives one, never Global                                               |
+| `move_context(id, parent_id, position?)`         | Moves a node's home, what is beneath it with it; a node it was cloned under becomes its home              |
+| `add_node_parent(id, parent_id)`                 | Puts a node under a second parent, as a clone                                                             |
+| `remove_node_parent(id, parent_id)`              | Takes a clone away; a home is changed by moving                                                           |
+| `remove_context(id)`                             | Removes a node and those whose home is beneath it, but for one also under a parent outside, which stays there |
+| `set_context_view`, `set_card_places`, the feed calls, `import_contexts`, `export_contexts` | As before, on any node                           |
 
-**The generic entry calls refuse a `context` entry.** `add_entry`, `change_entry`, `retire_entry`, `restore_entry`,
-`remove_entry`, `add_entry_reference` and `remove_entry_reference` say to use the context calls instead
-(`own_calls` on the type, `guard_own_calls` in `entries/types.ts`), so one root, no cycle and the order among siblings
-cannot be bypassed. `link_entries` and `unlink_entries` take a context like any entry. The action policy lists no level
-for a refused call and type, such as `add_entry:context`.
+- Nothing goes under itself or anything beneath it, through homes or clones; such a move or clone is refused in plain
+  words.
+- `add_entry` puts any entry under the `parent_id` it is given, and the generic entry calls change, retire and remove
+  nodes of every type ([Entries](entries.md)).
+- A node is accepted whoever makes it with these calls, made by `user` at the page, or by the `engine` or `program` that
+  called.
 
-## The tables
+## Items and what is filed where
 
-| Table             | Holds                                                                                                                                 |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `entries`         | The contexts, as above                                                                                                            |
-| `items`         | One row per thing in another app, keeping only what the collector last said: title, snippet, where it opens, a state and a few facts. |
-| `context_items` | Which contexts hold which items, with a note each, by the context's entry id.                                                        |
-| `context_feeds` | The groups in another app a context follows, such as an X-Tasks tag, by the context's entry id.                                      |
+| Table           | Holds                                                                                                                                                                  |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `items`         | One row per thing in another app, keeping only what the collector last said: title, snippet, where it opens, a state and a few facts.                                  |
+| `filed_items`   | An item filed under a node: the node's id, the item's id, a few words on what it is to the node, its place, the feed that brought it, `found`, `checked_at` and `restates` |
+| `context_feeds` | The groups in another app a node follows, such as an X-Tasks tag, by the node's id.                                                                                     |
 
 An item's id is the collector's id plus the source's own id, such as `x-tasks:<task id>` or `email:<Message-ID>`. Two
 devices adding the same item therefore make the same row, and sync merges them.
 
-The migration `context_entries` drops the foreign keys from `context_items` and `context_feeds` to the old `contexts`
-table and makes the view; the step `context_tree_attributes` remakes the view to read the attributes column. The old `contexts`, `context_views` and `context_seeds` tables stay in the database, unsynced
-and unused by the code. The source holds no code that carries their rows over: the owner copies them once with a
-script kept outside the repository, through `import_contexts`. A new store starts with Global alone.
+- **One relation.** What a context kept and what an entry referenced are both a row of `filed_items`. Filing an item
+  by hand (`add_item`, `add_item_to_contexts`, `add_entry_reference`) or through a feed writes the same row.
+- **The item need not be kept.** An item filed by its id alone, with no row in `items`, shows by its id and stays not
+  checked; refresh covers the items CODEX keeps a pointer to.
+- **What the checks found** is kept on the filed row: `found` (missing when 0), `checked_at`, and `restates`, what of the
+  item the node's body repeats ([Self-maintenance](self-maintenance.md#the-built-in-jobs)).
+- Taking an item out from under a node leaves its row in `items`, so History can put a removed node back with its
+  items.
 
-## Conversations are items
+### Conversations are items
 
 A conversation with the assistant is an item of kind `conversation`, kept by CODEX itself rather than another app (see
-[Conversations and runs](conversations-and-runs.md)).
-
-| Call                     | What it does                                                                           |
-| ------------------------ | -------------------------------------------------------------------------------------- |
-| `add_item_to_contexts` | Puts any kept item in more contexts                                                    |
-| `move_item`            | Moves an item between contexts, with its note                                          |
-| `remove_item`          | Takes an item out of a context; refuses to take a conversation out of its last context |
-| `delete_conversation`  | Deletes a conversation, in place of removing it from its last context                  |
-
-Taking an item out of a context leaves its row, so History can put a deleted context back with its items.
+[Conversations and runs](conversations-and-runs.md)). `move_item` moves it between nodes, `remove_item` refuses to take
+it out from under its last node, and `delete_conversation` deletes it instead.
 
 ## Global
 
-Global is the root of the tree and the catch-all. It is open whenever nothing else is, and where it stands for
-everything, search and the graph cover everything.
-
-### What it is
-
-- The fixed entry `global` of type `context` (`global_context_id` in `model.ts`), made with `ensure_fixed_entry`.
-- Named "Global" until the user renames it.
-- Every other context sits under it.
-- The page's pane and tree fall back to it when nothing else is open.
-
-### How calls treat it
+Global is the root of the tree and the catch-all: the fixed note `global` (`global_context_id` in `model.ts`), named
+"Global" until the user renames it. It is open whenever nothing else is, and where it stands for everything, search and
+the graph cover everything.
 
 | Call                                                           | With Global                                                                                                                      |
 | -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `move_context`, `remove_context`, `set_context_archived` | Refuse it with a plain message                                                                                                   |
-| `remove_entry` and the other generic entry calls             | Refuse it, as a fixed entry and as a context                                                                                     |
-| `rename_context`, `set_context_notes`                      | Take it like any context; guidance for Global applies everywhere                                                                                                        |
-| `add_context`, `move_context` with a null parent           | Put the context directly under Global                                                                                            |
+| `move_context`, `remove_context`, `set_context_archived`, `add_node_parent` | Refuse it with a plain message                                                                                      |
+| `remove_entry` and the other generic entry calls             | Refuse to remove it, as a fixed entry; `list_entries` never lists it                                                             |
+| `rename_context`, `set_context_notes`                      | Take it like any node; guidance directly under Global applies everywhere                                                         |
+| `add_context`, `add_entry`, `move_context` with a null parent | Put the node directly under Global                                                                                           |
 | Any call that took `context_id: null` for "no context"       | Still takes null, which means Global (`context_or_global`), so tokens, MCP clients and engines made before it keep working     |
 
-### Global as the catch-all
+- Conversations and blueprints made with no node are Global's.
+- Where Global stands for everything, `scope_of` turns it into null. Search, the graph and `refresh_items` then cover
+  everything kept.
+- A blueprint and guidance directly under Global apply everywhere.
 
-- Conversations and blueprints made with no context are Global's.
-- Any item can be added to it.
-- Where Global stands for everything, `scope_of` turns it into null. Search, the graph and its proposals, and
-  `refresh_items` then cover everything kept.
-- Inside any other context, the scope stays that context and those under it.
-- A blueprint in Global applies everywhere.
-- Guidance part_of Global goes into the instructions of every conversation, wherever it was started (see
-  [Conversations and runs](conversations-and-runs.md)).
+### `ensure_tree`
 
-### `ensure_global`
+`ensure_tree` (`records.ts`) runs on every open and every write, and writes only what is out of place:
 
-`ensure_global` (`records.ts`) runs on every open and every write, and writes only what is out of place:
+1. It makes Global with `ensure_fixed_entry` when it is missing, and keeps it accepted, in use, fixed and unarchived.
+2. It takes in what a device not yet updated syncs: an entry of the old type `context` becomes a note, and a `parent_id`
+   and `position` in an entry's attributes become its home row and leave the attributes.
+3. It keeps Global under nothing, and takes away a row under a node that is gone or under itself.
+4. It gives a node with no home its first clone's parent, or Global; of a node with two homes, as two devices' moves
+   leave, it keeps the newest.
+5. It puts every node of a cycle of homes under Global, and takes away a clone that would close a cycle.
+6. It files under Global every conversation and blueprint filed under no node that is not deleted.
 
-1. It makes Global with `ensure_fixed_entry` when it is missing, and keeps it accepted, in use and fixed.
-2. It keeps Global with no parent and unarchived.
-3. It puts under Global every other context with no parent, a parent that is no context, or caught in a cycle.
-4. It gives Global a membership of every conversation and blueprint in no context that is not deleted.
+### The tree under sync
 
-### Global under sync
-
-Every device converges on one Global, one tree and one membership each, with no cycle:
-
-1. The fixed id makes every device's Global the same entry, merged column by column by the sync engine, and its
-   attributes key by key.
-2. A context with no parent, or whose parent was removed on another device, is put under Global, writing the same
-   value, `global`, on every device.
-3. Two devices moving two contexts under each other make a cycle once their changes meet. Every context of the cycle
-   is put under Global, the same ones on every device.
-4. The membership keys are the context and the item, so two devices adding the same make the same membership.
-5. Global's own parent is always none, so no cycle reaches it.
-
-This is tested in `tests/shared/history/global_context.test.ts`.
-
-History's install gives Global a first version with the id `first_seen:global`, the same on every device.
+Every device converges on one Global and one tree with no cycle: the fixed id makes every device's Global the same
+entry; a row's key is its child and parent, so the same filing is one row; and every choice `ensure_tree` makes depends
+only on the rows, which every device holds alike once synced, so each makes the same one. This is tested in
+`tests/shared/history/global_context.test.ts`.
 
 ## History and undo
 
-A context keeps its History kind, `context`, rather than the entries' kind `entry`, which leaves contexts out:
+A node's versions are kept under the History kind `entry` ([Entries](entries.md#history)): its entry, its rows in the
+tree, the items filed under it, its feeds and its links, without its view and card places, so moving a card keeps no
+version. Removing a node removes the nodes whose home is beneath it, and restoring it brings them back with it.
 
-- A version holds the context's entry, its attributes but `view` and `card_places`, its memberships and feeds, the
-  entry links touching it, and its row as `context_tree` reads it (`contexts`), which the History page
-  and the item calls show.
-- Moving a card or switching the view leaves no version.
-- Restoring a version puts back the entry, those attributes, the memberships and feeds, and each link that is gone
-  while both its ends exist; a link still there is left as it is.
-- Restoring keeps the context's `view` and `card_places` as they are now.
-- A version kept while attributes were rows of `entry_attributes` holds them beside the entry, and is restored with them
-  folded into its attributes.
-- A version kept before contexts were entries, holding only the old `contexts` row, is restored as the entry it now is.
+The versions contexts kept before they became notes stay under the kind `context`, which keeps no new ones. Restoring
+one puts the note back as the context was: its home from the parent it kept, its memberships as filed items, its feeds,
+and each of its links that is gone. Undo of a change noted under that kind is refused; History keeps its versions to
+restore by hand.
 
-Undo (`policy/undo.ts`) keeps its two kinds, `context` and `entry`: a context change by the assistant is noted and
-undone through the `context` kind as before, parents before what sits inside them, and a context it made is removed
-with `remove_context`. A context's links are left out when undo checks whether it changed since.
+## The page
+
+The tree has no page of its own: it lives in the sidebar, and the main area shows the open node.
+
+- **The sidebar's tree** (`NodeTree.tsx`, on X-App's `Tree`) holds every node of every type, each with its type's dot
+  and the count of items filed under it. A clone shows again, in italics, as an "also here" row under its second
+  parent. Dragging a row onto or beside another moves its home; a node's menu adds a note beneath it, notes from another
+  app, a blueprint or a job, renames it, puts it under a second parent ("Also put under…"), archives it or deletes it;
+  a clone's menu takes it out from under that parent.
+- **A node's page** (`NodePage.tsx`, at `#/context/<id>`, the route contexts had; `#/context` alone and `#/overview`
+  open Global) is one outline for every type: its breadcrumb along its home and its name, its type and the parents it
+  is cloned under; its body as a card of its own, read as Markdown and edited in place; what its type adds; **Beneath**,
+  the nodes beneath it at any depth, each unfolding to the items filed under it; **Items filed here**, as a list, cards,
+  cards by kind or the graph, each with Missing, Not checked or Restates as the checks found; its jobs; and **Links**
+  last. "Add beneath" makes a node of any type under it; "File an item" files one from another app.
+- **What a type adds** is registered, never written into the page: a type calls `register_node_type` (`node_types.tsx`)
+  with a widget for the node page, such as a guidance node's kind and an entity's kind and other names, and the columns
+  it will add to one table of nodes. The Notes, Guidance, Blueprints, Jobs and Interests pages stay views over nodes of
+  their type until that table replaces them ([roadmap step 7](../../3-roadmap.md#step-7-the-tree-at-work)).
+- **Search** has a page of its own in the sidebar, where the first page had its search box.
+- `codex://context/<id>` links open a node's page as they opened a context's.
 
 ## Export and import
 
-`export_contexts` writes each context as a row of the columns `context_tree` reads, with its view and the group its
-children were made from as `context_views` and `context_seeds` rows, the shape files had before contexts were entries.
-`import_contexts` reads both, making each context under its id or setting it to the file's, through `put_context`.
-Importing the same file again changes nothing.
+`export_contexts` writes each node as a row of the columns contexts had, with its home parent and place, its view and
+the group its children were made from as `context_views` and `context_seeds` rows, and each filed item as a
+`context_items` row, the shape files had before. `import_contexts` reads both: a node it names that is here is set to
+the file's, and one that is not comes in as a note. Importing the same file again changes nothing.
+
+## Upgrading
+
+The contexts' step `filed_items` makes `filed_items`, copies every row of `context_items` into it with its note, place
+and feed, drops `context_items` and the view `context_tree`. The entries' step `nodes`, which runs after it, makes the
+parent rows, turns contexts into notes and references into filed items, and makes the view `node_tree`
+([Entries](entries.md#upgrading)). The old `contexts`, `context_views` and `context_seeds` tables stay in the database,
+unsynced and unused. This is tested in `tests/shared/contexts/nodes_migration.test.ts` on a store built in the old shape,
+the owner's size among them: 47 contexts and 2,750 kept items.
+
+### A device not yet updated
+
+Sync carries rows of the tables both devices know and leaves out the rest, so until every device is updated:
+
+- **It keeps its own tree as it was.** The steps run with sync's triggers off, so an updated device sends nothing of
+  its own conversion; the old device still reads its contexts from their attributes and its items from `context_items`.
+- **What it files does not reach updated devices, nor theirs it.** Its rows of `context_items` and `entry_references`
+  are of tables updated devices no longer have, and their `filed_items` and `entry_parents` rows of tables it does not
+  have; each side leaves the other's out.
+- **What it changes of an entry does reach them.** A rename, a body or an archived flag merges as before. A context it
+  makes, or a move it makes, arrives as an entry of type `context` or a `parent_id` in the attributes, which
+  `ensure_tree` takes in as a note in that place and sends back as a change. The old device then sees that context as a
+  `note` with no parent of its own, under Global, a type it does not know, until it updates.
+- **Update every device** before relying on the tree; then each converges on the same one.

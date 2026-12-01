@@ -52,16 +52,23 @@ afterEach(() => {
 });
 
 describe("the page", () => {
-  it("lists the contexts as a tree in the sidebar and as cards on the first page", async () => {
+  it("lists every node as a tree in the sidebar, opening on Global's page with what is beneath it", async () => {
     const store = fake_page();
     const garden = store.add_context("Garden", null);
     store.add_context("Beds", garden);
+    const seeds = store.add_entry("note", "Seed orders", "", {}, null, garden);
+    store.add_node_parent(seeds, store.add_context("Shopping", null));
     render(<App />);
 
-    const tree = await screen.findByRole("tree", { name: "Contexts" });
+    const tree = await screen.findByRole("tree", { name: "Tree" });
     expect(await within(tree).findByText("Garden")).toBeTruthy();
-    expect(await screen.findByRole("heading", { level: 1, name: "Contexts" })).toBeTruthy();
-    expect(screen.getByText("Beds", { selector: ".card *" })).toBeTruthy();
+    expect(within(tree).getByText("Beds")).toBeTruthy();
+    // A node under a second parent shows there too, as an "also here" row.
+    expect(within(tree).getAllByText("Seed orders")).toHaveLength(2);
+    expect(within(tree).getByText("also here")).toBeTruthy();
+    expect(await screen.findByRole("heading", { level: 1, name: "Global" })).toBeTruthy();
+    const main = document.querySelector<HTMLElement>(".main-pane")!;
+    expect(within(main).getByRole("heading", { level: 2, name: "Beneath · 5" })).toBeTruthy();
 
     fireEvent.click(within(tree).getByText("Garden"));
     expect(window.location.hash).toBe(`#/context/${garden}`);
@@ -71,7 +78,7 @@ describe("the page", () => {
     const store = fake_page();
     store.add_context("Garden");
     render(<App />);
-    const tree = await screen.findByRole("tree", { name: "Contexts" });
+    const tree = await screen.findByRole("tree", { name: "Tree" });
     await within(tree).findByText("Garden");
     const rows = within(tree).getAllByRole("treeitem");
     expect(rows[0]!.textContent).toContain("Global");
@@ -83,7 +90,7 @@ describe("the page", () => {
     expect(screen.queryByRole("menuitem", { name: "Archive" })).toBeNull();
   });
 
-  it("shows a context's items grouped by kind, each opening in its own app", async () => {
+  it("shows a node's page as an outline: its body, the items filed under it, each opening in its own app, and its links", async () => {
     const store = fake_page();
     const garden = store.add_context("Garden", null);
     store.add_item([garden], "links", { source_id: "https://example.org/", kind: "link", title: "Seed shop", uri: "https://example.org/" }, "Cheapest");
@@ -94,19 +101,19 @@ describe("the page", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Garden" })).toBeTruthy();
     const main = document.querySelector<HTMLElement>(".main-pane")!;
     const headings = within(main).getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent);
-    expect(headings).toEqual(["Guidance", "Tasks · 1", "Links · 1"]);
+    expect(headings).toEqual(["Body", "Items filed here · 2", "Links · 0"]);
     expect(screen.getByRole("link", { name: "Order seeds" }).getAttribute("href")).toBe("x-tasks://task/t1");
     expect(screen.getByText("Done")).toBeTruthy();
     expect(screen.getByText("Cheapest")).toBeTruthy();
   });
 
-  it("adds a web link typed in by hand from a context's page", async () => {
+  it("files a web link typed in by hand from a node's page", async () => {
     const store = fake_page();
     const garden = store.add_context("Garden", null);
     go(`#/context/${garden}`);
     render(<App />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Add" }));
+    fireEvent.click(await screen.findByRole("button", { name: "File an item" }));
     fireEvent.change(await screen.findByLabelText("Address"), { target: { value: "example.org/seeds" } });
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Seed shop" } });
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Add" }));
@@ -114,12 +121,12 @@ describe("the page", () => {
     await waitFor(() => expect(store.get_context(garden).items.map((item) => item.uri)).toEqual(["https://example.org/seeds"]));
   });
 
-  it("makes a new context from the first page and opens it", async () => {
+  it("makes a new note from the tree and opens it", async () => {
     const store = fake_page();
     render(<App />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "New context" }));
-    fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Taxes" } });
+    fireEvent.click(await screen.findByRole("button", { name: "New" }));
+    fireEvent.change(await screen.findByLabelText("Title"), { target: { value: "Taxes" } });
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Add" }));
 
     await waitFor(() => expect(store.list_contexts(false).map((context) => context.name)).toEqual(["Global", "Taxes"]));
@@ -187,7 +194,7 @@ describe("conversations in a context", () => {
     render(<App />);
 
     const main = await waitFor(() => document.querySelector<HTMLElement>(".main-pane")!);
-    expect(await within(main).findByRole("heading", { level: 2, name: "Conversations · 1" })).toBeTruthy();
+    expect(await within(main).findByRole("heading", { level: 2, name: "Items filed here · 2" })).toBeTruthy();
     const title = within(main).getByRole("link", { name: "Which seeds first?" });
     expect(title.getAttribute("href")).toBe("#/conversation/c1");
     expect(within(main).getByText("You: Which seeds first? · CODEX: Here it is.")).toBeTruthy();
@@ -218,7 +225,7 @@ describe("conversations in a context", () => {
     render(<App />);
 
     fireEvent.click(await screen.findByRole("button", { name: "More for In both" }));
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Remove from context" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Take out from here" }));
     await waitFor(() => expect(store.list_conversations(garden).map((each) => each.id)).toEqual(["only"]));
     expect(store.list_conversations(shed).map((each) => each.id)).toEqual(["shared"]);
 
@@ -311,7 +318,8 @@ describe("contexts from a filter group", () => {
     const store = fake_page();
     render(<App />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "From another app…" }));
+    fireEvent.click(await screen.findByRole("button", { name: "More" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Notes from another app…" }));
     const tags = await screen.findByRole("list", { name: "Tasks tags" });
     expect(within(tags).getAllByRole("checkbox").map((box) => box.parentElement!.textContent!.trim())).toEqual(["Home · Area", "Home/Garden · Area", "Work · Area", "Loose"]);
     fireEvent.click(within(tags).getByLabelText(/Loose/));
@@ -320,19 +328,20 @@ describe("contexts from a filter group", () => {
     const tasks = await screen.findByRole("list", { name: "Tasks tasks with subtasks" });
     expect(within(tasks).getAllByRole("checkbox")).toHaveLength(1);
     fireEvent.click(within(tasks).getByLabelText(/Kitchen/));
-    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Make contexts" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Make notes" }));
 
     await waitFor(() => expect(store.list_contexts(false).map((context) => context.name).sort()).toEqual(["Global", "Kitchen", "Loose"]));
   });
 
-  it("makes the group's context from the first page, then offers a tag added to the group later", async () => {
+  it("makes the group's note from Global's page, then offers a tag added to the group later", async () => {
     const store = fake_page();
     render(<App />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "From another app…" }));
+    fireEvent.click(await screen.findByRole("button", { name: "More" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Notes from another app…" }));
     fireEvent.click(await screen.findByRole("radio", { name: "Filter groups" }));
     fireEvent.click(within(await screen.findByRole("list", { name: "Tasks filter groups" })).getByRole("radio", { name: /Area/ }));
-    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Make contexts" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Make notes" }));
 
     await waitFor(() => expect(store.list_contexts(false).map((context) => context.name).sort()).toEqual(["Area", "Global", "Home", "Work"]));
     const made = store.list_contexts(false).find((context) => context.name === "Area")!;
@@ -341,7 +350,7 @@ describe("contexts from a filter group", () => {
     offered.push(area_tag("health", "Health"));
     cleanup();
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Add as a context" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Add as a note" }));
     await waitFor(() => expect(store.list_contexts(false).filter((context) => context.parent_id === made.id).map((context) => context.name).sort()).toEqual(["Health", "Home", "Work"]));
   });
 });

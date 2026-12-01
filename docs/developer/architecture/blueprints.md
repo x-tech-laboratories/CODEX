@@ -104,6 +104,7 @@ CODEX does this itself at the start of every run, before the engine is called (`
 How this part sits in [long term memory](long-term-memory.md). Until [the roadmap](../../3-roadmap.md)'s step for it is built, the rest of this page describes the code that still runs.
 
 - A blueprint is an entry of type `blueprint`, with "applies when", its steps and whether it is retired as attributes.
-- It is not an item. Where it applies is a `part_of` link to a context, Global for everywhere.
+- It is not an item. Where it applies is its place in the tree, at its parent and beneath, directly under Global for
+  everywhere.
 - Recall at the start of a run covers entries of every type, blueprints among them.
 - Uses of a blueprint are a log outside memory. The Blueprints page is a view over those entries.

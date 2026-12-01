@@ -4,14 +4,14 @@
 // ── Imports ──────────────────────────────────────────────────────────────────
 
 import { checked_schedule, describe_schedule } from "@x-tech-laboratories/x-app/cron";
-import { eq, inArray } from "@x-tech-laboratories/x-app/drizzle";
+import { and, eq, inArray } from "@x-tech-laboratories/x-app/drizzle";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
-import { items } from "../contexts/schema.ts";
-import { contexts } from "../contexts/tree.ts";
+import { filed_items, items } from "../contexts/schema.ts";
+import { tree_nodes } from "../contexts/tree.ts";
 import { conversation_collector } from "../conversations/model.ts";
 import { context_or_global } from "../contexts/model.ts";
-import { entries, entry_links, entry_references } from "../entries/schema.ts";
+import { entries, entry_links } from "../entries/schema.ts";
 import { drizzle_of } from "../feature.ts";
 import { parse_target } from "../guidance/model.ts";
 import { job_schedule_limits } from "../jobs/model.ts";
@@ -28,21 +28,23 @@ function quote(value: unknown): string {
   return `“${flat.length > longest_quote ? `${flat.slice(0, longest_quote - 1)}…` : flat}”`;
 }
 
+// A node of the tree in words, by its type's name, such as the note “Garden”.
 function context_name(database: SqlDatabase, id: unknown): string {
-  if (typeof id !== "string") return "a context";
-  const row = drizzle_of(database).select({ name: contexts.name }).from(contexts).where(eq(contexts.id, id)).get();
-  return row ? `the context ${quote(row.name)}` : `a context that does not exist (${id})`;
+  if (typeof id !== "string") return "a node";
+  const row = drizzle_of(database).select({ name: tree_nodes.name, type: tree_nodes.type }).from(tree_nodes).where(eq(tree_nodes.id, id)).get();
+  return row ? `the ${row.type} ${quote(row.name)}` : `a node that does not exist (${id})`;
 }
 
 function context_names(database: SqlDatabase, ids: unknown): string {
   const list = Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string") : [];
-  if (list.length === 0) return "no context";
-  const rows = drizzle_of(database).select({ id: contexts.id, name: contexts.name }).from(contexts).where(inArray(contexts.id, list)).all();
+  if (list.length === 0) return "no node";
+  if (list.length === 1) return context_name(database, list[0]);
+  const rows = drizzle_of(database).select({ id: tree_nodes.id, name: tree_nodes.name }).from(tree_nodes).where(inArray(tree_nodes.id, list)).all();
   const name_of = new Map(rows.map((row) => [row.id, quote(row.name)]));
   // In the order the engine gave them.
   const names = list.flatMap((id) => (name_of.has(id) ? [name_of.get(id)!] : []));
   if (names.length < list.length) names.push(`${list.length - names.length} unknown`);
-  return names.length === 1 ? `the context ${names[0]}` : `the contexts ${names.join(", ")}`;
+  return names.length === 1 ? names[0]! : names.join(", ");
 }
 
 function item_name(database: SqlDatabase, id: unknown): string {
@@ -53,7 +55,7 @@ function item_name(database: SqlDatabase, id: unknown): string {
 }
 
 function parent_place(database: SqlDatabase, parent_id: unknown): string {
-  return typeof parent_id === "string" && parent_id ? `inside ${context_name(database, parent_id)}` : "at the top level";
+  return typeof parent_id === "string" && parent_id ? `under ${context_name(database, parent_id)}` : "directly under Global";
 }
 
 // ── Summaries ────────────────────────────────────────────────────────────────
@@ -61,34 +63,36 @@ function parent_place(database: SqlDatabase, parent_id: unknown): string {
 type Args = Record<string, unknown>;
 
 const summaries: Record<string, (database: SqlDatabase, args: Args) => string> = {
-  add_context: (database, args) => `Add a context named ${quote(args.name)} ${parent_place(database, args.parent_id)}.`,
+  add_context: (database, args) => `Add a note named ${quote(args.name)} ${parent_place(database, args.parent_id)}.`,
   rename_context: (database, args) => `Rename ${context_name(database, args.id)} to ${quote(args.name)}.`,
   set_context_notes: (database, args) => `Replace the guidance in ${context_name(database, args.id)} with ${quote(args.notes)}.`,
   set_context_archived: (database, args) => `${args.is_archived ? "Archive" : "Bring back"} ${context_name(database, args.id)}.`,
   move_context: (database, args) => `Move ${context_name(database, args.id)} ${parent_place(database, args.parent_id)}.`,
-  remove_context: (database, args) => `Delete ${context_name(database, args.id)} and every context inside it; the items stay in their apps.`,
-  add_item: (database, args) => `Add ${quote((args.item as Args | undefined)?.title)} from ${String(args.collector)} to ${context_names(database, args.context_ids)}.`,
+  add_node_parent: (database, args) => `Put ${context_name(database, args.id)} under ${context_name(database, args.parent_id)} too, keeping its home.`,
+  remove_node_parent: (database, args) => `Take ${context_name(database, args.id)} out from under ${context_name(database, args.parent_id)}; it stays under its home.`,
+  remove_context: (database, args) => `Delete ${context_name(database, args.id)} and every node whose home is beneath it; the items stay in their apps.`,
+  add_item: (database, args) => `File ${quote((args.item as Args | undefined)?.title)} from ${String(args.collector)} under ${context_names(database, args.context_ids)}.`,
   add_manual_item: (database, args) => {
     const values = (args.values ?? {}) as Args;
-    return `Add ${quote(values.title || values.url)} to ${context_names(database, args.context_ids)}.`;
+    return `File ${quote(values.title || values.url)} under ${context_names(database, args.context_ids)}.`;
   },
   set_item_note: (database, args) => `Set the note on ${item_name(database, args.item_id)} in ${context_name(database, args.context_id)} to ${quote(args.note)}.`,
-  remove_item: (database, args) => `Take ${item_name(database, args.item_id)} out of ${context_name(database, args.context_id)}.`,
-  add_item_to_contexts: (database, args) => `Add ${item_name(database, args.item_id)} to ${context_names(database, args.context_ids)}${args.note ? ` with the note ${quote(args.note)}` : ""}.`,
+  remove_item: (database, args) => `Take ${item_name(database, args.item_id)} out from under ${context_name(database, args.context_id)}.`,
+  add_item_to_contexts: (database, args) => `File ${item_name(database, args.item_id)} under ${context_names(database, args.context_ids)}${args.note ? ` with the note ${quote(args.note)}` : ""}.`,
   move_item: (database, args) => `Move ${item_name(database, args.item_id)} from ${context_name(database, args.context_id)} to ${context_name(database, args.to_context_id)}.`,
-  refresh_items: (database, args) => `Ask the apps what became of the items in ${args.context_id ? context_name(database, args.context_id) : "every context"}.`,
+  refresh_items: (database, args) => `Ask the apps what became of the items in ${args.context_id ? context_name(database, args.context_id) : "every node"}.`,
   follow_feed: (database, args) => `Make ${context_name(database, args.context_id)} follow ${quote(args.label)} in ${String(args.collector)}.`,
   unfollow_feed: (database, args) => `Stop ${context_name(database, args.context_id)} following ${String(args.feed_id)} in ${String(args.collector)}.`,
   add_contexts_from_feeds: (database, args) => {
     const labels = Array.isArray(args.feeds) ? args.feeds.map((feed) => quote((feed as Args).label)).join(", ") : "";
-    return `Make a context following each of ${labels || "no feed"} in ${String(args.collector)}, ${parent_place(database, args.parent_id)}.`;
+    return `Make a note following each of ${labels || "no feed"} in ${String(args.collector)}, ${parent_place(database, args.parent_id)}.`;
   },
-  add_contexts_from_feed_group: (database, args) => `Make contexts from the group ${String(args.group_id)} in ${String(args.collector)}, ${parent_place(database, args.parent_id)}.`,
+  add_contexts_from_feed_group: (database, args) => `Make notes from the group ${String(args.group_id)} in ${String(args.collector)}, ${parent_place(database, args.parent_id)}.`,
   stop_feed_group_news: (database, args) => `Stop offering ${context_name(database, args.id)} the feeds added to the group it was made from.`,
   add_job: (database, args) => job_words(database, "Add the job", (args.fields ?? {}) as Args),
   change_job: (database, args) => job_words(database, `Change the job ${job_name(database, args.id)}:`, (args.fields ?? {}) as Args),
   remove_job: (database, args) => `Remove the job ${job_name(database, args.id)}; its runs and conversation stay.`,
-  add_entry: (_database, args) => `Add the ${String(args.type)} entry ${quote(args.title)}${typeof args.body === "string" && args.body.trim() ? `: ${quote(args.body)}` : ""}.`,
+  add_entry: (database, args) => `Add the ${String(args.type)} entry ${quote(args.title)}${typeof args.parent_id === "string" && args.parent_id ? ` under ${context_name(database, args.parent_id)}` : ""}${typeof args.body === "string" && args.body.trim() ? `: ${quote(args.body)}` : ""}.`,
   change_entry: (database, args) => {
     const changes = (args.changes ?? {}) as Args;
     const parts = [
@@ -100,13 +104,15 @@ const summaries: Record<string, (database: SqlDatabase, args: Args) => string> =
   },
   retire_entry: (database, args) => `Retire ${entry_name(database, args.id)}, keeping it out of use.`,
   restore_entry: (database, args) => `Bring ${entry_name(database, args.id)} back into use.`,
-  remove_entry: (database, args) => `Remove ${entry_name(database, args.id)} with its links and references.`,
+  remove_entry: (database, args) => `Remove ${entry_name(database, args.id)} with its links, what is filed under it and the nodes whose home is beneath it.`,
   link_entries: (database, args) => `Link ${entry_name(database, args.from)} to ${entry_name(database, args.to)} as ${String(args.type).replace("_", " ")}${args.label ? ` (${quote(args.label)})` : ""}.`,
   unlink_entries: (database, args) => `End the link ${link_words(database, args.id)}, keeping it as what was once so.`,
-  add_entry_reference: (database, args) => `Note on ${entry_name(database, args.entry_id)} the item ${String(args.item_id)}${args.note ? ` as ${quote(args.note)}` : ""}.`,
+  add_entry_reference: (database, args) => `File the item ${String(args.item_id)} under ${entry_name(database, args.entry_id)}${args.note ? ` as ${quote(args.note)}` : ""}.`,
   remove_entry_reference: (database, args) => {
-    const row = typeof args.id === "string" ? drizzle_of(database).select().from(entry_references).where(eq(entry_references.id, args.id)).get() : undefined;
-    return row ? `Take the item ${row.item_id} off ${entry_name(database, row.entry_id)}.` : `Remove a reference that does not exist (${String(args.id)}).`;
+    const id = typeof args.id === "string" ? args.id : "";
+    const at = id.indexOf("/");
+    const row = at > 0 ? drizzle_of(database).select().from(filed_items).where(and(eq(filed_items.node_id, id.slice(0, at)), eq(filed_items.item_id, id.slice(at + 1)))).get() : undefined;
+    return row ? `Take the item ${row.item_id} off ${entry_name(database, row.node_id)}.` : `Remove a reference that does not exist (${String(args.id)}).`;
   },
   set_guidance: (database, args) => {
     const said = String(args.guidance ?? "").trim();

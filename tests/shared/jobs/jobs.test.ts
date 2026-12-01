@@ -97,7 +97,7 @@ describe("jobs", () => {
     fixture.calls.change_job(id, { schedule: { kind: "every", every: 3, unit: "hours" }, limits: { max_runs_per_day: 2 } as never });
     expect(fixture.calls.get_job(id)).toMatchObject({ when: "every 3 hours", limits: { max_rounds: 4, max_tokens: 10_000, max_runs_per_day: 2 } });
     expect(() => fixture.calls.change_job(id, { title: " " })).toThrow("needs a title");
-    expect(() => fixture.calls.change_job(id, { context_id: "nowhere" })).toThrow("There is no context nowhere");
+    expect(() => fixture.calls.change_job(id, { context_id: "nowhere" })).toThrow("There is no node nowhere in the tree");
     expect(() => fixture.calls.change_job(id, { limits: { max_rounds: 99 } as never })).toThrow("most rounds a run");
     expect(() => fixture.calls.add_job({ ...job_of(null), instruction: "" })).toThrow("needs an instruction");
 
@@ -126,7 +126,7 @@ describe("jobs", () => {
     const { conversation_id } = await fixture.calls.send_message(kitchen, "Review my morning every weekday");
     await wait_for_runs();
     const [proposal] = fixture.calls.list_proposals(conversation_id);
-    expect(proposal).toMatchObject({ method: "add_job", summary: "Add the job “Morning review”, at 07:30 on weekdays, in the context “Kitchen”, doing “List what is due today.”." });
+    expect(proposal).toMatchObject({ method: "add_job", summary: "Add the job “Morning review”, at 07:30 on weekdays, in the note “Kitchen”, doing “List what is due today.”." });
     expect(fixture.calls.list_jobs()).toEqual([]);
     await fixture.calls.resolve_proposal(proposal!.id, "approve");
     expect(fixture.calls.list_jobs()).toMatchObject([{ title: "Morning review", is_on: true, made_by: "user" }]);
@@ -178,7 +178,7 @@ describe("background runs", () => {
     expect(await check()).toBe("done");
 
     const job = fixture.calls.get_job(id);
-    expect(job.runs[0]).toMatchObject({ outcome: "done", device: "Test laptop", engine: "Fake", model: "fake-model", rounds: 1, input_tokens: 300, output_tokens: 50, proposed: ["Rename the context “Kitchen” to “Cooking”."] });
+    expect(job.runs[0]).toMatchObject({ outcome: "done", device: "Test laptop", engine: "Fake", model: "fake-model", rounds: 1, input_tokens: 300, output_tokens: 50, proposed: ["Rename the note “Kitchen” to “Cooking”."] });
     expect(job.runs[0]!.applied).toHaveLength(1);
     expect(fixture.calls.get_context(kitchen)).toMatchObject({ name: "Kitchen" });
     expect((await fixture.calls.get_guidance(`context:${kitchen}`)).text).toBe("Checked.");
@@ -350,7 +350,7 @@ describe("the Inbox", () => {
     expect(inbox.map((entry) => entry.kind).sort()).toEqual(["blueprint", "change", "entry", "job_run"]);
     expect(fixture.calls.get_inbox_count()).toBe(4);
     const change = inbox.find((entry) => entry.kind === "change")!;
-    expect(change).toMatchObject({ title: "Rename the context “Kitchen” to “Cooking”.", conversation_id, conversation_title: "Rename it", route: `#/conversation/${conversation_id}` });
+    expect(change).toMatchObject({ title: "Rename the note “Kitchen” to “Cooking”.", conversation_id, conversation_title: "Rename it", route: `#/conversation/${conversation_id}` });
     expect(change.proposal!.evidence.asked_by).not.toBe("");
     expect(inbox.find((entry) => entry.kind === "job_run")).toMatchObject({ title: "Failed: Tidy the kitchen", detail: "The engine could not answer.", job_title: "Tidy the kitchen", route: `#/jobs/${id}` });
     expect(inbox.find((entry) => entry.kind === "entry")).toMatchObject({ title: "New person: Ada", made_by: "a program" });
@@ -368,7 +368,7 @@ describe("the Inbox", () => {
     const garden = fixture.calls.add_context("Garden");
     const program = bind_methods(() => fixture.database, () => undefined, "program");
     const seeds = fixture.calls.add_entry("note", "Seeds", "Where the seed packets are noted.");
-    program.link_entries(seeds, garden, "part_of");
+    program.link_entries(seeds, garden, "related_to");
     program.add_entry("entity", "Sowing", "", { kind: "topic" });
     const blueprint = fixture.calls.add_blueprint("Sow", "When sowing.", "1. Sow.");
     fixture.calls.propose_blueprint_change(blueprint, "1. Sow thinly.", "Thinner.", undefined, undefined, { engine: "fake", model: "fake-model", sources: [] });
@@ -403,7 +403,7 @@ describe("the job calls an engine proposes", () => {
     const { conversation_id } = await fixture.calls.send_message(kitchen, "Change the job");
     await wait_for_runs();
     expect(fixture.calls.list_proposals(conversation_id).map((proposal) => proposal.summary)).toEqual([
-      'Change the job “Tidy the kitchen”: on the schedule {"kind":"every","every":0,"unit":"hours"}, in the context “Global”, only when its context changed, within {"max_rounds":2}.',
+      'Change the job “Tidy the kitchen”: on the schedule {"kind":"every","every":0,"unit":"hours"}, in the note “Global”, only when its context changed, within {"max_rounds":2}.',
       "Change the job that does not exist (nothing): “Other”.",
       "Remove the job “Tidy the kitchen”; its runs and conversation stay.",
     ]);

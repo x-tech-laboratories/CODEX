@@ -1,4 +1,5 @@
-// A context's items as rows and cards: each item's title, text, badges, links and actions, and its note dialog.
+// The items filed under a node as rows and cards: each item's title, text, badges, what the checks found, links and
+// actions, and the dialog for what it is to the node.
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
@@ -43,7 +44,7 @@ function NoteDialog({ context_id, item, on_close }: { context_id: string; item: 
       }}
       buttons={<button type="button" onClick={on_close}>Cancel</button>}
     >
-      <FormRow label="Why it belongs here" id="item-note">
+      <FormRow label="What it is to this node" id="item-note">
         <textarea id="item-note" rows={4} value={note} autoFocus onChange={(event) => set_note(event.target.value)} />
       </FormRow>
     </Dialog>
@@ -54,6 +55,26 @@ function status_badge(status: string) {
   if (status === "missing") return <Badge tone="bad" title="Its app no longer has it">Missing</Badge>;
   if (status === "done") return <Badge tone="good">Done</Badge>;
   return status ? <Badge>{status}</Badge> : null;
+}
+
+// What the checks found of the item filed here, in the three words they give: gone from its app, not checkable since
+// CODEX keeps no pointer to it, or repeated by the node's body.
+function check_badges(item: ContextItem) {
+  return (
+    <>
+      {item.found === false && item.status !== "missing" && (
+        <Badge tone="bad" title="Its app no longer has it">
+          Missing
+        </Badge>
+      )}
+      {!item.is_kept && <Badge title="CODEX keeps no pointer to it, so it cannot be checked">Not checked</Badge>}
+      {item.restates && (
+        <Badge tone="warn" title={`The body repeats ${item.restates}`}>
+          Restates
+        </Badge>
+      )}
+    </>
+  );
 }
 
 function holders_of(context_id: string, item: ContextItem): string[] {
@@ -85,10 +106,10 @@ function item_menu(context_id: string, item: ContextItem): MenuItem[] {
     ...(is_blueprint(item) ? [{ label: "Open", run: () => (window.location.hash = blueprint_route(item.source_id).slice(1)) }] : []),
     { label: item.note ? "Edit note…" : "Add note…", run: () => edit_note(context_id, item) },
     { label: "Move to…", disabled: item.status === "missing" && is_conversation(item), run: () => move_to_context(item, context_id, holders_of(context_id, item)) },
-    { label: "Also add to…", disabled: item.status === "missing" && is_conversation(item), run: () => add_to_contexts(item, holders_of(context_id, item)) },
+    { label: "Also file under…", disabled: item.status === "missing" && is_conversation(item), run: () => add_to_contexts(item, holders_of(context_id, item)) },
     { label: "Copy address", disabled: !item.uri, run: () => void navigator.clipboard.writeText(item.uri).then(() => toast("Address copied.")) },
     {
-      label: is_conversation(item) && is_last && item.status !== "missing" ? "Delete conversation…" : is_blueprint(item) && is_last ? "Delete blueprint…" : "Remove from context",
+      label: is_conversation(item) && is_last && item.status !== "missing" ? "Delete conversation…" : is_blueprint(item) && is_last ? "Delete blueprint…" : "Take out from here",
       danger: true,
       separator_before: true,
       run: () => (item.status === "missing" ? void succeeds(() => calls().remove_item(context_id, item.id), "Removed.") : remove_from_context(context_id, item, item.also_in.length)),
@@ -128,6 +149,7 @@ function ItemText({ context_id, item }: { context_id: string; item: ContextItem 
       <div className="item-title">
         <ItemTitle context_id={context_id} item={item} />
         {status_badge(item.status)}
+        {check_badges(item)}
       </div>
       {item.snippet && <span className="muted item-snippet">{item.snippet}</span>}
       {is_conversation(item) && item.detail.last_used_at && (
@@ -140,7 +162,7 @@ function ItemText({ context_id, item }: { context_id: string; item: ContextItem 
       {item.also_in.length > 0 && (
         <Chips inline>
           {item.also_in.map((other) => (
-            <Chip key={other.id} title={`Also in ${other.name}`} on_click={() => (window.location.hash = context_href(other.id).slice(1))}>
+            <Chip key={other.id} title={`Also under ${other.name}`} on_click={() => (window.location.hash = context_href(other.id).slice(1))}>
               {other.name}
             </Chip>
           ))}

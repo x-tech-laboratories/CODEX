@@ -103,14 +103,14 @@ The card folds it under "Why, and from what". Its "From" line names only `seen`,
 
 ## Undo
 
-Every applied change, approved or made at auto, keeps an `undo` on its tool call (`policy/undo.ts`): the contexts and
-entries History recorded it touching, each by the version it made and the version before (none for one it made), with
-its summary. An entry's step says `kind: "entry"`.
+Every applied change, approved or made at auto, keeps an `undo` on its tool call (`policy/undo.ts`): the nodes History
+recorded it touching, each by the version it made and the version before (none for one it made), with its summary. Each
+step says `kind: "entry"`; a step of no kind is a context's from before contexts became nodes, which cannot be undone.
 
 | Call                                   | What it does                                                                                                                                 | Notes                                              |
 | -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
 | `list_change_undos(conversation_id)` | says for each change whether it can still be undone                                                                                          | read                                               |
-| `undo_change(message_id, call_id)`   | restores each version before, parent contexts first, or removes a context or entry the change made; marks the call undone and adds an event saying so | page-only like `resolve_proposal`; never offered |
+| `undo_change(message_id, call_id)`   | restores each version before, a parent before what sits under it, or removes a node the change made; marks the call undone and adds an event saying so | page-only like `resolve_proposal`; never offered |
 
 A change cannot be undone:
 

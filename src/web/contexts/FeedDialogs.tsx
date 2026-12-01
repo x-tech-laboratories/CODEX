@@ -246,7 +246,7 @@ export function follow_dialog(context_id: string, context_name: string, followed
 
 // ── Contexts from feeds ──────────────────────────────────────────────────────
 
-function SeedDialog({ on_close }: { on_close: () => void }) {
+function SeedDialog({ parent_id, on_close }: { parent_id: string | null; on_close: () => void }) {
   const [tab, set_tab] = useState("");
   const way = tab === groups_tab ? "group" : "feeds";
   const [choice, set_choice] = useState<{ collector: CollectorSummary; picked: Map<string, Feed> } | null>(null);
@@ -255,9 +255,9 @@ function SeedDialog({ on_close }: { on_close: () => void }) {
   const make_from_group = async () => {
     if (!group) return;
     set_busy(true);
-    const id = await attempt(() => calls().add_contexts_from_feed_group(group.collector, group.group.id, null));
+    const id = await attempt(() => calls().add_contexts_from_feed_group(group.collector, group.group.id, parent_id));
     if (id) {
-      toast(`Made ${group.group.label} with a context for each in it.`, { tone: "good" });
+      toast(`Made ${group.group.label} with a note beneath it for each in it.`, { tone: "good" });
       window.location.hash = context_href(id).slice(1);
       on_close();
     } else set_busy(false);
@@ -267,21 +267,21 @@ function SeedDialog({ on_close }: { on_close: () => void }) {
     if (!choice) return;
     set_busy(true);
     const feeds = [...choice.picked.values()].map((feed) => ({ id: feed.id, label: feed.label }));
-    const ids = await attempt(() => calls().add_contexts_from_feeds(choice.collector.id, feeds, null));
+    const ids = await attempt(() => calls().add_contexts_from_feeds(choice.collector.id, feeds, parent_id));
     if (ids) {
-      toast(`Made ${ids.length} ${ids.length === 1 ? "context" : "contexts"}.`, { tone: "good" });
+      toast(`Made ${ids.length} ${ids.length === 1 ? "note" : "notes"}.`, { tone: "good" });
       if (ids.length === 1) window.location.hash = context_href(ids[0]!).slice(1);
       on_close();
     } else set_busy(false);
   };
   return (
     <Dialog
-      title="Contexts from another app"
-      subtitle={way === "feeds" ? "Each one ticked becomes a context that follows it." : "The group becomes a context, with a context inside it following each of its tags."}
+      title="Notes from another app"
+      subtitle={way === "feeds" ? "Each one ticked becomes a note that follows it." : "The group becomes a note, with a note beneath it following each of its tags."}
       on_close={on_close}
       wide
       form={{
-        submit_label: busy ? "Making…" : "Make contexts",
+        submit_label: busy ? "Making…" : "Make notes",
         submit_disabled: busy || (way === "feeds" ? !choice || choice.picked.size === 0 : !group),
         on_submit: (event) => {
           event.preventDefault();
@@ -295,6 +295,7 @@ function SeedDialog({ on_close }: { on_close: () => void }) {
   );
 }
 
-export function seed_dialog(): void {
-  open_dialog((close) => <SeedDialog on_close={close} />);
+// Makes notes that follow what is picked in another app, beneath the node given or Global.
+export function seed_dialog(parent_id: string | null = null): void {
+  open_dialog((close) => <SeedDialog parent_id={parent_id} on_close={close} />);
 }

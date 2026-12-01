@@ -58,10 +58,11 @@ describe("the reference check", () => {
   it("marks a referenced item found, then gone once its app no longer has it, writing only on a change", async () => {
     const fixture = start_fixture();
     const { task, note_id } = cleaning_of(fixture);
-    expect(reference_job.check(context_of(fixture))).toEqual({ count: 1 });
+    // The task is filed under Home as well as under the note, and each filing is checked.
+    expect(reference_job.check(context_of(fixture))).toEqual({ count: 2 });
 
     const first = await reference_job.run(context_of(fixture));
-    expect(first).toMatchObject({ items: 1, applied: [], changed_store: true });
+    expect(first).toMatchObject({ items: 2, applied: [], changed_store: true });
     expect(first.note).toBe("1 reference was not checked: CODEX keeps no pointer to its item, and its app does not answer the item calls here.");
     expect(reference_to(fixture, note_id, task)).toMatchObject({ found: true });
     expect(reference_to(fixture, note_id, task).checked_at).not.toBe("");
@@ -70,7 +71,7 @@ describe("the reference check", () => {
 
     fixture.database.prepare("UPDATE items SET status = 'missing' WHERE id = ?").run(task);
     const second = await reference_job.run(context_of(fixture));
-    expect(second.applied).toEqual(["Flagged 1 entry referencing 1 item gone from its app."]);
+    expect(second.applied).toEqual(["Flagged 2 entries referencing 2 items gone from their apps."]);
     expect(reference_to(fixture, note_id, task)).toMatchObject({ found: false });
   });
 
@@ -82,10 +83,11 @@ describe("the reference check", () => {
     fixture.calls.add_entry_reference(other, fixture.calls.add_item([home], "x-tasks", { source_id: "t2", kind: "task", title: "Order seeds" }));
     const run = await reference_job.run(context_of(fixture, { items_per_run: 1 }));
     expect(run.items).toBe(1);
-    expect(run.note).toContain("1 reference waits for the next run.");
+    expect(run.note).toContain("3 references wait for the next run.");
 
     fixture.calls.retire_entry(other);
     fixture.calls.retire_entry(note_id);
+    fixture.calls.retire_entry(home);
     expect(reference_job.check(context_of(fixture))).toEqual({ count: 0 });
   });
 });

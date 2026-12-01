@@ -67,11 +67,11 @@ describe("the History page", () => {
     expect(await screen.findByRole("table", { name: "Latest changes" })).toBeTruthy();
   });
 
-  it("opens one context's versions, and restores an earlier one", async () => {
+  it("opens one node's versions, and restores an earlier one", async () => {
     const store = fake_page();
     const garden = store.add_context("Garden", null);
     store.rename_context(garden, "Back garden");
-    render(<><HistoryButton kind="context" item_id={garden} name="Back garden" /><Dialogs /></>);
+    render(<><HistoryButton kind="entry" item_id={garden} name="Back garden" /><Dialogs /></>);
 
     fireEvent.click(screen.getByRole("button", { name: "History of Back garden" }));
     const table = await screen.findByRole("table", { name: "History of Back garden" });
@@ -81,6 +81,6 @@ describe("the History page", () => {
     expect(await screen.findByText("Restore Garden?")).toBeTruthy();
     const confirm = screen.getAllByRole("dialog").at(-1)!;
     fireEvent.click(within(confirm).getByRole("button", { name: "Restore" }));
-    await waitFor(() => expect(store.list_contexts()[0]!.name).toBe("Garden"));
+    await waitFor(() => expect(store.get_context(garden).name).toBe("Garden"));
   });
 });

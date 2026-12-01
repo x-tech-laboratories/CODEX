@@ -1,6 +1,7 @@
-// Contexts and the items they hold: the tree of contexts, each an entry of type `context`, items added from collectors
-// or pushed in by another app, and a refresh that asks each collector what became of its items. Items are only ever
-// pointers to another app's data.
+// The tree of nodes and the items filed under them: every entry a node under a home parent and any clones' parents,
+// Global at the root, items added from collectors or pushed in by another app, and a refresh that asks each collector
+// what became of its items. Items are only ever pointers to another app's data. The calls keep the word context from
+// before contexts became nodes, so tokens, MCP clients and engines made before keep working.
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
@@ -15,10 +16,11 @@ import { context_tables } from "./schema.ts";
 import {
   add_context,
   add_item,
+  add_node_parent,
   add_item_to_contexts,
   add_manual_item,
   checked_places,
-  ensure_global,
+  ensure_tree,
   get_context,
   get_item,
   hand_global_moves_to_ensure_global,
@@ -27,6 +29,7 @@ import {
   move_item,
   remove_context,
   remove_item,
+  remove_node_parent,
   rename_context,
   save_view,
   search_kept_items,
@@ -58,16 +61,17 @@ const found_item_schema = {
   description: "The item as its collector describes it.",
 } as const;
 
-const context_ids_schema = { type: "array", items: { type: "string" }, minItems: 1, description: "The ids of the contexts to add it to, from list_contexts." } as const;
+const context_ids_schema = { type: "array", items: { type: "string" }, minItems: 1, description: "The ids of the nodes to file it under, from list_contexts." } as const;
 const collector_schema = text("The collector's id, from list_collectors, such as x-tasks, trilium, files, links or email.");
-const nullable_context = { type: ["string", "null"], description: "A context's id, from list_contexts; null for Global, the root every other context sits under." } as const;
+const nullable_context = { type: ["string", "null"], description: "A node's id, from list_contexts; null for Global, the root every other node sits beneath." } as const;
+const node_id = (what = "The node's id, from list_contexts.") => ({ ...id_of("node"), description: what });
 
 export const contexts_feature = define_feature({
   id: "contexts",
   migrations: contexts_steps,
   tables: synced_tables(context_tables),
-  on_open: ensure_global,
-  after_write: ensure_global,
+  on_open: ensure_tree,
+  after_write: ensure_tree,
   methods: {
     list_contexts,
     get_context,
@@ -84,6 +88,8 @@ export const contexts_feature = define_feature({
     rename_context,
     set_context_archived,
     move_context,
+    add_node_parent,
+    remove_node_parent,
     remove_context,
     add_item,
     add_manual_item,
@@ -93,7 +99,7 @@ export const contexts_feature = define_feature({
     move_item,
     refresh_items,
     set_context_view: (database: SqlDatabase, id: string, view: ContextView): void => {
-      if (view !== "list" && view !== "cards" && view !== "grouped" && view !== "graph") throw new Error('A context shows its items as "list", "cards", "grouped" or "graph".');
+      if (view !== "list" && view !== "cards" && view !== "grouped" && view !== "graph") throw new Error('A node shows its items as "list", "cards", "grouped" or "graph".');
       save_view(database, id, { view });
     },
     set_card_places: (database: SqlDatabase, id: string, places: CardPlace[]): void => save_view(database, id, { card_places: checked_places(Array.isArray(places) ? places : []) }),
@@ -106,31 +112,31 @@ export const contexts_feature = define_feature({
   },
   api: {
     list_contexts: {
-      description: "Lists the contexts, each a project or area of life, as a tree by parent_id, with how many items each holds. Global, id \"global\", is the root: every other context sits under it, its notes apply to every conversation, and it can hold items of its own.",
-      params: [{ name: "include_archived", schema: { type: "boolean", description: "Whether archived contexts are listed too; they are not unless true." }, optional: true }],
+      description: "Lists the tree of nodes: every entry CODEX keeps is a node, of a type such as note, guidance or job, under a home parent (parent_id) at a place among its siblings, and possibly under more parents as clones (also_under), with how many items are filed under each. Global, id \"global\", is the root: every other node sits beneath it, guidance directly under it applies everywhere, and it can hold items of its own. Narrower subjects sit beneath broader ones, so walk down from Global to find where something belongs.",
+      params: [{ name: "include_archived", schema: { type: "boolean", description: "Whether archived and retired nodes are listed too; they are not unless true." }, optional: true }],
     },
     get_context: {
-      description: "Gets one context with its notes and every item it holds: tasks, notes, files, emails and links from other apps, newest first, each with where it opens and the other contexts holding it.",
-      params: [{ name: "id", schema: id_of("context") }],
+      description: "Gets one node with what it says, its parents, and every item filed under it: tasks, notes, files, emails and links from other apps, newest first, each with where it opens, what it is to the node, what the checks found and the other nodes it is filed under.",
+      params: [{ name: "id", schema: node_id() }],
     },
     search_kept_items: {
-      description: "Finds items already in any context whose title, snippet or address holds the text, with the contexts holding each.",
+      description: "Finds items already filed under any node whose title, snippet or address holds the text, with the nodes holding each.",
       params: [{ name: "query", schema: text("The text to look for.") }],
     },
-    get_item: { description: "Gets one item with every context that holds it.", params: [{ name: "id", schema: id_of("item") }] },
+    get_item: { description: "Gets one item with every node it is filed under.", params: [{ name: "id", schema: id_of("item") }] },
     list_collectors: {
       description: "Lists the running collectors, the plugins that bring items from other apps: which can search, which take items typed in by hand and which are sent items from elsewhere.",
       params: [],
     },
     search_collector: {
-      description: "Searches one collector's app, such as X-Tasks or Trilium, for items to add, each with the contexts already holding it.",
+      description: "Searches one collector's app, such as X-Tasks or Trilium, for items to file, each with the nodes already holding it.",
       params: [
         { name: "collector", schema: collector_schema },
         { name: "query", schema: text("The text to search for.") },
       ],
     },
     get_source_item: {
-      description: "Reads one item as its app has it now, such as a Trilium note or an X-Tasks task, by its id in that app, with the contexts already holding it; the item need not be in any context.",
+      description: "Reads one item as its app has it now, such as a Trilium note or an X-Tasks task, by its id in that app, with the nodes already holding it; the item need not be filed anywhere.",
       params: [
         { name: "collector", schema: collector_schema },
         { name: "source_id", schema: text("The item's id in its own app, such as a Trilium note id; from a link, the id it ends with.") },
@@ -138,7 +144,7 @@ export const contexts_feature = define_feature({
     },
     get_source_content: {
       description:
-        "Reads one item's whole current content from its app, live, such as a Trilium note's text with its labels and relations, or an X-Tasks task's full notes with its tags, due date and parent, by its id in that app, with the contexts already holding it. Nothing read is kept.",
+        "Reads one item's whole current content from its app, live, such as a Trilium note's text with its labels and relations, or an X-Tasks task's full notes with its tags, due date and parent, by its id in that app, with the nodes already holding it. Nothing read is kept.",
       params: [
         { name: "collector", schema: collector_schema },
         { name: "source_id", schema: text("The item's id in its own app, such as a Trilium note id; from a link, the id it ends with.") },
@@ -146,16 +152,16 @@ export const contexts_feature = define_feature({
     },
     set_context_view: {
       description:
-        "Shows a context's items as a list grouped by kind, as a card per item, grouped: a card per kind, such as one holding every task, each listing its items, or as the graph of the context, its items, their entities and links. Cards sit in a grid and can be moved and resized.",
+        "Shows the items filed under a node as a list grouped by kind, as a card per item, grouped: a card per kind, such as one holding every task, each listing its items, or as the graph of the node, what is beneath it and its links. Cards sit in a grid and can be moved and resized.",
       params: [
-        { name: "id", schema: id_of("context") },
+        { name: "id", schema: node_id() },
         { name: "view", schema: { type: "string", enum: ["list", "cards", "grouped", "graph"], description: "list, cards, grouped or graph." } },
       ],
     },
     set_card_places: {
-      description: "Sets where each item's card sits in a context's card grid, in cells of a 12-column grid; items left out are placed below the rest.",
+      description: "Sets where each item's card sits in a node's card grid, in cells of a 12-column grid; items left out are placed below the rest.",
       params: [
-        { name: "id", schema: id_of("context") },
+        { name: "id", schema: node_id() },
         {
           name: "places",
           schema: {
@@ -177,29 +183,29 @@ export const contexts_feature = define_feature({
       ],
     },
     list_collector_feeds: {
-      description: "Lists what a context can follow in one collector's app, such as X-Tasks tags and tasks with subtasks, each with an id to pass to follow_feed and, for a tag, the filter group it is in.",
+      description: "Lists what a node can follow in one collector's app, such as X-Tasks tags and tasks with subtasks, each with an id to pass to follow_feed and, for a tag, the filter group it is in.",
       params: [{ name: "collector", schema: collector_schema }],
     },
     follow_feed: {
       description:
-        "Makes a context follow a feed: its items join now and on every refresh, and leave when they leave the feed, unless they were added by hand or given a note. Gives back what joined.",
+        "Makes a node follow a feed: its items are filed under it now and on every refresh, and leave when they leave the feed, unless they were filed by hand or given a note. Gives back what joined.",
       params: [
-        { name: "context_id", schema: id_of("context") },
+        { name: "context_id", schema: node_id() },
         { name: "collector", schema: collector_schema },
         { name: "feed_id", schema: text("The feed's id from list_collector_feeds.") },
         { name: "label", schema: text("The feed's name, as list_collector_feeds gives it.") },
       ],
     },
     unfollow_feed: {
-      description: "Stops a context following a feed; the items it brought leave, but for those added by hand or given a note.",
+      description: "Stops a node following a feed; the items it brought leave, but for those filed by hand or given a note.",
       params: [
-        { name: "context_id", schema: id_of("context") },
+        { name: "context_id", schema: node_id() },
         { name: "collector", schema: collector_schema },
         { name: "feed_id", schema: text("The feed's id.") },
       ],
     },
     add_contexts_from_feeds: {
-      description: "Makes a context for each feed given, named for it and following it, such as one per X-Tasks tag; gives back their ids.",
+      description: "Makes a note for each feed given, named for it and following it, such as one per X-Tasks tag, under the parent given; gives back their ids.",
       params: [
         { name: "collector", schema: collector_schema },
         {
@@ -207,7 +213,7 @@ export const contexts_feature = define_feature({
           schema: {
             type: "array",
             minItems: 1,
-            items: { type: "object", required: ["id", "label"], properties: { id: text("The feed's id."), label: text("The feed's name, which the context takes.") } },
+            items: { type: "object", required: ["id", "label"], properties: { id: text("The feed's id."), label: text("The feed's name, which the note takes.") } },
             description: "The feeds from list_collector_feeds.",
           },
         },
@@ -216,7 +222,7 @@ export const contexts_feature = define_feature({
     },
     add_contexts_from_feed_group: {
       description:
-        "Makes a context named for a group in a collector's app, such as an X-Tasks filter group, with a context inside it for each of the group's feeds, such as one per tag, each following it; gives back the new context's id. Feeds added to the group later are offered by list_feed_group_news.",
+        "Makes a note named for a group in a collector's app, such as an X-Tasks filter group, with a note beneath it for each of the group's feeds, such as one per tag, each following it; gives back the new note's id. Feeds added to the group later are offered by list_feed_group_news.",
       params: [
         { name: "collector", schema: collector_schema },
         { name: "group_id", schema: text("The group's id, from the group of a feed in list_collector_feeds.") },
@@ -224,50 +230,64 @@ export const contexts_feature = define_feature({
       ],
     },
     list_feed_group_news: {
-      description: "Lists the feeds of the group a context was made from that no context inside it follows yet, such as a tag added to an X-Tasks filter group since; empty for a context not made from a group.",
-      params: [{ name: "id", schema: id_of("context") }],
+      description: "Lists the feeds of the group a node was made from that no node beneath it follows yet, such as a tag added to an X-Tasks filter group since; empty for a node not made from a group.",
+      params: [{ name: "id", schema: node_id() }],
     },
     stop_feed_group_news: {
-      description: "Stops offering a context the feeds added to the group it was made from; the contexts inside it stay.",
-      params: [{ name: "id", schema: id_of("context") }],
+      description: "Stops offering a node the feeds added to the group it was made from; the nodes beneath it stay.",
+      params: [{ name: "id", schema: node_id() }],
     },
-    export_contexts: { description: "Exports every context, item and membership as one JSON object.", params: [] },
+    export_contexts: { description: "Exports every node of the tree with its parents, every item and every item filed under a node, as one JSON object.", params: [] },
     add_context: {
-      description: "Adds a context under another, or directly under Global, and gives back its id.",
+      description: "Adds a note under another node, or directly under Global, and gives back its id; it is a node of the tree like any other entry, and anything may be filed or made beneath it. Names need not be unique.",
       params: [
-        { name: "name", schema: text("Its name, such as a project's.") },
+        { name: "name", schema: text("Its title, such as a project's or a subject's.") },
         { name: "parent_id", schema: nullable_context, optional: true },
       ],
     },
     rename_context: {
-      description: "Renames a context, Global included.",
+      description: "Renames a node of the tree, Global included.",
       params: [
-        { name: "id", schema: id_of("context") },
+        { name: "id", schema: node_id() },
         { name: "name", schema: text("The new name.") },
       ],
     },
     set_context_archived: {
-      description: "Archives a context, hiding it from the list, or brings it back. Global cannot be archived.",
+      description: "Archives a node, hiding it from the tree, or brings it back. Global cannot be archived.",
       params: [
-        { name: "id", schema: id_of("context") },
+        { name: "id", schema: node_id() },
         { name: "is_archived", schema: { type: "boolean", description: "True to archive, false to bring back." } },
       ],
     },
     move_context: {
-      description: "Moves a context under another, or directly under Global for null. Global itself cannot be moved.",
+      description: "Moves a node's home under another node, or directly under Global for null; its path follows its home, and what is beneath it moves with it. A node it is cloned under becomes its home. Nothing goes under itself or what is beneath it, and Global itself cannot be moved.",
       params: [
-        { name: "id", schema: id_of("context") },
+        { name: "id", schema: node_id() },
         { name: "parent_id", schema: nullable_context },
         { name: "position", schema: { type: ["number", "null"], description: "Its place among its new siblings; null puts it last." }, optional: true },
       ],
     },
+    add_node_parent: {
+      description: "Puts a node under a second parent as well as its home, as a clone: one node shown in both places, so what is beneath it shows in both and recall from either reaches it. Only where it genuinely belongs in both; its path still follows its home. Nothing goes under itself or what is beneath it.",
+      params: [
+        { name: "id", schema: node_id() },
+        { name: "parent_id", schema: node_id("The node to put it under too.") },
+      ],
+    },
+    remove_node_parent: {
+      description: "Takes a node out from under one of the parents it is cloned under; it stays under its home and any other. Its home is changed with move_context instead.",
+      params: [
+        { name: "id", schema: node_id() },
+        { name: "parent_id", schema: node_id("The parent it is cloned under.") },
+      ],
+    },
     remove_context: {
-      description: "Deletes a context and every context inside it; the items stay in their own apps. Global cannot be deleted.",
-      params: [{ name: "id", schema: id_of("context") }],
+      description: "Deletes a node and every node whose home is beneath it, with what is filed under them; a node beneath it that is also under a parent outside stays there, and the items stay in their own apps. Global cannot be deleted.",
+      params: [{ name: "id", schema: node_id() }],
       destructive: true,
     },
     add_item: {
-      description: "Adds an item from another app to contexts, such as an email sent from Thunderbird or a result of search_collector, and gives back the item's id.",
+      description: "Files an item from another app under nodes, such as an email sent from Thunderbird or a result of search_collector, and gives back the item's id.",
       params: [
         { name: "context_ids", schema: context_ids_schema },
         { name: "collector", schema: collector_schema },
@@ -276,7 +296,7 @@ export const contexts_feature = define_feature({
       ],
     },
     add_manual_item: {
-      description: "Adds an item typed in by hand, such as a web link, to contexts, with the fields list_collectors names for that collector.",
+      description: "Files an item typed in by hand, such as a web link, under nodes, with the fields list_collectors names for that collector.",
       params: [
         { name: "context_ids", schema: context_ids_schema },
         { name: "collector", schema: collector_schema },
@@ -285,22 +305,22 @@ export const contexts_feature = define_feature({
       ],
     },
     set_item_note: {
-      description: "Sets the note on why an item is in a context.",
+      description: "Sets the few words on what an item is to a node it is filed under.",
       params: [
-        { name: "context_id", schema: id_of("context") },
+        { name: "context_id", schema: node_id() },
         { name: "item_id", schema: id_of("item") },
         { name: "note", schema: text("The note.") },
       ],
     },
     remove_item: {
-      description: "Takes an item out of a context; it stays in its own app. A conversation cannot be taken out of the last context holding it; delete_conversation deletes it.",
+      description: "Takes an item out from under a node; it stays in its own app. A conversation cannot be taken out from under the last node holding it; delete_conversation deletes it.",
       params: [
-        { name: "context_id", schema: id_of("context") },
+        { name: "context_id", schema: node_id() },
         { name: "item_id", schema: id_of("item") },
       ],
     },
     add_item_to_contexts: {
-      description: "Puts an item CODEX already keeps, such as one in another context, in more contexts, with a note on why.",
+      description: "Files an item CODEX already keeps, such as one under another node, under more nodes, with a few words on what it is to them.",
       params: [
         { name: "item_id", schema: id_of("item") },
         { name: "context_ids", schema: context_ids_schema },
@@ -308,19 +328,19 @@ export const contexts_feature = define_feature({
       ],
     },
     move_item: {
-      description: "Moves an item, such as a conversation, from one context to another, with its note; it stays in any other context holding it.",
+      description: "Moves an item, such as a conversation, from under one node to another, with its note; it stays under any other node holding it.",
       params: [
-        { name: "context_id", schema: { ...id_of("context"), description: "The context it is in now." } },
+        { name: "context_id", schema: node_id("The node it is filed under now.") },
         { name: "item_id", schema: id_of("item") },
-        { name: "to_context_id", schema: { ...id_of("context"), description: "The context it moves to." } },
+        { name: "to_context_id", schema: node_id("The node it moves to.") },
       ],
     },
     refresh_items: {
-      description: "Asks each collector what became of its items, in one context or, for Global or null, everywhere, keeping new titles and states and marking missing the ones gone.",
+      description: "Asks each collector what became of its items, those filed under one node or, for Global or null, everywhere, keeping new titles and states and marking missing the ones gone.",
       params: [{ name: "context_id", schema: nullable_context, optional: true }],
     },
     import_contexts: {
-      description: "Imports an export_contexts file; rows with the same id are replaced by the file's.",
+      description: "Imports an export_contexts file; a node or item with the same id is set to the file's.",
       params: [{ name: "json", schema: text("The whole file's text.") }],
     },
   },

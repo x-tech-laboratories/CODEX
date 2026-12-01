@@ -330,7 +330,7 @@ describe("the assistant's pane", () => {
     await act(() => wait_for_runs());
 
     const card = await screen.findByRole("article", { name: "Proposed change" });
-    expect(within(card).getByText("Rename the context “Kitchen” to “Cooking”.")).toBeTruthy();
+    expect(within(card).getByText("Rename the note “Kitchen” to “Cooking”.")).toBeTruthy();
     expect(screen.getByText("waits for you")).toBeTruthy();
     // Folded under the summary: the message that asked for it, and that nothing was read first.
     const why = within(card).getByText("Why, and from what").closest("details")!;
@@ -339,7 +339,7 @@ describe("the assistant's pane", () => {
     expect(within(why).getByText("It read nothing before proposing.")).toBeTruthy();
     fireEvent.click(within(card).getByRole("button", { name: "Approve" }));
 
-    expect(await screen.findByText("Approved and done: Rename the context “Kitchen” to “Cooking”.")).toBeTruthy();
+    expect(await screen.findByText("Approved and done: Rename the note “Kitchen” to “Cooking”.")).toBeTruthy();
     expect(fixture.calls.get_context(kitchen).name).toBe("Cooking");
     // The proposed call's row and the approval's row both say who decided.
     expect(screen.getAllByText("approved by you")).toHaveLength(2);
@@ -347,7 +347,7 @@ describe("the assistant's pane", () => {
 
     // The approved change can be undone from the conversation, once.
     fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
-    expect(await screen.findByText("Undone by you: Rename the context “Kitchen” to “Cooking”.")).toBeTruthy();
+    expect(await screen.findByText("Undone by you: Rename the note “Kitchen” to “Cooking”.")).toBeTruthy();
     expect(fixture.calls.get_context(kitchen).name).toBe("Kitchen");
     expect(await screen.findByText("Undone by you.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
@@ -360,7 +360,7 @@ describe("the assistant's pane", () => {
       conversation_id: "c1",
       method: "rename_context",
       arguments: {},
-      summary: "Rename the context “Kitchen” to “Tiling”.",
+      summary: "Rename the note “Kitchen” to “Tiling”.",
       reason: "outside content" as const,
       sources: ["links"],
       status: "waiting" as const,
@@ -441,7 +441,7 @@ describe("the assistant's pane", () => {
     type_and_send("Delete it");
     await act(() => wait_for_runs());
     fireEvent.click(within(await screen.findByRole("article", { name: "Proposed change" })).getByRole("button", { name: "Reject" }));
-    expect(await screen.findByText(/^Rejected: Delete the context/)).toBeTruthy();
+    expect(await screen.findByText(/^Rejected: Delete the note/)).toBeTruthy();
     // A rejection reads as the user's, never as the policy refusing it.
     await waitFor(() => expect(screen.getAllByText("rejected by you")).toHaveLength(2));
     expect(screen.queryByText("not permitted")).toBeNull();

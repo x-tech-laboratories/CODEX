@@ -21,12 +21,12 @@ became entries the same day, step 5 of [the roadmap](../../3-roadmap.md#long-ter
 | `kind`    | `instruction` (how the assistant should work; the default) or `convention` (how things are named, formatted and organised, which the user follows too) |
 | `target`  | `general` (the default), `linking`, or `plugin:` and a source: a collector's id, or `tool:` and a tool plugin's key              |
 
-- Which context a guidance entry applies in is its accepted, open `part_of` link, never an attribute. It applies in
-  that context and those beneath it. One part_of Global, or of no context, applies everywhere.
+- Where a guidance node applies is its place in the tree, never an attribute: at each of its parents, home and clones,
+  and everything beneath them. One directly under Global applies everywhere.
 - Its body is the text, at most the entries' body cap of 2,000 characters.
 - An instruction and a convention apply and load the same way; only the kind tells them apart.
-- Removing a context removes the guidance entries part_of it and of no other context, since guidance part_of no
-  context would apply everywhere (`remove_context` in `contexts/records.ts`). History keeps each.
+- Removing a node removes the guidance whose home is beneath it, but for guidance also under a parent outside, which
+  stays there (`remove_node` in `entries/writing.ts`). History keeps each, and restoring the node brings it back.
 
 ## Places
 
@@ -34,34 +34,35 @@ A place is a target and a kind. The page and the calls name the target as before
 
 | Target            | Its entries                                                                 | Reaches                                                                                                     |
 | ----------------- | --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `global`          | target `general`, part_of Global or of none                                 | every conversation's instructions, cut past 1,500 characters                                                |
-| `context:<id>`    | target `general`, part_of that context                                      | the instructions of conversations in it and the contexts beneath it, cut the same way                      |
-| `linking`         | target `linking`, part_of Global or of none                                 | the graph's specialist whole; a run's own instructions shortened to 300 characters, as plugin guidance is |
-| `plugin:<source>` | target `plugin:<source>`, part_of Global or of none                         | that app's or plugin's specialist whole, the run shortened ([Specialists](specialists.md))                  |
+| `global`          | target `general`, directly under Global                                     | every conversation's instructions, cut past 1,500 characters                                                |
+| `context:<id>`    | target `general`, directly under that node                                  | the instructions of conversations at it and the nodes beneath it, cut the same way                         |
+| `linking`         | target `linking`, directly under Global                                     | the graph's specialist whole; a run's own instructions shortened to 300 characters, as plugin guidance is |
+| `plugin:<source>` | target `plugin:<source>`, directly under Global                             | that app's or plugin's specialist whole, the run shortened ([Specialists](specialists.md))                  |
 
 - A place's text is the bodies of its accepted entries in use, oldest first, joined by a blank line.
 - A place holds at most 4,000 characters (`longest_guidance`). `set_guidance` keeps it in as many entries as the body
   cap needs, split between paragraphs where it can (`guidance_parts`).
-- Linking and plugin guidance part_of a context other than Global applies in runs there, but the page lists only the
-  places above.
+- Linking and plugin guidance under a node other than Global applies in runs there, but the page lists only the
+  places above. The places of kind `context:<id>` the page lists are the notes of the tree.
 - Blueprints stay blueprints ([Blueprints](blueprints.md)); the Guidance page lists them as the workflows.
 
 ## Calls
 
 | Call                                                | What it does                                                                                                                                                                                                                  | Notes                                                                                                                         |
 | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `list_guidance()`                                   | every place: everywhere; the contexts in tree order with their depth; linking; every source app that can be read and every tool plugin running (those with none yet included); any source no longer running that still has some; the conventions everywhere and of every place that has some; the blueprints that are not proposed | read; the user's own text, taints nothing (`own_reads`)                                                                       |
+| `list_guidance()`                                   | every place: everywhere; the notes of the tree in tree order with their depth; linking; every source app that can be read and every tool plugin running (those with none yet included); any source no longer running that still has some; the conventions everywhere and of every place that has some; the blueprints that are not proposed | read; the user's own text, taints nothing (`own_reads`)                                                                       |
 | `get_guidance(target, kind?)`                       | one place whole, with the ids of the entries holding it                                                                                                                                                                       | read; taints nothing (`own_reads`)                                                                                            |
-| `set_guidance(target, guidance, reason?, kind?)`    | replaces one place's text: its entries take the parts in order, new ones are added part_of the place's context (Global for every target but a context), and those left over are removed; empty text takes it away | `page_only`, so tokens and MCP clients are refused; the assistant reaches it under the action policy                          |
-| `set_context_notes(id, notes)`                      | a context's instructions, as `set_guidance` with `context:<id>`, kept under the name the page and the model used before                                                                                                       | `page_only`; under the action policy as `set_guidance`                                                                        |
+| `set_guidance(target, guidance, reason?, kind?)`    | replaces one place's text: its entries take the parts in order, new ones are added under the place's node (Global for every target but a node), and those left over are removed; empty text takes it away | `page_only`, so tokens and MCP clients are refused; the assistant reaches it under the action policy                          |
+| `set_context_notes(id, notes)`                      | a node's instructions, as `set_guidance` with `context:<id>`, kept under the name the page and the model used before                                                                                                         | `page_only`; under the action policy as `set_guidance`                                                                        |
 | `set_plugin_guidance(source, guidance)`             | one source's instructions, whether it is running or not                                                                                                                                                                       | `page_only`; not offered to engines                                                                                           |
 
-- Every write goes through the entries' own calls (`add_entry`, `change_entry`, `link_entries`, `remove_entry`) as the
-  caller in hand, so the user's are made by `user` and the assistant's by `engine`, carrying the run's sources.
-- `set_guidance` refuses text that changes nothing, a context that does not exist, and a source neither running nor
+- Every write goes through the entries' own calls (`add_entry` with its `parent_id`, `change_entry`, `remove_entry`) as
+  the caller in hand, so the user's are made by `user` and the assistant's by `engine`, carrying the run's sources.
+- `set_guidance` refuses text that changes nothing, a node that does not exist, and a source neither running nor
   with guidance.
-- The entries' generic calls take guidance entries too, so the assistant may also add one with `add_entry` and link it
-  part_of a context; it then shows in that context's place.
+- The entries' generic calls take guidance nodes too, so the assistant may also add one with `add_entry` under a node,
+  or move one there; it then shows in that node's place. On a node's page a guidance node shows beneath it, and its own
+  page adds its kind, which can be changed there, and what it is for.
 
 ## The assistant
 

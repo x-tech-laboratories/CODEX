@@ -142,7 +142,7 @@ describe("the Inbox", () => {
         <Dialogs />
       </>,
     );
-    expect(await screen.findByText("Rename the context “Kitchen” to “Cooking”.")).toBeTruthy();
+    expect(await screen.findByText("Rename the note “Kitchen” to “Cooking”.")).toBeTruthy();
     expect(screen.getByText("Blueprint: Sort the mail")).toBeTruthy();
     expect(screen.getAllByText("Rename and note it").length).toBeGreaterThan(0);
 
@@ -150,7 +150,7 @@ describe("the Inbox", () => {
     fireEvent.click(within(row).getByRole("button", { name: "Accept" }));
     await waitFor(() => expect(fixture.calls.list_blueprints()[0]!.status).toBe("active"));
 
-    fireEvent.click(screen.getByRole("checkbox", { name: "Pick Rename the context “Kitchen” to “Cooking”." }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Pick Rename the note “Kitchen” to “Cooking”." }));
     fireEvent.click(screen.getByRole("checkbox", { name: /Pick Replace the guidance/ }));
     fireEvent.click(screen.getByRole("button", { name: "Approve or set aside the ticked" }));
     const dialog = await screen.findByRole("dialog");

@@ -1,6 +1,6 @@
 // Recall from long term memory: at the start of each run CODEX itself, not the engine, matches the user's message
-// against the accepted entries of every registered type in the open context and those beneath it, with Global's own
-// wherever the run is (every entry when Global is open), contexts and the guidance its instructions hold aside, and puts the best few with the message. An entry matches by its words when the
+// against the accepted nodes of every registered type beneath the open node, with those directly under Global wherever
+// the run is (every node when Global is open), the open node itself and the guidance its instructions hold aside, and puts the best few with the message. An entry matches by its words when the
 // message shares enough of its title's, type's and body's words, and by meaning when the index's vectors for its search
 // document set it clearly apart. Each recalled entry names the items it references by id and the title their app last
 // gave, never more, so the engine reads an item through its app when it acts on it. The count and the characters are
@@ -8,17 +8,17 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { and, eq, inArray, ne } from "@x-tech-laboratories/x-app/drizzle";
+import { and, eq, inArray } from "@x-tech-laboratories/x-app/drizzle";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 import { fuse_ranks } from "@x-tech-laboratories/x-app/text_index";
 import { untrusted_block } from "@x-tech-laboratories/x-app/untrusted_text";
 
 import { content_words, matches_by_words, shared_words } from "../blueprints/recall.ts";
-import { context_or_global, context_type, global_context_id } from "../contexts/model.ts";
-import { items } from "../contexts/schema.ts";
-import { list_entries } from "../entries/reading.ts";
+import { context_or_global, global_context_id } from "../contexts/model.ts";
+import { filed_items, items } from "../contexts/schema.ts";
+import { all_parent_rows, with_beneath } from "../entries/parents.ts";
 import { as_entries } from "../entries/records.ts";
-import { entries, entry_links, entry_references } from "../entries/schema.ts";
+import { entries } from "../entries/schema.ts";
 import type { Entry } from "../entries/model.ts";
 import { drizzle_of } from "../feature.ts";
 import { applying_guidance_ids } from "../guidance/store.ts";
@@ -35,34 +35,26 @@ export const entry_recall_caps = { most: 5, chars: 3000, references: 8 };
 
 // ── Candidates ───────────────────────────────────────────────────────────────
 
-// The accepted entries in use that a run in the context may recall: those part of it or of a context beneath it, with
-// Global's own (part of Global, or of no context) wherever the run is, or every one when Global is open; contexts, and
-// the guidance that applies there, are in the instructions already.
+// The accepted nodes in use that a run at a node may recall: those beneath it, through home rows and clones alike,
+// with those directly under Global wherever the run is, or every one when Global is open; the open node itself and the
+// guidance that applies there are in the instructions already.
 function candidates(database: SqlDatabase, context_id: string): Entry[] {
   const given = applying_guidance_ids(database, context_id);
-  return in_context(database, context_id).filter((entry) => !given.has(entry.id));
+  return in_context(database, context_id).filter((entry) => !given.has(entry.id) && entry.id !== context_id && entry.id !== global_context_id);
 }
 
 function in_context(database: SqlDatabase, context_id: string): Entry[] {
-  const rows = drizzle_of(database)
-    .select()
-    .from(entries)
-    .where(and(eq(entries.status, "accepted"), eq(entries.retired_at, ""), ne(entries.type, context_type)))
-    .all();
-  const all = as_entries(rows);
-  if (context_id === global_context_id) return all;
-  const here = list_entries(database, { status: "accepted", context_id, include_beneath: true }, 1000).filter((entry) => entry.type !== context_type);
-  const of_global = new Set(list_entries(database, { status: "accepted", context_id: global_context_id }, 1000).map((entry) => entry.id));
-  const filed = new Set(
+  const all = as_entries(
     drizzle_of(database)
-      .select({ id: entry_links.from_id })
-      .from(entry_links)
-      .where(and(eq(entry_links.type, "part_of"), eq(entry_links.status, "accepted")))
-      .all()
-      .map((row) => row.id),
+      .select()
+      .from(entries)
+      .where(and(eq(entries.status, "accepted"), eq(entries.retired_at, "")))
+      .all(),
   );
-  const seen = new Set(here.map((entry) => entry.id));
-  return [...here, ...all.filter((entry) => !seen.has(entry.id) && (of_global.has(entry.id) || !filed.has(entry.id)))];
+  if (context_id === global_context_id) return all;
+  const rows = all_parent_rows(database);
+  const wanted = new Set([...with_beneath(database, [context_id], rows), ...rows.filter((row) => row.parent_id === global_context_id).map((row) => row.child_id)]);
+  return all.filter((entry) => wanted.has(entry.id));
 }
 
 // ── References ───────────────────────────────────────────────────────────────
@@ -78,14 +70,14 @@ export interface RecalledReference {
 // Each entry's references in the order they were made, at most the cap, with their items' titles where kept.
 function references_of(database: SqlDatabase, ids: string[]): Map<string, RecalledReference[]> {
   if (ids.length === 0) return new Map();
-  const rows = drizzle_of(database).select().from(entry_references).where(inArray(entry_references.entry_id, ids)).all();
-  rows.sort((first, second) => first.created_at.localeCompare(second.created_at) || first.id.localeCompare(second.id));
+  const rows = drizzle_of(database).select().from(filed_items).where(inArray(filed_items.node_id, ids)).all();
+  rows.sort((first, second) => first.added_at.localeCompare(second.added_at) || first.item_id.localeCompare(second.item_id));
   const item_ids = [...new Set(rows.map((row) => row.item_id))];
   const kept = new Map(item_ids.length === 0 ? [] : drizzle_of(database).select({ id: items.id, title: items.title, collector: items.collector }).from(items).where(inArray(items.id, item_ids)).all().map((row) => [row.id, row]));
   const by_entry = new Map<string, RecalledReference[]>();
   for (const row of rows) {
     const item = kept.get(row.item_id);
-    by_entry.set(row.entry_id, [...(by_entry.get(row.entry_id) ?? []), { item_id: row.item_id, title: item?.title ?? "", collector: item?.collector ?? "" }]);
+    by_entry.set(row.node_id, [...(by_entry.get(row.node_id) ?? []), { item_id: row.item_id, title: item?.title ?? "", collector: item?.collector ?? "" }]);
   }
   return by_entry;
 }
