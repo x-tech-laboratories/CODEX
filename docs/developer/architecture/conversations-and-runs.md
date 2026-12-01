@@ -170,7 +170,7 @@ The user's next message is read against it in code before the engine runs (`sett
   list of at least two items), while no task is open, leaves that list as the tasks in working memory, every one to do.
   The next reply is told it and reminded of it after each call, so what remains is not forgotten.
 - A run keeping working memory but with no tasks is told after its first change, made or staged, to add every change
-  it is making with `write_memory` (`working_memory.changes_reminder`); a few calls into a job with none, it is told to
+  it is making with `write_task` (`working_memory.changes_reminder`); a few calls into a job with none, it is told to
   add them as before.
 
 ## Removing a context

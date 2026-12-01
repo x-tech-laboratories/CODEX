@@ -179,7 +179,7 @@ describe("what a reply leaves waiting", () => {
     });
     await fixture.calls.send_message(null, "Rename Uni");
     await wait_for_runs();
-    expect(results[0]).toContain("If this job holds several changes, add every one of them with write_memory now");
-    expect(results[1]).not.toContain("write_memory");
+    expect(results[0]).toContain("If this job holds several changes, add every one of them with write_task now");
+    expect(results[1]).not.toContain("write_task");
   });
 });

@@ -336,10 +336,12 @@ carries.
 
 **In every call.** Since 2026-12-01 working memory replaces the task list in runs and specialists ([Working memory in a
 run](sources-privacy-and-trust.md#working-memory-in-a-run)): every message carries the whole block with the user's
-words, the model changes it with one tool, `write_memory`, a change per call, and a plan's steps are written into it as
-tasks. One tool rather than one for each kind of change: the orchestrator's request in `orchestrator_size.test.ts` was
-4,538 tokens with `set_task_list` against a limit of 4,550; five tools took it well over, two to 4,632, and the one
-tool leaves it at 4,532.
+words, the model changes it with `write_task` and `write_note`, a change per call, and a plan's steps are written into
+it as tasks. Two tools rather than one for each kind of change: on a 12,288-token window five tools (about 450 tokens
+more than `set_task_list`) pushed a tool result out of the tidy-up in `small_window.test.ts`, which then read it again;
+two (about 100 more) do not. The two tools took the orchestrator's request in `orchestrator_size.test.ts` from 4,538 to
+about 4,630 tokens, so its guard against sliding back, a share of the 7,001 tokens it cost before specialists, rose from
+65% to 67% (decided 2026-12-01).
 
 ## Open
 

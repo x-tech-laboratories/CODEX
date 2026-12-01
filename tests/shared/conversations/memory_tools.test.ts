@@ -1,4 +1,4 @@
-// Working memory in a run: write_memory adds, changes and removes one task or note at a time through the store and answers
+// Working memory in a run: write_task and write_note add, change and remove one task or note at a time through the store and answers
 // with the whole state; the run is reminded where it stands after each other call and nudged when it has no tasks; every
 // message carries the block; a plan's steps and an older task list become its tasks; and the rule to work one step at a
 // time is in every run's and specialist's instructions.
@@ -77,30 +77,30 @@ describe("the words", () => {
   });
 });
 
-describe("write_memory", () => {
+describe("write_task and write_note", () => {
   it("adds, changes and removes tasks and notes one at a time, answering with the whole state", async () => {
     const fixture = start_fixture();
     const { conversation_id, tools } = await tools_of(fixture);
-    expect(tools.definitions.map((each) => each.name)).toContain("write_memory");
-    expect(tools.core!.map((each) => each.name)).toContain("write_memory");
+    expect(tools.definitions.map((each) => each.name)).toEqual(expect.arrayContaining(["write_task", "write_note"]));
+    expect(tools.core!.map((each) => each.name)).toEqual(expect.arrayContaining(["write_task", "write_note"]));
 
-    expect((await tools.call("write_memory", { text: "Tidy the tree" })).result).toBe("Tasks:\nt1 [todo] Tidy the tree\nNow t1: “Tidy the tree”. Do it, then set it done.");
-    await tools.call("write_memory", { text: "Merge Uni", parent: "t1" });
-    await tools.call("write_memory", { text: "Move Car", parent: "t1", status: "doing" });
-    await tools.call("write_memory", { text: "Uni and University are the same.", kind: "note" });
-    await tools.call("write_memory", { text: "Keep University.", kind: "decision" });
-    await tools.call("write_memory", { id: "t2", status: "done", note: "merged" });
-    await tools.call("write_memory", { id: "n1", text: "Uni is University." });
-    await tools.call("write_memory", { id: "t3", parent: "" });
-    const removed = (await tools.call("write_memory", { id: "n2", remove: true })).result;
+    expect((await tools.call("write_task", { text: "Tidy the tree" })).result).toBe("Tasks:\nt1 [todo] Tidy the tree\nNow t1: “Tidy the tree”. Do it, then set it done.");
+    await tools.call("write_task", { text: "Merge Uni", parent: "t1" });
+    await tools.call("write_task", { text: "Move Car", parent: "t1", status: "doing" });
+    await tools.call("write_note", { text: "Uni and University are the same." });
+    await tools.call("write_note", { text: "Keep University.", kind: "decision" });
+    await tools.call("write_task", { id: "t2", status: "done", note: "merged" });
+    await tools.call("write_note", { id: "n1", text: "Uni is University." });
+    await tools.call("write_task", { id: "t3", parent: "" });
+    const removed = (await tools.call("write_note", { id: "n2", remove: true })).result;
     expect(removed).toBe("Tasks:\nt1 [todo] Tidy the tree\n  t2 [done] Merge Uni — merged\nt3 [doing] Move Car\nNotes and decisions:\nn1 note: Uni is University.\nNow t3: “Move Car”. Do it, then set it done.");
-    await tools.call("write_memory", { id: "t1", remove: true });
+    await tools.call("write_task", { id: "t1", remove: true });
     expect(fixture.calls.get_working_memory(conversation_id).tasks.map((each) => each.id)).toEqual(["t3"]);
 
-    const wrong = await tools.call("write_memory", { id: "t9", status: "done" });
+    const wrong = await tools.call("write_task", { id: "t9", status: "done" });
     expect(wrong.is_error).toBe(true);
     expect(wrong.result).toContain("There is no task t9; the tasks are t3.");
-    expect((await tools.call("write_memory", { text: "" })).result).toContain("A task needs its text.");
+    expect((await tools.call("write_task", { text: "" })).result).toContain("A task needs its text.");
   });
 
   it("reminds after each other call while a task is open, and nudges once a few calls into a job with none", async () => {
@@ -110,19 +110,20 @@ describe("write_memory", () => {
     for (let made = 0; made < calls_before_nudge + 1; made += 1) reads.push((await tools.call("list_contexts", {})).result);
     expect(reads.map((each) => each.endsWith(prompts.working_memory.no_tasks_reminder))).toEqual(Array.from({ length: calls_before_nudge + 1 }, (_, at) => at + 1 === calls_before_nudge));
 
-    await tools.call("write_memory", { text: "Done already", status: "done" });
-    await tools.call("write_memory", { text: "Look at the contexts" });
+    await tools.call("write_task", { text: "Done already", status: "done" });
+    await tools.call("write_task", { text: "Look at the contexts" });
     expect((await tools.call("list_contexts", {})).result).toMatch(/\n\[Working memory: 1 of 2 tasks closed; now t2: “Look at the contexts”\./);
     // Changing it carries no reminder.
-    expect((await tools.call("write_memory", { id: "t2", status: "done" })).result).not.toContain("[Working memory:");
+    expect((await tools.call("write_task", { id: "t2", status: "done" })).result).not.toContain("[Working memory:");
     expect((await tools.call("list_contexts", {})).result).not.toContain("[Working memory:");
   });
 
   it("is not a run's that does not keep working memory", async () => {
     const fixture = start_fixture();
     const { tools } = await tools_of(fixture, false);
-    expect(tools.definitions.map((each) => each.name)).not.toContain("write_memory");
-    expect((await tools.call("write_memory", { text: "A" })).result).toBe("There is no tool named write_memory.");
+    expect(tools.definitions.map((each) => each.name)).not.toContain("write_task");
+    expect(tools.definitions.map((each) => each.name)).not.toContain("write_note");
+    expect((await tools.call("write_task", { text: "A" })).result).toBe("There is no tool named write_task.");
     for (let made = 0; made < calls_before_nudge + 1; made += 1) expect((await tools.call("list_contexts", {})).result).not.toMatch(/\[(Working memory|If this job)/);
   });
 });
@@ -131,8 +132,8 @@ describe("a conversation's working memory", () => {
   it("goes with every message, empty or not, and the instructions stay the same", async () => {
     const fixture = start_fixture();
     fixture.set_script(async function* (request) {
-      await request.tools.call("write_memory", { text: "First", status: "done", note: "kept" });
-      await request.tools.call("write_memory", { text: "Second" });
+      await request.tools.call("write_task", { text: "First", status: "done", note: "kept" });
+      await request.tools.call("write_task", { text: "Second" });
       yield { type: "done", text: "One done." };
     });
     const conversation_id = await talk(fixture, "Review them all.");
@@ -150,7 +151,7 @@ describe("a conversation's working memory", () => {
   it("says a reply cut short can carry on while a task is open", async () => {
     const fixture = start_fixture();
     fixture.set_script(async function* (request) {
-      await request.tools.call("write_memory", { text: "Half done" });
+      await request.tools.call("write_task", { text: "Half done" });
       yield { type: "error", message: "The engine fell over." };
     });
     const conversation_id = await talk(fixture, "Do it.");
@@ -195,7 +196,7 @@ describe("working one step at a time", () => {
     const fixture = start_fixture();
     await talk(fixture, "Hello.");
     const told = fixture.requests.at(-1)!;
-    expect(told.instructions).toContain("Work one step at a time: for a job of several steps, add each as a task with write_memory");
+    expect(told.instructions).toContain("Work one step at a time: for a job of several steps, add each as a task with write_task");
     expect(told.instructions).toContain(one_at_a_time_line);
     expect(told.instructions_with_specialists).toContain(one_at_a_time_line);
     const graph = own_specialists.find((each) => each.name === "ask_tree")!;

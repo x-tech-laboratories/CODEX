@@ -182,7 +182,7 @@ describe("a specialist's run", () => {
     await wait_for_runs();
 
     const inner = fixture.requests.find(is_specialist)!;
-    expect(inner.tools.definitions.map((each) => each.name)).toEqual(["fake__lookup", "fake__post", "fake__ask_out", "write_memory", "read_tool_result"]);
+    expect(inner.tools.definitions.map((each) => each.name)).toEqual(["fake__lookup", "fake__post", "fake__ask_out", "write_task", "write_note", "read_tool_result"]);
     // Its calls briefly described too, for a small window.
     expect(inner.tools.core!.map((each) => each.name)).toEqual(inner.tools.definitions.map((each) => each.name));
     expect(inner.tools.specialists).toBeUndefined();
@@ -561,7 +561,7 @@ describe("a source app's ask_ tool", () => {
     await wait_for_runs();
 
     const inner = fixture.requests.find(is_specialist)!;
-    expect(inner.tools.definitions.map((each) => each.name)).toEqual(["search_collector", "get_source_item", "list_collector_feeds", "write_memory", "read_tool_result"]);
+    expect(inner.tools.definitions.map((each) => each.name)).toEqual(["search_collector", "get_source_item", "list_collector_feeds", "write_task", "write_note", "read_tool_result"]);
     for (const definition of inner.tools.definitions.slice(0, 3)) expect(Object.keys((definition.parameters.properties ?? {}) as object)).not.toContain("collector");
     expect(inner.instructions).toContain("You are the Notes specialist");
     expect(inner.instructions).toContain("How Notes works, from its author: Notes are kept by room.");
@@ -839,8 +839,8 @@ describe("CODEX's own specialists", () => {
     const seen: string[] = [];
     asks_own(fixture, "ask_tree", async function* (request) {
       yield* call_tool(request, "s1", "list_entry_proposals", { limit: 1 }, seen);
-      yield* call_tool(request, "s2", "write_memory", { text: "Look at Ada", status: "done", note: "kept" }, seen);
-      yield* call_tool(request, "s2b", "write_memory", { text: "Look at Bob" }, seen);
+      yield* call_tool(request, "s2", "write_task", { text: "Look at Ada", status: "done", note: "kept" }, seen);
+      yield* call_tool(request, "s2b", "write_task", { text: "Look at Bob" }, seen);
       yield* call_tool(request, "s3", "list_entry_proposals", {}, seen);
       yield { type: "done", text: "Ada and Bob wait for you." };
     });
@@ -848,8 +848,8 @@ describe("CODEX's own specialists", () => {
     await wait_for_runs();
 
     const inner = fixture.requests.find(is_specialist)!;
-    expect(inner.tools.definitions.map((each) => each.name)).toContain("write_memory");
-    expect(inner.instructions).toContain("Work one step at a time: for a job of several steps, add each as a task with write_memory");
+    expect(inner.tools.definitions.map((each) => each.name)).toContain("write_task");
+    expect(inner.instructions).toContain("Work one step at a time: for a job of several steps, add each as a task with write_task");
     expect(inner.instructions).toContain("Your working memory in this conversation");
     expect(seen[2]).toContain("t2 [todo] Look at Bob\nNow t2: “Look at Bob”. Do it, then set it done.");
     const first = JSON.parse(seen[0]!.split("\n[")[0]!) as { entries: { title: string }[]; left: number };
@@ -986,7 +986,8 @@ describe("a source app with its MCP server linked", () => {
       "list_collector_feeds",
       "mcp_cfg-notes-mcp__get_note",
       "mcp_cfg-notes-mcp__edit_note",
-      "write_memory",
+      "write_task",
+      "write_note",
       "read_tool_result",
     ]);
     expect(inner.instructions).toContain("every tool of Notes's MCP server Notes server");

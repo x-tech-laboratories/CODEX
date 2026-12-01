@@ -116,11 +116,11 @@ notes and decisions beside it.
 | `failed`  | did not work                  |
 | `skipped` | skipped                       |
 
-- A run neither isolated nor kept to a few named tools is offered `write_memory` (`conversations/memory_tools.ts`).
-  Each call changes one thing through the store: without an id it adds a task, or with kind `note` or `decision` a
-  note; with an id (`t…` or `n…`) it changes that task or note, or removes it with `remove`. It answers with the whole
-  state and the task to work on now. One tool rather than one for each change, since a small window pays for every
-  tool it is offered.
+- A run neither isolated nor kept to a few named tools is offered `write_task` and `write_note`
+  (`conversations/memory_tools.ts`). Each call changes one thing through the store: without an id it adds a task, or a
+  note (a `decision` with that kind); with an id it changes that task or note, or removes it with `remove`. It answers
+  with the whole state and the task to work on now. One tool for tasks and one for notes rather than one for each
+  change, since a small window pays for every tool it is offered.
 - Every message of such a run carries the whole working memory as one block in the notes that go with the user's
   message (`memory_part`), empty or not, so the instructions stay the same and the model always sees where the work
   stands.

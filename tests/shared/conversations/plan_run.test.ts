@@ -144,7 +144,7 @@ describe("a plan-first reply", () => {
     expect(brief).not.toContain(user_request_label);
     expect(brief).not.toContain("Which contexts do I have?");
     expect(brief).toContain('{"names":["text"]}');
-    expect(seen.specialist[0]!.tools.definitions.map((definition) => definition.name)).not.toContain("write_memory");
+    expect(seen.specialist[0]!.tools.definitions.map((definition) => definition.name)).not.toContain("write_task");
     const answer = seen.answer[0]!;
     expect(answer.instructions).toContain("You are CODEX");
     expect(answer.instructions).not.toContain("planner");
