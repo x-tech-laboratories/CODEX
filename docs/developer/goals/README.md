@@ -24,7 +24,7 @@ Paths are from `docs/`.
 
 - `user/overview.md`: a map of CODEX for people using it.
 - `developer/goals/`: this file.
-- `developer/architecture/`: how the app is put together, starting at its `README.md`, with a short map in `overview.md` and drawings in `diagrams.md`.
+- `developer/architecture/`: how the app is put together, starting at its `README.md`, with its reference tables in `overview.md`.
 - `developer/open-questions/`: the open questions and the unbuilt approaches that answer them, with ideas still to review in `ideas/`.
 - `developer/decisions/`: what the owner decided and when: the merge with X-Context, then long term memory, the newer winning where they disagree.
 - `developer/roadmap/`: order, status, and how to measure each step.

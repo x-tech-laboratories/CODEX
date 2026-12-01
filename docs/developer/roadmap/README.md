@@ -217,6 +217,16 @@ holding each other back.
 | Loading a model file, auto size, a separate background model         | engines are plugins over an endpoint                                         |
 | Slash commands, resuming a run after a crash, the file and test tools | left out for now                                                             |
 
+## Left from the merge plan
+
+What [the merge plan](../decisions/merge-with-x-context.md)'s order of work left undone.
+
+| What                                                                                                                              | Status      |
+| --------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| A measured comparison of specialists against one flat tool list on a real local model, with the X-Fitness, X-Budget and X-Media-Tracker servers | not started |
+| Previewing a feed's items without following it                                                                                    | not started |
+| Recording assistant jobs so they can be replayed and scored; nothing records jobs yet (the bench comes with step 1 of "Fold in SmartHarness") | not started |
+
 ## Background runs: from the first assistant chat
 
 Three ideas from the first design chat that the merged store does not have yet (2026-11-30, [first assistant chat review](../done/research-first-assistant-chat.md)). They build on the jobs runner (doc 1, "Jobs and background runs"). Item 2 is built; 1 and 3 are not started.

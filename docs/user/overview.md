@@ -6,7 +6,7 @@ sidebar:
 
 A short tour of what CODEX is, what it is made of and which other apps it works with. Each part is explained in full
 in the [README](../../README.md). If you build or host CODEX, see the
-[developer overview](../developer/architecture/overview.md).
+[developer reference](../developer/architecture/overview.md).
 
 ## What CODEX does
 
