@@ -1,3 +1,7 @@
+---
+title: "Core structure ideas"
+---
+
  ok im thinking of creating a reasoning harness, so that a 4b model can become my personal assistant, handling emails, tasks, bookmarks and so on. my idea is that the harness could provide external memory and agentic looping alongside task decomposition and atomic tasks with fresh context to solve complex long horizon problems.
 
 Your architectural intuition is spot-on. In fact, this is precisely how engineering teams are bridging the gap between frontier models (like Claude Sonnet) and lightweight models (in the 4B–9B range).

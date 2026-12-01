@@ -1,3 +1,8 @@
+---
+title: "Idea: a behaviour tree as the top-level selector"
+---
+
+```text
 [ROOT]
   │
   ▼
@@ -35,3 +40,4 @@
                └── (?) Verification & Re-Plan Gate
                      ├── [Condition: Sub-task exit criteria verified?]
                      └── (Action: LLM Re-plan / repair task graph from failure signal)
+```

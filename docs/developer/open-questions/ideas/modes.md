@@ -1,3 +1,6 @@
+---
+title: "Idea: modes"
+---
 
 * Codex Modes (user can toggle in between modes in the ui or done automatically based on user activity)
   * Each mode will have different behaviors, memory access and instruction prompts as detailed below
