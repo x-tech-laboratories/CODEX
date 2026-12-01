@@ -1,6 +1,6 @@
 # Specialists
 
-[How CODEX is put together](../architecture.md) › [The assistant](assistant.md)
+[How CODEX is put together](README.md) › [The assistant](assistant.md)
 
 With many tools connected, a small model cannot read them all. Specialists split the work: the main assistant sees one
 `ask_` tool per plugin, app or part of CODEX, and each ask runs the same engine afresh with only that part's tools.
@@ -21,7 +21,7 @@ specialist, `ask_tree`, holds the tree; it replaced `ask_contexts` and `ask_grap
 - SmartHarness measured the same split on a 4B model: 0/66 tasks with one flat list of 116 tools, against 54/66 with
   specialists (its doc 1, "Agents").
 
-![Specialists: Why](../../diagrams/architecture/specialists-1.png)
+![Specialists: Why](../diagrams/architecture/specialists-1.png)
 
 ## Plugin asks
 

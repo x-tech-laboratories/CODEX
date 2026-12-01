@@ -633,7 +633,7 @@ function renamed_refs(value: unknown, id: string, field: string): unknown {
   return value;
 }
 
-// The plan with the slips small models make most, as measured in docs/done/research-planner-measurement.md, put right
+// The plan with the slips small models make most, as measured in docs/developer/done/research-planner-measurement.md, put right
 // before it is checked, and a line for each: a question or a think step written as a specialist of that name, a step
 // with no gives (which then gives its result as text), gives on a question (whose later references then read its
 // answer), a list op's parts written in args, and no answer step at the end.

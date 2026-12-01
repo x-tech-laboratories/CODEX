@@ -1,6 +1,6 @@
 # The pane
 
-[How CODEX is put together](../architecture.md) › [The assistant](assistant.md)
+[How CODEX is put together](README.md) › [The assistant](assistant.md)
 
 The Assistant pane on the right holds the conversations of the open context: RoboBuddy's face and mood at its head, a
 switcher between conversations, and each reply with its thinking, tool calls and proposal cards. It also adds an
@@ -12,7 +12,7 @@ Assistant category to Settings.
 
 `src/web/assistant/` is the Shell's `side_pane`, titled Assistant, its open state kept by `use_side_pane`.
 
-![The pane: The pane itself](../../diagrams/architecture/the-pane-1.png)
+![The pane: The pane itself](../diagrams/architecture/the-pane-1.png)
 
 | Part      | Shows                                              | Code                          |
 | --------- | -------------------------------------------------- | ----------------------------- |

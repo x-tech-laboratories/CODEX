@@ -1,6 +1,6 @@
 # Open questions: published evidence
 
-A digest of published evidence on the nine open strategic questions in [doc 2](../2-open-questions-and-approaches.md). Dated 2026-11-07. No new eval runs.
+A digest of published evidence on the nine open strategic questions in [doc 2](../open-questions/README.md). Dated 2026-11-07. No new eval runs.
 
 **Method and limits.** The sources were found by web search on 2026-11-07 and read as abstracts and result summaries, not full papers. Exact figures are indicative. A figure marked "unverified" was seen only in a secondary summary, an aggregator or a 2026 preprint, or the venue could not be confirmed. **Why:** a number copied from a summary can differ from the paper, and a recent preprint has had little review.
 
@@ -49,7 +49,7 @@ Each question ends with a verdict: either "settled enough by prior work to recom
 
 **Verdict: needs a local test, with one recommendation now.** Vote only on discrete control-flow fields (decide, routing, check verdicts), never on free-form writing. **Why:** voting needs countable answers, and its gain is shrinking on modern models. Spark vs Qwen is answerable once the reasoning set runs. Measure specialist cold-load latency before designing a router.
 
-**How to test locally:** the assessment protocol in [doc 3](../3-roadmap.md), "Model choice"; then, if voting is tried, a vote on `decide` alone against the single call.
+**How to test locally:** the assessment protocol in [doc 3](../roadmap/README.md), "Model choice"; then, if voting is tried, a vote on `decide` alone against the single call.
 
 ## 5. How it learns
 

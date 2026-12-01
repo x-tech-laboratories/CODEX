@@ -1,6 +1,6 @@
 # Blueprints
 
-[How CODEX is put together](../architecture.md) › [The assistant](assistant.md)
+[How CODEX is put together](README.md) › [The assistant](assistant.md)
 
 A blueprint is a workflow the user teaches the assistant: a title, when it applies, and steps in Markdown. It is kept
 as an item in contexts, recalled automatically when a message matches, and only ever proposed by the assistant or by
@@ -15,7 +15,7 @@ Built 2026-11-26 on doc 4's "Blueprints".
 
 Three synced tables (`schema.ts`):
 
-![Blueprints: Tables](../../diagrams/architecture/blueprints-1.png)
+![Blueprints: Tables](../diagrams/architecture/blueprints-1.png)
 
 | Table                 | Holds                                                                                                                                                                                                                                                                         |
 | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -101,7 +101,7 @@ CODEX does this itself at the start of every run, before the engine is called (`
 
 ## In long term memory
 
-How this part sits in [long term memory](long-term-memory.md). Until [the roadmap](../../3-roadmap.md)'s step for it is built, the rest of this page describes the code that still runs.
+How this part sits in [long term memory](long-term-memory.md). Until [the roadmap](../roadmap/README.md)'s step for it is built, the rest of this page describes the code that still runs.
 
 - A blueprint is an entry of type `blueprint`, with "applies when", its steps and whether it is retired as attributes.
 - It is not an item. Where it applies is its place in the tree, at its parent and beneath, directly under Global for

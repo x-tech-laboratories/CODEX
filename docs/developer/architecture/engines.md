@@ -1,6 +1,6 @@
 # Engines
 
-[How CODEX is put together](../architecture.md) › [The assistant](assistant.md)
+[How CODEX is put together](README.md) › [The assistant](assistant.md)
 
 An engine is a plugin that turns a conversation and a set of tools into a streamed reply. It never touches the store,
 MCP or the settings itself: every tool call goes back through CODEX.
@@ -8,7 +8,7 @@ MCP or the settings itself: every tool call goes back through CODEX.
 **Code:** `src/shared/engines/engine.ts`, `src/shared/engines/direct.ts`, `src/shared/engines/fitting.ts`,
 `src/shared/engines/store.ts`, `src/server/engines/`, `src/web/engines/`
 
-![Engines](../../diagrams/architecture/engines-1.png)
+![Engines](../diagrams/architecture/engines-1.png)
 
 ## The engine contract
 

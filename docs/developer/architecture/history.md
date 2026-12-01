@@ -1,13 +1,13 @@
 # History
 
-[How CODEX is put together](../architecture.md)
+[How CODEX is put together](README.md)
 
 History keeps every version of a node of the tree (an entry of any type, notes, entities and guidance among them), a
 blueprint and a job, so any of them can be restored.
 
 **Code:** `src/shared/history/store.ts`, `src/shared/entries/history.ts`
 
-![History](../../diagrams/architecture/history-1.png)
+![History](../diagrams/architecture/history-1.png)
 
 ## What is kept
 

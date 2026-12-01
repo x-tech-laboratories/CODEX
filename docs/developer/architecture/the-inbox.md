@@ -1,12 +1,12 @@
 # The Inbox
 
-[How CODEX is put together](../architecture.md) › [The assistant](assistant.md)
+[How CODEX is put together](README.md) › [The assistant](assistant.md)
 
 One list of everything waiting for the user's decision, gathered from the other features. It keeps nothing of its own.
 
 **Code:** `src/shared/inbox/`, `src/web/inbox/`.
 
-![The Inbox](../../diagrams/architecture/the-inbox-1.png)
+![The Inbox](../diagrams/architecture/the-inbox-1.png)
 
 ## What it lists
 

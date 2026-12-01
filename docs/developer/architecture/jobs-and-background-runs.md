@@ -1,14 +1,14 @@
 # Jobs and background runs
 
-[How CODEX is put together](../architecture.md) › [The assistant](assistant.md)
+[How CODEX is put together](README.md) › [The assistant](assistant.md)
 
 The assistant's own recurring work: each job is an instruction sent on a schedule, answered in a conversation of its
 own with nobody present, within limits on rounds, tokens and runs a day. Only one device runs them.
 
 **Code:** `src/shared/jobs/` (`schema.ts`, `records.ts`, `runner.ts`), `src/shared/caller.ts`, `src/web/jobs/`
-(`JobDialog.tsx`, `BackgroundSettings.tsx`). Built 2026-11-26 on [doc 4](../../4-merge-with-x-context.md)'s decision 8.
+(`JobDialog.tsx`, `BackgroundSettings.tsx`). Built 2026-11-26 on [doc 4](../decisions/merge-with-x-context.md)'s decision 8.
 
-![Jobs and background runs](../../diagrams/architecture/jobs-and-background-runs-1.png)
+![Jobs and background runs](../diagrams/architecture/jobs-and-background-runs-1.png)
 
 ## Tables
 
@@ -122,7 +122,7 @@ Each check:
 
 ## In long term memory
 
-How this part sits in [long term memory](long-term-memory.md). Until [the roadmap](../../3-roadmap.md)'s step for it is built, the rest of this page describes the code that still runs.
+How this part sits in [long term memory](long-term-memory.md). Until [the roadmap](../roadmap/README.md)'s step for it is built, the rest of this page describes the code that still runs.
 
 - A job is an entry of type `job`: its instruction, one trigger, "only when changed", its limits and whether it is on.
 - A trigger is a time (once at a date and time, or repeating) or an event: a source and an event from it, with an optional filter.

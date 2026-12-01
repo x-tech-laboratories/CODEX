@@ -1,6 +1,6 @@
 # Guidance
 
-[How CODEX is put together](../architecture.md) › [The assistant](assistant.md)
+[How CODEX is put together](README.md) › [The assistant](assistant.md)
 
 What the user wants the assistant to follow, kept in [long term memory](long-term-memory.md) as entries of type
 `guidance` and read and written in one place. The Guidance page, a context's page and Plugins are views over the same
@@ -8,9 +8,9 @@ entries, never copies.
 
 **Code:** `src/shared/guidance/` (`entry.ts`, `model.ts`, `store.ts`), `src/shared/policy/policy.ts`, `summaries.ts`,
 `src/shared/prompts/prompts.json`, `src/web/guidance/GuidancePage.tsx`, `GuidanceField.tsx`. Built 2026-11-30; guidance
-became entries the same day, step 5 of [the roadmap](../../3-roadmap.md#long-term-memory).
+became entries the same day, step 5 of [the roadmap](../roadmap/README.md#long-term-memory).
 
-![Guidance](../../diagrams/architecture/guidance-1.png)
+![Guidance](../diagrams/architecture/guidance-1.png)
 
 ## The entry type
 

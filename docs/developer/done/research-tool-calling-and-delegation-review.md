@@ -1,6 +1,6 @@
 # Tool calling and delegation review: why the 4B model fails
 
-A code-and-docs review of why the local 4B model fails on tool calling and delegation. Dated 2026-11-07. No new eval runs; every pass rate quoted comes from [the roadmap](../3-roadmap.md).
+A code-and-docs review of why the local 4B model fails on tool calling and delegation. Dated 2026-11-07. No new eval runs; every pass rate quoted comes from [the roadmap](../roadmap/README.md).
 
 Each finding carries an importance flag (Critical, High, Medium, Low). Line numbers are at commit `c85e02a`.
 
@@ -10,27 +10,27 @@ Each finding carries an importance flag (Critical, High, Medium, Low). Line numb
 | --- | --- | --- | --- | --- |
 | F1 | Low | The regex fallback `textToolCalls` was believed to be the live path; measured 2026-11-07, native parsing already covers both models and the fallback fired 0 times in 48 runs (commit `746d399`); it now warns when it fires | [toolStage.ts:91](../../src/core/toolStage.ts), [toolStage.ts:217-225](../../src/core/toolStage.ts), [model.ts:64-68](../../src/core/model.ts), [1-architecture.md:181](../1-architecture.md) | closed: hypothesis disproved |
 | F2 | Critical | The tool loop has no stop discipline | [toolStage.ts:168](../../src/core/toolStage.ts), [taskTree.ts:30](../../src/core/taskTree.ts), [gather.ts:80](../../src/core/steps/gather.ts) | built 2026-11-07 (commit `25fcc1b`), not yet measured |
-| F3 | High | `decide` asks a six-way choice from a long prose rulebook | [taskTree.ts:141](../../src/core/taskTree.ts), [2-open-questions-and-approaches.md:29](../2-open-questions-and-approaches.md) | proposed |
+| F3 | High | `decide` asks a six-way choice from a long prose rulebook | [taskTree.ts:141](../../src/core/taskTree.ts), [2-open-questions-and-approaches.md:29](../open-questions/README.md) | proposed |
 | F4 | High | Routing bakes the agent into prose and then routes again | [taskTree.ts:616-643](../../src/core/taskTree.ts) | built 2026-11-07 (commit `25fcc1b`) |
-| F5 | High | Sequential hops inside a parent agent stop after one | [3-roadmap.md:32](../3-roadmap.md) | built 2026-11-07 (commit `25fcc1b`) |
-| F6 | High | The eval cannot separate harness, model and noise | [settings.ts:14](../../src/core/settings.ts), [3-roadmap.md:126-140](../3-roadmap.md) | proposed |
+| F5 | High | Sequential hops inside a parent agent stop after one | [3-roadmap.md:32](../roadmap/README.md) | built 2026-11-07 (commit `25fcc1b`) |
+| F6 | High | The eval cannot separate harness, model and noise | [settings.ts:14](../../src/core/settings.ts), [3-roadmap.md:126-140](../roadmap/README.md) | proposed |
 | F7 | Medium | The nested run wastes its 6,144-token window | [taskTree.ts:990-997](../../src/core/taskTree.ts), [taskTree.ts:1185](../../src/core/taskTree.ts), [gather.ts:83](../../src/core/steps/gather.ts) | proposed |
-| F8 | Medium | Every brief a subagent gets is free prose | [2-open-questions-and-approaches.md:59](../2-open-questions-and-approaches.md) | proposed in doc 2; endorsed |
+| F8 | Medium | Every brief a subagent gets is free prose | [2-open-questions-and-approaches.md:59](../open-questions/README.md) | proposed in doc 2; endorsed |
 | D1 | Low | Doc 1 contradicts itself on what the nested run receives | [1-architecture.md:264](../1-architecture.md) | built 2026-11-07 (commit `25fcc1b`) |
 | D2 | Low | Two `docs/done/` files duplicate docs 1 and 3 | [agents-eval-report.md](agents-eval-report.md), [agent-hierarchy.md](agent-hierarchy.md) | proposed |
-| D3 | Low | No single failure taxonomy exists | [3-roadmap.md:30-33](../3-roadmap.md) | proposed |
+| D3 | Low | No single failure taxonomy exists | [3-roadmap.md:30-33](../roadmap/README.md) | proposed |
 
 ### F1. The regex fallback was believed to be the live path (Low)
 
-The review read `textToolCalls` ([toolStage.ts:91](../../src/core/toolStage.ts)) as the path every tool call took, on the hypothesis that a syntax mismatch in node-llama-cpp's `QwenChatWrapper` "3.5" variation ([node_modules/node-llama-cpp/dist/chatWrappers/QwenChatWrapper.js:72](../../node_modules/node-llama-cpp/dist/chatWrappers/QwenChatWrapper.js)) left `response.functionCalls` empty. Measured the same day, that is wrong: node-llama-cpp already returns native, grammar-constrained calls for both Qwen3.5-4B and Spark-X2.6-4B. In a three-round Qwen run of the agents set all 93 tool calls were native and the fallback fired 0 times in 48 runs (commit `746d399`, [3-roadmap.md](../3-roadmap.md), "Model results"). `textToolCalls` is a leftover from the Python port; it now prints a warning to stderr when it fires, and it is not called on a turn told to answer.
+The review read `textToolCalls` ([toolStage.ts:91](../../src/core/toolStage.ts)) as the path every tool call took, on the hypothesis that a syntax mismatch in node-llama-cpp's `QwenChatWrapper` "3.5" variation ([node_modules/node-llama-cpp/dist/chatWrappers/QwenChatWrapper.js:72](../../node_modules/node-llama-cpp/dist/chatWrappers/QwenChatWrapper.js)) left `response.functionCalls` empty. Measured the same day, that is wrong: node-llama-cpp already returns native, grammar-constrained calls for both Qwen3.5-4B and Spark-X2.6-4B. In a three-round Qwen run of the agents set all 93 tool calls were native and the fallback fired 0 times in 48 runs (commit `746d399`, [3-roadmap.md](../roadmap/README.md), "Model results"). `textToolCalls` is a leftover from the Python port; it now prints a warning to stderr when it fires, and it is not called on a turn told to answer.
 
 ### F2. The tool loop has no stop discipline (Critical)
 
-`toolLoop` ([toolStage.ts:168](../../src/core/toolStage.ts)) never deduplicates an identical call and never tells the model it already has what it needs. `act` gets at least `MIN_ACT_TOOL_CALLS = 8` calls ([taskTree.ts:30](../../src/core/taskTree.ts), used at [gather.ts:80](../../src/core/steps/gather.ts)). **Why it matters:** doc 3 records a `next-meeting` run of 29 to 30 model calls that ended at the tool-call limit after `list_events` had already returned the meeting ([3-roadmap.md:33](../3-roadmap.md)). The floor of 8 was set for file work, not for a single read from a connected tool.
+`toolLoop` ([toolStage.ts:168](../../src/core/toolStage.ts)) never deduplicates an identical call and never tells the model it already has what it needs. `act` gets at least `MIN_ACT_TOOL_CALLS = 8` calls ([taskTree.ts:30](../../src/core/taskTree.ts), used at [gather.ts:80](../../src/core/steps/gather.ts)). **Why it matters:** doc 3 records a `next-meeting` run of 29 to 30 model calls that ended at the tool-call limit after `list_events` had already returned the meeting ([3-roadmap.md:33](../roadmap/README.md)). The floor of 8 was set for file work, not for a single read from a connected tool.
 
 ### F3. The decision step is a long prose rulebook (High)
 
-`DECISION_PROMPT` ([taskTree.ts:141](../../src/core/taskTree.ts)) defines six approaches in prose. The two largest recorded gains came from moving a rule into code: naming the connected tools (tree 4/24 to 17/24) and treating a named agent as `delegate` in `parseDecision` (3/24 to 11/24; [3-roadmap.md:28-29](../3-roadmap.md)). Doc 2, "Question-driven decisions", is the generalisation. The evidence supports building it.
+`DECISION_PROMPT` ([taskTree.ts:141](../../src/core/taskTree.ts)) defines six approaches in prose. The two largest recorded gains came from moving a rule into code: naming the connected tools (tree 4/24 to 17/24) and treating a named agent as `delegate` in `parseDecision` (3/24 to 11/24; [3-roadmap.md:28-29](../roadmap/README.md)). Doc 2, "Question-driven decisions", is the generalisation. The evidence supports building it.
 
 ### F4. Routing bakes the agent into prose and re-routes (High)
 
@@ -38,11 +38,11 @@ The review read `textToolCalls` ([toolStage.ts:91](../../src/core/toolStage.ts))
 
 ### F5. Sequential hops stop after one (High)
 
-Inside `comms`, routing picks `contacts` and delegates, then the run finishes. Nothing asks what is still needed after a delegated result, so `priya-last-email` finds the address in 2 of 3 runs and never reaches `mail` ([3-roadmap.md:32](../3-roadmap.md)).
+Inside `comms`, routing picks `contacts` and delegates, then the run finishes. Nothing asks what is still needed after a delegated result, so `priya-last-email` finds the address in 2 of 3 runs and never reaches `mail` ([3-roadmap.md:32](../roadmap/README.md)).
 
 ### F6. The eval cannot separate harness, model and noise (High)
 
-Fixes were measured several at a time ([3-roadmap.md:29](../3-roadmap.md)). Qwen's `agents` score fell from 11/24 to 6/24 between builds with the cause unknown ([3-roadmap.md:140](../3-roadmap.md)). Temperature is 0.1 (`TEMPERATURE`, [settings.ts:14](../../src/core/settings.ts)). The eval output keeps tool calls but not step inputs, and the only score is whether the final answer contains a string. Spark scored 17/24 against Qwen's 6/24 on the same harness, so much of the failure is the model, not the harness.
+Fixes were measured several at a time ([3-roadmap.md:29](../roadmap/README.md)). Qwen's `agents` score fell from 11/24 to 6/24 between builds with the cause unknown ([3-roadmap.md:140](../roadmap/README.md)). Temperature is 0.1 (`TEMPERATURE`, [settings.ts:14](../../src/core/settings.ts)). The eval output keeps tool calls but not step inputs, and the only score is whether the final answer contains a string. Spark scored 17/24 against Qwen's 6/24 on the same harness, so much of the failure is the model, not the harness.
 
 ### F7. The nested run wastes its window (Medium)
 
@@ -50,7 +50,7 @@ In `delegate` and `sections` the brief appears as "Original user request", insid
 
 ### F8. Briefs are free prose (Medium)
 
-Every brief a subagent gets is prose written by a 4B model. Doc 2, "Briefs a subagent gets" ([line 59](../2-open-questions-and-approaches.md)), already proposes typed slots with an in-request check for named values. This review endorses it.
+Every brief a subagent gets is prose written by a 4B model. Doc 2, "Briefs a subagent gets" ([line 59](../open-questions/README.md)), already proposes typed slots with an in-request check for named values. This review endorses it.
 
 ### D1. Contradiction in doc 1 (Low)
 

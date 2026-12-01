@@ -1,6 +1,6 @@
 # The tree and its items
 
-[How CODEX is put together](../architecture.md)
+[How CODEX is put together](README.md)
 
 Everything CODEX keeps is a node of one tree: every entry of [long term memory](long-term-memory.md), whatever its
 type, with Global at the root and ever more specific subjects beneath broader ones. An item is a pointer to one thing in
@@ -12,7 +12,7 @@ migrations), `src/shared/entries/parents.ts`, `src/web/contexts/` (`NodeTree.tsx
 `tests/shared/contexts/`, `tests/shared/history/global_context.test.ts`. Built 2026-11-30; contexts became notes of the
 tree the same day.
 
-![Long term memory](../../diagrams/architecture/long-term-memory-1.png)
+![Long term memory](../diagrams/architecture/long-term-memory-1.png)
 
 ## The tree
 
@@ -182,7 +182,7 @@ The tree has no page of its own: it lives in the sidebar, and the main area show
 - **What a type adds** is registered, never written into the page: a type calls `register_node_type` (`node_types.tsx`)
   with a widget for the node page, such as a guidance node's kind and an entity's kind and other names, and the columns
   it will add to one table of nodes. The Notes, Guidance, Blueprints, Jobs and Interests pages stay views over nodes of
-  their type until that table replaces them ([roadmap step 7](../../3-roadmap.md#step-7-the-tree-at-work)).
+  their type until that table replaces them ([roadmap step 7](../roadmap/README.md#step-7-the-tree-at-work)).
 - **Search** has a page of its own in the sidebar, where the first page had its search box.
 - `codex://context/<id>` links open a node's page as they opened a context's.
 

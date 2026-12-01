@@ -1,6 +1,6 @@
 # Tools and the action policy
 
-[How CODEX is put together](../architecture.md) › [The assistant](assistant.md)
+[How CODEX is put together](README.md) › [The assistant](assistant.md)
 
 The assistant's tools are CODEX's own calls. Reads run at once; every change has a level the user sets, and asks
 first until the user sets another. Every change it makes can be undone from the page.
@@ -8,7 +8,7 @@ first until the user sets another. Every change it makes can be undone from the 
 **Code:** `src/shared/policy/` (`policy.ts`, `undo.ts`), `src/shared/conversations/results.ts`,
 `src/shared/page_api.ts`
 
-![Tools and the action policy](../../diagrams/architecture/tools-and-the-action-policy-1.png)
+![Tools and the action policy](../diagrams/architecture/tools-and-the-action-policy-1.png)
 
 ## Which calls are tools
 

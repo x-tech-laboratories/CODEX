@@ -16,14 +16,15 @@ CODEX is a personable personal assistant that runs on the user's own computer. I
 
 ## The docs
 
-- `0-goal.md`: this file.
-- `developer/architecture.md` (with its pages in `developer/architecture/`): how the app is put together since X-Context's code became its skeleton; the pre-merge assistant's design is in `done/assistant-architecture.md`.
-- `1-architecture-diagram.md`: doc 1's modules and how they interact, drawn as diagrams.
-- `2-open-questions-and-approaches.md`: the assistant's open questions, and the unbuilt approaches that answer them.
-- `3-roadmap.md`: order, status, and how to measure each step.
-- `4-merge-with-x-context.md`: the plan to make CODEX, on X-Context's code, a knowledge base as well as an assistant; newer than docs 0–3 where they disagree.
-- `developer/architecture-overview.md`: a high-level map of CODEX's components, features and integrations for developers.
-- `user/overview.md`: the same map for people using CODEX.
-- `done/`: finished designs, reports and research, kept for their reasoning.
+Paths are from `docs/`.
+
+- `user/overview.md`: a map of CODEX for people using it.
+- `developer/goals/`: this file.
+- `developer/architecture/`: how the app is put together, starting at its `README.md`, with a short map in `overview.md` and drawings in `diagrams.md`.
+- `developer/open-questions/`: the assistant's open questions and the unbuilt approaches that answer them, with ideas still to review in `ideas/`.
+- `developer/decisions/`: what the owner decided and when: the merge with X-Context, then long term memory, the newer winning where they disagree.
+- `developer/roadmap/`: order, status, and how to measure each step.
+- `developer/diagrams/`: the draw.io sources and their exported pictures.
+- `developer/done/`: finished designs, reports and research, kept for their reasoning.
 
 SmartHarness keeps the same four docs for the harness itself.

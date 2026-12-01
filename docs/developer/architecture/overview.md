@@ -6,10 +6,10 @@ sidebar:
 
 A high-level map of CODEX for people who build, host, extend or contribute to it: its parts, its features and what it
 talks to. It points into the detailed docs rather than repeating them:
-[`architecture.md`](architecture.md) describes each part in depth,
-[`1-architecture-diagram.md`](../1-architecture-diagram.md) draws the modules, and
-[`4-merge-with-x-context.md`](../4-merge-with-x-context.md) says where the work is going. For using the app, see the
-[user overview](../user/overview.md).
+[`architecture.md`](README.md) describes each part in depth,
+[`1-architecture-diagram.md`](diagrams.md) draws the modules, and
+[`4-merge-with-x-context.md`](../decisions/merge-with-x-context.md) says where the work is going. For using the app, see the
+[user overview](../../user/overview.md).
 
 ## What CODEX is
 
@@ -152,8 +152,8 @@ legacy/        the pre-merge assistant, not built; port from it, do not revive
 
 ## Where to go next
 
-- Building and running: the **Running it** section of the [README](../../README.md).
-- Rules for changing code: [`CLAUDE.md`](../../CLAUDE.md).
-- Each part in depth: [`architecture.md`](architecture.md).
-- Open questions and plans: [`2-open-questions-and-approaches.md`](../2-open-questions-and-approaches.md),
-  [`3-roadmap.md`](../3-roadmap.md), [`4-merge-with-x-context.md`](../4-merge-with-x-context.md).
+- Building and running: the **Running it** section of the [README](../../../README.md).
+- Rules for changing code: [`CLAUDE.md`](../../../CLAUDE.md).
+- Each part in depth: [`architecture.md`](README.md).
+- Open questions and plans: [`2-open-questions-and-approaches.md`](../open-questions/README.md),
+  [`3-roadmap.md`](../roadmap/README.md), [`4-merge-with-x-context.md`](../decisions/merge-with-x-context.md).

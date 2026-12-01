@@ -1,6 +1,6 @@
 # Entries
 
-[How CODEX is put together](../architecture.md)
+[How CODEX is put together](README.md)
 
 An entry is something CODEX itself knows or does: short and typed, a node of one tree with a home parent, any nodes
 beneath it and links to other entries. The tasks, notes, files and emails it is about stay in their own apps, filed
@@ -12,7 +12,7 @@ the items are on [The tree and its items](contexts-and-items.md).
 Built 2026-11-30, made one tree of nodes the same day. The Graph page and a node's Graph view draw them ([The knowledge
 graph](the-knowledge-graph.md)).
 
-![Entries](../../diagrams/architecture/entries-1.png)
+![Entries](../diagrams/architecture/entries-1.png)
 
 The feature sits in the second layer, beside contexts (`tests/shared/layers.test.ts`), so every feature that registers
 a type can import it. Its own code imports only `src/shared/` helpers and other features' `model.ts` and `schema.ts`.

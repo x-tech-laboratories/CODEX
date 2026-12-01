@@ -1,6 +1,6 @@
 # The knowledge graph
 
-[How CODEX is put together](../architecture.md)
+[How CODEX is put together](README.md)
 
 The graph is a drawing of [long term memory](long-term-memory.md): its nodes are the [entries](entries.md) of every type
 and its links are the links between entries. Items are never drawn: an entry references the items it is about, and the
@@ -10,10 +10,10 @@ and reads entries for drawing; every write is an entries call.
 **Code:** `src/shared/graph/` (`entity.ts`, `records.ts`, `reading.ts`, `store.ts`), `src/shared/entries/`,
 `src/shared/policy/policy.ts`, `src/shared/maintenance/tidy_job.ts`, `src/web/graph/`
 
-![The knowledge graph](../../diagrams/architecture/the-knowledge-graph-1.png)
+![The knowledge graph](../diagrams/architecture/the-knowledge-graph-1.png)
 
-Built 2026-11-26 on [doc 4](../../4-merge-with-x-context.md)'s "Knowledge graph", and moved onto the entries on
-2026-11-30, step 3 of [the long term memory plan](../../3-roadmap.md#long-term-memory).
+Built 2026-11-26 on [doc 4](../decisions/merge-with-x-context.md)'s "Knowledge graph", and moved onto the entries on
+2026-11-30, step 3 of [the long term memory plan](../roadmap/README.md#long-term-memory).
 
 ## Entities
 

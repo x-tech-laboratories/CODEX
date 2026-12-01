@@ -1,6 +1,6 @@
 # Curiosity
 
-[How CODEX is put together](../architecture.md) › [The assistant](assistant.md)
+[How CODEX is put together](README.md) › [The assistant](assistant.md)
 
 The assistant can keep interests of its own: topics it would like to read about on the public web. It only proposes
 them; the user accepts, pauses or drops each. Research runs on an accepted interest hold none of the user's data and
@@ -8,7 +8,7 @@ save what they find as items in a context of their own.
 
 **Code:** `src/shared/interests/`, `src/shared/maintenance/research.ts`, `src/web/interests/InterestSettings.tsx`.
 
-![Curiosity](../../diagrams/architecture/curiosity-1.png)
+![Curiosity](../diagrams/architecture/curiosity-1.png)
 
 ## Interests
 
@@ -91,7 +91,7 @@ the user asks.
 
 ## In long term memory
 
-How this part sits in [long term memory](long-term-memory.md). Until [the roadmap](../../3-roadmap.md)'s step for it is built, the rest of this page describes the code that still runs.
+How this part sits in [long term memory](long-term-memory.md). Until [the roadmap](../roadmap/README.md)'s step for it is built, the rest of this page describes the code that still runs.
 
 - An interest is an entry of type `interest`, with its reason, state and when it was last researched as attributes.
 - Research may read long term memory: the model is guided not to reveal what is sensitive, and the user's permissions say which entries research may use, or that it may use none.

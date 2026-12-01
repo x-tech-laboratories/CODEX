@@ -1,6 +1,6 @@
 # Collectors
 
-[How CODEX is put together](../architecture.md)
+[How CODEX is put together](README.md)
 
 A collector is a plugin that finds items in one app and later says what became of them. CODEX keeps only what the
 collector says about each item; an item's full content is read on demand and never stored.
@@ -15,7 +15,7 @@ item calls: Files, Firefox bookmarks, Trilium, email, web links, X-Tasks (below)
 `src/shared/conversations/collector.ts`, `src/shared/sources/`, `src/web/plugins/plugins.tsx`,
 `src/web/mcp/McpServers.tsx`
 
-![Collectors](../../diagrams/architecture/collectors-1.png)
+![Collectors](../diagrams/architecture/collectors-1.png)
 
 ## The collector contract
 

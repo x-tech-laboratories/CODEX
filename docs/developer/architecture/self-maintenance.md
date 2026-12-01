@@ -1,6 +1,6 @@
 # Self-maintenance
 
-[How CODEX is put together](../architecture.md) › [The assistant](assistant.md)
+[How CODEX is put together](README.md) › [The assistant](assistant.md)
 
 CODEX's own upkeep runs as built-in background jobs: refreshing items, keeping the search index and its vectors up to
 date, checking what long term memory references, proposing to join entities that look like one, researching interests
@@ -8,9 +8,9 @@ and writing a daily digest. The user can
 turn each on or off and budget it, but not remove it.
 
 **Code:** `src/shared/maintenance/` (`model.ts`, `loop.ts`, `jobs.ts`, `memory_checks.ts`, `tidy_job.ts`, `research.ts`), `src/shared/policy/policy.ts`,
-`src/web/jobs/BackgroundSettings.tsx`. Built 2026-11-27 on [doc 4](../../4-merge-with-x-context.md)'s step 7.
+`src/web/jobs/BackgroundSettings.tsx`. Built 2026-11-27 on [doc 4](../decisions/merge-with-x-context.md)'s step 7.
 
-![Self-maintenance](../../diagrams/architecture/self-maintenance-1.png)
+![Self-maintenance](../diagrams/architecture/self-maintenance-1.png)
 
 ## The built-in jobs
 

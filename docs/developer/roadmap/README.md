@@ -11,7 +11,7 @@ X-Context was a separate application whose code became CODEX's skeleton on 2026-
 Decided by the owner on 2026-11-30 and first in line, before what is left of doc 4. Everything CODEX keeps becomes a
 typed entry, each a node of one tree of ever more specific subjects; items stay pointers filed under the nodes, outside
 memory and off the graph. The architecture is
-[Long term memory](developer/architecture/long-term-memory.md); [doc 5](5-long-term-memory.md) records the decisions.
+[Long term memory](../architecture/long-term-memory.md); [doc 5](../decisions/long-term-memory.md) records the decisions.
 
 ### Order of work
 
@@ -36,8 +36,8 @@ Each step is a pull request that leaves the app working.
 
 #### Step 6: one tree of nodes
 
-Built 2026-11-30 ([Long term memory](developer/architecture/long-term-memory.md), [Entries](developer/architecture/entries.md),
-[The tree and its items](developer/architecture/contexts-and-items.md)). The type `context` is gone: every context became
+Built 2026-11-30 ([Long term memory](../architecture/long-term-memory.md), [Entries](../architecture/entries.md),
+[The tree and its items](../architecture/contexts-and-items.md)). The type `context` is gone: every context became
 a `note` with the same id and its place in the tree, its kept items items filed under it, each `part_of` link a parent
 row, and each reference a filed item, by forward migration steps tested on a store of the old shape. The tree lives in
 the sidebar; the main area is the open node's outline page, the same for every type, a type adding its own widget.
@@ -92,12 +92,12 @@ the architecture: D1 to D4, D6, D7, D10 to D13 and D17; D16 was settled by movin
 settled by the modes, below. D20, names colliding, was decided the same day and built: long term memory is the whole
 system, the general type `memory` became `note` with its Notes page, and "context" kept only the entry type, the
 model's token window becoming its window and what a conversation or mode holds while it works its working memory
-([Entries](developer/architecture/entries.md#upgrading), [Modes and the loop](developer/architecture/modes.md#working-memory)).
+([Entries](../architecture/entries.md#upgrading), [Modes and the loop](../architecture/modes.md#working-memory)).
 Remove a row when it is settled and write the outcome into the architecture.
 
 Built: references to apps that answer the item calls without a kept item (D6), on 2026-11-30, when collectors and MCP
 servers became connections: the reference check asks a connection's `get_items`
-([Self-maintenance](developer/architecture/self-maintenance.md#the-built-in-jobs)).
+([Self-maintenance](../architecture/self-maintenance.md#the-built-in-jobs)).
 
 Decided but not built: refresh of every referenced item (D7) comes with step 10; the limits on summaries (D13) with step 11; the limits on background questions
 and their switch (D10) with step 12; the hosted switch for the `user` entry, research permissions and the budgets
@@ -126,7 +126,7 @@ built in step 6; 3 and 4 come with step 7.
 ## Modes and the loop
 
 Decided by the owner on 2026-11-30, from the notes `context-modes.md` and `agentic-loop-idea.md`. The architecture is
-[Modes and the loop](developer/architecture/modes.md). It comes after long term memory's steps, and before any other
+[Modes and the loop](../architecture/modes.md). It comes after long term memory's steps, and before any other
 work on working memory or the open questions above.
 
 ### Decisions
@@ -183,7 +183,7 @@ None. M1 to M7 were decided 2026-11-30 and are in the architecture.
 
 Decided by the owner on 2026-11-30, with the loop moving into CODEX's harness. CODEX's design stays the reference:
 SmartHarness brings only what adds to it, each part ported into a CODEX feature on the entries store, with tests. Today
-the [SmartHarness engine](developer/architecture/the-smartharness-engine.md) borrows only its task tree.
+the [SmartHarness engine](../architecture/the-smartharness-engine.md) borrows only its task tree.
 
 ### What comes across
 
@@ -219,7 +219,7 @@ holding each other back.
 
 ## Background runs: from the first assistant chat
 
-Three ideas from the first design chat that the merged store does not have yet (2026-11-30, [first assistant chat review](done/research-first-assistant-chat.md)). They build on the jobs runner (doc 1, "Jobs and background runs"). Item 2 is built; 1 and 3 are not started.
+Three ideas from the first design chat that the merged store does not have yet (2026-11-30, [first assistant chat review](../done/research-first-assistant-chat.md)). They build on the jobs runner (doc 1, "Jobs and background runs"). Item 2 is built; 1 and 3 are not started.
 
 1. **Runs woken by a change:** a job schedule of kind `on_change`. A change reported in the job's context (by a collector, or in the index's `changed` table) makes the job due after a short debounce, under the same daily caps and the same `only_when_changed` mark. **Validation:** a change to an item in a watched context starts one run within the debounce, not at the next half-hour slot; a burst of changes starts one run; the caps still hold.
 2. **Summary of dropped turns (built 2026-11-30, as rolling compaction; doc 1, "Rolling compaction"):** before whole turns are dropped from a conversation that does not fit, fold them into a running summary kept with the conversation. Rebuild the summary only when more turns drop, and show it as a notice like the other shortenings. Job conversations come first, since they grow run after run. **Validation:** on a long job conversation, the answer still uses a fact that appears only in dropped turns, and the token cost per run stays flat.
@@ -266,7 +266,7 @@ the planner's instructions for `set_plan`. In order:
    `conversations/plan.ts`, with tests built from the two planning tests' plans and the insurance example).
 2. ~~Fresh-call builders~~ (built 2026-11-30 in `conversations/plan_run.ts`; tests hold each call to what doc 2's
    table gives it: the brief alone, a think step's values, the answer's findings).
-3. ~~Measure the planner alone~~ (done 2026-11-30, [planner measurement](done/research-planner-measurement.md)):
+3. ~~Measure the planner alone~~ (done 2026-11-30, [planner measurement](../done/research-planner-measurement.md)):
    Bonsai 9B kept 6 / 24 plans at once and 17 after repair, Inkling-2-Mini 12 and 20, every kept plan of the right
    shape but Inkling's no_mail. The five fixes it named are built (`mend_plan`, yes/no words, the planner's
    instructions): Bonsai then kept 15 / 24 at once and 22 after repair, 2 refused. A step with no `gives` and

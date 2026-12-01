@@ -1,12 +1,12 @@
 # The Thunderbird add-on
 
-[How CODEX is put together](../architecture.md)
+[How CODEX is put together](README.md)
 
 The add-on that sends emails into contexts lives in X-Mail, not here. It talks to CODEX like any other program.
 
 **Code:** `../X-Mail` (`src/thunderbird/`); here, only the `email` collector
 
-![The Thunderbird add-on](../../diagrams/architecture/the-thunderbird-add-on-1.png)
+![The Thunderbird add-on](../diagrams/architecture/the-thunderbird-add-on-1.png)
 
 ## How it works
 

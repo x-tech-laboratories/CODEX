@@ -61,7 +61,7 @@ a copy not yet updated sees it as an ordinary context. Calls that took null for 
    (`src/shared/sources/`, described in doc 1).*
    *Since 2026-11-30 an app is connected once, by its MCP server: a connection whose tools include the item calls is
    read for its items through them as MCP tools, and its other tools go to the assistant
-   ([Collectors](developer/architecture/collectors.md#connections-items)).*
+   ([Collectors](../architecture/collectors.md#connections-items)).*
    *Built 2026-11-26 for the collector plugins (`src/shared/privacy/`, described in doc 1): each has two marks in its
    row under Settings → Plugins, both off until turned on. "May be sent to a hosted engine": an engine is hosted unless
    it says it is local (Anthropic never is; an OpenAI-compatible endpoint is when its host is loopback or a

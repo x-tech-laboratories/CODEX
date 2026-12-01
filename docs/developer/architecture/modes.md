@@ -1,14 +1,14 @@
 # Modes and the loop
 
-[How CODEX is put together](../architecture.md) › [The assistant](assistant.md)
+[How CODEX is put together](README.md) › [The assistant](assistant.md)
 
 CODEX works in one of three modes, each with its own behaviour, access to memory and instructions. Every mode runs
 the same loop of thinking, acting and reviewing, with the steps a mode has no use for left out.
 
-**Code:** not built as modes yet. [The roadmap](../../3-roadmap.md) says what exists; the parts that do
+**Code:** not built as modes yet. [The roadmap](../roadmap/README.md) says what exists; the parts that do
 (conversations, plan-first runs, jobs, the action policy) are on their own pages.
 
-![Modes and the loop](../../diagrams/architecture/modes-1.png)
+![Modes and the loop](../diagrams/architecture/modes-1.png)
 
 [The harness, step by step](harness-flow.md) draws the whole loop and every mode as one flowchart.
 

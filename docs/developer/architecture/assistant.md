@@ -1,6 +1,6 @@
 # The assistant
 
-[How CODEX is put together](../architecture.md)
+[How CODEX is put together](README.md)
 
 The assistant answers conversations that are kept as items in contexts. An engine plugin writes each reply, and it
 reaches CODEX's data only through CODEX's own calls, under the action policy.
@@ -8,9 +8,9 @@ reaches CODEX's data only through CODEX's own calls, under the action policy.
 **Code:** `src/shared/engines/`, `src/server/engines/`, `src/shared/conversations/`, `src/shared/privacy/`,
 `src/shared/policy/`
 
-Built 2026-11-26 on [doc 4](../../4-merge-with-x-context.md)'s decisions 4 and 5.
+Built 2026-11-26 on [doc 4](../decisions/merge-with-x-context.md)'s decisions 4 and 5.
 
-![The assistant](../../diagrams/architecture/assistant-1.png)
+![The assistant](../diagrams/architecture/assistant-1.png)
 
 ## Its parts
 
