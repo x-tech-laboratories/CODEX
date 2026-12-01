@@ -25,17 +25,22 @@ afterEach(async () => {
 // The page against a fresh store, with a way to tell it a change was kept.
 function open_page(): { fixture: Fixture; changed: () => void } {
   const fixture = start_fixture();
-  const listeners = new Set<() => void>();
+  const listeners = new Set<(change: null) => void>();
   const calls = Object.fromEntries(Object.entries(fixture.calls).map(([name, call]) => [name, async (...args: unknown[]) => (call as (...args: unknown[]) => unknown)(...args)]));
   set_page_api({
     host: "desktop",
     calls: calls as unknown as Client<ContextMethods>,
     device: null,
     backups: null,
-    on_change: (listener: () => void) => (listeners.add(listener), () => void listeners.delete(listener)),
+    on_change: (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
     on_event: () => () => undefined,
   });
-  return { fixture, changed: () => listeners.forEach((listener) => listener()) };
+  return { fixture, changed: () => listeners.forEach((listener) => listener(null)) };
 }
 
 describe("the working memory page", () => {
