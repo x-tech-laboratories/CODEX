@@ -85,7 +85,7 @@ Decided 2026-11-30 ([Modes and the loop](../architecture/modes.md)); not started
 
 | Part of the design                         | What runs today                                                                                              |
 | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
-| Action mode's plan                         | plan-first runs: a plan the harness parses and executes, with a task list ("Planning", below)                |
+| Action mode's plan                         | plan-first runs: a plan the harness parses and executes, with a task list ([Plans](../architecture/plans.md))                |
 | Permission checked by the harness          | the action policy and its levels                                                                             |
 | A summary keeping the useful part of output | specialists, which answer the orchestrator in place of raw tool output; rolling compaction                   |
 | Background work, one device, giving way    | jobs and maintenance                                                                                         |
