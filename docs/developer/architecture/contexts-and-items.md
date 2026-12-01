@@ -45,10 +45,25 @@ node whose home row is missing, as one not yet synced, reads as under Global. Se
 guidance, the graph, conversations and the item calls read the tree through it, and what is beneath a node, through
 clones too, through `with_beneath` in `parents.ts`. Nothing writes to the view.
 
+**One level at a time.** A model with a small window walks the tree with three reads (`nodes.ts`), each answering a
+page at a time, at most 50 and 20 when no limit is given (`node_page`), with the total and `next_offset` when there is
+more:
+
+| Call                                           | What it gives                                                                                                  |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `list_nodes(parent_id?, offset?, limit?)`      | The nodes directly beneath one, Global when left out, home and clones alike (a clone marked `clone`), each with its id, name, type, how many nodes sit beneath it, how many items are filed under it and, when its body carries no sources, its first line |
+| `list_node_items(id, offset?, limit?)`         | The items filed directly under one node, newest first, each with its id, app, kind, title, state, its note and how many other nodes hold it |
+| `get_node_path(id)`                            | The path from Global down to the node along its home parents, each step's id, name and type                   |
+
+The run asking a model keeps these three even when CODEX's other calls go to specialists, and the instructions tell it
+to look before answering a question about the user's own tree.
+
 ### Writing the tree
 
-The calls keep the names they had when the nodes were contexts, so tokens, MCP clients and engines made before keep
-working, each with its policy level and summary:
+An engine is shown the calls named for nodes; the calls named for contexts they stand for keep working for tokens, MCP
+clients, the page and any engine that names one, but are hidden from an engine's tool list
+([Tools and the action policy](tools-and-the-action-policy.md#which-calls-are-tools)). Each has its policy level and
+summary:
 
 | Call                                             | What it does                                                                                              |
 | ------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
@@ -61,6 +76,10 @@ working, each with its policy level and summary:
 | `remove_node_parent(id, parent_id)`              | Takes a clone away; a home is changed by moving                                                           |
 | `remove_context(id)`                             | Removes a node and those whose home is beneath it, but for one also under a parent outside, which stays there |
 | `set_context_view`, `set_card_places`, the feed calls, `import_contexts`, `export_contexts` | As before, on any node                           |
+| `add_node`, `rename_node`, `move_node`, `archive_node`, `remove_node` | The same as `add_context`, `rename_context`, `move_context`, `set_context_archived` and `remove_context`, at their levels |
+| `merge_nodes(id, into_id)`                       | Merges one node into another as one change: the nodes beneath it (homes and clones), the items filed under it with their notes, the feeds it follows and its body, appended with its sources, go to the other, then it is removed; History undoes it whole |
+
+- `merge_nodes` refuses Global, a node into itself, a node into one beneath it and a node CODEX keeps.
 
 - Nothing goes under itself or anything beneath it, through homes or clones; such a move or clone is refused in plain
   words.

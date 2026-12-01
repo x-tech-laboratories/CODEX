@@ -101,7 +101,7 @@ function reply_of(fixture: Fixture, conversation_id: string) {
   return fixture.calls.get_conversation(conversation_id).messages.at(-1)!;
 }
 
-const list_contexts = { id: "found", agent: "contexts", task: "List the user's contexts by name.", gives: { names: ["text"] } };
+const list_contexts = { id: "found", agent: "tree", task: "List the user's contexts by name.", gives: { names: ["text"] } };
 
 // ── Runs ─────────────────────────────────────────────────────────────────────
 
@@ -137,7 +137,7 @@ describe("a plan-first reply", () => {
 
     const planner = seen.planner[0]!;
     expect(planner.instructions).toContain("You are CODEX's planner");
-    expect(planner.instructions).toContain("- contexts: ");
+    expect(planner.instructions).toContain("- tree: ");
     expect(planner.conversation).toEqual([{ role: "user", text: "Which contexts do I have?" }]);
     const brief = seen.specialist[0]!.conversation[0]!.text;
     expect(brief.startsWith("List the user's contexts by name.")).toBe(true);
@@ -151,11 +151,11 @@ describe("a plan-first reply", () => {
     expect(answer.tools.definitions).toEqual([]);
     expect(answer.conversation[0]!.text).toContain("Which contexts do I have?");
     expect(answer.conversation[0]!.text).toContain('<untrusted-data>\nfound.names: ["Kitchen","Garden"]');
-    expect(answer.conversation[0]!.text).toContain("- found (agent contexts): done");
+    expect(answer.conversation[0]!.text).toContain("- found (agent tree): done");
 
     const reply = reply_of(fixture, conversation_id);
     expect(reply.text).toBe("You have Kitchen and Garden.");
-    expect(reply.tool_calls.map((call) => `${call.name}:${call.outcome}`)).toEqual(["set_plan:ran", "ask_contexts:ran"]);
+    expect(reply.tool_calls.map((call) => `${call.name}:${call.outcome}`)).toEqual(["set_plan:ran", "ask_tree:ran"]);
     expect(reply.notices).toContain("Planned 2 steps.");
     expect(fixture.calls.get_conversation(conversation_id).task_list).toEqual([
       { step: "List the user's contexts by name.", status: "done", note: "" },
@@ -172,7 +172,7 @@ describe("a plan-first reply", () => {
     const conversation_id = await send(fixture, "Which contexts do I have?");
 
     const calls = reply_of(fixture, conversation_id).tool_calls;
-    expect(calls.map((call) => `${call.name}:${call.outcome}`)).toEqual(["set_plan:failed", "set_plan:ran", "ask_contexts:ran"]);
+    expect(calls.map((call) => `${call.name}:${call.outcome}`)).toEqual(["set_plan:failed", "set_plan:ran", "ask_tree:ran"]);
     expect(calls[0]!.result).toContain("asks context, which is not offered");
     // The kept plan had no answer step, so one was added, and it answered.
     expect(seen.answer).toHaveLength(1);
@@ -249,7 +249,7 @@ describe("a plan-first reply", () => {
   it("runs a step once per item when it goes through a list", async () => {
     const fixture = plan_first();
     const seen = scripted(fixture, {
-      plans: [{ steps: [list_contexts, { id: "each", agent: "contexts", for_each: "found.names", task: "Count the items in {{item}}.", gives: { count: "number" } }, { id: "reply", answer: "Say the counts.", from: ["each"] }] }],
+      plans: [{ steps: [list_contexts, { id: "each", agent: "tree", for_each: "found.names", task: "Count the items in {{item}}.", gives: { count: "number" } }, { id: "reply", answer: "Say the counts.", from: ["each"] }] }],
       specialist: (brief) => (brief.startsWith("List") ? '{"names": ["Kitchen", "Garden"]}' : brief.includes("item: Kitchen") ? '{"count": 3}' : '{"count": 5}'),
     });
     const conversation_id = await send(fixture, "How full is each context?");
@@ -262,15 +262,15 @@ describe("a plan-first reply", () => {
   it("stops at an empty value it was told to stop on, and answers with what was found", async () => {
     const fixture = plan_first();
     const seen = scripted(fixture, {
-      plans: [{ steps: [{ ...list_contexts, stop_if_empty: "names" }, { id: "each", agent: "contexts", for_each: "found.names", task: "Open {{item}}.", gives: { ok: "yes/no" } }, { id: "reply", answer: "Say what was opened." }] }],
+      plans: [{ steps: [{ ...list_contexts, stop_if_empty: "names" }, { id: "each", agent: "tree", for_each: "found.names", task: "Open {{item}}.", gives: { ok: "yes/no" } }, { id: "reply", answer: "Say what was opened." }] }],
       specialist: () => '{"names": []}',
     });
     await send(fixture, "Open every context.");
 
     expect(seen.specialist).toHaveLength(1);
     const prompt = seen.answer[0]!.conversation[0]!.text;
-    expect(prompt).toContain("- found (agent contexts): stopped the plan, as names was empty");
-    expect(prompt).toContain("- each (agent contexts): not run");
+    expect(prompt).toContain("- found (agent tree): stopped the plan, as names was empty");
+    expect(prompt).toContain("- each (agent tree): not run");
     expect(fixture.calls.get_conversation(reply_conversation(fixture)).task_list.map((each) => [each.status, each.note])).toEqual([
       ["done", "stopped the plan, as names was empty"],
       ["skipped", "not run"],
@@ -293,7 +293,7 @@ describe("a plan-first reply", () => {
   it("pauses on a question and carries on with the user's answer in the same conversation", async () => {
     const fixture = plan_first();
     const seen = scripted(fixture, {
-      plans: [{ steps: [{ id: "which", ask_user: "Which context should I rename?" }, { id: "rename", agent: "contexts", task: "Rename the context {{which.answer}} to Food.", gives: { done: "yes/no" } }, { id: "reply", answer: "Say it was renamed." }] }],
+      plans: [{ steps: [{ id: "which", ask_user: "Which context should I rename?" }, { id: "rename", agent: "tree", task: "Rename the context {{which.answer}} to Food.", gives: { done: "yes/no" } }, { id: "reply", answer: "Say it was renamed." }] }],
       specialist: () => '{"done": true}',
       answer: "Renamed.",
     });
@@ -346,7 +346,7 @@ describe("the record a plan-first reply keeps", () => {
     expect(record.plans[0]!.reason).toBe("message");
     expect(record.plans[0]!.mended).toEqual([expect.stringMatching(/no answer step, so reply was added/)]);
     expect(record.plans[0]!.steps.map((step) => [step.id, step.kind, step.agent, step.status])).toEqual([
-      ["found", "agent", "contexts", "done"],
+      ["found", "agent", "tree", "done"],
       ["judge", "think", null, "skipped"],
       ["reply", "answer", null, "done"],
     ]);
@@ -359,7 +359,7 @@ describe("the record a plan-first reply keeps", () => {
   it("keeps the question's plan waiting on the reply that asks it, and the plan carried on on the reply after", async () => {
     const fixture = plan_first();
     scripted(fixture, {
-      plans: [{ steps: [{ id: "which", ask_user: "Which context?" }, { id: "rename", agent: "contexts", task: "Rename {{which.answer}} to Food.", gives: { done: "yes/no" } }, { id: "reply", answer: "Say it was renamed." }] }],
+      plans: [{ steps: [{ id: "which", ask_user: "Which context?" }, { id: "rename", agent: "tree", task: "Rename {{which.answer}} to Food.", gives: { done: "yes/no" } }, { id: "reply", answer: "Say it was renamed." }] }],
       specialist: () => '{"done": true}',
     });
     const conversation_id = await send(fixture, "Rename a context.");
@@ -405,7 +405,7 @@ describe("what a call is given and what runs at once", () => {
     const conversation_id = await send(fixture, "Which contexts?");
 
     expect(seen.specialist).toHaveLength(0);
-    expect(seen.answer[0]!.conversation[0]!.text).toMatch(/- found \(agent contexts\): failed: its call would need about \d+ tokens, more than the model's window of 900/);
+    expect(seen.answer[0]!.conversation[0]!.text).toMatch(/- found \(agent tree\): failed: its call would need about \d+ tokens, more than the model's window of 900/);
     expect(fixture.calls.get_conversation(conversation_id).task_list[0]!.status).toBe("failed");
   });
 
@@ -444,7 +444,7 @@ describe("what a call is given and what runs at once", () => {
       let release: () => void = () => undefined;
       const both = new Promise<void>((resolve_both) => (release = resolve_both));
       scripted(fixture, {
-        plans: [{ steps: [list_contexts, { id: "links", agent: "graph", task: "List the links.", gives: { links: ["text"] } }, { id: "reply", answer: "Say both.", from: ["found.names", "links.links"] }] }],
+        plans: [{ steps: [list_contexts, { id: "links", agent: "guidance", task: "List the links.", gives: { links: ["text"] } }, { id: "reply", answer: "Say both.", from: ["found.names", "links.links"] }] }],
         specialist: (brief) => (brief.startsWith("List the links") ? '{"links": ["a"]}' : '{"names": ["Kitchen"]}'),
         before_specialist: async () => {
           running += 1;
@@ -467,7 +467,7 @@ describe("what a call is given and what runs at once", () => {
     let running = 0;
     let most = 0;
     scripted(fixture, {
-      plans: [{ steps: [list_contexts, { id: "second", agent: "contexts", task: "List the archived contexts.", gives: { names: ["text"] } }, { id: "reply", answer: "Say both.", from: ["found.names", "second.names"] }] }],
+      plans: [{ steps: [list_contexts, { id: "second", agent: "tree", task: "List the archived contexts.", gives: { names: ["text"] } }, { id: "reply", answer: "Say both.", from: ["found.names", "second.names"] }] }],
       specialist: () => '{"names": ["Kitchen"]}',
       before_specialist: async () => {
         running += 1;
@@ -488,7 +488,7 @@ describe("what a call is given and what runs at once", () => {
       let running = 0;
       let most = 0;
       scripted(fixture, {
-        plans: [{ steps: [list_contexts, { id: "each", agent: "contexts", for_each: "found.names", task: "Open {{item}}.", gives: { ok: "yes/no" }, ...(parallel ? { parallel } : {}) }, { id: "reply", answer: "Say what opened.", from: ["each"] }] }],
+        plans: [{ steps: [list_contexts, { id: "each", agent: "tree", for_each: "found.names", task: "Open {{item}}.", gives: { ok: "yes/no" }, ...(parallel ? { parallel } : {}) }, { id: "reply", answer: "Say what opened.", from: ["each"] }] }],
         specialist: (brief) => (brief.startsWith("List") ? '{"names": ["A", "B", "C"]}' : '{"ok": true}'),
         before_specialist: async (brief) => {
           if (brief.startsWith("List")) return;

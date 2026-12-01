@@ -177,7 +177,7 @@ describe("working one step at a time", () => {
     expect(told.instructions).toContain("Work one step at a time: for a job of several steps, list them with set_task_list");
     expect(told.instructions).toContain(one_at_a_time_line);
     expect(told.instructions_with_specialists).toContain(one_at_a_time_line);
-    const graph = own_specialists.find((each) => each.name === "ask_graph")!;
+    const graph = own_specialists.find((each) => each.name === "ask_tree")!;
     expect(specialist_instructions({ name: graph.name, label: graph.label, tools: [], own: { calls: graph.calls ?? [] }, guidance: { own: graph.guidance, own_words: true, user: "" } } as never, "")).toContain(one_at_a_time_line);
   });
 });

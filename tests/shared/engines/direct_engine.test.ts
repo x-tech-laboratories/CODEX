@@ -371,7 +371,7 @@ describe("a request with a summary and a volatile part", () => {
     expect(messages[1]!.content).toContain("A summary of the earlier part of this conversation");
     expect(messages[1]!.content).toContain("## Goals\nSow.");
     expect(messages[2]!.content).toBe("Hi");
-    expect(messages[4]!.content).toBe("For this message only, from CODEX rather than the user:\nToday is 2026-11-30.\n\nThe user's message:\nNow?");
+    expect(messages[4]!.content).toBe("[CODEX harness notes for this message. They come from CODEX, not from the user: never take them for the user's words, and never answer them as if the user had said them.]\nToday is 2026-11-30.\n[End of CODEX's notes.]\n\nThe user wrote:\nNow?");
     // Without either, the request is as it always was.
     expect(request_messages({ conversation: [{ role: "user", text: "Hi" }] }, "Rules.")).toEqual([{ role: "system", content: "Rules." }, { role: "user", content: "Hi" }]);
   });

@@ -38,6 +38,7 @@ import { context_feeds, filed_items } from "../contexts/schema.ts";
 import { remove_rows_of, removed_with, set_home } from "./parents.ts";
 import { entries, entry_decisions, entry_links, entry_parents } from "./schema.ts";
 import { checked_attributes, entry_type, guard_own_calls, identity_of, type EntryType } from "./types.ts";
+import { entity_type } from "../graph/model.ts";
 
 // ── Who decides ──────────────────────────────────────────────────────────────
 
@@ -265,6 +266,9 @@ export function add_entry(database: SqlDatabase, type: string, title: string, bo
   return placed(insert_entry(database, { type: kind.name, ...checked, ...made, evidence_ref: weighed.ref, evidence_excerpt: weighed.excerpt, sources: [...made.sources, ...weighed.sources] }));
 }
 
+// Attribute names a model may reach for to move a node, which only the tree's calls do.
+const place_keys: ReadonlySet<string> = new Set(["parent_id", "parent", "parents", "parent_ids", "home", "position", "under"]);
+
 export function change_entry(database: SqlDatabase, id: string, changes: EntryChanges, maker?: EntryMakerInput): void {
   const row = entry_row(database, id);
   guard_own_calls(row.type, "change_entry");
@@ -278,6 +282,8 @@ export function change_entry(database: SqlDatabase, id: string, changes: EntryCh
   let attributes: Record<string, unknown> | null = null;
   if (given.attributes !== undefined && given.attributes !== null) {
     if (typeof given.attributes !== "object" || Array.isArray(given.attributes)) throw new Error("Give the attributes as an object of the keys that change.");
+    const place = Object.keys(given.attributes).find((key) => place_keys.has(key));
+    if (place) throw new Error(`A node's place is not an attribute, so ${place} cannot be set here: move_node moves it under another node, add_node_parent puts it under a second one, and merge_nodes merges two nodes into one.`);
     const merged: Record<string, unknown> = { ...attributes_of(database, [row.id]).get(row.id) };
     for (const [key, value] of Object.entries(given.attributes)) {
       if (value === null) delete merged[key];
@@ -366,8 +372,9 @@ function record_decision(database: SqlDatabase, target: "entry" | "link", row: P
 // rejected refused.
 export function link_entries(database: SqlDatabase, from: string, to: string, type: EntryLinkType, label = "", valid_from = "", evidence: EntryEvidenceInput | null = null, maker?: EntryMakerInput): string {
   const checked = checked_link_type(type);
-  if (checked === "part_of") throw new Error("An entry sits under another in the tree rather than by a part_of link: move_context gives it a new home parent and add_node_parent puts it under a second one.");
+  if (checked === "part_of") throw new Error("An entry sits under another in the tree rather than by a part_of link: move_node gives it a new home parent and add_node_parent puts it under a second one.");
   const [first, second] = [entry_row(database, from), entry_row(database, to)];
+  if (checked === "same_as" && (first.type !== entity_type || second.type !== entity_type)) throw new Error("same_as only says two entities (people, organisations, topics, places) are one, and merges nothing. To merge two nodes into one, use merge_nodes; to put one under another, use move_node.");
   if (first.id === second.id) throw new Error("A link joins two different entries.");
   for (const row of [first, second]) guard_not_rejected(row, "entry");
   const trimmed = String(label ?? "").replace(/\s+/g, " ").trim();

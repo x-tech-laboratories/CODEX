@@ -11,7 +11,8 @@ Every safeguard of an ordinary run still applies inside a specialist.
 
 Built 2026-11-27 and 2026-11-28 as doc 4's step 10: tool plugins (MCP servers among them), the source apps' collectors
 and then CODEX's own calls as specialists, each told how its part or app works. With specialists in use, the
-orchestrator holds only `ask_` tools, `set_mood` and `set_task_list`.
+orchestrator holds only `ask_` tools, the tree's three walk reads, `set_mood` and `set_task_list`. Since 2026-12-01 one
+specialist, `ask_tree`, holds the tree; it replaced `ask_contexts` and `ask_graph`.
 
 ## Why
 
@@ -49,22 +50,24 @@ In a run offered every call (no `only`), `engine_tools` also groups the offered 
 
 | Ask               | Calls                                                                                                                      |
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `ask_contexts`  | every contexts call, `add_item` and the feeds included, and `search_index`                                             |
-| `ask_graph`     | every entries call an engine is offered: reading, searching, adding, changing, retiring, removing and linking entries, entities among them, and their references (see [The knowledge graph](the-knowledge-graph.md#engines-and-the-graph)) |
+| `ask_tree`      | every call that reads or changes nodes, their place, their links and their filed items: the tree's calls named for nodes, `merge_nodes`, `add_item` and the feeds included, `search_index`, and every entries call an engine is offered, entities among them (see [The knowledge graph](the-knowledge-graph.md#engines-and-the-graph)) |
 | `ask_guidance`  | the guidance's three calls and the blueprints' four (see [Guidance](guidance.md)); it was `ask_blueprints` until 2026-11-30 |
 | `ask_interests` | the interests' calls                                                                                                       |
 | `ask_jobs`      | the jobs' calls                                                                                                            |
 
-- Every offered call is in exactly one. Once any source app has an ask, its three read calls are that app's
-  specialist's and not the contexts'.
-- These five names are reserved, so a plugin labelled Contexts gets a hashed name.
-- Each ask's description lists its calls by name and says when to use it. That is where the identity lines on
+- Every call an engine is shown is in exactly one; the calls named for contexts are hidden from every engine and from
+  `ask_tree` alike. Once any source app has an ask, its three read calls are that app's specialist's and not the tree's.
+- These four names are reserved, so a plugin labelled Tree gets a hashed name.
+- Each ask's description names its calls, the first 12 of a part with more (`listed_own_calls`), and says when to use
+  it. That is where the identity lines on
   remembering entries, proposing a blueprint or an interest went.
 - Its specialist's instructions say how its part works: proposals wait for the user, interests carry nothing personal,
   Global is the root, and an entry never says what an item contains, whether a task is done or a date its app holds.
-- All their calls leave the `specialists` view and join `delegated`. The view holds only the asks and `set_mood`, which
-  stays with the orchestrator since the mood is its own reply's.
-- A source app's ask then says to have `ask_contexts` add what it found.
+- All their calls leave the `specialists` view and join `delegated`, but for `list_nodes`, `list_node_items` and
+  `get_node_path` (`direct_tree_reads`), which stay with the orchestrator as well, so a plain read of the tree needs no
+  specialist. The view holds the asks, those three and `set_mood`, which stays with the orchestrator since the mood is
+  its own reply's.
+- A source app's ask then says to have `ask_tree` add what it found.
 - A run offered few calls, such as a research run, keeps CODEX's calls as they are and only its plugin and app asks.
 
 ## Instructions with specialists
@@ -76,7 +79,8 @@ direct loop and SmartHarness).
 - **Keeps:** who CODEX is, the rules, the date, the guidance given everywhere and in the open context, its items, the source apps by id,
   recalled blueprints and the mood.
 - **Adds:** once, that each `ask_` tool hands one request to a specialist that sees only the user's latest message and
-  the request. The `ask_` descriptions no longer repeat it.
+  the request; the `ask_` descriptions no longer repeat it. And that the run reads the tree itself, one level at a time,
+  and asks `ask_tree` to change it.
 - **Leaves out:** the lines on the entries, blueprint and interest calls, the plugin tools' line, and the plugins' and
   apps' shortened guidance, which their specialists are given whole.
 
@@ -157,7 +161,7 @@ Where it goes:
 - The run's own instructions get each offered plugin's and app's shortened to 300 characters a part (`guidance_part`),
   whether or not the engine then chooses specialists, since that choice is made inside the engine.
 - The `ask_` descriptions add none.
-- The graph's specialist is also given the user's linking guidance whole (see [Guidance](guidance.md)).
+- The tree's specialist is also given the user's linking guidance whole (see [Guidance](guidance.md)).
 
 ## Choosing the view
 
@@ -176,6 +180,12 @@ Where it goes:
 - **Measured.** On the Odin-like setup in `tests/orchestrator_size.test.ts` (32,768 tokens, core set, three servers of
   23 to 130 tools, X-Tasks, Trilium and Web), the instructions and tool definitions come to about 3,900 tokens, against
   7,000 when CODEX's calls went to the model directly.
+- **On a 12,288-token window.** `tests/shared/conversations/small_window.test.ts` asks to tidy the messy tree of
+  `evals/messy_tree` with a scripted model that has the tree's specialist list the tree, as the owner's 4B model did.
+  Before the walk reads (2026-12-01) that took six requests and 102,720 characters: `list_contexts` gave the whole tree,
+  which was dropped to fit the window and read again until the specialist gave up. Now the specialist lists the top
+  level in one page and the same request takes four requests and about 70,000 characters; the run reading it itself
+  with `list_nodes` takes two and about 27,000.
 - **Tools offered** then picks the full or core set of the view chosen.
 - The direct loop and the SmartHarness engine both call it before `offered_tools`. The `call` is the same either way.
 
@@ -184,12 +194,16 @@ Where it goes:
 Calling `ask_<label>` (`ask_specialist` in `run.ts`) runs the same engine afresh (`run_specialist`):
 
 1. **Instructions:** it serves another assistant, has only that plugin's tools, answers briefly with what it found or
-   did and plainly what it could not do, and asks no questions. A specialist of CODEX's own is told it serves another
+   did and plainly what it could not do, and asks no questions. Asked to list, find or read, it answers with exactly
+   that data, as a plain list with the ids, names and counts the calls gave, and no opinion, assessment, advice or plan
+   unless the request asks for one (`specialists.reads_only`). A specialist of CODEX's own is told it serves another
    assistant with CODEX's calls for its part, then how that part works.
 2. **One user turn:** the user's own latest message unchanged under `user_request_label` (SmartHarness's
    `USER_REQUEST_LABEL`), then the request. No history, context, blueprint or mood.
 3. **Tools:** from `engine_tools` on a child of the run's `ToolContext`:
-   - `only` names that plugin's tools (or that part's calls of CODEX's, fully described);
+   - `only` names that plugin's tools (or that part's calls of CODEX's, fully described), with a core set of the same
+     calls briefly described: a call's first sentence or its line in the core set, its fields without their
+     descriptions, a plugin's tool still fenced. **Tools offered** picks it for a small window as for the run;
    - `plugin_tools` are that plugin's;
    - no own tools and no specialist host.
 4. **Everything else is missing.** Any other call, `set_mood`, other plugins' tools and every `ask_` tool answer "There

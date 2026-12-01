@@ -238,7 +238,8 @@ describe("a conversation", () => {
     add_message(fixture.database, { conversation_id: "c1", role: "event", text: "Approved and done: Rename." });
     add_message(fixture.database, { conversation_id: "c1", role: "user", text: "Thanks" });
 
-    expect(turns_of(fixture.database, "c1").at(-1)).toEqual({ role: "user", text: "(Since your last answer: Approved and done: Rename.)\n\nThanks" });
+    // Labelled as CODEX's note, apart from the user's own words.
+    expect(turns_of(fixture.database, "c1").at(-1)).toEqual({ role: "user", text: "[CODEX harness note, not from the user: since your last answer, Approved and done: Rename.]\n\nThe user wrote:\nThanks" });
   });
 
   it("is refused where no host runs the assistant", async () => {
@@ -459,9 +460,9 @@ describe("what the engine is told", () => {
     const instructions = build_instructions(fixture.database, home, "2026-11-26");
 
     expect(instructions).toContain(`It holds ${listing_caps.items.most + 7} items, as their apps describe them:`);
-    expect(instructions).toMatch(/\n\d+ more items are not listed here; get_context lists them\./);
+    expect(instructions).toMatch(/\n\d+ more items are not listed here; list_node_items lists them\./);
     expect(instructions.match(/^- \[link\]/gm)!.length).toBeLessThanOrEqual(listing_caps.items.most);
-    expect(instructions).toMatch(/, and \d+ more, which list_contexts lists\./);
+    expect(instructions).toMatch(/, and \d+ more, which list_nodes lists\./);
     expect(instructions.length).toBeLessThan(8000);
   });
 

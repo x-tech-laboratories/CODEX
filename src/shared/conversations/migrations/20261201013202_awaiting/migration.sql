@@ -1,0 +1,1 @@
+ALTER TABLE `conversations` ADD `awaiting` text DEFAULT '' NOT NULL;

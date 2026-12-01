@@ -51,6 +51,8 @@ export interface ToolRun {
   uses_here: number;
   asked: number;
   calls_made: number;
+  // Set once a run with no task list was told, after its first change, to list every change it is making.
+  told_to_list_changes: boolean;
   hosted_screen: Screen | null;
 }
 
@@ -70,6 +72,7 @@ export function start_tool_run(context: ToolContext, offer: ToolOffer): ToolRun 
     uses_here: 0,
     asked: 0,
     calls_made: 0,
+    told_to_list_changes: false,
     hosted_screen: null,
   };
 }
@@ -308,6 +311,13 @@ async function read_result(state: ToolRun, given: Record<string, unknown>): Prom
   return decided(state, read_result_name, { outcome: read.is_error ? "failed" : "ran" }, { result: read.text, is_error: read.is_error });
 }
 
+// What a call of a tool that does not exist answers: for one named as if it merged, moved or read nodes, which call does.
+export function no_such_tool_text(name: string): string {
+  const words = prompts.tool_results;
+  const hint = /merge|join|combine/i.test(name) ? words.hints.merge : /move|parent|place/i.test(name) ? words.hints.move : /node|context|tree/i.test(name) ? words.hints.node : "";
+  return hint ? fill(words.no_such_tool_hint, { name, hint }) : fill(words.no_such_tool, { name });
+}
+
 // One call by its name, its result kept under its id.
 async function call_tool(state: ToolRun, id: string, name: string, given: Record<string, unknown>): Promise<ToolOutcome> {
   const { context } = state;
@@ -340,7 +350,7 @@ async function call_tool(state: ToolRun, id: string, name: string, given: Record
     const set = engine_set_mood(context.database(), given && typeof given === "object" ? given : {}, { conversation_id: context.conversation_id, run_id: context.run_id ?? "", sources: read_sources(state.screen) }, Date.now());
     return decided(state, name, { outcome: set.is_error ? "failed" : "ran" }, { result: set.text, is_error: set.is_error });
   }
-  if (!state.offered(name)) return decided(state, name, { outcome: "refused" }, { result: fill(prompts.tool_results.no_such_tool, { name }), is_error: true });
+  if (!state.offered(name)) return decided(state, name, { outcome: "refused" }, { result: no_such_tool_text(name), is_error: true });
   let args: unknown[];
   try {
     // A source app's specialist state.reads its own collector, whichever it named.
@@ -396,13 +406,16 @@ async function call_tool(state: ToolRun, id: string, name: string, given: Record
   }
 }
 
-// After each call, a run keeping a task list is told where it is in it, or, a few calls into a job with none, to write one.
+// After each call, a run keeping a task list is told where it is in it, or, after its first change or a few calls into
+// a job with none, to write one.
 function with_reminder(state: ToolRun, name: string, outcome: ToolOutcome): ToolOutcome {
   const { context } = state;
   if (!context.task_list || name === set_task_list_tool.name) return outcome;
   state.calls_made += 1;
   const steps = read_task_list(context.database(), context.conversation_id);
-  const line = steps.length > 0 ? task_list_reminder(steps) : state.calls_made === calls_before_nudge ? no_list_reminder : "";
+  const changed = !outcome.is_error && state.offered(name) && !is_read_only(name) && !state.told_to_list_changes;
+  if (changed && steps.length === 0) state.told_to_list_changes = true;
+  const line = steps.length > 0 ? task_list_reminder(steps) : changed ? prompts.task_list.changes_reminder : state.calls_made === calls_before_nudge ? no_list_reminder : "";
   return line ? { ...outcome, result: `${outcome.result}\n${line}` } : outcome;
 }
 

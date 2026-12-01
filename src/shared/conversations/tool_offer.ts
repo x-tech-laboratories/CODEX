@@ -7,7 +7,7 @@ import { input_schema, type JsonSchema } from "@x-tech-laboratories/x-app/api_sp
 import { untrusted_block } from "@x-tech-laboratories/x-app/untrusted_text";
 import type { EngineTools, ToolDefinition } from "../engines/engine.ts";
 import { linking_guidance_of } from "../guidance/store.ts";
-import { core_tools, is_offered, offered_api } from "../policy/policy.ts";
+import { core_tools, hidden_from_engines, is_offered, offered_api } from "../policy/policy.ts";
 import { set_mood_brief, set_mood_tool } from "../mood/mood.ts";
 import { local_screen, may_send, type Screen } from "../privacy/screen.ts";
 import { tool_source_of } from "../tools/model.ts";
@@ -40,6 +40,17 @@ function without_collector(schema: JsonSchema): JsonSchema {
   const required = Array.isArray(schema.required) ? (schema.required as string[]).filter((name) => name !== "collector") : undefined;
   return { ...schema, properties, ...(required ? { required } : {}) };
 }
+
+// The first sentence of a description, for a brief one.
+function first_sentence(text: string): string {
+  const flat = text.replace(/\s+/g, " ").trim();
+  const end = flat.search(/[.:;](\s|$)/);
+  return end > 0 ? `${flat.slice(0, end)}.` : flat;
+}
+
+// The reads of the tree the run keeps for itself when CODEX's calls go to specialists, so a plain read of the tree
+// needs no specialist.
+export const direct_tree_reads: ReadonlySet<string> = new Set(["list_nodes", "list_node_items", "get_node_path"]);
 
 // The longest description a plugin tool is shown with, and in the core set.
 export const longest_tool_description = 1000;
@@ -106,7 +117,7 @@ export function offer_tools(context: ToolContext): ToolOffer {
   const bound = context.bound_collector;
   const definitions = [
     ...Object.entries(offered_api)
-      .filter(([name]) => !only || only.has(name))
+      .filter(([name]) => (only ? only.has(name) : !hidden_from_engines.has(name)))
       .map(([name, spec]) => ({ name, description: spec.description, parameters: bound !== undefined && collector_read_calls.has(name) ? without_collector(input_schema(spec)) : input_schema(spec) })),
     ...(!only || only.has(set_mood_tool.name) ? [{ name: set_mood_tool.name, description: set_mood_tool.description, parameters: set_mood_tool.parameters as JsonSchema }] : []),
     ...(context.own_tools ?? []).map((tool) => ({ name: tool.name, description: tool.description, parameters: tool.parameters })),
@@ -125,16 +136,24 @@ export function offer_tools(context: ToolContext): ToolOffer {
   const plugin_groups = context.specialists ? specialist_groups([...plugin_tools.values()].filter((tool) => !linked.has(tool.key)), taken) : [];
   const source_groups = context.specialists ? collector_groups(sendable, offered, taken, [...plugin_tools.values()]) : [];
   // The graph's specialist is given the user's guidance on how information is linked together and used, whole.
-  const codex_groups = context.specialists && !only ? own_groups(offered, source_groups.length > 0 ? collector_read_calls : new Set(), { graph: linking_guidance_of(context.database(), context.context_id ?? null) }) : [];
+  const codex_groups = context.specialists && !only ? own_groups(offered, source_groups.length > 0 ? collector_read_calls : new Set(), { tree: linking_guidance_of(context.database(), context.context_id ?? null) }) : [];
   const groups = [...codex_groups, ...plugin_groups, ...source_groups];
   const asks = new Map(groups.map((group) => [group.name, group]));
   const own_moved = new Set(codex_groups.flatMap((group) => group.own!.calls));
   // What the ask_ tools stand for: CODEX's own calls, the plugin tools, and the collector read calls once any source app
   // has a specialist.
-  const moved = (name: string) => own_moved.has(name) || plugin_tools.has(name) || (source_groups.length > 0 && collector_read_calls.has(name));
-  // A run offered few calls gets them fully described, which the core set would not shorten much.
+  const moved = (name: string) => (own_moved.has(name) && !direct_tree_reads.has(name)) || plugin_tools.has(name) || (source_groups.length > 0 && collector_read_calls.has(name));
+  // A specialist's calls, briefly described, for a small window; any other run offered few calls gets them fully
+  // described, which the core set would not shorten much.
+  const brief = (definition: ToolDefinition): ToolDefinition => {
+    const tool = plugin_tools.get(definition.name);
+    const description = tool ? plugin_description(tool, longest_brief_description) : (core_tools[definition.name] ?? first_sentence(definition.description));
+    return { name: definition.name, description, parameters: brief_schema(definition.parameters) };
+  };
   const core = only
-    ? undefined
+    ? context.max_calls_here !== undefined
+      ? definitions.map((definition) => (definition.name === read_result_tool.name ? definition : brief(definition)))
+      : undefined
     : [
         ...Object.entries(core_tools)
           .filter(([name]) => is_offered(name))
