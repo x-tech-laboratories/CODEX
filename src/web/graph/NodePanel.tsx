@@ -24,13 +24,9 @@ import { maker_text, type_name, type_text } from "./look.ts";
 
 // ── Opening ──────────────────────────────────────────────────────────────────
 
-// Where a node opens: a context its page; any other entry is shown beside the drawing.
-export function opens_page(node: Pick<GraphNode, "type">): boolean {
-  return node.type === "context";
-}
-
-export function open_node(node: Pick<GraphNode, "id" | "type">): void {
-  if (node.type === "context") window.location.hash = `/context/${node.id}`;
+// Opens a node's own page, which every node of the tree has; the drawing shows it beside itself first.
+export function open_node(node: Pick<GraphNode, "id">): void {
+  window.location.hash = `/context/${node.id}`;
 }
 
 // An item an entry references, opening where the item opens anywhere else: a conversation in the pane, a blueprint
@@ -482,7 +478,7 @@ export function NodePanel({ node_id, on_pick, on_close }: { node_id: string; on_
           </p>
           {node.body && <Markdown text={node.body} />}
           <div className="toolbar">
-            {opens_page(node) && <button type="button" onClick={() => open_node(node)}>Open the context</button>}
+            <button type="button" onClick={() => open_node(node)}>Open its page</button>
             {node.status === "proposed" && (
               <>
                 <button type="button" onClick={() => void decide([node.id], "accept")}>Accept</button>

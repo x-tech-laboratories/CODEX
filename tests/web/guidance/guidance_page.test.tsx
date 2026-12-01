@@ -15,6 +15,7 @@ import { set_page_api } from "../../../src/web/api.ts";
 import { NodePage } from "../../../src/web/contexts/NodePage.tsx";
 import { GuidancePage } from "../../../src/web/guidance/GuidancePage.tsx";
 import { InboxPage } from "../../../src/web/inbox/InboxPage.tsx";
+import "../../../src/web/guidance/node_widget.tsx";
 import { start_fixture, type Fixture } from "../../fixtures/assistant_fixture.ts";
 import { use_host } from "../../../src/shared/host.ts";
 
@@ -82,14 +83,18 @@ describe("the Guidance page", () => {
 });
 
 describe("the portals", () => {
-  it("show and edit a context's guidance on its page, linking to its entry on the Guidance page", async () => {
+  it("show a node's guidance beneath it on its page, a guidance node with its kind", async () => {
     const fixture = open_page();
     const kitchen = fixture.calls.add_context("Kitchen");
     fixture.calls.set_context_notes(kitchen, "Tiles first.");
+    const [guidance] = fixture.calls.list_entries({ type: "guidance", context_id: kitchen });
     render(<NodePage id={kitchen} />);
-    const link = await screen.findByRole("link", { name: "Open in Guidance" });
-    expect(link.getAttribute("href")).toBe(`#/guidance/${encodeURIComponent(`context:${kitchen}`)}`);
-    expect((await screen.findByRole("textbox", { name: "Guidance" })).textContent).toContain("Tiles first.");
+    const link = await screen.findByRole("link", { name: "Guidance in the note “Kitchen”" });
+    expect(link.getAttribute("href")).toBe(`#/context/${guidance!.id}`);
+    cleanup();
+    render(<NodePage id={guidance!.id} />);
+    expect(await screen.findByText("Tiles first.")).toBeTruthy();
+    expect(screen.getByLabelText("Kind")).toBeTruthy();
   });
 });
 

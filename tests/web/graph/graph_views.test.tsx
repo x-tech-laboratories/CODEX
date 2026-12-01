@@ -35,7 +35,7 @@ import { set_page_api } from "../../../src/web/api.ts";
 import { NodePage } from "../../../src/web/contexts/NodePage.tsx";
 import { GraphPage, graph_href } from "../../../src/web/graph/GraphPage.tsx";
 import { drawn, kinds_of, maker_text, type_name } from "../../../src/web/graph/look.ts";
-import { open_node, opens_page } from "../../../src/web/graph/NodePanel.tsx";
+import { open_node } from "../../../src/web/graph/NodePanel.tsx";
 import { start_fixture, type Fixture } from "../../fixtures/assistant_fixture.ts";
 import { use_host } from "../../../src/shared/host.ts";
 
@@ -69,10 +69,10 @@ function garden_of(fixture: Fixture) {
   const task = fixture.calls.add_item([garden], "x-tasks", { source_id: "t1", kind: "task", title: "Order seeds", uri: "x-tasks://task/t1" });
   const shop = fixture.calls.add_item([garden], "links", { source_id: "https://example.org/seeds", kind: "link", title: "Seed shop", uri: "https://example.org/seeds" });
   const seeds = fixture.calls.add_entry("note", "Seed orders", "Where the **seed orders** are kept.");
-  fixture.calls.link_entries(seeds, garden, "part_of");
+  fixture.calls.move_context(seeds, garden);
   fixture.calls.add_entry_reference(seeds, task, "the order");
   const tools = fixture.calls.add_entry("note", "Tools");
-  fixture.calls.link_entries(tools, beds, "part_of");
+  fixture.calls.move_context(tools, beds);
   const ada = fixture.calls.add_entry("entity", "Ada", "", { kind: "person" });
   fixture.calls.link_entries(seeds, ada, "about");
   const company = program.add_entry("entity", "Seed Co", "", { kind: "organisation" }, { item_id: shop, excerpt: "Seeds from Seed Co" });
@@ -154,17 +154,17 @@ describe("a context's Graph view", () => {
     const { garden } = garden_of(fixture);
     const kitchen = fixture.calls.add_context("Kitchen");
     const tiles = fixture.calls.add_entry("note", "Tiles");
-    fixture.calls.link_entries(tiles, kitchen, "part_of");
+    fixture.calls.move_context(tiles, kitchen);
     render(<NodePage id={garden} />);
     await drawing_ready();
     await waitFor(() => expect((screen.getByLabelText("Entries") as HTMLSelectElement).options.length).toBeGreaterThan(2));
     fireEvent.change(screen.getByLabelText("Entries"), { target: { value: "note" } });
-    await waitFor(() => expect(drawn_data().nodes.map((node) => node.data.label).sort()).toEqual(["Seed orders", "Tools"]));
+    await waitFor(() => expect(drawn_data().nodes.map((node) => node.data.label).sort()).toEqual(["Beds", "Garden", "Seed orders", "Tools"]));
     fireEvent.change(screen.getByLabelText("Entries"), { target: { value: "all" } });
     fireEvent.click(screen.getByRole("radio", { name: "Accepted" }));
     await waitFor(() => expect(drawn_data().links.every((link) => link.data.style !== "dashed")).toBe(true));
     expect(drawn_data().nodes.map((node) => node.data.label)).not.toContain("Seed Co");
-    fireEvent.change(screen.getByLabelText("Links"), { target: { value: "part_of" } });
+    fireEvent.change(screen.getByLabelText("Links"), { target: { value: "about" } });
     fireEvent.click(screen.getByRole("switch", { name: "Show everything" }));
     await waitFor(() => expect(drawn_data().nodes.map((node) => node.data.label)).toContain("Tiles"));
   });
@@ -297,7 +297,7 @@ describe("the Graph page", () => {
 
 describe("how graph things are named", () => {
   it("names types and makers, shapes each type, and draws the tree as plain lines", () => {
-    expect(type_name({ type: "context", kind: "" })).toBe("Context");
+    expect(type_name({ type: "note", kind: "" })).toBe("Note");
     expect(type_name({ type: "entity", kind: "organisation" })).toBe("Organisation");
     expect(type_name({ type: "entity", kind: "" })).toBe("Entity");
     expect(type_name({ type: "test_thing", kind: "" })).toBe("Test thing");
@@ -312,15 +312,12 @@ describe("how graph things are named", () => {
     const view = fixture.calls.get_graph(garden);
     const kinds = kinds_of(view.nodes);
     expect(kinds.map((kind) => [kind.label, kind.shape, kind.tone])).toEqual([
-      ["Context", "square", "accent"],
       ["Note", "circle", "series-3"],
       ["Organisation", "hexagon", "series-2"],
       ["Person", "hexagon", "success"],
     ]);
     expect(drawn(view).links.filter((link) => link.id.startsWith("structure:")).every((link) => link.tone === "neutral")).toBe(true);
-    expect(opens_page({ type: "context" })).toBe(true);
-    expect(opens_page({ type: "note" })).toBe(false);
-    open_node({ id: garden, type: "context" });
+    open_node({ id: garden });
     expect(window.location.hash).toBe(`#/context/${garden}`);
   });
 });

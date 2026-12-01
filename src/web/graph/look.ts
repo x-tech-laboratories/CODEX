@@ -10,8 +10,8 @@ import { entity_type, type GraphLink, type GraphNode, type GraphView } from "../
 
 // ── Kinds ────────────────────────────────────────────────────────────────────
 
-// Contexts take the accent; entities the statuses and chart series by kind, drawn as hexagons; the other types the
-// chart series, drawn as circles.
+// Entities take the statuses and chart series by kind, drawn as hexagons; the other types the chart series, drawn as
+// circles.
 const tones: Record<string, GraphTone> = {
   person: "success",
   organisation: "series-2",
@@ -44,16 +44,16 @@ function kind_id(node: Pick<GraphNode, "type" | "kind">): string {
   return node.type === entity_type ? `entity:${node.kind}` : node.type;
 }
 
-// The legend's kinds, one for each kind of node drawn: contexts, then the other types, then entities by kind.
+// The legend's kinds, one for each kind of node drawn: the types, then entities by kind.
 export function kinds_of(nodes: GraphNode[]): GraphKind[] {
   const seen = new Map<string, GraphKind>();
   for (const node of nodes) {
     const id = kind_id(node);
     if (seen.has(id)) continue;
-    const shape = node.type === "context" ? "square" : node.type === entity_type ? "hexagon" : "circle";
-    seen.set(id, { id, label: type_name(node), tone: node.type === "context" ? "accent" : (tones[node.type === entity_type ? node.kind : node.type] ?? "neutral"), shape });
+    const shape = node.type === entity_type ? "hexagon" : "circle";
+    seen.set(id, { id, label: type_name(node), tone: type_tone(node.type, node.kind), shape });
   }
-  const rank = (id: string) => (id === "context" ? 0 : id.startsWith("entity:") ? 2 : 1);
+  const rank = (id: string) => (id.startsWith("entity:") ? 2 : 1);
   return [...seen.values()].sort((first, second) => rank(first.id) - rank(second.id) || first.label.localeCompare(second.label));
 }
 

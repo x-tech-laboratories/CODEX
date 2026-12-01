@@ -441,7 +441,7 @@ describe("the assistant's pane", () => {
     type_and_send("Delete it");
     await act(() => wait_for_runs());
     fireEvent.click(within(await screen.findByRole("article", { name: "Proposed change" })).getByRole("button", { name: "Reject" }));
-    expect(await screen.findByText(/^Rejected: Delete the context/)).toBeTruthy();
+    expect(await screen.findByText(/^Rejected: Delete the note/)).toBeTruthy();
     // A rejection reads as the user's, never as the policy refusing it.
     await waitFor(() => expect(screen.getAllByText("rejected by you")).toHaveLength(2));
     expect(screen.queryByText("not permitted")).toBeNull();

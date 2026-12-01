@@ -123,14 +123,14 @@ describe("a blueprint in the workspace", () => {
 });
 
 describe("blueprints elsewhere", () => {
-  it("list in their context with their own icon, opening in the workspace", async () => {
+  it("list under their node with their own icon, opening in the workspace", async () => {
     const fixture = open_page();
     const kitchen = fixture.calls.add_context("Kitchen");
     const id = fixture.calls.add_blueprint("Dishes", "When the dishes pile up.", "1. Run it.", kitchen);
     render(<NodePage id={kitchen} />);
     const link = await screen.findByRole("link", { name: "Dishes" });
     expect(link.getAttribute("href")).toBe(`#/blueprint/${id}`);
-    expect(screen.getByText("Blueprints · 1")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Items filed here · 1" })).toBeTruthy();
     expect(fixture.calls.get_item(blueprint_item_id(id)).kind).toBe("blueprint");
   });
 
