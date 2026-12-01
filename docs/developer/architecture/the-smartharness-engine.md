@@ -1,6 +1,6 @@
 # The SmartHarness engine
 
-[How CODEX is put together](../architecture.md) › [The assistant](assistant.md)
+[How CODEX is put together](README.md) › [The assistant](assistant.md)
 
 An experimental engine that works each message as SmartHarness's task tree, one narrow step per model call. It uses
 only CODEX's tools, under the same policy, and keeps nothing of its own.
@@ -9,7 +9,7 @@ only CODEX's tools, under the same policy, and keeps nothing of its own.
 
 Built 2026-11-27 on doc 4's step 9.
 
-![The SmartHarness engine](../../diagrams/architecture/the-smartharness-engine-1.png)
+![The SmartHarness engine](../diagrams/architecture/the-smartharness-engine-1.png)
 
 | Piece  | CODEX gives it                                           | SmartHarness's own, not used          |
 | ------ | -------------------------------------------------------- | ------------------------------------- |

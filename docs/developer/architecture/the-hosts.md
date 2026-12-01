@@ -1,13 +1,13 @@
 # The hosts
 
-[How CODEX is put together](../architecture.md)
+[How CODEX is put together](README.md)
 
 CODEX runs on the same base app as every other X-app. The base app handles the database, upgrades, sync and serving
 calls; CODEX adds its own background services beside it.
 
 **Code:** `src/app.ts`, `src/server/services.ts`, `src/shared/host.ts`, `tests/shared/layers.test.ts`
 
-![The hosts](../../diagrams/architecture/the-hosts-1.png)
+![The hosts](../diagrams/architecture/the-hosts-1.png)
 
 ## What the base app does
 

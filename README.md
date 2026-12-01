@@ -13,7 +13,7 @@ is a note that has nodes beneath it, and every call that takes one takes any nod
 until version 0.2.1; from 0.3.0 it is built on the code of X-Context, a separate application whose code became CODEX's
 skeleton on 2026-11-26 and whose repository no longer exists. The conversation pane, its
 engines, the action policy, the Inbox, the background queue and the graph view are back, as
-[docs/4-merge-with-x-context.md](docs/4-merge-with-x-context.md) sets out. What is left of the old assistant's code,
+[the merge plan](docs/developer/decisions/merge-with-x-context.md) sets out. What is left of the old assistant's code,
 such as its workbench and command line, sits in [`legacy/`](legacy/README.md), where nothing builds or tests it.
 
 - **The tree** is in the sidebar, every node in it: notes, guidance, entities and, as they come, jobs and the rest,
@@ -653,7 +653,7 @@ context points to are not CODEX's items; their own apps answer for them.
 ## Not yet
 
 - **More of the assistant:** SmartHarness as an engine, in the order
-  [docs/4-merge-with-x-context.md](docs/4-merge-with-x-context.md) gives.
+  [the merge plan](docs/developer/decisions/merge-with-x-context.md) gives.
 - **Notifications from the server** through X-App's channels; only the desktop app notifies so far.
 - **Android.** Collectors need Node, so a phone app would show what is kept but search nothing; it waits for collectors
   that run on the server alone.
@@ -712,7 +712,8 @@ src/
 scripts/       seed.ts for sample data, icons.ts for the icons
 tests/         one *.test.ts per behaviour, mirroring src/ (shared/, server/, web/, daemon/), and fixtures/
 legacy/        the pre-merge assistant, kept for porting; not built or tested
-docs/          the goal, the architecture and its diagrams, open questions, the roadmap, the merge plan, and done/
+docs/          user/ for people using CODEX; developer/ with goals, architecture, open-questions, decisions, roadmap,
+               diagrams and done/
 nix/           app.nix, flake.nix building it with X-App's Nix lib, its flake.lock and shell.nix, and module.nix for
                the desktop app and the declared configuration
 config/       the Vite, electron-vite and Vitest configs and each target's tsconfig, all from X-App's presets

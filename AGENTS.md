@@ -17,7 +17,7 @@ CODEX files tasks, notes, files, emails and links from other apps under the node
 growing back into a personal assistant. It is a React page that runs in a browser against its own server and in
 Electron with its own daemon and database, its devices and server syncing as paired peers, all run by X-App's base
 app from `src/app.ts`. Its Thunderbird add-on lives in X-Mail.
-Read `README.md` first, then `docs/developer/architecture.md`, then `docs/4-merge-with-x-context.md` and `docs/5-long-term-memory.md` for where it is going.
+Read `README.md` first, then `docs/developer/architecture/README.md`, then `docs/developer/decisions/` and `docs/developer/roadmap/README.md` for where it is going.
 
 - **Skeleton:** the code in `src/` came from X-Context, and 0.3.0 is the first CODEX built on it. It follows the Application Standard: one SQLite
   store built from features, sync, History, backups, a server host and an Electron window and daemon, every call

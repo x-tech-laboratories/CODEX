@@ -1,13 +1,13 @@
 # One page, two hosts
 
-[How CODEX is put together](../architecture.md)
+[How CODEX is put together](README.md)
 
 One React page runs both in a browser and in the desktop app. In a browser it talks to the server; on the desktop it
 talks to a local daemon that keeps its own copy of the data and syncs it.
 
 **Code:** `src/web/main.tsx`, `src/web/api.ts`, `src/shared/store.ts`
 
-![One page, two hosts](../../diagrams/architecture/one-page-two-hosts-1.png)
+![One page, two hosts](../diagrams/architecture/one-page-two-hosts-1.png)
 
 ## How the page finds its host
 

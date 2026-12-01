@@ -1,6 +1,6 @@
 # Long term memory
 
-[How CODEX is put together](../architecture.md)
+[How CODEX is put together](README.md)
 
 CODEX's memory between conversations is one tree of typed entries, its nodes: ever more specific subjects beneath
 broader ones, under Global at the root. Things in other apps, and anything text heavy, stay outside it as items filed
@@ -8,10 +8,10 @@ under the nodes. Links between nodes matter less than where each sits; the graph
 links.
 
 **Code:** `src/shared/entries/` ([Entries](entries.md)) and `src/shared/contexts/` ([The tree and its
-items](contexts-and-items.md)), with each type's behaviour in its own feature. [The roadmap](../../3-roadmap.md) says
+items](contexts-and-items.md)), with each type's behaviour in its own feature. [The roadmap](../roadmap/README.md) says
 which parts are built; until a part is, the page for that part describes the code that still runs.
 
-![Long term memory](../../diagrams/architecture/long-term-memory-1.png)
+![Long term memory](../diagrams/architecture/long-term-memory-1.png)
 
 Memory has two halves:
 
@@ -171,7 +171,7 @@ text work on those columns for every type.
 - **Recall at the start of a run:** the standing knowledge above; then the nodes matched to the message by words and
   by meaning, within a budget. Those are the nodes beneath the open node, through clones too, and those directly under
   Global wherever the run is. The assistant fetches more with the calls. Recall that walks the tree in code comes with
-  [step 7 of the roadmap](../../3-roadmap.md#step-7-the-tree-at-work).
+  [step 7 of the roadmap](../roadmap/README.md#step-7-the-tree-at-work).
 - **Research reads long term memory only where the user permits it:** one switch for research as a whole, and a
   permission for each branch of the tree.
 - **Acting on an item:** the node gives the item's id, and the app's specialist (`ask_<plugin>`) reads or changes the
@@ -238,6 +238,6 @@ maintenance jobs are code, not entries.
   the page itself names no type ([The tree and its items](contexts-and-items.md#the-page)).
 - The graph draws the nodes, by type, the links among them and the tree as plain lines. Items are not drawn.
 - The pages for Notes, Guidance, Blueprints, Jobs and Interests are views over nodes of their type until one table of
-  nodes, filtered by type, replaces them ([step 7](../../3-roadmap.md#step-7-the-tree-at-work)).
+  nodes, filtered by type, replaces them ([step 7](../roadmap/README.md#step-7-the-tree-at-work)).
 - Items are not linked to one another by CODEX: no links from rules or from similarity, and no count of links on an
   item. Similarity is computed only to group items for the background questions.

@@ -6,7 +6,7 @@ sidebar:
 
 A short tour of what CODEX is, what it is made of and which other apps it works with. Each part is explained in full
 in the [README](../../README.md). If you build or host CODEX, see the
-[developer overview](../developer/architecture-overview.md).
+[developer overview](../developer/architecture/overview.md).
 
 ## What CODEX does
 
@@ -18,7 +18,7 @@ you allow.
 
 ## The parts
 
-![The parts of CODEX: conversations, Inbox, the tree, search and the knowledge graph, with you, a model and your apps](../diagrams/user-overview.png)
+![The parts of CODEX: conversations, Inbox, the tree, search and the knowledge graph, with you, a model and your apps](../developer/diagrams/user-overview.png)
 
 ### Your knowledge
 

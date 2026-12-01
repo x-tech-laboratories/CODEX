@@ -1,8 +1,8 @@
 # Still to come
 
-[How CODEX is put together](../architecture.md) › [The assistant](assistant.md)
+[How CODEX is put together](README.md) › [The assistant](assistant.md)
 
-What [doc 4](../../4-merge-with-x-context.md) and [doc 5](../../5-long-term-memory.md) still plan.
+What [doc 4](../decisions/merge-with-x-context.md) and [doc 5](../decisions/long-term-memory.md) still plan.
 
 | From doc 4          | Still to do                                                                                                              |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------ |
@@ -13,5 +13,5 @@ What [doc 4](../../4-merge-with-x-context.md) and [doc 5](../../5-long-term-memo
 
 ## Long term memory
 
-[Long term memory](long-term-memory.md) is the architecture; [the roadmap](../../3-roadmap.md) holds its order of work,
+[Long term memory](long-term-memory.md) is the architecture; [the roadmap](../roadmap/README.md) holds its order of work,
 what is built, and the open questions.

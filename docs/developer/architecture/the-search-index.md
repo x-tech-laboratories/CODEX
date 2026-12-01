@@ -1,6 +1,6 @@
 # The search index
 
-[How CODEX is put together](../architecture.md)
+[How CODEX is put together](README.md)
 
 CODEX keeps a search index beside its data, finding by words at once and by meaning once an embedder is set up. It is
 a cache: never synced, never backed up, and rebuilt whenever it is lost.
@@ -8,7 +8,7 @@ a cache: never synced, never backed up, and rebuilt whenever it is lost.
 **Code:** `src/shared/search/` (`documents.ts`, `indexer.ts`, `search.ts`, `store.ts`), `src/shared/embedders/embedder.ts`,
 `src/server/embedders/openai.ts`, `src/shared/conversations/activity.ts`
 
-![The search index](../../diagrams/architecture/the-search-index-1.png)
+![The search index](../diagrams/architecture/the-search-index-1.png)
 
 ## Where it lives
 

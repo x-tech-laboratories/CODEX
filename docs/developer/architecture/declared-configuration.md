@@ -1,6 +1,6 @@
 # Declared configuration
 
-[How CODEX is put together](../architecture.md)
+[How CODEX is put together](README.md)
 
 A machine's own configuration, such as its NixOS config, can set CODEX up so it starts connected. Nothing declared is
 stored or synced, secrets are only ever file paths, and the user cannot change a declared entry, except a declared
@@ -9,7 +9,7 @@ engine's model.
 **Code:** `src/shared/declared/` (`model.ts`, `current.ts`), `src/server/declared.ts`, `src/shared/engines/choices.ts`,
 `src/web/declared/declared.tsx`
 
-![Declared configuration](../../diagrams/architecture/declared-configuration-1.png)
+![Declared configuration](../diagrams/architecture/declared-configuration-1.png)
 
 Built 2026-11-27.
 

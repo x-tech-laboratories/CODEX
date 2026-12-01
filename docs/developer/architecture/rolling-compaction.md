@@ -1,6 +1,6 @@
 # Rolling compaction
 
-[How CODEX is put together](../architecture.md) › [The assistant](assistant.md)
+[How CODEX is put together](README.md) › [The assistant](assistant.md)
 
 A long conversation's oldest turns are folded into a rolling summary kept with it. Between folds, the history a run
 replays stays byte for byte the same from turn to turn, so a model that keeps the prompt it read before (a local
@@ -9,7 +9,7 @@ server's KV cache, Anthropic's prompt cache) reads it again from its cache. Noth
 **Code:** `src/shared/conversations/compaction.ts`, `prompts.compaction` in `src/shared/prompts/prompts.json`. Built
 2026-11-30 (doc 3, "Background runs", item 2).
 
-![Rolling compaction](../../diagrams/architecture/rolling-compaction-1.png)
+![Rolling compaction](../diagrams/architecture/rolling-compaction-1.png)
 
 ## When it folds
 

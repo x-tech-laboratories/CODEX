@@ -1,13 +1,13 @@
 # Mood
 
-[How CODEX is put together](../architecture.md) › [The assistant](assistant.md)
+[How CODEX is put together](README.md) › [The assistant](assistant.md)
 
 The face shows a mood that fades over time. A reply can set it, dates the user lists set it, and background events
 nudge it. It can colour the tone of replies, but never changes what the assistant decides, offers or sends.
 
 **Code:** `src/shared/mood/` (`mood.ts`), `engine_tools`, `src/web/mood/MoodSettings.tsx`.
 
-![Mood](../../diagrams/architecture/mood-1.png)
+![Mood](../diagrams/architecture/mood-1.png)
 
 ## The record
 
@@ -76,7 +76,7 @@ While the mood is on, `mood_part` adds:
 
 ## In long term memory
 
-How the mood sits in [long term memory](long-term-memory.md) and [the modes](modes.md). Until [the roadmap](../../3-roadmap.md)'s step for it is built, the rest of this page describes the code that still runs.
+How the mood sits in [long term memory](long-term-memory.md) and [the modes](modes.md). Until [the roadmap](../roadmap/README.md)'s step for it is built, the rest of this page describes the code that still runs.
 
 - An `entity` entry may carry moods, each with a strength, as attributes.
 - The mood shown is not one stored record: it is the moods of the entities relevant to the conversation in hand, compounded, each counting by how relevant its entity is, and fading with time as above.

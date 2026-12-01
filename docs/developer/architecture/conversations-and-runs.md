@@ -1,6 +1,6 @@
 # Conversations and runs
 
-[How CODEX is put together](../architecture.md) › [The assistant](assistant.md)
+[How CODEX is put together](README.md) › [The assistant](assistant.md)
 
 A conversation is an item like a task or a note, kept in one or more contexts. Sending a message starts a run that
 streams the reply to every open page and keeps the answer when it ends.
@@ -8,7 +8,7 @@ streams the reply to every open page and keeps the answer when it ends.
 **Code:** `src/shared/conversations/` (`records.ts`, `run.ts`, `instructions.ts`, `recall.ts`, `model.ts`, `specialists.ts`,
 `task_list.ts`)
 
-![Conversations and runs](../../diagrams/architecture/conversations-and-runs-1.png)
+![Conversations and runs](../diagrams/architecture/conversations-and-runs-1.png)
 
 ## Tables and items
 
@@ -189,7 +189,7 @@ date, the blueprints recalled and the mood, not in the instructions.
 
 ## In long term memory
 
-How this part sits in [long term memory](long-term-memory.md). Until [the roadmap](../../3-roadmap.md)'s step for it is built, the rest of this page describes the code that still runs.
+How this part sits in [long term memory](long-term-memory.md). Until [the roadmap](../roadmap/README.md)'s step for it is built, the rest of this page describes the code that still runs.
 
 - A conversation is an item. A maintenance job distils an action conversation that has ended or gone quiet, and each sitting of the global conversation (a stretch of talk between idle gaps), into an entry of type `summary`, which references it, and proposes new or changed `memory` and `entity` entries from it.
 - There is one global conversation, which is open conversation mode; each context's conversations are action mode, one for one piece of work ([Modes and the loop](modes.md)).

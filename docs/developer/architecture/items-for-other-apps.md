@@ -1,13 +1,13 @@
 # Items for other apps
 
-[How CODEX is put together](../architecture.md)
+[How CODEX is put together](README.md)
 
 Like every X-app, CODEX answers the standard read-only item calls, so other apps can read its contexts, conversations
 and entities. The tasks, notes and files it points to are not its items.
 
 **Code:** `src/shared/items/`
 
-![Items for other apps](../../diagrams/architecture/items-for-other-apps-1.png)
+![Items for other apps](../diagrams/architecture/items-for-other-apps-1.png)
 
 ## What it serves
 

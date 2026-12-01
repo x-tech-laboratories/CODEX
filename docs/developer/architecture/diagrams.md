@@ -1,18 +1,18 @@
 # CODEX: modules and how they interact
 
-Drawn from `docs/developer/architecture.md` and `src/` as of 2026-11-28, after CODEX moved onto X-App's base app.
+Drawn from `docs/developer/architecture/README.md` and `src/` as of 2026-11-28, after CODEX moved onto X-App's base app.
 
 ## 1. Hosts and the store
 
-![Hosts and the store: the React page, the desktop app, the web server and the shared store](diagrams/hosts-and-store.png)
+![Hosts and the store: the React page, the desktop app, the web server and the shared store](../diagrams/hosts-and-store.png)
 
 ## 2. Inside the store (src/shared)
 
-![Inside the store: contexts and items, knowledge, the assistant and the plugin host](diagrams/inside-the-store.png)
+![Inside the store: contexts and items, knowledge, the assistant and the plugin host](../diagrams/inside-the-store.png)
 
 ## 3. The outside world
 
-![The outside world: apps CODEX reads, model endpoints and programs calling CODEX](diagrams/outside-world.png)
+![The outside world: apps CODEX reads, model endpoints and programs calling CODEX](../diagrams/outside-world.png)
 
 **What the three pictures show**
 

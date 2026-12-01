@@ -1,6 +1,6 @@
 # Sources: privacy and trust
 
-[How CODEX is put together](../architecture.md) › [The assistant](assistant.md)
+[How CODEX is put together](README.md) › [The assistant](assistant.md)
 
 Each source has two switches: whether a hosted engine may see its items, and whether its text is trusted. A run
 screens everything it reads against them, and the settings that control this can be changed only from CODEX's own
@@ -9,7 +9,7 @@ page.
 **Code:** `src/shared/privacy/` (`screen.ts`, `results.ts`), `src/shared/page_api.ts`,
 `src/shared/conversations/task_list.ts`, `src/shared/conversations/plan_run.ts`
 
-![Sources: privacy and trust](../../diagrams/architecture/sources-privacy-and-trust-1.png)
+![Sources: privacy and trust](../diagrams/architecture/sources-privacy-and-trust-1.png)
 
 ## The two marks
 
@@ -141,7 +141,7 @@ first**), a conversation's reply that is neither a background job's, isolated no
 - `drive` records and streams its events as it does any engine's.
 - Every specialist call still goes through the run's tools and the action policy.
 
-![Sources: privacy and trust: Plan-first runs](../../diagrams/architecture/sources-privacy-and-trust-2.png)
+![Sources: privacy and trust: Plan-first runs](../diagrams/architecture/sources-privacy-and-trust-2.png)
 
 **1. Plan.** The engine is asked with:
 

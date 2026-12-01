@@ -1,6 +1,6 @@
 # Tool plugins
 
-[How CODEX is put together](../architecture.md) › [The assistant](assistant.md)
+[How CODEX is put together](README.md) › [The assistant](assistant.md)
 
 Tool plugins give the assistant ready-made tools beside CODEX's own calls. Each tool says whether it changes something
 and whether it sends what it is given outside this computer, and CODEX runs every call under the same rules as its own.
@@ -73,7 +73,7 @@ Levels go in `action_policy` under the tool's name.
 
 Every call goes through the same `call` as CODEX's own, so it is recorded with its arguments and result.
 
-![Tool plugins: Rules on every call](../../diagrams/architecture/tool-plugins-1.png)
+![Tool plugins: Rules on every call](../diagrams/architecture/tool-plugins-1.png)
 
 - **Arguments** must be an object holding every `required` field.
 - **Outside-sending after private reads.** A tool with `sends_outside` is refused for the rest of the run once the
