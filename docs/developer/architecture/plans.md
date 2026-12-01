@@ -324,6 +324,12 @@ stands. A refused change says why in plain words, naming the ids that do exist.
 
 They are store calls, so the page, the REST API and MCP have them. `get_conversation` carries the state too.
 
+**The page.** **Working memory** in the sidebar (`#/working-memory/<conversation id>`,
+`src/web/assistant/WorkingMemoryPage.tsx`) shows one conversation's working memory whole: the task tree on X-App's
+`Tree`, each task with its status, id and note; the notes and decisions; and, folded, the text the model reads. It
+follows every change as it is kept, and changes nothing. With no conversation named it shows the one used last, with a
+picker of the others. The Assistant pane links to it under the task list, with a count, once it holds anything.
+
 **As text.** `working_memory_text` writes it as the model will read it: the tree indented by level, one line a task
 with its id, status and note, then the notes and decisions with their ids. This is the block the track's next steps put
 into every call of the main model.

@@ -1,5 +1,5 @@
-// CODEX's pages in X-App's base app: Search, the Inbox, Notes, Graph, Blueprints, Guidance, Jobs and History in the
-// sidebar, the tree of nodes under the sidebar's rows, the open node's page in the main area, a blueprint's own page, and
+// CODEX's pages in X-App's base app: Search, the Inbox, Notes, Graph, Blueprints, Guidance, Jobs, History and Working
+// memory in the sidebar, the tree of nodes under the sidebar's rows, the open node's page in the main area, a blueprint's own page, and
 // the Assistant beside the page.
 
 // ── Imports ──────────────────────────────────────────────────────────────────
@@ -9,12 +9,13 @@ import type { AppChrome, AppPage } from "@x-tech-laboratories/x-app/app/web/sett
 import { HistoryIcon } from "@x-tech-laboratories/x-app/web/react/icons";
 import { use_side_pane } from "@x-tech-laboratories/x-app/web/react/shell";
 import { use_watch } from "@x-tech-laboratories/x-app/web/react/watch";
-import { Bot, CalendarClock, Compass, Inbox, ScrollText, Search, StickyNote, Waypoints } from "lucide-react";
+import { Bot, Brain, CalendarClock, Compass, Inbox, ScrollText, Search, StickyNote, Waypoints } from "lucide-react";
 
 import { app } from "../app.ts";
 import { global_context_id } from "../shared/contexts/model.ts";
 import { attempt, calls, use_data } from "./api.ts";
 import { AssistantPane } from "./assistant/AssistantPane.tsx";
+import { WorkingMemoryPage } from "./assistant/WorkingMemoryPage.tsx";
 import { open_conversation, wanted_watch } from "./assistant/selection.ts";
 import { BlueprintsPage } from "./blueprints/BlueprintsPage.tsx";
 import { BlueprintView } from "./blueprints/BlueprintView.tsx";
@@ -52,6 +53,7 @@ export const pages: readonly AppPage[] = [
   { id: "guidance", label: "Guidance", icon: Compass, view: (parts) => <GuidancePage focus={focus_of(parts)} /> },
   { id: "jobs", label: "Jobs", icon: CalendarClock, view: (parts) => <JobsPage focus={focus_of(parts)} /> },
   { id: "history", label: "History", icon: HistoryIcon, view: () => <HistoryView /> },
+  { id: "working-memory", label: "Working memory", icon: Brain, view: (parts) => <WorkingMemoryPage conversation_id={focus_of(parts)} /> },
   // Reached by their routes, such as from the tree, a link or a notification; a node keeps the route contexts had.
   { id: "context", label: "Node", in_sidebar: false, view: (parts) => (parts[0] ? <NodePage id={decodeURIComponent(parts[0])} /> : global_page()) },
   { id: "blueprint", label: "Blueprint", in_sidebar: false, active_as: "blueprints", view: (parts) => (parts[0] ? <BlueprintView id={decodeURIComponent(parts[0])} /> : <BlueprintsPage />) },

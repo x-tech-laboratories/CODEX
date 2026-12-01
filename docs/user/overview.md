@@ -47,6 +47,9 @@ you allow.
 
 - **Conversations** sit in the **Assistant** pane on the right. Each is filed under a node and kept like any other
   item. The assistant can read and change your tree and its items, search your apps, and use the tools you give it.
+- **Working memory.** What the assistant holds while it works in a conversation: its tasks as a tree, each with its
+  status and a note, and its notes and decisions. The **Working memory** page shows one conversation's whole, as it
+  changes, with the text the assistant reads; the Assistant pane links to it once there is something in it.
 - **Engines.** Choose what answers under **Settings → Assistant → Engine**: Anthropic, any OpenAI-compatible server
   (such as Ollama or llama.cpp on your own computer), or the experimental SmartHarness engine for small local models.
 - **Action policy.** Each kind of change has a level: **Never**, **Ask me first** (the default), **Allowed while I'm in
