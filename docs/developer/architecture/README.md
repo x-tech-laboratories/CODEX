@@ -1,70 +1,38 @@
-# How CODEX is put together
+# Architecture
 
-This doc describes what runs today. CODEX runs on X-Context's code, which merged into it on 2026-11-26
-([doc 4](../done/merge-with-x-context.md)). X-Context was a separate application, and its repository no longer exists.
+CODEX is a personal assistant and personal knowledge base in one application, running on the user's own computer.
 
-- The [reference page](overview.md) holds the tables: hosts, layers and features, plugin contracts, integrations and the source layout.
-- The pre-merge assistant's design is in [`done/assistant-architecture.md`](../done/assistant-architecture.md). Its code is in `legacy/`, where nothing
-  builds it.
+## What it does
 
-## At a glance
+- **Remembers.** Everything CODEX knows is a node of one tree of ever more specific subjects, such as Career ›
+  University degree › Semester 4 › JavaScript class: notes, guidance, the people and things the user's items are
+  about, its jobs. Nodes have types, attributes and links, and nest without limit.
+- **Knows where things are.** Tasks, notes, files, mail and links stay in the apps that keep them. CODEX files a
+  pointer to each under the nodes it belongs to, keeps it fresh, indexes it for search by words and meaning, and reads
+  or changes it through its app when it acts.
+- **Talks and acts.** The assistant answers conversations about whatever is open. Its own harness plans, acts, checks
+  and repeats under any engine, local or hosted, and does in code what a small local model does badly, so a model
+  that fits a 4 GB GPU can do real work.
+- **Works in the background.** With nobody present it tends its memory, refreshes and indexes items, runs the jobs the
+  user set, and gathers what needs the user's attention in one Inbox.
+- **Asks before it acts.** Every change has a level the user sets: never, propose and wait, apply while the user is
+  present, or apply in the background. A source is marked for whether its content may go to a hosted engine, and a
+  run that has read outside content can only propose.
 
-![How CODEX is put together: At a glance](../diagrams/architecture/architecture-1.png)
+![The big picture](../diagrams/big-picture.png)
 
-| Part                   | What it holds                                                                                                             | Section                                          |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
-| One page, two hosts    | The same page in a browser and the desktop app, and how a call travels                                                    | [One page, two hosts](one-page-two-hosts.md)        |
-| The tree and its items | Every entry a node of one tree rooted at Global; items as pointers filed under the nodes; the tree in the sidebar and one page per node | [The tree and its items](contexts-and-items.md)     |
-| Collectors             | Plugins that find and refresh items in other apps; one generic one reads every connection that answers the item calls      | [Collectors](collectors.md)                         |
-| Search                 | A per-device FTS5 and vector index                                                                                        | [The search index](the-search-index.md)             |
-| Knowledge graph        | A drawing of the entries and their links; entities, joins and the entries' search documents                               | [The knowledge graph](the-knowledge-graph.md)       |
-| Long term memory       | One store of typed, linked entries, with items kept outside it                                                            | [Long term memory](long-term-memory.md)             |
-| Entries                | Typed entries of what CODEX knows, linked and referencing items                                                           | [Entries](entries.md)                               |
-| Items for other apps   | CODEX answering the X-Tech item calls                                                                                     | [Items for other apps](items-for-other-apps.md)     |
-| Declared configuration | Engines, collectors and MCP servers set by the machine's config                                                           | [Declared configuration](declared-configuration.md) |
-| Hosts and layers       | How the server, daemon and page run one app; the rule on imports                                                          | [The hosts](the-hosts.md)                           |
-| History                | Versions of the nodes with their links, places and filed items, of blueprints and of jobs                                  | [History](history.md)                               |
-| The assistant          | Engines, runs, privacy, policy, tools, specialists, pane, blueprints, jobs, maintenance, Inbox, guidance, mood, curiosity | [The assistant](assistant.md)                   |
+## How it runs
+
+The same page runs in a browser against the CODEX server and in the desktop window against a local daemon. The server
+and the daemon run the same store, a database built from features and offered over REST, OpenAPI and MCP, so other
+programs and apps can use CODEX too. Every device keeps a full copy and syncs with its paired peers; only the search
+index stays per device.
 
 ## Pages
 
-### Hosts and data
+- [Components](components.md): the hosts, the store's features, the plugins and what CODEX talks to.
+- [Behavior](flow.md): how a call, a collection pass, a reply and a background job run.
+- [Data](data.md): the tree, items, conversations, History, the search index and what syncs.
 
-- [One page, two hosts](one-page-two-hosts.md)
-- [The tree and its items](contexts-and-items.md)
-- [History](history.md)
-- [The hosts](the-hosts.md)
-- [Declared configuration](declared-configuration.md)
-
-### Other apps and knowledge
-
-- [Collectors](collectors.md)
-- [The search index](the-search-index.md)
-- [The knowledge graph](the-knowledge-graph.md)
-- [Long term memory](long-term-memory.md)
-- [Entries](entries.md)
-- [Items for other apps](items-for-other-apps.md)
-- [The Thunderbird add-on](the-thunderbird-add-on.md)
-
-### The assistant
-
-- [The assistant](assistant.md)
-- [Engines](engines.md)
-- [The SmartHarness engine](the-smartharness-engine.md)
-- [Modes and the loop](modes.md)
-- [The harness, step by step](harness-flow.md)
-- [Conversations and runs](conversations-and-runs.md)
-- [Rolling compaction](rolling-compaction.md)
-- [Sources: privacy and trust](sources-privacy-and-trust.md)
-- [Tools and the action policy](tools-and-the-action-policy.md)
-- [Tool plugins](tool-plugins.md)
-- [Specialists](specialists.md)
-- [Plans](plans.md)
-- [The pane](the-pane.md)
-- [Blueprints](blueprints.md)
-- [Jobs and background runs](jobs-and-background-runs.md)
-- [Self-maintenance](self-maintenance.md)
-- [The Inbox](the-inbox.md)
-- [Guidance](guidance.md)
-- [Mood](mood.md)
-- [Curiosity](curiosity.md)
+The goal in full is in [the goal](../goals/README.md), where CODEX is going in [the roadmap](../roadmap/README.md),
+and the rules for changing code in [`CLAUDE.md`](../../../CLAUDE.md).
