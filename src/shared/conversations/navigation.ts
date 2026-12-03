@@ -27,7 +27,7 @@ export const open_page_tool = {
   },
 } as const;
 
-export const open_page_brief = "Opens a relevant CODEX page beside the chat (node/context, inbox, notes, graph, jobs, etc.).";
+export const open_page_brief = "Opens a CODEX page beside the chat (node, inbox, notes, graph, jobs).";
 
 const static_page_labels: Record<OpenPageKind, string> = {
   context: "Global",
