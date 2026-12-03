@@ -19,7 +19,7 @@ import { set_message_index_reader } from "../search/documents.ts";
 import { list_messages } from "./messages.ts";
 import { migrations } from "./migrations/index.ts";
 import { boundary_of, list_compactions } from "./compaction.ts";
-import { conversation_of_item, fold_at_setting, fold_defaults, fold_to_setting, keep_thinking_setting, plan_first_setting, type AssistantStatus, type Conversation, type ConversationSummary } from "./model.ts";
+import { conversation_of_item, fold_at_setting, fold_defaults, fold_to_setting, harness_mode_setting, keep_thinking_setting, plan_first_setting, type AssistantStatus, type Conversation, type ConversationSummary } from "./model.ts";
 import { earlier_description, earlier_params, read_earlier, type EarlierRead } from "./replay.ts";
 import { adopt_stray_conversations, conversation_ids_in, conversation_row, delete_conversation_records, rename_conversation_record, summaries_of } from "./records.ts";
 import { find_engine, is_running, run_state, start_run, stop_run_of } from "./run.ts";
@@ -334,7 +334,7 @@ export const conversations_feature = define_feature({
       destructive: true,
     },
   },
-  settings: { ...settings_of({ [engine_setting]: "" }, { user_only: true }), ...settings_of({ [keep_thinking_setting]: true, [plan_first_setting]: true, [fold_at_setting]: fold_defaults.at, [fold_to_setting]: fold_defaults.to }) },
+  settings: { ...settings_of({ [engine_setting]: "" }, { user_only: true }), ...settings_of({ [keep_thinking_setting]: true, [plan_first_setting]: true, [harness_mode_setting]: "", [fold_at_setting]: fold_defaults.at, [fold_to_setting]: fold_defaults.to }) },
   // Every conversation kept before conversations were items, and any a device still on that shape syncs in, becomes one.
   // A task list kept before working memory moves into it.
   on_open: (database) => {

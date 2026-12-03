@@ -29,6 +29,7 @@ const { values: options, positionals } = parseArgs({
     label: { type: "string", default: "" },
     window: { type: "string", default: "12288" },
     "plan-first": { type: "string", default: "on" },
+    harness: { type: "string", default: "" },
     auto: { type: "boolean", default: true },
     rounds: { type: "string", default: "1" },
     turns: { type: "string", default: "6" },
@@ -81,12 +82,14 @@ if (selected.length === 0) {
 
 const api_key = options["api-key-env"] ? (process.env[options["api-key-env"]] ?? "") : "";
 const window_size = Number(options.window) || direct_defaults.window_size;
+const harness = options.harness === "step" || options.harness === "plan" || options.harness === "direct" ? options.harness : undefined;
 const config: BenchConfig = {
   label: options.label || options.model,
   model: options.model,
   endpoint: options.endpoint,
   window: window_size,
   plan_first: options["plan-first"] !== "off",
+  ...(harness ? { harness } : {}),
   auto: options.auto,
   rounds: Math.max(1, Number(options.rounds) || 1),
   max_turns: Math.max(1, Number(options.turns) || 6),

@@ -68,6 +68,7 @@ export async function run_scenario(scenario: Scenario, config: BenchConfig, engi
   try {
     calls.set_setting("engine", "bench");
     calls.set_setting("plan_first", config.plan_first);
+    if (config.harness) calls.set_setting("harness_mode", config.harness);
 
     // Mark mock plugins and bundled fixture sources trusted when running in auto mode so recall doesn't force proposals.
     const use_auto = config.auto && !scenario.force_proposal;

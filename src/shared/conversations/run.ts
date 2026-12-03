@@ -34,14 +34,15 @@ import { answer_of, awaiting_note, confirm_question, confirmed_list, read_awaiti
 import { list_proposals_of } from "../policy/proposals.ts";
 import { prepare_history, type History } from "./compaction.ts";
 import { screened_turns, type Boundary } from "./replay.ts";
-import { add_thinking, keep_thinking_setting, plan_first_setting, type AssistantStatus, type EngineSummary, type RunState, type ThinkingPiece, type ToolCallRecord } from "./model.ts";
+import { add_thinking, harness_mode_setting, keep_thinking_setting, plan_first_setting, type AssistantStatus, type EngineSummary, type HarnessMode, type RunState, type ThinkingPiece, type ToolCallRecord } from "./model.ts";
+import { harness_engine } from "./harness.ts";
 import { plan_engine } from "./plan_run.ts";
 import { read_plan_state, write_plan_state } from "./plan_state.ts";
 import { specialist_limits, stream_throttle, type Nest } from "./specialists.ts";
 import { fill, prompts } from "../prompts/prompts.ts";
 import { add_conversation_record, conversation_ids_in, conversation_row, has_conversation, summaries_of } from "./records.ts";
 import { memory_part } from "./memory_tools.ts";
-import { is_open as is_open_task, read_working_memory, replace_tasks, update_working_memory } from "./working_memory.ts";
+import { add_note as add_memory_note, add_task as add_memory_task, empty_memory, is_open as is_open_task, read_working_memory, replace_tasks, set_task_status as set_memory_task_status, update_working_memory } from "./working_memory.ts";
 import { engine_tools, open_collector_sources, read_sources, run_guidance_part, type RunTool } from "./tools.ts";
 import { plugin_tools_part } from "./tool_offer.ts";
 
@@ -291,24 +292,69 @@ export async function start_run(database: SqlDatabase, context_id: string | null
       tools,
       ...(options.limits ? { limits: { max_rounds: options.limits.max_rounds } } : {}),
     });
-    // With Plan first on, a conversation's reply plans the message and runs the plan's steps as fresh calls of the engine.
-    // SmartHarness runs its own task-tree planner, so plan_engine never double-wraps it.
-    const plan_first = presence === "conversation" && !isolated && !options.tools && found.engine.id !== smartharness_engine_id && read_setting(database, plan_first_setting) !== false;
-    const engine = plan_first
-      ? plan_engine(found.running, {
-          conversation_id,
-          // The planner reads what waited and what became of it with the message, labelled as CODEX's; the answer to a
-          // plan's own question is taken as the user wrote it.
-          user_message: waited && !read_plan_state(database, conversation_id) ? message_with_volatile(text.trim(), waited) : text.trim(),
-          today,
-          answer_instructions: answer_instructions(today, mood?.value ?? ""),
-          show: (steps) => void Promise.resolve(host.call("set_working_tasks", [conversation_id, steps], "engine")).catch(() => undefined),
-          load_waiting: () => (has_conversation(database, conversation_id) ? read_plan_state(database, conversation_id) : null),
-          save_waiting: (state) => {
-            if (has_conversation(database, conversation_id)) write_plan_state(database, conversation_id, state);
-          },
-        })
-      : found.running;
+    // Resolve the harness mode: explicit harness_mode ("step" | "plan" | "direct") wins, else plan_first_setting.
+    // SmartHarness runs its own task-tree planner, so neither CODEX harness wraps it.
+    const can_wrap = presence === "conversation" && !isolated && !options.tools && found.engine.id !== smartharness_engine_id;
+    const raw_mode = String(read_setting(database, harness_mode_setting) ?? "");
+    const effective_mode: HarnessMode = !can_wrap
+      ? "direct"
+      : raw_mode === "step" || raw_mode === "plan" || raw_mode === "direct"
+        ? raw_mode
+        : read_setting(database, plan_first_setting) !== false
+          ? "plan"
+          : "direct";
+    const count_mutations = (records: ToolCallRecord[]): number => records.reduce((sum, each) => sum + (each.applied_by ? 1 : 0) + count_mutations(each.calls ?? []), 0);
+    const engine =
+      effective_mode === "step"
+        ? harness_engine(found.running, {
+            conversation_id,
+            user_message: waited ? message_with_volatile(text.trim(), waited) : text.trim(),
+            today,
+            answer_instructions: answer_instructions(today, mood?.value ?? ""),
+            read_memory: () => (has_conversation(host.database(), conversation_id) ? read_working_memory(host.database(), conversation_id) : empty_memory()),
+            add_task: (task_text, parent = null, status = "todo", note = "") => {
+              const db = host.database();
+              if (!has_conversation(db, conversation_id)) return empty_memory();
+              const next = update_working_memory(db, conversation_id, (memory) => add_memory_task(memory, { text: task_text, parent, status, note }));
+              host.announce();
+              return next;
+            },
+            set_task_status: (id, status, note) => {
+              const db = host.database();
+              if (!has_conversation(db, conversation_id)) return empty_memory();
+              const next = update_working_memory(db, conversation_id, (memory) => set_memory_task_status(memory, id, status, note));
+              host.announce();
+              return next;
+            },
+            add_note: (note_text, kind = "note") => {
+              const db = host.database();
+              if (!has_conversation(db, conversation_id)) return empty_memory();
+              const next = update_working_memory(db, conversation_id, (memory) => add_memory_note(memory, { text: note_text, kind }));
+              host.announce();
+              return next;
+            },
+            count_activity: () => ({
+              mutations: count_mutations(run.state.tool_calls),
+              proposals: has_conversation(host.database(), conversation_id) ? list_proposals_of(host.database(), conversation_id).length : 0,
+            }),
+            has_waiting_proposals: () =>
+              has_conversation(host.database(), conversation_id) && list_proposals_of(host.database(), conversation_id).some((each) => each.status === "waiting"),
+          })
+        : effective_mode === "plan"
+          ? plan_engine(found.running, {
+              conversation_id,
+              // The planner reads what waited and what became of it with the message, labelled as CODEX's; the answer to a
+              // plan's own question is taken as the user wrote it.
+              user_message: waited && !read_plan_state(database, conversation_id) ? message_with_volatile(text.trim(), waited) : text.trim(),
+              today,
+              answer_instructions: answer_instructions(today, mood?.value ?? ""),
+              show: (steps) => void Promise.resolve(host.call("set_working_tasks", [conversation_id, steps], "engine")).catch(() => undefined),
+              load_waiting: () => (has_conversation(database, conversation_id) ? read_plan_state(database, conversation_id) : null),
+              save_waiting: (state) => {
+                if (has_conversation(database, conversation_id)) write_plan_state(database, conversation_id, state);
+              },
+            })
+          : found.running;
     host.emit({ conversation_id, run_id: state.run_id, type: "started", engine: state.engine, model: state.model });
     for (const notice of notices) host.emit({ conversation_id, run_id: state.run_id, type: "notice", text: notice });
     const history_of = isolated
