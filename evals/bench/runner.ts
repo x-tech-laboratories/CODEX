@@ -9,7 +9,6 @@ import { use_caller_scope } from "@x-tech-laboratories/x-app/caller";
 import { node_caller_scope } from "@x-tech-laboratories/x-app/node_caller_scope";
 import { define_plugin } from "@x-tech-laboratories/x-app/plugins";
 
-import { network_plugins } from "../../src/shared/collectors/bundled.ts";
 import type { ContextPluginApi } from "../../src/shared/collectors/host.ts";
 import type { ToolCallRecord } from "../../src/shared/conversations/model.ts";
 import { wait_for_runs } from "../../src/shared/conversations/run.ts";
@@ -18,7 +17,7 @@ import type { Engine } from "../../src/shared/engines/engine.ts";
 import { use_host } from "../../src/shared/host.ts";
 import { leveled_calls } from "../../src/shared/policy/policy.ts";
 import { app, bind_methods, start_assistant } from "../../src/shared/store.ts";
-import { create_mock_plugins, empty_mock_apps, mock_plugin_keys, mock_tool_names } from "./mock_plugins.ts";
+import { create_mock_plugins, create_stub_collectors, empty_mock_apps, mock_plugin_keys, mock_tool_names, stub_collector_ids } from "./mock_plugins.ts";
 import { build_report, score_checks, type BenchConfig, type BenchReport, type TaskResult } from "./model.ts";
 import { bench_scenarios, type Scenario } from "./scenarios.ts";
 
@@ -61,7 +60,7 @@ export async function run_scenario(scenario: Scenario, config: BenchConfig, engi
     start: (context) => context.provide("engine", "bench", engine),
   });
 
-  use_host({ plugins: [...network_plugins, ...create_mock_plugins(apps), engine_plugin] });
+  use_host({ plugins: [...create_stub_collectors(), ...create_mock_plugins(apps), engine_plugin] });
   start_assistant({ database: () => database, announce: () => undefined, emit: () => undefined });
 
   const started_at = Date.now();
@@ -70,11 +69,11 @@ export async function run_scenario(scenario: Scenario, config: BenchConfig, engi
     calls.set_setting("plan_first", config.plan_first);
     if (config.harness) calls.set_setting("harness_mode", config.harness);
 
-    // Mark mock plugins and bundled fixture sources trusted when running in auto mode so recall doesn't force proposals.
+    // Mark mock plugins and stub fixture sources trusted when running in auto mode so recall doesn't force proposals.
     const use_auto = config.auto && !scenario.force_proposal;
     for (const key of Object.values(mock_plugin_keys)) calls.set_tool_plugin_mark(key, "trusted", true);
     if (use_auto) {
-      for (const source of ["codex.email", "codex.x-tasks", "codex.trilium", "codex.links"]) calls.set_source_mark(source, "trusted", true);
+      for (const source of stub_collector_ids) calls.set_source_mark(source, "trusted", true);
       for (const key of leveled_calls()) calls.set_action_level(key, "auto");
       await calls.set_plugin_tool_level(mock_tool_names.add_task, "auto");
       await calls.set_plugin_tool_level(mock_tool_names.complete_task, "auto");
