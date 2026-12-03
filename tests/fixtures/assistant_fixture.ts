@@ -27,7 +27,7 @@ export interface Fixture {
 
 // A scripted engine plugin, provided as "fake", answering with whatever the test's script yields.
 // The engine is local unless asked to be hosted, so only the privacy tests see items withheld.
-export function start_fixture(options: { choose_engine?: boolean; hosted?: boolean; concurrent_calls?: number; window_tokens?: number; plan_first?: boolean | "default"; plugins?: ContextPlugin[]; on_event?: (event: ConversationEvent) => void; on_announce?: () => void } = {}): Fixture {
+export function start_fixture(options: { choose_engine?: boolean; hosted?: boolean; concurrent_calls?: number; window_tokens?: number; step_harness?: boolean; plugins?: ContextPlugin[]; on_event?: (event: ConversationEvent) => void; on_announce?: () => void } = {}): Fixture {
   const database = new DatabaseSync(":memory:");
   open_store(database);
   const events: ConversationEvent[] = [];
@@ -46,6 +46,8 @@ export function start_fixture(options: { choose_engine?: boolean; hosted?: boole
         label: "Fake",
         model: () => "fake-model",
         is_local: () => !hosted,
+        // Low-level conversation tests script raw tool calls unless they opt into CODEX's step harness.
+        manages_loop: options.step_harness !== true,
         ...(options.concurrent_calls ? { concurrent_calls: () => options.concurrent_calls! } : {}),
         ...(options.window_tokens ? { window_tokens: () => options.window_tokens! } : {}),
         run: (request, signal) => {
@@ -62,7 +64,5 @@ export function start_fixture(options: { choose_engine?: boolean; hosted?: boole
   start_assistant({ database: () => database, announce, emit: (event) => (events.push(event), options.on_event?.(event)) });
   const calls = bind_methods(() => database, announce);
   if (options.choose_engine !== false) calls.set_setting("engine", "fake");
-  // The conversation tests drive the engine's own loop unless they ask for planning or the store's default.
-  if (options.plan_first !== "default") calls.set_setting("plan_first", options.plan_first ?? false);
   return { database, calls, events, requests, announced: () => announcements, set_script: (next) => (script = next), set_hosted: (next) => (hosted = next) };
 }

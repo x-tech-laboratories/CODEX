@@ -4,7 +4,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import { choose_route_name, page_label, tree_read_label } from "../../../src/shared/conversations/harness.ts";
-import { harness_mode_setting, type ToolCallRecord } from "../../../src/shared/conversations/model.ts";
+import type { ToolCallRecord } from "../../../src/shared/conversations/model.ts";
 import { engine_open_page, open_page_tool, resolve_reply_page } from "../../../src/shared/conversations/navigation.ts";
 import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
 import type { EngineEvent, EngineRequest } from "../../../src/shared/engines/engine.ts";
@@ -29,7 +29,7 @@ function make_call(partial: Partial<ToolCallRecord> & Pick<ToolCallRecord, "name
 
 describe("engine_open_page", () => {
   it("resolves contexts by id or display name, static pages, focused pages, and rejects invalid targets", () => {
-    const fixture = start_fixture({ plan_first: false });
+    const fixture = start_fixture();
     const home = fixture.calls.add_context("Home renovation");
     const kitchen = fixture.calls.add_context("Kitchen", home);
 
@@ -77,7 +77,7 @@ describe("engine_open_page", () => {
 
 describe("resolve_reply_page", () => {
   it("prefers explicit open_page, then staged proposals, then earliest-mentioned touched context, then fallbacks", () => {
-    const fixture = start_fixture({ plan_first: false });
+    const fixture = start_fixture();
     const home = fixture.calls.add_context("Home renovation");
     const kitchen = fixture.calls.add_context("Kitchen", home);
     const taxes = fixture.calls.add_context("Taxes 2026");
@@ -145,8 +145,7 @@ describe("resolve_reply_page", () => {
 
 describe("end-to-end navigation events", () => {
   it("emits navigate for explicit open_page via step-harness page specialist and for auto-follow after tree_read", async () => {
-    const fixture = start_fixture({ plan_first: false });
-    fixture.calls.set_setting(harness_mode_setting, "step");
+    const fixture = start_fixture({ step_harness: true });
     const home = fixture.calls.add_context("Home renovation");
     const kitchen = fixture.calls.add_context("Kitchen", home);
 

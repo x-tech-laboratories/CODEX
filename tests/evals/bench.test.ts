@@ -17,6 +17,7 @@ const base_config: BenchConfig = {
   endpoint: "in-memory",
   window: 12288,
   plan_first: false,
+  harness: "direct",
   auto: true,
   rounds: 1,
   max_turns: 4,

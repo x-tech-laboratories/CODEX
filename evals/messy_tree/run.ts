@@ -76,7 +76,6 @@ const engine = define_plugin<ContextPluginApi>({
 use_host({ plugins: [...network_plugins, engine] });
 start_assistant({ database: () => database, announce: () => undefined, emit: () => undefined });
 calls.set_setting("engine", "eval");
-calls.set_setting("plan_first", options["plan-first"] !== "off");
 if (options.auto) for (const key of leveled_calls()) calls.set_action_level(key, "auto");
 
 // ── The run ──────────────────────────────────────────────────────────────────

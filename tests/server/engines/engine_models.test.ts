@@ -104,10 +104,10 @@ describe("choosing an engine's model", () => {
     closers.push(server.close);
     use_host({ declared: { declarations: () => read_declarations({ engines: { "codex.openai": { endpoint: server.endpoint, model: "qwen3.6-35b-a3b" } } }), read_secret: read_secret_from } });
     const fixture = start_fixture({ choose_engine: false, plugins: [openai_plugin(make_openai, no_key, listed)] });
-    const { conversation_id } = await fixture.calls.send_message(null, "One");
+    const { conversation_id } = await fixture.calls.send_message(null, "Hi");
     await wait_for_runs();
     await fixture.calls.set_engine_model("codex.openai", "bonsai-2.5-27b");
-    await fixture.calls.send_message(null, "Two", conversation_id);
+    await fixture.calls.send_message(null, "Thanks", conversation_id);
     await wait_for_runs();
     expect(server.requests.map((request) => request.body.model)).toEqual(["qwen3.6-35b-a3b", "bonsai-2.5-27b"]);
     const answers = fixture.calls.get_conversation(conversation_id).messages.filter((message) => message.role === "assistant");

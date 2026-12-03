@@ -818,10 +818,10 @@ describe("a call being written", () => {
     expect(run!.specialists.a!.writing).toEqual([]);
   });
 
-  it("names the plan as the plan, and marks arguments cut to their end", () => {
-    render(<CallDraft draft={{ call_id: "p", name: "set_plan", arguments: '"steps":[', length: 5000 }} />);
-    expect(screen.getByText("Writing the plan…")).toBeTruthy();
-    expect(screen.getByText('…"steps":[')).toBeTruthy();
+  it("names the tool being written, and marks arguments cut to their end", () => {
+    render(<CallDraft draft={{ call_id: "p", name: "next_action", arguments: '"tasks":[', length: 5000 }} />);
+    expect(screen.getByText("Writing a call to next_action…")).toBeTruthy();
+    expect(screen.getByText('…"tasks":[')).toBeTruthy();
   });
 
   it("shows a specialist's call being written in its ask's detail", () => {

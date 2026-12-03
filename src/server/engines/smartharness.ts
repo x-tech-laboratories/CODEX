@@ -292,6 +292,7 @@ export function harness_engine(settings: () => SettingValues, options: HarnessEn
     model,
     is_local: () => is_local_endpoint(String(settings().endpoint ?? "")),
     list_models: (signal) => listed_models(smartharness_manifest.id, settings(), list, read, signal),
+    manages_loop: true,
     history_room: (request) => {
       const values = settings();
       const window_size = harness_limits(values).window_size;

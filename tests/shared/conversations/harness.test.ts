@@ -7,7 +7,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import { choose_route_name, give_item_result_name, next_action_name, skip_item_name, tree_read_label } from "../../../src/shared/conversations/harness.ts";
 import { match_template } from "../../../src/shared/conversations/harness_templates.ts";
 import { compact_memory_view, extract_list_items, fast_route, should_search_before_asking, should_use_work_loop, strip_harness_notes, verify_step_outcome } from "../../../src/shared/conversations/harness_verify.ts";
-import { harness_mode_setting } from "../../../src/shared/conversations/model.ts";
 import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
 import { add_note, add_task, empty_memory, parse_working_memory, set_dataset, set_dataset_cursor, set_fact, set_task_status } from "../../../src/shared/conversations/working_memory.ts";
 import type { EngineEvent, EngineRequest } from "../../../src/shared/engines/engine.ts";
@@ -33,9 +32,7 @@ function role_of(request: EngineRequest): HarnessRole {
 }
 
 function step_fixture(): Fixture {
-  const fixture = start_fixture({ plan_first: false });
-  fixture.calls.set_setting(harness_mode_setting, "step");
-  return fixture;
+  return start_fixture({ step_harness: true });
 }
 
 async function send(fixture: Fixture, text: string, conversation_id?: string): Promise<string> {
@@ -700,5 +697,124 @@ describe("step-at-a-time harness_engine", () => {
     const after = fixture.calls.get_conversation(id);
     expect(after.working_memory.tasks.some((t) => t.status === "waiting")).toBe(false);
     expect(after.working_memory.tasks.some((t) => t.status === "done")).toBe(true);
+  });
+
+  it("validates malformed router and decider tool calls and handles specialist map_items and step-limit fallback", async () => {
+    const fixture = step_fixture();
+    const inbox = fixture.calls.add_context("Inbox");
+    const archive = fixture.calls.add_context("Archive");
+    fixture.calls.add_item([inbox], "notes", { source_id: "n1", kind: "note", title: "Old memo", uri: "notes://n1" });
+    fixture.calls.add_item([inbox], "notes", { source_id: "n2", kind: "note", title: "Draft memo", uri: "notes://n2" });
+
+    let decider_step = 0;
+    fixture.set_script(async function* (request) {
+      const role = role_of(request);
+      if (role === "router") {
+        // Exercise router argument validation branches before succeeding.
+        yield* call_tool(request, "r_bad1", choose_route_name, { route: "bogus" });
+        yield* call_tool(request, "r_bad2", choose_route_name, { route: "single", agent: "no_such_agent", brief: "x" });
+        yield* call_tool(request, "r_bad3", choose_route_name, { route: "single", agent: tree_read_label, brief: "" });
+        yield* call_tool(request, "r_ok", choose_route_name, { route: "work" });
+      } else if (role === "decider") {
+        decider_step += 1;
+        if (decider_step === 1) {
+          // Exercise decider argument validation branches before running tree_read.
+          yield* call_tool(request, "d_bad1", next_action_name, { kind: "bogus" });
+          yield* call_tool(request, "d_bad2", next_action_name, { kind: "add_tasks", tasks: [] });
+          yield* call_tool(request, "d_bad3", next_action_name, { kind: "run_agent", agent: "no_such_agent", brief: "x" });
+          yield* call_tool(request, "d_bad4", next_action_name, { kind: "map_items", source: "", instruction: "" });
+          yield* call_tool(request, "d_ok1", next_action_name, { kind: "run_agent", agent: tree_read_label, brief: "Read Inbox items.", save_as: "inbox_items" });
+        } else if (decider_step === 2) {
+          // Map via direct apply_tool where move_item stages a proposal (untrusted source -> pauses for approval).
+          yield* call_tool(request, "d_ok2", next_action_name, {
+            kind: "map_items",
+            source: "inbox_items",
+            apply_tool: "move_item",
+            instruction: `Move each item to Archive (${archive}).`,
+          });
+        } else {
+          yield* call_tool(request, `d_${decider_step}`, next_action_name, { kind: "finish" });
+        }
+      } else if (request.instructions.startsWith("You are CODEX's read-only tree specialist.")) {
+        yield* call_tool(request, "tr1", "list_node_items", { id: inbox });
+        yield { type: "done", text: "Found 2 items in Inbox." };
+      } else if (request.tools.definitions.some((d) => d.name === skip_item_name)) {
+        const prompt = request.conversation.at(-1)!.text;
+        const item_id = prompt.includes("Old memo") ? "notes:n1" : "notes:n2";
+        yield* call_tool(request, `m_${item_id}`, "move_item", { context_id: inbox, item_id, to_context_id: archive });
+      } else {
+        yield { type: "text", text: "Proposed moving the Inbox items to Archive. Proceed?" };
+        yield { type: "done", text: "Proposed moving the Inbox items to Archive. Proceed?" };
+      }
+    });
+
+    const id = await send(fixture, "Archive the memos in Inbox.");
+    const conv = fixture.calls.get_conversation(id);
+    expect(conv.proposals.some((p) => p.status === "waiting")).toBe(true);
+    expect(conv.messages.at(-1)!.text).toContain("Archive");
+
+    // Also cover ask_user inside work loop and specialist-backed map_items.
+    const fixture2 = step_fixture();
+    let step2 = 0;
+    fixture2.set_script(async function* (request) {
+      const role = role_of(request);
+      if (role === "router") {
+        yield* call_tool(request, "r1", choose_route_name, { route: "work" });
+      } else if (role === "decider") {
+        step2 += 1;
+        if (step2 === 1) {
+          yield* call_tool(request, "d1", next_action_name, { kind: "ask_user", question: "Which folder should I use?" });
+        } else {
+          yield* call_tool(request, "d2", next_action_name, { kind: "finish" });
+        }
+      } else {
+        yield { type: "text", text: "Done." };
+        yield { type: "done", text: "Done." };
+      }
+    });
+    const id2 = await send(fixture2, "Organize my misc notes.");
+    const conv2 = fixture2.calls.get_conversation(id2);
+    expect(conv2.messages.at(-1)!.text).toBe("Which folder should I use?");
+    expect(conv2.working_memory.tasks.some((t) => t.status === "waiting")).toBe(true);
+
+    // Cover specialist-backed map_items, input_key passing, add_tasks with parent_id, and finish facts/note.
+    const fixture3 = step_fixture();
+    const list_node = fixture3.calls.add_context("Reading");
+    fixture3.calls.add_item([list_node], "notes", { source_id: "b1", kind: "note", title: "Book A", uri: "notes://b1" });
+    fixture3.calls.add_item([list_node], "notes", { source_id: "b2", kind: "note", title: "Book B", uri: "notes://b2" });
+    let step3 = 0;
+    fixture3.set_script(async function* (request) {
+      const role = role_of(request);
+      if (role === "router") {
+        yield* call_tool(request, "r3", choose_route_name, { route: "work" });
+      } else if (role === "decider") {
+        step3 += 1;
+        if (step3 === 1) {
+          yield* call_tool(request, "d3_1", next_action_name, { kind: "add_tasks", tasks: ["Inspect Reading", "Summarize books"], expect: "read" });
+        } else if (step3 === 2) {
+          yield* call_tool(request, "d3_2", next_action_name, { kind: "add_tasks", parent_id: "t1", tasks: ["Read Reading items"] });
+        } else if (step3 === 3) {
+          yield* call_tool(request, "d3_3", next_action_name, { kind: "run_agent", agent: tree_read_label, brief: "Read Reading items.", save_as: "books" });
+        } else if (step3 === 4) {
+          yield* call_tool(request, "d3_4", next_action_name, { kind: "map_items", source: "books", agent: "tree", instruction: "Inspect this book." });
+        } else if (step3 === 5) {
+          yield* call_tool(request, "d3_5", next_action_name, { kind: "run_agent", agent: tree_read_label, brief: "Cross-check books.", input_key: "books" });
+        } else {
+          yield* call_tool(request, "d3_6", next_action_name, { kind: "finish", facts: { book_count: "2" }, note: "Reviewed both books." });
+        }
+      } else if (request.instructions.startsWith("You are CODEX's read-only tree specialist.")) {
+        yield* call_tool(request, "tr3", "list_node_items", { id: list_node });
+        yield { type: "done", text: "Found Book A and Book B." };
+      } else if (role === "specialist") {
+        yield { type: "done", text: "Checked book item." };
+      } else {
+        yield { type: "text", text: "Reviewed Book A and Book B." };
+        yield { type: "done", text: "Reviewed Book A and Book B." };
+      }
+    });
+    const id3 = await send(fixture3, "Review the books in Reading.");
+    const conv3 = fixture3.calls.get_conversation(id3);
+    expect(conv3.working_memory.facts?.book_count).toBe("2");
+    expect(conv3.messages.at(-1)!.text).toContain("Book A");
   });
 });

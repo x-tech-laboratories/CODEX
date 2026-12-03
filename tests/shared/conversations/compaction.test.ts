@@ -102,6 +102,7 @@ function roomy(room = 20_000): Roomy {
         label: "Roomy",
         model: () => "roomy-model",
         is_local: () => !state.hosted,
+        manages_loop: true,
         history_room: () => state.room,
         run: (request) => {
           if (request.instructions.startsWith(summariser_line)) {

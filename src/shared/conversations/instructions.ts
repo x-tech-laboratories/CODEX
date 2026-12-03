@@ -73,7 +73,7 @@ const identity = fill_each(prompts.conversation.identity, { give_up: give_up_lin
 // instructions say how each part works.
 // Who answers the user and how, today and the mood, for a plan's answer step, which is told nothing of tools.
 export function answer_instructions(today: string, mood = ""): string {
-  return [identity.join("\n"), fill(prompts.plan_run.today, { today }), mood].filter(Boolean).join("\n\n");
+  return [identity.join("\n"), fill(prompts.conversation.today, { today }), mood].filter(Boolean).join("\n\n");
 }
 
 function identity_of(with_specialists: boolean): string {
