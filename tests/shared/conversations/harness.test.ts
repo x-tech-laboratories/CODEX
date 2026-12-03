@@ -511,4 +511,89 @@ describe("step-at-a-time harness_engine", () => {
     expect(fixture.calls.get_context(car_id).items.map((i) => i.title)).toEqual(["Book MOT inspection"]);
     expect(fixture.calls.get_context(garden_id).items.map((i) => i.title)).toEqual(["Order tomato seeds"]);
   });
+
+  it("promotes conditional single routes, nudges early finish, handles duplicate nodes, and retries/skips direct map_items", async () => {
+    const fixture = step_fixture();
+    fixture.calls.set_source_mark("codex.x-tasks", "trusted", true);
+    fixture.calls.set_action_level("move_item", "auto");
+    const tax_a = fixture.calls.add_context("Taxes");
+    const tax_b = fixture.calls.add_context("Taxes");
+    const item_1 = fixture.calls.add_item([tax_a], "x-tasks", { source_id: "t-1", kind: "task", title: "File W-2" });
+    const item_2 = fixture.calls.add_item([tax_a], "x-tasks", { source_id: "t-2", kind: "task", title: "Keep receipt" });
+
+    let decider_step = 0;
+    let map_call = 0;
+    let saw_early_finish_nudge = false;
+
+    fixture.set_script(async function* (request) {
+      const names = request.tools.definitions.map((d) => d.name);
+      if (names.includes(choose_route_name)) {
+        // Router tries route=single on a conditional request -> harness promotes it to work.
+        yield* call_tool(request, "r1", choose_route_name, { route: "single", agent: tree_read_label, brief: "Check Taxes." });
+      } else if (names.includes(next_action_name)) {
+        decider_step += 1;
+        const prompt = request.conversation.at(-1)!.text;
+        if (prompt.includes("No specialist has run yet")) saw_early_finish_nudge = true;
+        if (decider_step === 1) {
+          // Premature finish with 0 steps ran -> harness nudges instead of exiting empty.
+          yield* call_tool(request, "d1", next_action_name, { kind: "finish" });
+        } else if (decider_step === 2) {
+          yield* call_tool(request, "d2", next_action_name, {
+            kind: "run_agent",
+            agent: tree_read_label,
+            brief: "Inspect Taxes nodes and items.",
+          });
+        } else if (decider_step === 3) {
+          // Omit source to exercise single-dataset ("last_list") fallback.
+          yield* call_tool(request, "d3", next_action_name, {
+            kind: "map_items",
+            apply_tool: "move_item",
+            instruction: "Move W-2 to second Taxes node; skip receipt.",
+          });
+        } else {
+          yield* call_tool(request, "d4", next_action_name, { kind: "finish" });
+        }
+      } else if (request.instructions.startsWith("You are CODEX's read-only tree specialist.")) {
+        yield* call_tool(request, "tr1", "list_nodes", {});
+        yield* call_tool(request, "tr2", "get_node_path", { id: tax_a });
+        yield* call_tool(request, "tr3", "list_node_items", { id: tax_a });
+        yield { type: "done", text: "Found two Taxes nodes and 2 items." };
+      } else if (names.includes(skip_item_name)) {
+        map_call += 1;
+        const prompt = request.conversation.at(-1)!.text;
+        if (prompt.includes("W-2")) {
+          // First call intentionally errors (bad context_id), then retries and succeeds.
+          yield* call_tool(request, `m${map_call}_bad`, "move_item", { context_id: "missing", item_id: item_1, to_context_id: tax_b });
+          yield* call_tool(request, `m${map_call}_ok`, "move_item", { context_id: tax_a, item_id: item_1, to_context_id: tax_b });
+        } else {
+          yield* call_tool(request, `m${map_call}_skip`, skip_item_name, { reason: "Keep receipt in place" });
+        }
+      } else {
+        yield { type: "text", text: "Moved W-2 and kept receipt." };
+        yield { type: "done", text: "Moved W-2 and kept receipt." };
+      }
+    });
+
+    const id = await send(fixture, "If there are items in Taxes, move W-2 to the other Taxes node.");
+    const conversation = fixture.calls.get_conversation(id);
+    expect(saw_early_finish_nudge).toBe(true);
+    // Both duplicate Taxes nodes recorded under distinct fact keys.
+    const fact_values = Object.values(conversation.working_memory.facts ?? {});
+    expect(fact_values).toContain(tax_a);
+    expect(fact_values).toContain(tax_b);
+    expect(fixture.calls.get_context(tax_b).items.map((i) => i.title)).toEqual(["File W-2"]);
+    expect(fixture.calls.get_context(tax_a).items.map((i) => i.id)).toEqual([item_2]);
+
+    // Also cover route=answer direct-answer path.
+    fixture.set_script(async function* (request) {
+      if (role_of(request) === "router") {
+        yield* call_tool(request, "ra1", choose_route_name, { route: "answer" });
+      } else {
+        yield { type: "text", text: "I cannot send emails directly." };
+        yield { type: "done", text: "I cannot send emails directly." };
+      }
+    });
+    const ans_id = await send(fixture, "Send an email to Alex.");
+    expect(fixture.calls.get_conversation(ans_id).messages.at(-1)!.text).toBe("I cannot send emails directly.");
+  });
 });
