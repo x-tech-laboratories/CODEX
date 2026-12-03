@@ -9,7 +9,7 @@ Every safeguard of an ordinary run still applies inside a specialist.
 **Code:** `src/shared/conversations/specialists.ts`, `src/shared/conversations/run.ts`, `direct.ts`,
 `src/web/assistant/CallTree.tsx`, `tests/orchestrator_size.test.ts`
 
-Built 2026-11-27 and 2026-11-28 as doc 4's step 10: tool plugins (MCP servers among them), the source apps' collectors
+Built 2026-11-27 and 2026-11-28 from the [merge plan](../done/merge-with-x-context.md): tool plugins (MCP servers among them), the source apps' collectors
 and then CODEX's own calls as specialists, each told how its part or app works. With specialists in use, the
 orchestrator holds only `ask_` tools, the tree's three walk reads, `set_mood`, `write_task` and `write_note`. Since 2026-12-01 one
 specialist, `ask_tree`, holds the tree; it replaced `ask_contexts` and `ask_graph`.
@@ -19,7 +19,7 @@ specialist, `ask_tree`, holds the tree; it replaced `ask_contexts` and `ask_grap
 - With the owner's MCP servers connected, every tool described is about 92,000 tokens. A gpt-oss-20b at 32,768 tokens
   got only the core set and could not use those apps at all.
 - SmartHarness measured the same split on a 4B model: 0/66 tasks with one flat list of 116 tools, against 54/66 with
-  specialists (its doc 1, "Agents").
+  specialists (SmartHarness "Agents" design).
 
 ![Specialists: Why](../diagrams/architecture/specialists-1.png)
 

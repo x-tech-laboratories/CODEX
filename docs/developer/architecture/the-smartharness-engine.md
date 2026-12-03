@@ -7,7 +7,7 @@ only CODEX's tools, under the same policy, and keeps nothing of its own.
 
 **Code:** `src/server/engines/smartharness.ts`, `src/server/engines/tool_bridge.ts`, `stubs/node-llama-cpp`
 
-Built 2026-11-27 on doc 4's step 9.
+Built 2026-11-27 from the [merge plan](../done/merge-with-x-context.md).
 
 ![The SmartHarness engine](../diagrams/architecture/the-smartharness-engine-1.png)
 

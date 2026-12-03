@@ -7,7 +7,7 @@ replays stays byte for byte the same from turn to turn, so a model that keeps th
 server's KV cache, Anthropic's prompt cache) reads it again from its cache. Nothing folded is lost.
 
 **Code:** `src/shared/conversations/compaction.ts`, `prompts.compaction` in `src/shared/prompts/prompts.json`. Built
-2026-11-30 (doc 3, "Background runs", item 2).
+2026-11-30 (background-runs compaction).
 
 ![Rolling compaction](../diagrams/architecture/rolling-compaction-1.png)
 

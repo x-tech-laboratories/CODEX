@@ -6,8 +6,7 @@ Each source has two switches: whether a hosted engine may see its items, and whe
 screens everything it reads against them, and the settings that control this can be changed only from CODEX's own
 page.
 
-**Code:** `src/shared/privacy/` (`screen.ts`, `results.ts`), `src/shared/page_api.ts`,
-`src/shared/conversations/working_memory.ts`, `src/shared/conversations/memory_tools.ts`, `src/shared/conversations/plan_run.ts`
+**Code:** `src/shared/privacy/` (`screen.ts`, `results.ts`, `store.ts`), `src/shared/page_api.ts`
 
 ![Sources: privacy and trust](../diagrams/architecture/sources-privacy-and-trust-1.png)
 
@@ -42,7 +41,13 @@ Each run opens a screen (`privacy/screen.ts`) with the marks as they stand and w
 - The instructions and every offered read that can carry other apps' text pass through it. `privacy/results.ts` holds
   one screener per such call, and a test holds that list to the policy's.
 - For a hosted engine, entries from a source without `send_to_hosted` are taken out: items, followed feeds, a context's
-  source group, a collector's search or feeds, a refresh's problem line, and messages found by search.
+  source group, a collector's search or feeds, a refresh's problem line, messages found by search, guidance entries
+  (`list_guidance`, `get_guidance` and the instructions), and node listings, paths and details (`list_nodes`,
+  `get_node_path`, `list_contexts` and `get_context`'s own node name and body).
+- `add_node` / `add_context` and `rename_node` / `rename_context` are `sourced_calls`, so nodes created or renamed by a
+  run after reading external sources carry those sources on their `entries` row.
+- In a [plan-first run](plans.md), any value read from another app goes into a later step's call inside the untrusted
+  fence, and every specialist call still goes through the screen and the action policy.
 - One line after the result says how many were withheld, of what (items, messages, feeds and so on), from which source
   and why.
 - The screen notes what each read let through. Only a source without `trusted` marks the run as having read outside
@@ -76,14 +81,15 @@ How the column is used:
 
 ## Settings only the user may change
 
-The settings that keep the user in charge are `user_only_settings` in `page_api.ts`: `action_policy`, `source_marks`,
-`engine`, `embedder`, `hosted_log.keep_days`, `plugins`, `mcp_servers` (the connections) and `item_sources` (the apps
-read over REST before connections, taken into `mcp_servers` when that is next written), among others. They are written
-only from the page.
+The settings that keep the user in charge are declared with `{ user_only: true }` in each feature's `settings` map (via
+X-App's `settings_of`, collected by `define_app` in `src/shared/store.ts`): `action_policy`, `source_marks`, `engine`,
+`embedder`, `hosted_log.keep_days`, `plugins`, `mcp_servers` (the connections) and `item_sources` (the apps read over
+REST before connections, taken into `mcp_servers` when that is next written), among others. They are written only from
+the page.
 
 | Path        | How it is held                                                                                                                                                                                                                        |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| API and MCP | `is_user_only_setting_write` is the rule CODEX gives X-App `page_only_calls`, so the server's sign-in refuses `set_setting` on any of them to every token, and both MCP endpoints refuse it, as they refuse the page-only calls |
+| API and MCP | X-App's `define_app` refuses `set_setting` on any `user_only` setting to every token and both MCP endpoints, answering with `page_only_refusal` from `src/shared/page_api.ts`, as it refuses `page_only` calls |
 | Sync        | the server's `register_sync_routes` takes a change to one of these rows (`device_only`) only from the user's own devices, a token the device sign-in made, and refuses the whole exchange, and any replace, to a program's token  |
 | Backups     | see below                                                                                                                                                                                                                             |
 
@@ -100,44 +106,3 @@ each device's token, so an older program token can be revoked.
 - Listing, taking a backup and reading the schedule stay open to an admin's token.
 - No backup call is in the api spec, so neither MCP endpoint offers one.
 - The desktop daemon serves its backups only over its socket to the window.
-
-## Working memory in a run
-
-A conversation keeps the assistant's working memory (`conversations/working_memory.ts`, the `working_memory` column;
-[Plans](plans.md#working-memory)): a tree of tasks, each with its status and a short note of what was decided, and
-notes and decisions beside it.
-
-| Status      | Means                         |
-| ----------- | ----------------------------- |
-| `todo`    | to do                         |
-| `doing`   | under way                     |
-| `waiting` | waiting for the user's answer |
-| `done`    | finished                      |
-| `failed`  | did not work                  |
-| `skipped` | skipped                       |
-
-- A run neither isolated nor kept to a few named tools is offered `write_task` and `write_note`
-  (`conversations/memory_tools.ts`). Each call changes one thing through the store: without an id it adds a task, or a
-  note (a `decision` with that kind); with an id it changes that task or note, or removes it with `remove`. It answers
-  with the whole state and the task to work on now. One tool for tasks and one for notes rather than one for each
-  change, since a small window pays for every tool it is offered.
-- Every message of such a run carries the whole working memory as one block in the notes that go with the user's
-  message (`memory_part`), empty or not, so the instructions stay the same and the model always sees where the work
-  stands.
-- A specialist it asks keeps the same working memory, told in its instructions how to work through it and what it holds
-  so far. A plan's step keeps none.
-- After each of its other calls the run is told which task it is on (`current_task`: the first under way or waiting
-  with nothing open beneath it, else the first to do), or, a few calls into a job with no tasks, to add them.
-- Every run's and specialist's instructions say to work one step at a time, and to decide on one entry of a list before
-  reading the next.
-- A reply that stops short with tasks open says to send "carry on".
-- The pane shows it above the message box, each task indented beneath its parent, with a link to the Working memory
-  page and Clear.
-- A task list kept before working memory moves into it as top-level tasks when the store opens or a device on the older
-  shape syncs one in (`adopt_task_lists`).
-
-## Plan-first runs
-
-A plan-first reply asks the engine for a plan of steps, runs each step as a fresh, narrow call, and answers last from
-what the steps found. [Plans](plans.md) describes it. What matters for privacy: a value read from another app goes
-into a later step's call inside the untrusted fence, and every specialist call still goes through the action policy.

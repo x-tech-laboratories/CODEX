@@ -77,16 +77,17 @@ summary:
 | `remove_context(id)`                             | Removes a node and those whose home is beneath it, but for one also under a parent outside, which stays there |
 | `set_context_view`, `set_card_places`, the feed calls, `import_contexts`, `export_contexts` | As before, on any node                           |
 | `add_node`, `rename_node`, `move_node`, `archive_node`, `remove_node` | The same as `add_context`, `rename_context`, `move_context`, `set_context_archived` and `remove_context`, at their levels |
-| `merge_nodes(id, into_id)`                       | Merges one node into another as one change: the nodes beneath it (homes and clones), the items filed under it with their notes, the feeds it follows and its body, appended with its sources, go to the other, then it is removed; History undoes it whole |
+| `merge_nodes(id, into_id)`                       | Merges one node into another as one change: the nodes beneath it (homes and clones), the items filed under it with their notes, the feeds it follows, its `entry_links` (repointed, dropping duplicates and self-links) and its body (enforcing the body cap, appended with its sources) go to the other, then it is removed; History undoes it whole |
 
 - `merge_nodes` refuses Global, a node into itself, a node into one beneath it and a node CODEX keeps.
-
+- `import_contexts` is page-only.
 - Nothing goes under itself or anything beneath it, through homes or clones; such a move or clone is refused in plain
   words.
 - `add_entry` puts any entry under the `parent_id` it is given, and the generic entry calls change, retire and remove
   nodes of every type ([Entries](entries.md)).
-- A node is accepted whoever makes it with these calls, made by `user` at the page, or by the `engine` or `program` that
-  called.
+- At the page or from an engine (through the action policy), `add_node` / `add_context` creates an accepted note and
+  records `maker`/sources; from a `program` (token or MCP), it creates a `proposed` note, and programs can rename,
+  archive, move, clone, merge or remove only their own still-proposed nodes, matching [Entries](entries.md#who-decides).
 
 ## Items and what is filed where
 

@@ -41,11 +41,6 @@ Steps 1 to 6 are built ([Long term memory](../architecture/long-term-memory.md))
 | 12   | Background questions that fill memory from items no entry references                                                         | not started           |
 | 13   | The fixed `user` and `codex` entries and the standing knowledge at the start of every run                                 | not started           |
 | 14   | Each architecture page rewritten around its entry type as its step lands; README and `AGENTS.md` brought in line           | with each step        |
-| 7    | Checks on researched facts, with staleness and confidence: a fact stating what its source lacks is dropped, sources expire, stale ones are researched again      | research, as attributes of the entries it writes    |
-| 8    | Comparing two at a time with a fixed verdict (same, contradicts, different), the contradicted one set aside                                                       | background review of memory (the modes' step 5)     |
-| 9    | Fitting a call's input by the model's own token count, the largest earlier results condensed first                                                                | the engines' fitting                                |
-| 10   | The machine probe: folders, mounts, installed programs and services, read with no model                                                                            | entries marked as probed                            |
-| 11   | The SmartHarness engine plugin, the package and the `node-llama-cpp` stub removed                                                                                | after steps 2 to 5                                  |
 
 ### Step 7: the tree at work
 
@@ -58,9 +53,9 @@ What the owner described with the tree and left for after it:
   branch with nothing filed in it.
 - **Background work that files and narrows by itself**, such as making "Test on Monday" beneath "JavaScript class" and
   moving three items into it, each with an undo that lasts as long as the node's history keeps the change (decided 2026-12-01).
-- **A background pass reviewed as one list** (D14's third screen): what was "Made", to undo if wrong, then what is
+- **A background pass reviewed as one list** (the third planned tree screen): what was "Made", to undo if wrong, then what is
   "Waiting for you", every row that changes the tree showing the branch before and after.
-- **One table of nodes** (D14's fourth screen): long term memory at scale as one table filtered by flags, type and
+- **One table of nodes** (the fourth planned tree screen): long term memory at scale as one table filtered by flags, type and
   shape, with a side panel that edits in place. The Notes, Guidance, Blueprints, Jobs and Interests pages become this
   table filtered by type, each type adding its columns through the same registry its node page widget uses.
 
@@ -103,7 +98,7 @@ only what adds to it, each part ported into a CODEX feature, with tests. Until s
 
 | Step | What                                                                                                                                                             | Where it lands                                      |
 | ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
-| 1    | The eval bench and the recall benchmark: fixed task sets scored without a model, repeated runs, one run compared with another, recall scored against known answers | CODEX's own loop and recall; covers D15             |
+| 1    | The eval bench and the recall benchmark: fixed task sets scored without a model, repeated runs, one run compared with another, recall scored against known answers | CODEX's own loop and recall ([open question](../open-questions/README.md)) |
 | 2    | Checks that use no model: a cited URL, version or date found in no evidence, a claimed change no tool made, listed items left out                                  | the loop's verification                             |
 | 3    | Check a step's result against what it was to deliver, revise once, and split it into smaller steps when it still fails                                            | the loop's Observe and review                       |
 | 4    | Narrow steps for a small local model: one goal a call (decide, gather, write, check, revise), the choice held by a grammar                                        | an option of the loop, chosen by the engine         |
@@ -145,7 +140,6 @@ In no order; each can be taken alone.
 | "Answer plainly and briefly" in the identity line is echoed by small models as a reason not to plan; say that brevity covers answers, not plans | the planning tests of 2026-11-28 |
 | The harness flowchart redrawn where pull request #140 changed it: the specialists offered, how a run ends, where a call goes, approvals and the mood | the fixes of 2026-11-30 |
 | The four drawings on the [architecture reference](../architecture/overview.md) redrawn for the tree of nodes                      | the documentation review          |
-| The architecture pages' remaining mentions of "doc 1" and "doc 4" replaced by links                                               | the documentation review          |
 | A Claude-subscription engine through its command-line client                                                                      | the merge plan                    |
 | Tools the engine writes: a script saved by proposal, read by the user before its first use, run in a sandbox where it can call only CODEX's tools | the merge plan |
 | MCP servers that ask for OAuth, and their prompts and resources; today only tools, with a bearer token at most                    | the merge plan                    |
@@ -160,7 +154,7 @@ not measured:
 | What                                                                                                             | How                                                   |
 | ---------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
 | The messy-tree eval after the fixes of 2026-11-30                                                                | `evals/messy_tree/run.ts` on Qwen 4B and Inkling    |
-| Whether recall brings in the right entries (D15)                                                                 | a recorded set of questions with the entries each should bring in |
+| Whether recall brings in the right entries                                                                       | a recorded set of questions with the entries each should bring in |
 | Plan-first runs against the direct loop on the same requests                                                     | the same requests, live, both ways                    |
 | How a model keeps to a background job's instruction with nobody to ask, and the rounds and tokens real jobs need | a few real jobs, their run records                    |
 | How well a model proposes entities and links                                                                     | a sample of proposals read by hand                    |

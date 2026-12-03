@@ -12,11 +12,13 @@ streams the reply to every open page and keeps the answer when it ends.
 
 ## Tables and items
 
-`src/shared/conversations/` keeps two synced tables:
+`src/shared/conversations/` keeps three synced tables:
 
 - `conversations`: an id, the title the user gave (empty while it goes by its first message clipped to 80
-  characters), and when it was made;
-- `conversation_messages`.
+  characters), when it was made, and its JSON state columns (`plan_state`, `awaiting`, `working_memory`, plus legacy
+  `task_list` adopted on open);
+- `conversation_messages`;
+- `conversation_compactions` (rolling summaries kept for [Rolling compaction](rolling-compaction.md)).
 
 Each conversation is an item (`records.ts`):
 
@@ -112,10 +114,12 @@ For `send_message`:
 
 ## A run
 
-1. There is one run at a time per conversation, held in memory where the store runs.
+1. There is one run at a time per conversation, held in memory where the store runs; `start_run` reserves the
+   conversation synchronously before any `await` so concurrent sends on one conversation cannot race.
 2. As the engine streams, the run sends `conversation` events on the host's event stream: the server's `api/events`
    for a browser, and the daemon's, which the main process passes to the window as a `conversation` event
-   (`PageApi.on_conversation`).
+   (`PageApi.on_conversation`). Tool-call decisions and nested specialist calls are attributed by engine `call_id`
+   (falling back to tool name only when an engine omits an id).
 3. When the run ends, its answer is kept (unless the conversation was deleted meanwhile) and `changed` is announced.
 
 ## What goes with the user's message
@@ -164,6 +168,41 @@ The user's next message is read against it in code before the engine runs (`sett
   or, for anything else, what still waits; and that a yes to its question means do it now without asking again. A
   plan-first run's planner reads the same note with the message.
 
+## Working memory in a run
+
+A conversation keeps the assistant's working memory (`conversations/working_memory.ts`, the `working_memory` column;
+[Plans](plans.md#working-memory)): a tree of tasks, each with its status and a short note of what was decided, and
+notes and decisions beside it.
+
+| Status      | Means                         |
+| ----------- | ----------------------------- |
+| `todo`    | to do                         |
+| `doing`   | under way                     |
+| `waiting` | waiting for the user's answer |
+| `done`    | finished                      |
+| `failed`  | did not work                  |
+| `skipped` | skipped                       |
+
+- A run neither isolated nor kept to a few named tools is offered `write_task` and `write_note`
+  (`conversations/memory_tools.ts`). Each call changes one thing through the store: without an id it adds a task, or a
+  note (a `decision` with that kind); with an id it changes that task or note, or removes it with `remove`. It answers
+  with the whole state and the task to work on now. One tool for tasks and one for notes rather than one for each
+  change, since a small window pays for every tool it is offered.
+- Every message of such a run carries the whole working memory as one block in the notes that go with the user's
+  message (`memory_part`), empty or not, so the instructions stay the same and the model always sees where the work
+  stands.
+- A specialist it asks keeps the same working memory, told in its instructions how to work through it and what it holds
+  so far. A plan's step keeps none.
+- After each of its other calls the run is told which task it is on (`current_task`: the first under way or waiting
+  with nothing open beneath it, else the first to do), or, a few calls into a job with no tasks, to add them.
+- Every run's and specialist's instructions say to work one step at a time, and to decide on one entry of a list before
+  reading the next.
+- A reply that stops short with tasks open says to send "carry on".
+- The pane shows it above the message box, each task indented beneath its parent, with a link to the Working memory
+  page and Clear.
+- A task list kept before working memory moves into it as top-level tasks when the store opens or a device on the older
+  shape syncs one in (`adopt_task_lists`).
+
 ## Working memory across replies
 
 - Whoever sent the message, a reply with no plan that ends asking to confirm a list of changes (`confirmed_list`: its last numbered or bulleted
@@ -208,8 +247,10 @@ go inside an `<untrusted-data>` fence (X-App's `untrusted_text`, which also blan
 **Global:** with no context named, the context is Global, described as the root from which search and the tools cover
 everything.
 
-**Guidance:** the guidance entries are the user's text, so they go outside the fence. Each place's conventions follow
-its instructions.
+**Guidance:** guidance entries with no external sources are the user's own text and go outside the fence. Guidance
+carrying external sources (written by a run that read another app), as well as sourced open-node, path and child titles,
+are screened against the run's privacy screen for hosted engines (withheld when not sendable, and logged/tainted when
+sent). Each place's conventions follow its instructions.
 
 - The guidance given everywhere past 1,500 characters (`longest_global_notes`) is cut, with a line saying `get_guidance`
   with target `global` gives the rest. This holds in Global itself as well, so long guidance still fits.
@@ -242,11 +283,12 @@ date, the blueprints recalled and the mood, not in the instructions.
   from such a source; the sources of what is sent count toward what the run has read.
 - **A note** above the reply names the entries recalled. An isolated run recalls nothing.
 
-## In long term memory
+## Decided next: in long term memory (not yet built)
 
-How this part sits in [long term memory](long-term-memory.md). Until [the roadmap](../roadmap/README.md)'s step for it is built, the rest of this page describes the code that still runs.
+How this part will sit in [long term memory](long-term-memory.md) once [the roadmap](../roadmap/README.md)'s steps for
+it land. Until then, the sections above describe the code that runs today.
 
-- A conversation is an item. A maintenance job distils an action conversation that has ended or gone quiet, and each sitting of the global conversation (a stretch of talk between idle gaps), into an entry of type `summary`, which references it, and proposes new or changed `memory` and `entity` entries from it.
+- A conversation is an item. A maintenance job distils an action conversation that has ended or gone quiet, and each sitting of the global conversation (a stretch of talk between idle gaps), into an entry of type `summary`, which references it, and proposes new or changed `note` and `entity` entries from it.
 - There is one global conversation, which is open conversation mode; each context's conversations are action mode, one for one piece of work ([Modes and the loop](modes.md)).
 - The global conversation, or an action's goal, plan and results, is working memory.
 - A run's instructions start with the standing knowledge (what CODEX is for, the `codex` and `user` entries, the context tree with each purpose, the guidance for the open context), then the open context's entries matched to the message by words and by meaning, within a budget.

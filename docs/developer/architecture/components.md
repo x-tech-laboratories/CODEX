@@ -19,15 +19,17 @@ Settings, does the background work.
 
 ## The store
 
-The store is built from features, each owning its data and its calls. Features sit in layers and use only their own
-layer and those below.
+The store is built from features, each owning its data and its calls. Features sit in seven layers and import code and
+tables (`schema.ts`) only from their own layer and those below.
 
 | Layer | Features | Role |
 | ----- | -------- | ---- |
-| Gathers | Inbox, maintenance, item calls for other apps | collect from everything below |
-| Assistant | conversations, policy, jobs, tools, mood, graph, History | the assistant and what it changes |
-| Reading | privacy, search, blueprints, guidance, interests, sources, MCP connections | what is read and found |
-| Data and plugins | the tree, entries, collectors, engines, embedders, declared configuration | the data and the plugin contracts |
+| Maintenance | maintenance | built-in background upkeep across the store |
+| Views & integrations | tools, graph, Inbox, item calls for other apps | tool settings, graph reading, Inbox and X-Tech item calls |
+| Assistant core | policy, conversations, jobs | the assistant runtime, action policy and scheduled jobs |
+| History & mood | History, mood | version history and assistant mood |
+| Reading | privacy, search, blueprints, guidance, interests, sources, MCP connections | what is screened, indexed and recalled |
+| Data and plugins | the tree, entries, collectors, engines, embedders, declared configuration | the core data and plugin contracts |
 | Base | prompts | every text written for a model |
 
 ## The assistant

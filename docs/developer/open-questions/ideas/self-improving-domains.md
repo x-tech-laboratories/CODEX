@@ -28,7 +28,7 @@ rejections; the replay gate needs the eval bench that comes with "Fold in SmartH
 
 A domain pack becomes the unit the system gets better at, not only the unit it is configured by.
 
-**Cognitive processes are job types, written once.** Planner, researcher, executor, auditor, pruner, collator and reflection are each one implementation that the scheduler runs *for* a domain: `audit(mail)`, `prune(calendar)`, `research(projects)`. The domain supplies the data (memory scope, tools, instructions, validators, goals, success signal); the process supplies the method. No per-domain copies of the processes. Already in place: each step of a task is its own record with status and timing (doc 1, "Steps are records") and its own module under `core/steps/`, still run inside one task-tree run.
+**Cognitive processes are job types, written once.** Planner, researcher, executor, auditor, pruner, collator and reflection are each one implementation that the scheduler runs *for* a domain: `audit(mail)`, `prune(calendar)`, `research(projects)`. The domain supplies the data (memory scope, tools, instructions, validators, goals, success signal); the process supplies the method. No per-domain copies of the processes. Already in place in the pre-merge assistant: each step of a task is its own record with status and timing ([pre-merge architecture](../../done/architecture.md), "Steps are records") and its own module under `core/steps/`, still run inside one task-tree run.
 
 | Process | Built today as | Per-domain job |
 | --- | --- | --- |
@@ -41,7 +41,7 @@ A domain pack becomes the unit the system gets better at, not only the unit it i
 | Reflection | `learnFromEpisodes` (generic) | turns recorded outcomes into proposed changes (below) |
 
 **Improvement loop per domain:**
-1. **Record:** every run and event outcome is stored with the domain's success signal once it is known (an Inbox approval, the sent text of a draft, a test result). Built for mail: see doc 1, "Reactive assistant" (`mail_outcomes`).
+1. **Record:** every run and event outcome is stored with the domain's success signal once it is known (an Inbox approval, the sent text of a draft, a test result). Built for mail in the pre-merge assistant: see [pre-merge architecture](../../done/architecture.md), "Reactive assistant" (`mail_outcomes`).
 2. **Reflect:** a reflection job reads recent failures and proposes one change: a rule, an instruction line, a memory, a validator or a skill.
 3. **Test:** the change is replayed on that domain's stored past cases (a held-out set kept per domain) against the current setup.
 4. **Keep or drop:** kept only if it scores better and breaks no passing case; otherwise dropped, or put in the Inbox for the user to decide. Every kept change is a readable row with its origin, score and date, so it can be rolled back.

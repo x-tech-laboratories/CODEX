@@ -9,7 +9,7 @@ other programs until the user accepts it.
 **Code:** `src/shared/blueprints/` (`schema.ts`, `records.ts`, `collector.ts`, `history.ts`, `recall.ts`, `diff.ts`),
 `src/shared/search/search.ts`, `src/shared/privacy/results.ts`, `src/web/blueprints/`
 
-Built 2026-11-26 on doc 4's "Blueprints".
+Built 2026-11-26 from the [merge plan](../done/merge-with-x-context.md) ("Blueprints").
 
 ## Tables
 

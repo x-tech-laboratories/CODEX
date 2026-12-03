@@ -52,7 +52,7 @@ Some of these would need decisions first:
 
 ## RoboBuddy
 
-CODEX now draws only the robot, in the theme colour around a black screen, and [RoboBuddy](https://github.com/x-tech-laboratories/RoboBuddy) draws the eyes and mouth over the head exactly as it ships. The emotions above became RoboBuddy' own moods chosen by state, in [src/renderer/mascot.ts](../../src/renderer/mascot.ts): `asleep`, `thinking` and `default`, with `happy` or `sad` briefly when a run ends. The antenna pulse, z's, head bob and the other emotions are not carried over.
+CODEX now draws only the robot, in the theme colour around a black screen, and [RoboBuddy](https://github.com/x-tech-laboratories/RoboBuddy) draws the eyes and mouth over the head exactly as it ships. The emotions above became RoboBuddy' own moods chosen by state, in `src/renderer/mascot.ts`: `asleep`, `thinking` and `default`, with `happy` or `sad` briefly when a run ends. The antenna pulse, z's, head bob and the other emotions are not carried over.
 
 ## Checked
 

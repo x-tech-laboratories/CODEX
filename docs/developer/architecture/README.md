@@ -1,6 +1,8 @@
 # Architecture
 
 CODEX is a personal assistant and personal knowledge base in one application, running on the user's own computer.
+This folder describes what runs today, alongside two decided design specs marked as not yet built
+([Modes and the loop](modes.md) and [The harness, step by step](harness-flow.md)).
 
 ## What it does
 
@@ -28,11 +30,57 @@ and the daemon run the same store, a database built from features and offered ov
 programs and apps can use CODEX too. Every device keeps a full copy and syncs with its paired peers; only the search
 index stays per device.
 
-## Pages
+## Start here
 
 - [Components](components.md): the hosts, the store's features, the plugins and what CODEX talks to.
 - [Behavior](flow.md): how a call, a collection pass, a reply and a background job run.
-- [Data](data.md): the tree, items, conversations, History, the search index and what syncs.
+- [Architecture reference](overview.md): tables of hosts, layers, feature map, plugin contracts and source layout.
 
 The goal in full is in [the goal](../goals/README.md), where CODEX is going in [the roadmap](../roadmap/README.md),
 and the rules for changing code in [`CLAUDE.md`](../../../CLAUDE.md).
+
+## Detailed pages
+
+### Hosts and data
+
+- [One page, two hosts](one-page-two-hosts.md)
+- [The tree and its items](contexts-and-items.md)
+- [History](history.md)
+- [The hosts](the-hosts.md)
+- [Declared configuration](declared-configuration.md)
+
+### Other apps and knowledge
+
+- [Collectors](collectors.md)
+- [The search index](the-search-index.md)
+- [The knowledge graph](the-knowledge-graph.md)
+- [Long term memory](long-term-memory.md)
+- [Entries](entries.md)
+- [Items for other apps](items-for-other-apps.md)
+- [The Thunderbird add-on](the-thunderbird-add-on.md)
+
+### The assistant (built today)
+
+- [The assistant](assistant.md)
+- [Engines](engines.md)
+- [The SmartHarness engine](the-smartharness-engine.md)
+- [Conversations and runs](conversations-and-runs.md)
+- [Rolling compaction](rolling-compaction.md)
+- [Sources: privacy and trust](sources-privacy-and-trust.md)
+- [Tools and the action policy](tools-and-the-action-policy.md)
+- [Tool plugins](tool-plugins.md)
+- [Specialists](specialists.md)
+- [Plans](plans.md) *(includes the decided step-at-a-time design, not yet built)*
+- [The pane](the-pane.md)
+- [Blueprints](blueprints.md)
+- [Jobs and background runs](jobs-and-background-runs.md)
+- [Self-maintenance](self-maintenance.md)
+- [The Inbox](the-inbox.md)
+- [Guidance](guidance.md)
+- [Mood](mood.md)
+- [Curiosity](curiosity.md)
+
+### Decided designs (not yet built)
+
+- [Modes and the loop](modes.md)
+- [The harness, step by step](harness-flow.md)

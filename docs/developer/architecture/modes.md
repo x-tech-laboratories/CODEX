@@ -2,6 +2,9 @@
 
 [How CODEX is put together](README.md) › [The assistant](assistant.md)
 
+> **Design spec — not yet built.** Decided 2026-11-30; tracked on [the roadmap](../roadmap/README.md#3-modes-and-the-loop).
+> For what runs today, see [Conversations and runs](conversations-and-runs.md), [Plans](plans.md), [Jobs and background runs](jobs-and-background-runs.md) and [Tools and the action policy](tools-and-the-action-policy.md).
+
 CODEX works in one of three modes, each with its own behaviour, access to memory and instructions. Every mode runs
 the same loop of thinking, acting and reviewing, with the steps a mode has no use for left out.
 
