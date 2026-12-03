@@ -641,4 +641,35 @@ describe("step-at-a-time harness_engine", () => {
     expect(specialist_attempts).toBe(3);
     expect(fixture.calls.get_conversation(id).messages.at(-1)!.text).toBe("Stopped after repeated failure.");
   });
+
+  it("promotes route=answer to work when the user asks a personal question after a greeting", async () => {
+    const fixture = step_fixture();
+    let entered_decider = false;
+    let decider_step = 0;
+
+    fixture.set_script(async function* (request) {
+      const role = role_of(request);
+      if (role === "router") {
+        yield* call_tool(request, "r1", choose_route_name, { route: "answer" });
+      } else if (role === "decider") {
+        entered_decider = true;
+        decider_step += 1;
+        if (decider_step === 1) {
+          yield* call_tool(request, "d1", next_action_name, { kind: "run_agent", agent: tree_read_label, brief: "Check priorities and open items." });
+        } else {
+          yield* call_tool(request, "d2", next_action_name, { kind: "finish" });
+        }
+      } else if (request.instructions.startsWith("You are CODEX's read-only tree specialist.")) {
+        yield* call_tool(request, "tr1", "list_nodes", {});
+        yield { type: "done", text: "Top priority: renew car insurance." };
+      } else {
+        yield { type: "text", text: "Your top priority right now is renewing car insurance." };
+        yield { type: "done", text: "Your top priority right now is renewing car insurance." };
+      }
+    });
+
+    const id = await send(fixture, "hi. whats the most important thing i should be focused on right now?");
+    expect(entered_decider).toBe(true);
+    expect(fixture.calls.get_conversation(id).messages.at(-1)!.text).toContain("car insurance");
+  });
 });

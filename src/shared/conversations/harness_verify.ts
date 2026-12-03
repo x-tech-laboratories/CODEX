@@ -14,7 +14,9 @@ const trivial_message = /^(thanks|thank you|thx|ty|cheers|ok|okay|got it|sounds 
 
 const carry_on_message = /^(carry on|continue|keep going|go on|next|resume)[!.,\s]*$/i;
 
-const lookup_question_start = /^(when|where|what|who|which|how much|how many|do i have|is there|are there|can you find|find|show me|list|check)\b/i;
+const leading_greeting = /^(hi|hello|hey|good morning|good afternoon|good evening)[!.,\s]+/i;
+const lookup_question_start = /^(when|when'?s|where|where'?s|wheres|what|what'?s|whats|who|who'?s|which|how much|how many|do i have|is there|are there|can you find|find|show me|list|check)\b/i;
+const personal_reference = /\b(i|i'?m|im|my|me|mine)\b/i;
 const write_intent = /\b(add|create|delete|remove|move|merge|archive|rename|send|email|update|edit|change|mark|complete)\b/i;
 
 // Strips the CODEX harness-note wrapper when run.ts prepends awaiting/volatile notes before "The user wrote:".
@@ -27,10 +29,16 @@ export function strip_harness_notes(message: string): string {
   return trimmed.slice(end + marker.length).replace(/^\s*The user wrote:\s*/i, "").trim();
 }
 
-// True when the user is asking a personal lookup question that CODEX should search before ever asking the user.
+// True when the user is asking a lookup question that CODEX should search before ever asking the user.
 export function should_search_before_asking(message: string): boolean {
-  const trimmed = strip_harness_notes(message);
+  const trimmed = strip_harness_notes(message).replace(leading_greeting, "").trim();
   return lookup_question_start.test(trimmed) && !write_intent.test(trimmed);
+}
+
+// True when the user is asking a personal question about their own data/priorities that should check CODEX before answering.
+export function should_search_before_answering(message: string): boolean {
+  const trimmed = strip_harness_notes(message).replace(leading_greeting, "").trim();
+  return should_search_before_asking(message) && personal_reference.test(trimmed);
 }
 
 const conditional_action_pattern = /(?<!\bas\s)\bif\b[\s\S]{1,120}\b(add|create|move|delete|remove|archive|merge|update|complete|link)\b/i;
