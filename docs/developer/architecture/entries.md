@@ -15,7 +15,9 @@ graph](the-knowledge-graph.md)).
 ![Entries](../diagrams/architecture/entries-1.png)
 
 The feature sits in the second layer, beside contexts (`tests/shared/layers.test.ts`), so every feature that registers
-a type can import it. Its own code imports only `src/shared/` helpers and other features' `model.ts` and `schema.ts`.
+a type can import it. Its own code imports only same- or lower-layer modules plus shared `model.ts` and `manifests.ts`
+files, never higher-layer `schema.ts` tables (message-evidence lookups are registered from `conversations/store.ts` via
+`set_message_evidence_reader`).
 
 ## The tables
 
@@ -100,7 +102,7 @@ through MCP, which is a `program`; an engine's run calls as `engine`.
 - A rejected proposal stays as a rejected row, so the same entry or link is never made again by an engine or a program.
 - `accept_entry_proposals` and `reject_entry_proposals` are page-only. Accepting a link accepts the proposed entries at
   its ends; rejecting an entry rejects the links proposed to it.
-- An entry of a type and title already in use is refused; the caller changes that one instead.
+- An entry of a type and title already in use is refused (scoped to siblings under the same home parent for `note` entries, and globally for other types); the caller changes that one instead.
 - A type may register an identity (`identity` in `types.ts`): a group its entries are compared within and the names
   each goes by, such as an entity's kind, title and other names. An entry of the same group sharing a name is then the
   same one: the user is refused as above, and an engine or a program is given its id back instead of a second. A change

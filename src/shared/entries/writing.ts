@@ -9,7 +9,7 @@ import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { current_caller } from "../caller.ts";
 import { drizzle_of, new_id } from "../feature.ts";
-import { current_type_name, symmetric_entry_link_types, type EntryChanges, type EntryDecisionReport, type EntryEvidenceInput, type EntryLinkType, type EntryMaker, type EntryMakerInput, type EntryStatus } from "./model.ts";
+import { current_type_name, note_type, symmetric_entry_link_types, type EntryChanges, type EntryDecisionReport, type EntryEvidenceInput, type EntryLinkType, type EntryMaker, type EntryMakerInput, type EntryStatus } from "./model.ts";
 import {
   attributes_json,
   attributes_of,
@@ -35,7 +35,7 @@ import {
 } from "./records.ts";
 import { global_context_id } from "../contexts/model.ts";
 import { context_feeds, filed_items } from "../contexts/schema.ts";
-import { remove_rows_of, removed_with, set_home } from "./parents.ts";
+import { home_of, remove_rows_of, removed_with, set_home } from "./parents.ts";
 import { entries, entry_decisions, entry_links, entry_parents } from "./schema.ts";
 import { checked_attributes, entry_type, guard_own_calls, identity_of, type EntryType } from "./types.ts";
 import { entity_type } from "../graph/model.ts";
@@ -52,34 +52,45 @@ function made_now(maker: EntryMakerInput | undefined): { status: EntryStatus; ma
 }
 
 // A program only proposes, so it may change only what it proposed while that still waits.
-function guard_program(row: { status: string; made_by: string }, what: string): void {
+export function guard_program(row: { status: string; made_by: string }, what: string): void {
   if (current_caller() === "program" && !(row.status === "proposed" && row.made_by === "program")) {
     throw new Error(`A program only proposes: it may change ${what} it proposed while that waits for the user, and the user decides the rest.`);
   }
 }
 
-function guard_not_rejected(row: { status: string }, what: string): void {
+export function guard_not_rejected(row: { status: string }, what: string): void {
   if (row.status === "rejected") throw new Error(`That ${what} was rejected; the user keeps it only so it is not proposed again.`);
 }
 
+// Enforces entry write rules (own calls, not rejected, program only touches its own proposals) on any node mutation.
+export function guard_node_write(database: SqlDatabase, id: string, call: string): EntryRow {
+  const row = entry_row(database, id);
+  guard_own_calls(row.type, call);
+  guard_not_rejected(row, "entry");
+  guard_program(row, "an entry");
+  return row;
+}
+
 // The sources an engine's run had read, added to what the entry already carries.
-function with_maker_sources(row: EntryRow, maker: EntryMakerInput | undefined): string {
+export function with_maker_sources(row: Pick<EntryRow, "sources">, maker: EntryMakerInput | undefined): string {
   return current_caller() === "engine" && Array.isArray(maker?.sources) ? sources_json(parse_sources(row.sources), maker.sources.map(String)) : row.sources;
 }
 
 // ── Entries ──────────────────────────────────────────────────────────────────
 
 // The entries of a type that are the same thing as the one given, of any status: those of its group sharing a name with
-// it, which without a type's own identity is the same title.
-function same_entries(database: SqlDatabase, type: EntryType, entry: { title: string; attributes: Record<string, unknown> }): EntryRow[] {
+// it, which without a type's own identity is the same title (scoped to siblings under the same home parent for notes).
+function same_entries(database: SqlDatabase, type: EntryType, entry: { title: string; attributes: Record<string, unknown> }, parent_id: string | null = null): EntryRow[] {
   const given = identity_of(type, entry);
   const names = new Set(given.names);
+  const target_parent = type.name === note_type && !type.identity ? (parent_id ?? global_context_id) : null;
   return drizzle_of(database)
     .select()
     .from(entries)
     .where(eq(entries.type, type.name))
     .all()
     .filter((row) => {
+      if (target_parent !== null && home_of(database, row.id) !== target_parent) return false;
       const other = identity_of(type, { title: row.title, attributes: parse_attributes(row.attributes) });
       return other.group === given.group && other.names.some((name) => names.has(name));
     });
@@ -88,6 +99,7 @@ function same_entries(database: SqlDatabase, type: EntryType, entry: { title: st
 // Another entry in use of the type and group under this title, which a change may not give a second.
 function title_taken(database: SqlDatabase, type: EntryType, title: string, attributes: Record<string, unknown>, id: string): EntryRow | undefined {
   const group = identity_of(type, { title, attributes }).group;
+  const target_parent = type.name === note_type && !type.identity ? home_of(database, id) : null;
   return drizzle_of(database)
     .select()
     .from(entries)
@@ -98,6 +110,7 @@ function title_taken(database: SqlDatabase, type: EntryType, title: string, attr
         row.id !== id &&
         row.status === "accepted" &&
         row.retired_at === "" &&
+        (target_parent === null || home_of(database, row.id) === target_parent) &&
         title_key(row.title) === title_key(title) &&
         identity_of(type, { title: row.title, attributes: parse_attributes(row.attributes) }).group === group,
     );
@@ -241,7 +254,7 @@ export function add_entry(database: SqlDatabase, type: string, title: string, bo
     return id;
   };
   const checked = { title: checked_title(title), body: checked_body(body), attributes: checked_attributes(kind, attributes) };
-  const same = same_entries(database, kind, checked);
+  const same = same_entries(database, kind, checked, parent);
   const in_use = same.find((row) => row.status === "accepted" && row.retired_at === "");
   const made = made_now(maker);
   if (in_use && kind.identity && made.made_by !== "user") return in_use.id;

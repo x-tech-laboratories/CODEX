@@ -135,6 +135,37 @@ describe("the calls named for nodes", () => {
     expect(() => store.merge_nodes("global", university)).toThrow("Global is the root");
   });
 
+  it("preserves entry links on merge, drops self-links/duplicates, caps merged body, and respects entry-type policy levels", () => {
+    const { database, store } = open_methods();
+    const a = store.add_context("Alpha");
+    const b = store.add_context("Beta");
+    const c = store.add_context("Gamma");
+    store.link_entries(a, c, "related_to");
+    store.link_entries(a, b, "depends_on");
+    store.merge_nodes(a, b);
+    expect(store.get_entry(b).links.map((link) => [link.other.id, link.type])).toEqual([[c, "related_to"]]);
+
+    // Merging two nodes whose combined body exceeds the entry body cap is refused.
+    const big1 = store.add_context("Big 1");
+    const big2 = store.add_context("Big 2");
+    store.change_entry(big1, { body: "a".repeat(1500) });
+    store.change_entry(big2, { body: "b".repeat(1500) });
+    expect(() => store.merge_nodes(big1, big2)).toThrow("An entry's body is at most");
+
+    // Tree calls targeting non-note entries obey the strictest of their own level and the entry type's level.
+    const person = store.add_entry("entity", "Ada", "", { kind: "person" });
+    store.set_action_level("remove_context", "auto");
+    store.set_action_level("rename_context", "auto");
+    store.set_action_level("merge_nodes", "auto");
+    store.set_action_level("remove_entry:entity", "restricted");
+    store.set_action_level("change_entry:entity", "proposal");
+    expect(level_of(database, "remove_node", { id: person })).toBe("restricted");
+    expect(level_of(database, "rename_node", { id: person })).toBe("proposal");
+    expect(level_of(database, "merge_nodes", { id: person, into_id: b })).toBe("restricted");
+    expect(level_of(database, "merge_nodes", { id: b, into_id: person })).toBe("proposal");
+    expect(level_of(database, "remove_node", { id: b })).toBe("auto");
+  });
+
   it("is undone whole from the conversation that made it", async () => {
     const fixture = start_fixture();
     const uni = fixture.calls.add_context("Uni");

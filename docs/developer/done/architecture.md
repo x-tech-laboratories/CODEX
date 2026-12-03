@@ -35,17 +35,17 @@ and a background worker uses idle time to turn it into facts, topic summaries an
                          KnowledgeStore (node:sqlite, WAL mode)
 ```
 
-- **The daemon** ([daemon.ts](../src/daemon/daemon.ts)) owns the loaded model, the settings, the
+- **The daemon** (`daemon.ts`) owns the loaded model, the settings, the
   active run and the background worker. Interfaces hold no state of their own; they render the
   events the daemon broadcasts, so several can watch the same run. The daemon is one Node process
   with one event loop: the socket server, the active run and the background loop are async
   functions that take turns at each `await`, not threads.
-- **Interfaces** are the window ([src/main](../src/main) and [src/renderer](../src/renderer)) and
-  the one-shot CLI ([cli/index.ts](../src/cli/index.ts)). They connect through
-  [client.ts](../src/daemon/client.ts). The window's main process starts a daemon when none
+- **Interfaces** are the window (`src/main` and `src/renderer`) and
+  the one-shot CLI (`cli/index.ts`). They connect through
+  `client.ts`. The window's main process starts a daemon when none
   answers and hands the renderer the daemon's events; the renderer draws them. A one-shot CLI run
   without a daemon runs the request in-process and never starts the background worker.
-- **The protocol** ([protocol.ts](../src/shared/protocol.ts)) is newline-delimited JSON: requests
+- **The protocol** (`protocol.ts`) is newline-delimited JSON: requests
   `{"id", "method", "params"}`, replies `{"id", "result" | "error"}`, and unsolicited
   `{"event", "data"}` lines such as `run.token` and `run.tree`.
 - **One model, one lock.** The model lock is an async mutex. A run holds it for its whole duration.
@@ -53,14 +53,14 @@ and a background worker uses idle time to turn it into facts, topic summaries an
   step and every streamed token whether a run has started; if so it throws `BackgroundPaused` from
   its token callback, which puts its job back in the queue and releases the lock. A foreground
   request therefore waits for at most one token.
-- **ModelCache** ([model.ts](../src/core/model.ts)) keeps one loaded model and reloads
+- **ModelCache** (`model.ts`) keeps one loaded model and reloads
   it only when the model path, context size or GPU layers change.
   The library's own memory estimate is skipped when a model and its context load, because Auto size
   does the fitting.
 - **A separate background model** (`background_model_path`) has its own `ModelCache` and lock, so
   it never evicts the main model. It still gives way to a run in the same way, and the daemon
   unloads it after five minutes without background work.
-- **The GPU lock** ([gpuLock.ts](../src/core/gpuLock.ts)) is shared with other programs: a
+- **The GPU lock** (`gpuLock.ts`) is shared with other programs: a
   model with GPU layers takes an exclusive `flock` on `$XDG_RUNTIME_DIR/codex-gpu.lock` when
   it loads and releases it when the last such model in the process is freed. A child `flock`
   process from util-linux holds the lock, so the kernel lets it go even if the daemon dies.
@@ -70,9 +70,9 @@ and a background worker uses idle time to turn it into facts, topic summaries an
   `HarnessDaemon.setSuspended`, which cancels the run, unloads both models (freeing the GPU
   lock), pauses the background worker, and refuses new runs, then broadcasts
   `suspended.changed`. What triggers them is left to the user's launcher.
-- **The tray** ([tray.ts](../src/main/tray.ts)) lives in the Electron main process, not the
+- **The tray** (`tray.ts`) lives in the Electron main process, not the
   daemon: an Electron `Tray` whose menu is rebuilt from the daemon's status and events. The main
-  process also counts the proposed actions on `actions.changed` ([inbox.ts](../src/main/inbox.ts)),
+  process also counts the proposed actions on `actions.changed` (`inbox.ts`),
   lists `Inbox (n)` in the menu, and raises a desktop notification for actions newer than the last
   one it announced, unless the window is in front. Choosing either opens the window's Inbox page. The main
   process checks over D-Bus (`busctl`) whether a StatusNotifierWatcher is running, and only hides
@@ -81,11 +81,11 @@ and a background worker uses idle time to turn it into facts, topic summaries an
 
 ## How a request runs
 
-Every request is worked as a tree of tasks by [taskTree.ts](../src/core/taskTree.ts): the
+Every request is worked as a tree of tasks by `taskTree.ts`: the
 model decides, task by task, whether to answer, research, read files, act, or split. It builds on
-[model.ts](../src/core/model.ts) for loading the model and making calls,
-[evidence.ts](../src/core/evidence.ts) for searching, recall and page summaries, and
-[checks.ts](../src/core/checks.ts) for the checks that do not rely on the model.
+`model.ts` for loading the model and making calls,
+`evidence.ts` for searching, recall and page summaries, and
+`checks.ts` for the checks that do not rely on the model.
 
 ### Task tree
 
@@ -141,7 +141,7 @@ crashing it.
 
 ### Context budget
 
-[contextBudget.ts](../src/core/contextBudget.ts) counts tokens with the model's own
+`contextBudget.ts` counts tokens with the model's own
 tokenizer. Each call's budget is the context size minus its reply budget, the system prompt and a
 template reserve. Short JSON replies get smaller reply budgets (1024 for decisions, 512 for checks)
 so their input has more room. When input overflows, the largest unpinned sections are first
@@ -150,19 +150,19 @@ overflows is trimmed. The original request and the current task are pinned.
 
 ### Tools
 
-[tools.ts](../src/core/tools.ts) holds the built-in tools: `web_search` (DuckDuckGo's HTML endpoint, through `fetch`), `web_fetch`
+`tools.ts` holds the built-in tools: `web_search` (DuckDuckGo's HTML endpoint, through `fetch`), `web_fetch`
 (public addresses only, rechecked after redirects), `list_directory`, `read_file`, `write_file`
 (only with `allow_file_writes`) and `run_tests` (only with `enable_test_execution`). File paths must
-stay under `filesystem_root`, and sensitive file names are refused. [mcpTools.ts](../src/core/mcpTools.ts)
+stay under `filesystem_root`, and sensitive file names are refused. `mcpTools.ts`
 adds tools from configured MCP servers, through `@modelcontextprotocol/sdk`, limited to each server's `allowed_tools`.
 
-[toolStage.ts](../src/core/toolStage.ts) runs the tool-calling loop for a task's gather step,
+`toolStage.ts` runs the tool-calling loop for a task's gather step,
 with an allow or block list per approach and at most `max_tool_calls` calls. Fetched pages are
 summarized in chunks for a focus the model supplies, and the chunk summaries are merged.
 
 ### Untrusted text
 
-[contextBudget.ts](../src/core/contextBudget.ts) renders every section whose heading is in
+`contextBudget.ts` renders every section whose heading is in
 `UNTRUSTED_HEADINGS` (search results, stored facts, recalled memory, tool findings, sources and
 subtopic summaries in background calls) between `<untrusted-data>` tags, after removing any such
 tag from the text and replacing each sentence that gives the reader orders with
@@ -183,7 +183,7 @@ The model's own verdicts are backed by deterministic checks, applied in the task
 
 ## Knowledge store
 
-[knowledge.ts](../src/core/knowledge.ts) is one SQLite file (`knowledge_db_path`) in WAL mode,
+`knowledge.ts` is one SQLite file (`knowledge_db_path`) in WAL mode,
 opened per operation through Node's built-in `node:sqlite`, with vectors handled by the `sqlite-vec` package. The schema is versioned with `PRAGMA user_version`; each migration commits
 with its version bump, and a database newer than the code is refused.
 
@@ -219,7 +219,7 @@ There are two read paths, used at different moments:
    or three of them for a longer prompt (stopwords removed, at most twelve terms), those sharing
    the most terms first. When fewer than five match, recall walks the topic tree: it takes the most
    specific topic whose whole name appears in the query and fills up from facts in that topic and
-   its subtopics. With an embedding model ([embeddings.ts](../src/core/embeddings.ts)), the
+   its subtopics. With an embedding model (`embeddings.ts`), the
    query is also embedded and compared with every fact's vector through sqlite-vec; facts above a
    similarity floor are merged with the word matches by reciprocal rank fusion, and when no topic
    is named, the topic closest in meaning supplies the branch. Each recalled fact carries its chain of ancestor topics and their
@@ -247,7 +247,7 @@ There are two read paths, used at different moments:
 
 ## Background worker
 
-`HarnessDaemon.backgroundLoop` ([daemon.ts](../src/daemon/daemon.ts)) is an async loop that runs for the life of the daemon:
+`HarnessDaemon.backgroundLoop` (`daemon.ts`) is an async loop that runs for the life of the daemon:
 
 ```
 loop:
@@ -265,12 +265,12 @@ loop:
     worked → wait 0.2 s, else wait poll interval
 ```
 
-`MailConnector` ([mail.ts](../src/core/mail.ts)) reads the Maildir folders in `mail_maildir_paths`, and
-`ImapConnector` ([imap.ts](../src/core/imap.ts)) reads the IMAP mailboxes in `mail_imap_accounts`. The jobs are listed in [scheduler.ts](../src/core/scheduler.ts), reactive ones tried before
-maintenance ones. `handleNextEvent` ([events.ts](../src/core/events.ts)) claims the most important
+`MailConnector` (`mail.ts`) reads the Maildir folders in `mail_maildir_paths`, and
+`ImapConnector` (`imap.ts`) reads the IMAP mailboxes in `mail_imap_accounts`. The jobs are listed in `scheduler.ts`, reactive ones tried before
+maintenance ones. `handleNextEvent` (`events.ts`) claims the most important
 queued event and runs the handler registered for its type; the built-in `notify` handler turns the
-event into a proposed action, `email.received` events are triaged ([triage.ts](../src/core/triage.ts)), and an event with no handler is marked `ignored`. `email.draft` and `user.request`
-events are worked as task trees ([eventTree.ts](../src/core/eventTree.ts)): the run holds the model lock,
+event into a proposed action, `email.received` events are triaged (`triage.ts`), and an event with no handler is marked `ignored`. `email.draft` and `user.request`
+events are worked as task trees (`eventTree.ts`): the run holds the model lock,
 stops when foreground work arrives (the event goes back in the queue), and its result becomes a `draft` or
 `result` action. A tree started by an `external` event runs with `trust: 'external'`: it cannot offer the act
 approach, write files, run tests or call MCP tools, and its research may search the web but not fetch pages or
@@ -278,7 +278,7 @@ read files. A paused handler puts its event back in the queue. Interfaces post e
 actions with `events`, `actions` and `resolve_action`. The design behind this is in
 [reactive-assistant.md](reactive-assistant.md).
 
-`researchOneTopic` ([background.ts](../src/core/background.ts)) claims the highest-priority
+`researchOneTopic` (`background.ts`) claims the highest-priority
 pending job and:
 
 1. Runs `web_search` on the topic name, then fetches and summarizes the first two different result
@@ -305,7 +305,7 @@ each that has no facts yet is queued. The episodes are marked processed even whe
 
 ### Consolidation
 
-`consolidateKnowledge` ([consolidation.ts](../src/core/consolidation.ts)) does one small piece
+`consolidateKnowledge` (`consolidation.ts`) does one small piece
 of tidying per pass, so it yields to a run as quickly as research does.
 
 1. **Without the model** (`KnowledgeStore.tidy`): break topic parent loops, merge topics whose names
@@ -365,7 +365,7 @@ DDR4. The limits found there shape the settings and what was left out.
   runs; from 7,168 to 10,240 the model loads but the process aborts with a CUDA error once a long
   prompt arrives, and from 12,288 the context cannot be created. A context that loads is therefore
   no proof that it fits. `settings.json` uses 6,144, and the 560 MiB fixed reserve in
-  [autoSize.ts](../src/core/autoSize.ts) is fitted to these results (measured 2026-10-20).
+  `autoSize.ts` is fitted to these results (measured 2026-10-20).
 - **A CPU model still uses the GPU unless told not to.** A CUDA build puts a model's context cache
   and prompt batches on the card even with no GPU layers, so a model with `gpu_layers` 0 is loaded
   on a separate CPU-only backend that never touches the card.

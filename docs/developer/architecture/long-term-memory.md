@@ -219,7 +219,7 @@ maintenance jobs are code, not entries.
    - "Not worth remembering" is an answer, and it is kept, so the group is not asked about again.
 4. **Reference checks.** A maintenance job checks that each filed item still exists, and flags it under its node when
    it does not. An item can be checked when its app answers the X-Tech item calls, whether or not CODEX has a collector
-   for it; one from any other app is shown as not checked. *Built 2026-11-30 (D6): the reference check asks a
+   for it; one from any other app is shown as not checked. *Built 2026-11-30: the reference check asks a
    connection's `get_items` for an item CODEX keeps no pointer to.*
 5. **Restatement checks.** A maintenance job compares a node's body with the items filed under it and flags one whose
    content, state or dates the body repeats, for the user to trim. A state counts when the body states it ("is open",

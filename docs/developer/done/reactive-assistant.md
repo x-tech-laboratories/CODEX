@@ -51,16 +51,16 @@ A job is a name, a class and a step with the signature the background steps alre
 
 ## Mail
 
-`MailConnector` ([mail.ts](../src/core/mail.ts)) polls the `new/` folder of each Maildir in `mail_maildir_paths` on every background pass. A message becomes an `email.received` event with `external` trust, its Maildir name (without the client's flags) as the dedupe key, and a payload of sender, recipient, subject, date, message id, a `bulk` reason and up to 4,000 characters of body text. Messages older than `mail_max_age_days` are left alone, so connecting an old mailbox does not flood the queue, and at most 25 are queued per poll.
+`MailConnector` (`mail.ts`) polls the `new/` folder of each Maildir in `mail_maildir_paths` on every background pass. A message becomes an `email.received` event with `external` trust, its Maildir name (without the client's flags) as the dedupe key, and a payload of sender, recipient, subject, date, message id, a `bulk` reason and up to 4,000 characters of body text. Messages older than `mail_max_age_days` are left alone, so connecting an old mailbox does not flood the queue, and at most 25 are queued per poll.
 
-The handler ([triage.ts](../src/core/triage.ts)) works in two steps.
+The handler (`triage.ts`) works in two steps.
 
 1. **Without the model**: mail marked automatic, bulk, from a list, or from a no-reply sender is `ignored` with the reason.
 2. **With the model**: one call returns a summary, a category, whether a person is waiting for a reply, and an importance. The email is shown inside the untrusted-data fence, the call has no tools, and the reply is a schema-constrained classification, so a hostile email can at worst mislabel itself. Mail of low importance that waits for no reply is `ignored`; the rest becomes a `notify` action carrying the summary. When the model fails or answers badly the mail still becomes a `notify` action, marked as not triaged.
 
 ## Trust
 
-`executeTaskTree` takes `trust: 'user' | 'external'` ([taskTree.ts](../src/core/taskTree.ts)). An external run:
+`executeTaskTree` takes `trust: 'user' | 'external'` (`taskTree.ts`). An external run:
 
 - cannot write files, run tests or call MCP tools, whatever the settings say, so the `act` approach is never offered;
 - is held to the `draft` mode, and does not read a memory command or a `/do`-style prefix from the first words of its prompt, since those words came from outside;
@@ -75,7 +75,7 @@ Triage queues one `email.draft` event (priority below the triage events, dedupe 
 
 ## IMAP
 
-`ImapConnector` ([imap.ts](../src/core/imap.ts)) reads each account in `mail_imap_accounts` at most every two minutes, over TLS with the certificate checked. The password comes from running `password_command` (a program and its arguments, never a shell string) at poll time, so settings and the database never hold it, and a failed login reports only that the server refused it. The mailbox is opened read-only (`EXAMINE`) and messages are fetched with `BODY.PEEK`, so polling changes nothing on the server. A message is keyed by the mailbox's UIDVALIDITY and its UID, so it is queued once.
+`ImapConnector` (`imap.ts`) reads each account in `mail_imap_accounts` at most every two minutes, over TLS with the certificate checked. The password comes from running `password_command` (a program and its arguments, never a shell string) at poll time, so settings and the database never hold it, and a failed login reports only that the server refused it. The mailbox is opened read-only (`EXAMINE`) and messages are fetched with `BODY.PEEK`, so polling changes nothing on the server. A message is keyed by the mailbox's UIDVALIDITY and its UID, so it is queued once.
 
 ## Limits to design around
 

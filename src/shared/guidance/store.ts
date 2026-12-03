@@ -27,6 +27,7 @@ import { add_entry, change_entry, remove_entry } from "../entries/writing.ts";
 import { define_feature, drizzle_of } from "../feature.ts";
 import { finding_collector } from "../interests/model.ts";
 import { fill, prompts } from "../prompts/prompts.ts";
+import { screen_sourced, type Screen } from "../privacy/screen.ts";
 import { tool_source_of, tool_source_prefix } from "../tools/model.ts";
 import "./entry.ts";
 import {
@@ -52,13 +53,14 @@ import {
 
 // ── Reading ──────────────────────────────────────────────────────────────────
 
-// A guidance node in use with what it is and the parents it sits under, its home and clones.
+// A guidance node in use with what it is, the parents it sits under (home and clones), and the sources it carries.
 interface GuidanceRow {
   id: string;
   body: string;
   kind: GuidanceEntryKind;
   target: string;
   contexts: string[];
+  sources: string[];
 }
 
 // Every accepted guidance node in use, oldest first, with the parents it sits under.
@@ -87,6 +89,7 @@ function guidance_rows(database: SqlDatabase): GuidanceRow[] {
     kind: entry.attributes.kind === "convention" ? "convention" : "instruction",
     target: typeof entry.attributes.target === "string" ? entry.attributes.target : general_target,
     contexts: parts.get(entry.id) ?? [],
+    sources: entry.sources,
   }));
 }
 
@@ -139,11 +142,19 @@ function texts_of(rows: GuidanceRow[]): GuidanceTexts {
   return { instruction: joined(rows.filter((row) => row.kind === "instruction")), convention: joined(rows.filter((row) => row.kind === "convention")) };
 }
 
+// Screens guidance rows for a hosted engine when a screen is given, noting included/withheld sources.
+function screened_rows(rows: GuidanceRow[], screen?: Screen, sources?: Set<string>): GuidanceRow[] {
+  if (!screen) return rows;
+  const screened = screen_sourced(screen, rows, (row) => row.sources, (row) => `entry:${row.id}`, () => "entry");
+  if (sources) for (const source of screened.sources) sources.add(source);
+  return screened.value;
+}
+
 // The general guidance a run in a context is given: what is given everywhere, and what the open context and those above
 // it under Global add, the furthest first. Global open has only the first.
-export function general_guidance_in(database: SqlDatabase, context_id: string | null): { everywhere: GuidanceTexts; context: GuidanceTexts } {
+export function general_guidance_in(database: SqlDatabase, context_id: string | null, screen?: Screen, sources?: Set<string>): { everywhere: GuidanceTexts; context: GuidanceTexts } {
   const open = context_or_global(context_id);
-  const rows = applying_rows(database, open).filter((row) => row.target === general_target);
+  const rows = screened_rows(applying_rows(database, open).filter((row) => row.target === general_target), screen, sources);
   const up = contexts_up(database, open).filter((id) => id !== global_context_id);
   const rank = (row: GuidanceRow) => Math.max(...row.contexts.map((id) => up.indexOf(id)));
   const in_contexts = rows.filter((row) => !is_everywhere(row)).sort((first, second) => rank(first) - rank(second));
@@ -156,14 +167,15 @@ export function guidance_said(texts: GuidanceTexts): string {
 }
 
 // How the user wants information linked together and used where a run is, conventions after; empty for none.
-export function linking_guidance_of(database: SqlDatabase, context_id: string | null = null): string {
-  return guidance_said(texts_of(applying_rows(database, context_id).filter((row) => row.target === linking_target)));
+export function linking_guidance_of(database: SqlDatabase, context_id: string | null = null, screen?: Screen, sources?: Set<string>): string {
+  const rows = screened_rows(applying_rows(database, context_id).filter((row) => row.target === linking_target), screen, sources);
+  return guidance_said(texts_of(rows));
 }
 
 // Each source's guidance where a run is, conventions after, by the source it is given under, leaving out those with none.
-export function plugin_guidance_by_source(database: SqlDatabase, context_id: string | null = null): Record<string, string> {
+export function plugin_guidance_by_source(database: SqlDatabase, context_id: string | null = null, screen?: Screen, sources?: Set<string>): Record<string, string> {
   const by_source = new Map<string, GuidanceRow[]>();
-  for (const row of applying_rows(database, context_id)) {
+  for (const row of screened_rows(applying_rows(database, context_id), screen, sources)) {
     const source = source_of_attribute(row.target);
     if (source) by_source.set(source, [...(by_source.get(source) ?? []), row]);
   }
@@ -171,8 +183,8 @@ export function plugin_guidance_by_source(database: SqlDatabase, context_id: str
 }
 
 // The tools given, each with the user's guidance for its plugin where a run is.
-export function with_user_guidance(database: SqlDatabase, tools: OpenedTool[], context_id: string | null = null): OpenedTool[] {
-  const by_source = plugin_guidance_by_source(database, context_id);
+export function with_user_guidance(database: SqlDatabase, tools: OpenedTool[], context_id: string | null = null, screen?: Screen, sources?: Set<string>): OpenedTool[] {
+  const by_source = plugin_guidance_by_source(database, context_id, screen, sources);
   return tools.map((tool) => {
     const said = by_source[tool_source_of(tool.key)];
     return said ? { ...tool, user_guidance: said } : tool;

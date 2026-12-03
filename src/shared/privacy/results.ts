@@ -9,12 +9,15 @@ import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 import { feed_key, item_id_of, type Feed, type FoundItem } from "../collectors/collector.ts";
 import type { Blueprint, BlueprintSummary } from "../blueprints/model.ts";
 import type { Interest } from "../interests/model.ts";
-import type { ContextDetail, KeptItem, RefreshReport } from "../contexts/model.ts";
+import type { ContextDetail, ContextSummary, KeptItem, RefreshReport } from "../contexts/model.ts";
 import { contexts_feature } from "../contexts/store.ts";
-import type { NodeItemsPage } from "../contexts/nodes.ts";
+import type { NodeItemsPage, NodePage } from "../contexts/nodes.ts";
 import { items as items_table } from "../contexts/schema.ts";
+import { parse_sources } from "../entries/records.ts";
+import { entries as entries_table } from "../entries/schema.ts";
 import { drizzle_of } from "../feature.ts";
 import type { Entry, EntryDetail, EntryProposals } from "../entries/model.ts";
+import type { GuidanceEntry, GuidanceOverview } from "../guidance/model.ts";
 import type { SearchHit } from "../search/model.ts";
 import { conversation_collector } from "../conversations/model.ts";
 import { item_sources, merge_withheld, may_send, screen_entries, screen_sourced, type Screen, type Screened } from "./screen.ts";
@@ -33,20 +36,96 @@ function feed_entry_key(collector: string, feed_id: string): string {
   return `feed:${feed_key(collector, feed_id)}`;
 }
 
-// A context's items, followed feeds and the group it was made from come from their apps; its name, notes, the
-// names of the contexts also holding an item, and the notes on items are the user's own.
-function screen_context(_database: SqlDatabase, screen: Screen, _args: unknown[], value: unknown): Screened<unknown> {
+// The sources each entry id carries, by id.
+function entry_sources_map(database: SqlDatabase, ids: string[]): Map<string, string[]> {
+  const unique = [...new Set(ids.filter(Boolean))];
+  if (unique.length === 0) return new Map();
+  return new Map(
+    drizzle_of(database)
+      .select({ id: entries_table.id, sources: entries_table.sources })
+      .from(entries_table)
+      .where(inArray(entries_table.id, unique))
+      .all()
+      .map((row) => [row.id, parse_sources(row.sources)]),
+  );
+}
+
+// A context's items, followed feeds, source group and any sources the node itself carries are screened by source.
+function screen_context(database: SqlDatabase, screen: Screen, _args: unknown[], value: unknown): Screened<unknown> {
   const detail = value as ContextDetail;
+  const own_sources = entry_sources_map(database, [detail.id]);
+  const own = screen_sourced(screen, [detail], (each) => own_sources.get(each.id) ?? [], (each) => `entry:${each.id}`, () => "node");
+  if (own.value.length === 0) return { ...own, value: { id: detail.id, withheld: true } };
   const items = screen_sourced(screen, detail.items.map(own_view), item_sources, (item) => item.id);
   const feeds = screen_entries(screen, detail.feeds, (feed) => feed.collector, (feed) => feed_entry_key(feed.collector, feed.feed_id), () => "followed feed");
   const seed = detail.seeded_from ? screen_entries(screen, [detail.seeded_from], (each) => each.collector, (each) => `group:${each.collector}:${each.group_id}`, () => "group") : null;
   const kept_ids = new Set(items.value.map((item) => item.id));
-  const sources = new Set([...items.sources, ...feeds.sources, ...(seed?.sources ?? [])]);
+  const sources = new Set([...own.sources, ...items.sources, ...feeds.sources, ...(seed?.sources ?? [])]);
   return {
     value: { ...detail, items: items.value, feeds: feeds.value, seeded_from: seed?.value[0] ?? null, card_places: detail.card_places.filter((place) => kept_ids.has(place.id)) },
     sources,
-    ...merge_withheld([items, feeds, ...(seed ? [seed] : [])]),
+    ...merge_withheld([own, items, feeds, ...(seed ? [seed] : [])]),
   };
+}
+
+// A page of child nodes: nodes carrying a source not marked for a hosted engine are withheld.
+function screen_nodes_page(database: SqlDatabase, screen: Screen, _args: unknown[], value: unknown): Screened<unknown> {
+  const page = value as NodePage;
+  const sources_by_id = entry_sources_map(database, [page.parent.id, ...page.nodes.map((node) => node.id)]);
+  const parent_screened = screen_sourced(screen, [page.parent], (each) => sources_by_id.get(each.id) ?? [], (each) => `entry:${each.id}`, () => "node");
+  const nodes = screen_sourced(screen, page.nodes, (node) => sources_by_id.get(node.id) ?? [], (node) => `entry:${node.id}`, () => "node");
+  const parent = parent_screened.value.length > 0 ? page.parent : { id: page.parent.id, name: "(withheld)" };
+  return { value: { ...page, parent, nodes: nodes.value }, sources: new Set([...parent_screened.sources, ...nodes.sources]), ...merge_withheld([parent_screened, nodes]) };
+}
+
+// The full context tree list: nodes carrying a non-sendable source are withheld from a hosted engine.
+function screen_context_list(database: SqlDatabase, screen: Screen, _args: unknown[], value: unknown): Screened<unknown> {
+  const list = value as ContextSummary[];
+  const sources_by_id = entry_sources_map(database, list.map((node) => node.id));
+  return screen_sourced(screen, list, (node) => sources_by_id.get(node.id) ?? [], (node) => `entry:${node.id}`, () => "node");
+}
+
+// A node's path up to Global: any step carrying a non-sendable source has its name withheld.
+function screen_node_path(database: SqlDatabase, screen: Screen, _args: unknown[], value: unknown): Screened<unknown> {
+  const path = value as { id: string; name: string; type: string }[];
+  const sources_by_id = entry_sources_map(database, path.map((step) => step.id));
+  const screened = screen_sourced(screen, path, (step) => sources_by_id.get(step.id) ?? [], (step) => `entry:${step.id}`, () => "node");
+  const kept = new Set(screened.value.map((step) => step.id));
+  return { ...screened, value: path.map((step) => (kept.has(step.id) ? step : { ...step, name: "(withheld)" })) };
+}
+
+// Screens one guidance entry by the sources of the underlying guidance entries holding its text.
+function screen_one_guidance(sources_by_id: Map<string, string[]>, screen: Screen, entry: GuidanceEntry): Screened<GuidanceEntry> {
+  const combined = [...new Set(entry.entry_ids.flatMap((id) => sources_by_id.get(id) ?? []))];
+  const screened = screen_sourced(screen, [entry], () => combined, () => `guidance:${entry.target}:${entry.guidance_kind}`, () => "entry");
+  return { ...screened, value: screened.value[0] ?? { ...entry, text: "", entry_ids: [] } };
+}
+
+function screen_guidance_entry(database: SqlDatabase, screen: Screen, _args: unknown[], value: unknown): Screened<unknown> {
+  const entry = value as GuidanceEntry;
+  return screen_one_guidance(entry_sources_map(database, entry.entry_ids), screen, entry);
+}
+
+function screen_guidance_overview(database: SqlDatabase, screen: Screen, _args: unknown[], value: unknown): Screened<unknown> {
+  const overview = value as GuidanceOverview;
+  const all_entries = [overview.global, ...overview.contexts, overview.linking, ...overview.plugins, ...overview.conventions];
+  const sources_by_id = entry_sources_map(database, all_entries.flatMap((each) => each.entry_ids));
+  const parts: Screened<GuidanceEntry>[] = [];
+  const one = (entry: GuidanceEntry): GuidanceEntry => {
+    const res = screen_one_guidance(sources_by_id, screen, entry);
+    parts.push(res);
+    return res.value;
+  };
+  const next: GuidanceOverview = {
+    global: one(overview.global),
+    contexts: overview.contexts.map(one),
+    linking: one(overview.linking),
+    plugins: overview.plugins.map(one),
+    conventions: overview.conventions.map(one),
+    workflows: overview.workflows,
+  };
+  const sources = new Set(parts.flatMap((part) => [...part.sources]));
+  return { value: next, sources, ...merge_withheld(parts) };
 }
 
 // A page of a node's items: each item comes from its app, and a hosted engine is not sent those it may not see; the
@@ -164,8 +243,13 @@ function screen_entry_proposals(_database: SqlDatabase, screen: Screen, _args: u
 
 // Every offered call that can answer with other apps' text; a test holds this to the calls the policy says bring it.
 export const result_screeners: Record<string, Screener> = {
+  list_nodes: screen_nodes_page,
+  get_node_path: screen_node_path,
+  list_contexts: screen_context_list,
   get_context: screen_context,
   list_node_items: screen_node_items,
+  list_guidance: screen_guidance_overview,
+  get_guidance: screen_guidance_entry,
   search_kept_items: screen_kept_items,
   get_item: screen_kept_item,
   search_collector: from_collector<FoundItem>("item", (collector, item) => item_id_of(collector, item.source_id)),

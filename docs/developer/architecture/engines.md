@@ -34,8 +34,9 @@ The request holds:
 - the conversation so far, as user and assistant turns;
 - the tools: their definitions, a `core` set of the same calls for a small window, and a `call(name, args)`.
 
-An engine may run its own tool loop, as long as every tool call goes through that `call`. The `engine` setting names
-the one that answers, by the id it is provided under.
+Today each bundled engine still runs its own tool loop (`direct.ts`, or SmartHarness's task tree), routing every tool
+call through CODEX's `call`; moving the loop into CODEX's harness is on [the roadmap](../roadmap/README.md). The
+`engine` setting names the one that answers, by the id it is provided under.
 
 ## The bundled engines
 
@@ -170,7 +171,7 @@ descriptions left out:
 - `add_item` and ten other changes, `move_node` and `merge_nodes` among them;
 - the entries' `search_entries`, `get_entry`, `add_entry`, `link_entries` and `unlink_entries`;
 - `get_blueprint` and the blueprints' two proposing calls;
-- `propose_interest` and `set_mood`.
+- `propose_interest` (with `set_mood` offered alongside `core_tools` by `tool_offer.ts`).
 
 The core set is the same calls under the same policy. A test holds it to a written list, as it does the whole set.
 

@@ -17,14 +17,14 @@ A plan-first reply first asks the engine for a plan of steps, then carries each 
 call, and answers last from what the steps found.
 
 **When it applies:** with the synced setting `plan_first` on (on unless false; Settings → Assistant → Engine → **Plan
-first**), a conversation's reply that is neither a background job's, isolated nor kept to named tools runs through
-`plan_engine` (`conversations/plan_run.ts`).
+first**), a conversation's reply that is neither a background job's, isolated, kept to named tools, nor running on
+`codex.smartharness` (which runs its own task-tree planner) runs through `plan_engine` (`conversations/plan_run.ts`).
 
 - `plan_engine` wraps the engine the settings name and makes every model call a fresh call of it.
 - `drive` records and streams its events as it does any engine's.
 - Every specialist call still goes through the run's tools and the action policy.
 
-![How a plan-first run goes](../diagrams/architecture/sources-privacy-and-trust-2.png)
+![How a plan-first run goes](../diagrams/architecture/plans-1.png)
 
 **1. Plan.** The engine is asked with:
 
@@ -282,10 +282,9 @@ that a step's call never sees the plan. **What stays:** the step kinds, typed ou
 checks (run on each change instead of on the whole plan at once), and the harness making every call and holding every
 value.
 
-**Planned with it** ([the roadmap](../roadmap/README.md)): a page showing the model's whole working memory, drawn from
-this same state so the owner sees exactly what the model is given (the goal, the plan tree, a scratchpad, what searches
-found, what waits); dropping a level to split a step the model cannot do; and running one instruction over chunks of
-work too big for the window.
+**Planned with it** ([the roadmap](../roadmap/README.md)): dropping a level to split a step the model cannot do, and
+running one instruction over chunks of work too big for the window. (The Working memory page showing the model's full
+working memory is already built; see [Working memory](#working-memory) below.)
 
 **Still to settle before it is built:** how much of the plan a small window can carry on every call, and what is
 shown when it does not fit (the path to the current step and its neighbours, with the rest counted); whether a step
@@ -335,7 +334,7 @@ with its id, status and note, then the notes and decisions with their ids. This 
 carries.
 
 **In every call.** Since 2026-12-01 working memory replaces the task list in runs and specialists ([Working memory in a
-run](sources-privacy-and-trust.md#working-memory-in-a-run)): every message carries the whole block with the user's
+run](conversations-and-runs.md#working-memory-in-a-run)): every message carries the whole block with the user's
 words, the model changes it with `write_task` and `write_note`, a change per call, and a plan's steps are written into
 it as tasks. Two tools rather than one for each kind of change: on a 12,288-token window five tools (about 450 tokens
 more than `set_task_list`) pushed a tool result out of the tidy-up in `small_window.test.ts`, which then read it again;
@@ -343,8 +342,4 @@ two (about 100 more) do not. The two tools took the orchestrator's request in `o
 about 4,630 tokens, so its guard against sliding back, a share of the 7,001 tokens it cost before specialists, rose from
 65% to 67% (decided 2026-12-01).
 
-## Open
-
-- **Can a 4B model write it?** Partly answered above: often only after repair, and not reliably in a conversation. Building the plan a step at a time is the answer chosen; how many tokens the plan object and its questions cost in a small window is still to be measured.
-- **References in text or as objects.** `{{s1.field}}` inside prose is easy to write; `{ "ref": "s1.field" }` is easier to check but harder for a small model. Start with text and count reference errors.
-- **How short the planner's history can be.** The planner gets the last few answers clipped; how many, and whether a summary of the conversation does better, is to be measured on follow-up requests ("and the other one?").
+Open questions on plans and working memory live in [Open questions](../open-questions/README.md).

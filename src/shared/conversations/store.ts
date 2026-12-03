@@ -4,15 +4,18 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { synced_tables } from "@x-tech-laboratories/x-app/drizzle";
+import { eq, inArray, ne, synced_tables } from "@x-tech-laboratories/x-app/drizzle";
 import { settings_of } from "@x-tech-laboratories/x-app/settings";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { id_of, text } from "../api_schemas.ts";
 import { when_items_left } from "../contexts/records.ts";
 import { engine_setting } from "../engines/engine.ts";
-import { define_feature } from "../feature.ts";
+import { set_message_evidence_reader } from "../entries/records.ts";
+import { define_feature, drizzle_of } from "../feature.ts";
+import { set_conversation_title_reader } from "../interests/records.ts";
 import { list_proposals_of } from "../policy/proposals.ts";
+import { set_message_index_reader } from "../search/documents.ts";
 import { list_messages } from "./messages.ts";
 import { migrations } from "./migrations/index.ts";
 import { boundary_of, list_compactions } from "./compaction.ts";
@@ -20,7 +23,7 @@ import { conversation_of_item, fold_at_setting, fold_defaults, fold_to_setting, 
 import { earlier_description, earlier_params, read_earlier, type EarlierRead } from "./replay.ts";
 import { adopt_stray_conversations, conversation_ids_in, conversation_row, delete_conversation_records, rename_conversation_record, summaries_of } from "./records.ts";
 import { find_engine, is_running, run_state, start_run, stop_run_of } from "./run.ts";
-import { conversation_tables } from "./schema.ts";
+import { conversation_messages, conversation_tables, conversations } from "./schema.ts";
 import {
   adopt_task_lists,
   add_note,
@@ -135,6 +138,51 @@ function forget_left_conversations(database: SqlDatabase, item_ids: string[]): v
 }
 
 when_items_left(forget_left_conversations);
+
+// Wire read-only message and conversation lookups for lower-layer features so they never import this folder's tables.
+set_message_evidence_reader((database, message_id) =>
+  drizzle_of(database)
+    .select({ id: conversation_messages.id, role: conversation_messages.role, sources: conversation_messages.sources })
+    .from(conversation_messages)
+    .where(eq(conversation_messages.id, message_id))
+    .get(),
+);
+
+set_conversation_title_reader((database, ids) =>
+  new Map(
+    drizzle_of(database)
+      .select({ id: conversations.id, title: conversations.title })
+      .from(conversations)
+      .where(inArray(conversations.id, ids))
+      .all()
+      .map((row) => [row.id, row.title]),
+  ),
+);
+
+set_message_index_reader({
+  list_messages: (database) =>
+    drizzle_of(database)
+      .select({ id: conversation_messages.id, conversation_id: conversation_messages.conversation_id, role: conversation_messages.role, text: conversation_messages.text, sources: conversation_messages.sources })
+      .from(conversation_messages)
+      .where(ne(conversation_messages.role, "event"))
+      .all(),
+  message_ids_of: (database, conversation_id) =>
+    drizzle_of(database)
+      .select({ id: conversation_messages.id })
+      .from(conversation_messages)
+      .where(eq(conversation_messages.conversation_id, conversation_id))
+      .all()
+      .map((row) => row.id),
+  conversations_of: (database, message_ids) =>
+    new Map(
+      drizzle_of(database)
+        .select({ id: conversation_messages.id, conversation_id: conversation_messages.conversation_id })
+        .from(conversation_messages)
+        .where(inArray(conversation_messages.id, message_ids))
+        .all()
+        .map((row) => [row.id, row.conversation_id]),
+    ),
+});
 
 // ── Feature ──────────────────────────────────────────────────────────────────
 

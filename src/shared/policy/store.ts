@@ -94,11 +94,12 @@ async function resolve_proposal(database: SqlDatabase, id: string, decision: "ap
   // Marked first, so a second approval while this one runs is refused.
   settle_proposal(database, id, "approved", "");
   try {
-    // Noted as it is made, so the user can undo it from the conversation.
-    const mark = mark_before_change(host.database());
-    const plugin = is_plugin_tool_name(proposal.method) ? await approved_plugin_tool(host.database(), proposal) : null;
+    // Noted as it is made, so the user can undo CODEX changes from the conversation; external plugin tools run outside the DB.
+    const is_plugin = is_plugin_tool_name(proposal.method);
+    const mark = is_plugin ? null : mark_before_change(host.database());
+    const plugin = is_plugin ? await approved_plugin_tool(host.database(), proposal) : null;
     const result = plugin ? plugin.result : as_text(await host.call(proposal.method, positional_args(own_spec(proposal.method), proposal.arguments)));
-    const undo = undo_of_change(host.database(), mark, proposal.summary);
+    const undo = mark ? undo_of_change(host.database(), mark, proposal.summary) : { summary: proposal.summary, steps: [] };
     settle_proposal(host.database(), id, "approved", result);
     add_event(host.database(), {
       conversation_id: proposal.conversation_id,

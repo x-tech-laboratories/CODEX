@@ -9,7 +9,7 @@ Two plugins are bundled: Web, and one that turns each connection, an app's MCP s
 **Code:** `src/shared/tools/`, `src/shared/collectors/tool_plugins.ts`, `src/shared/mcp/`, `src/server/tools/`,
 `src/web/tools/ToolSettings.tsx`, `src/web/mcp/McpServers.tsx`
 
-Built 2026-11-27 on doc 4's decision 5.
+Built 2026-11-27 from the [merge plan](../done/merge-with-x-context.md).
 
 ## The provider
 

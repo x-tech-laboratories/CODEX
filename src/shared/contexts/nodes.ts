@@ -6,10 +6,11 @@
 import { and, eq, inArray } from "@x-tech-laboratories/x-app/drizzle";
 import { in_transaction, type SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
+import { symmetric_entry_link_types, type EntryLinkType } from "../entries/model.ts";
 import { add_clone, all_parent_rows, parents_of, remove_parent_row, set_home } from "../entries/parents.ts";
-import { parse_sources, sources_json } from "../entries/records.ts";
-import { entries } from "../entries/schema.ts";
-import { remove_node } from "../entries/writing.ts";
+import { checked_body, is_open, links_touching, parse_sources, sources_json } from "../entries/records.ts";
+import { entries, entry_links } from "../entries/schema.ts";
+import { guard_node_write, remove_node } from "../entries/writing.ts";
 import { drizzle_of } from "../feature.ts";
 import { context_or_global, global_context_id, type Item } from "./model.ts";
 import { context_row, filed_under, global_fixed, now, subtree_of } from "./records.ts";
@@ -131,16 +132,21 @@ export function get_node_path(database: SqlDatabase, id: string): { id: string; 
 
 // ── Merging ──────────────────────────────────────────────────────────────────
 
-// Merges one node into another: what sits beneath it, the items filed under it, the feeds it follows and what it says
-// go to the other, then it is removed; one change, which History can undo.
+// Merges one node into another: what sits beneath it, the items filed under it, its links, the feeds it follows and
+// what it says go to the other, then it is removed; one change, which History can undo.
 export function merge_nodes(database: SqlDatabase, id: string, into_id: string): void {
   const from = context_row(database, id);
   const into = context_row(database, context_or_global(into_id));
   if (from.id === global_context_id) throw new Error(global_fixed);
   if (from.id === into.id) throw new Error("A node cannot be merged into itself.");
   if (subtree_of(database, from.id).includes(into.id)) throw new Error(`“${into.name}” sits beneath “${from.name}”; move it out with move_node first, or merge the other way round.`);
+  const from_entry = guard_node_write(database, from.id, "remove_entry");
+  const into_entry = guard_node_write(database, into.id, "change_entry");
+  if (from_entry.is_fixed === 1) throw new Error(`“${from.name}” is one CODEX keeps, so it cannot be merged away.`);
+  const merged_body = from_entry.body.trim()
+    ? checked_body(into_entry.body.trim() ? `${into_entry.body.trim()}\n\n${from_entry.body.trim()}` : from_entry.body.trim())
+    : null;
   const db = drizzle_of(database);
-  if (db.select({ is_fixed: entries.is_fixed }).from(entries).where(eq(entries.id, from.id)).get()?.is_fixed === 1) throw new Error(`“${from.name}” is one CODEX keeps, so it cannot be merged away.`);
   in_transaction(database, () => {
     for (const row of all_parent_rows(database).filter((each) => each.parent_id === from.id)) {
       const already = parents_of(database, row.child_id).some((each) => each.parent_id === into.id);
@@ -155,12 +161,22 @@ export function merge_nodes(database: SqlDatabase, id: string, into_id: string):
       db.delete(filed_items).where(and(eq(filed_items.node_id, from.id), eq(filed_items.item_id, filed.item_id))).run();
     }
     for (const feed of db.select().from(context_feeds).where(eq(context_feeds.context_id, from.id)).all()) db.insert(context_feeds).values({ ...feed, context_id: into.id }).onConflictDoNothing().run();
+    // Move open links touching the merged node onto the target, dropping self-links and duplicates.
+    const existing_into = links_touching(database, [into.id]).filter((row) => is_open(row));
+    for (const link of links_touching(database, [from.id])) {
+      const next_from = link.from_id === from.id ? into.id : link.from_id;
+      const next_to = link.to_id === from.id ? into.id : link.to_id;
+      if (next_from === next_to) continue;
+      const sym = symmetric_entry_link_types.has(link.type as EntryLinkType);
+      const dup = existing_into.some((other) => other.type === link.type && ((other.from_id === next_from && other.to_id === next_to) || (sym && other.from_id === next_to && other.to_id === next_from)));
+      if (dup) continue;
+      db.update(entry_links).set({ from_id: next_from, to_id: next_to }).where(eq(entry_links.id, link.id)).run();
+      if (is_open(link)) existing_into.push({ ...link, from_id: next_from, to_id: next_to });
+    }
     // What it says joins the other's, carrying the sources it was written from.
-    const said = db.select({ body: entries.body, sources: entries.sources }).from(entries).where(eq(entries.id, from.id)).get();
-    if (said?.body.trim()) {
-      const kept = db.select({ body: entries.body, sources: entries.sources }).from(entries).where(eq(entries.id, into.id)).get()!;
+    if (merged_body !== null) {
       db.update(entries)
-        .set({ body: kept.body.trim() ? `${kept.body.trim()}\n\n${said.body.trim()}` : said.body.trim(), sources: sources_json(parse_sources(kept.sources), parse_sources(said.sources)), changed_at: now() })
+        .set({ body: merged_body, sources: sources_json(parse_sources(into_entry.sources), parse_sources(from_entry.sources)), changed_at: now() })
         .where(eq(entries.id, into.id))
         .run();
     }

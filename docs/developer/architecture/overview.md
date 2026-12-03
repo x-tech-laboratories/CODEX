@@ -40,15 +40,18 @@ search index stays per device. One device, chosen in Settings, does the backgrou
 ## The store: features in layers
 
 Every feature lives in `src/shared/<feature>/` (store, schema, migrations, types) with its views in
-`src/web/<feature>/`. `src/shared/store.ts` only lists them. Features sit in five layers, and a feature imports code
-only from its own layer and those below (`tests/shared/layers.test.ts` enforces it):
+`src/web/<feature>/`. `src/shared/store.ts` only lists them. Features sit in seven layers, and a feature imports code
+and database tables (`schema.ts`) only from its own layer and those below (`tests/shared/layers.test.ts` enforces it;
+only `model.ts` and `manifests.ts` are shared across layers):
 
 | Layer | Features | Role |
 | ----- | -------- | ---- |
-| 5 | `maintenance`, `inbox`, `items` | gather from everything below |
-| 4 | `policy`, `conversations`, `mood`, `jobs`, `tools`, `graph`, `history` | the assistant and what it changes |
-| 3 | `privacy`, `search`, `blueprints`, `interests`, `mcp`, `sources`, `guidance` | what is read and found |
-| 2 | `contexts`, `entries`, `declared`, `collectors`, `embedders`, `engines` | the data and the plugin contracts |
+| 7 | `maintenance` | built-in background upkeep across the store |
+| 6 | `tools`, `graph`, `inbox`, `items` | views, graph reading, tool settings, Inbox and X-Tech item calls |
+| 5 | `policy`, `conversations`, `jobs` | the assistant runtime, action policy and scheduled jobs |
+| 4 | `history`, `mood` | version history and assistant mood |
+| 3 | `privacy`, `search`, `blueprints`, `interests`, `mcp`, `sources`, `guidance` | what is screened, indexed and recalled |
+| 2 | `contexts`, `entries`, `declared`, `collectors`, `embedders`, `engines` | the core data and plugin contracts |
 | 1 | `prompts` | every text written for a model, in `prompts.json` |
 
 ![Inside the store: contexts and items, knowledge, the assistant and the plugin host](../diagrams/inside-the-store.png)

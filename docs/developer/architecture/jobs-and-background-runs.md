@@ -6,7 +6,7 @@ The assistant's own recurring work: each job is an instruction sent on a schedul
 own with nobody present, within limits on rounds, tokens and runs a day. Only one device runs them.
 
 **Code:** `src/shared/jobs/` (`schema.ts`, `records.ts`, `runner.ts`), `src/shared/caller.ts`, `src/web/jobs/`
-(`JobDialog.tsx`, `BackgroundSettings.tsx`). Built 2026-11-26 on [doc 4](../done/merge-with-x-context.md)'s decision 8.
+(`JobDialog.tsx`, `BackgroundSettings.tsx`). Built 2026-11-26 from the [merge plan](../done/merge-with-x-context.md).
 
 ![Jobs and background runs](../diagrams/architecture/jobs-and-background-runs-1.png)
 

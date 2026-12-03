@@ -10,6 +10,7 @@ import { open_plugin_host } from "../collectors/host.ts";
 import { contexts_feature } from "../contexts/store.ts";
 import { context_or_global } from "../contexts/model.ts";
 import { engine_setting, is_hosted, message_with_volatile, type Engine, type EngineEvent, type EngineRequest, type EngineTools, type EngineTurn } from "../engines/engine.ts";
+import { smartharness_engine_id } from "../engines/manifests.ts";
 import { recall_blueprints, recalled_part } from "../blueprints/recall.ts";
 import { record_uses } from "../blueprints/records.ts";
 import { recall_entries, recalled_entries_part } from "./recall.ts";
@@ -111,6 +112,8 @@ interface Run {
 }
 
 const runs = new Map<string, Run>();
+// Conversations currently inside start_run's async setup, preventing two concurrent sends from racing before runs.set.
+const starting = new Set<string>();
 
 export function run_state(conversation_id: string): RunState | null {
   const run = runs.get(conversation_id);
@@ -182,132 +185,140 @@ export async function start_run(database: SqlDatabase, context_id: string | null
     give_way();
     await in_the_way.done;
   }
-  if (chosen !== undefined && runs.has(chosen)) throw new Error("A reply is still being written here; stop it or wait for it first.");
-  const found = await find_engine(database);
-  if (!found.running || !found.engine) throw new Error(found.problem);
-  const screen = await open_screen(database, is_hosted(found.running));
-  // A hosted engine is told of no plugin tool it is not offered, one whose results would be withheld from it.
-  const plugin_tools = with_user_guidance(database, await open_plugin_tools(database), context_id).filter((tool) => tool.enabled && (!options.tools || options.tools.includes(tool.name)) && may_send(screen, tool_source_of(tool.key)));
-  if (chosen !== undefined && (runs.has(chosen) || !has_conversation(database, chosen))) throw new Error(runs.has(chosen) ? "A reply is still being written here; stop it or wait for it first." : `There is no conversation ${chosen}.`);
-  const conversation_id = chosen ?? add_conversation_record(database, context_id);
-  const isolated = options.isolated === true;
-  const today = new Date().toISOString().slice(0, 10);
-  // The instructions stay the same from message to message, so a model that keeps the prompt it read before reads them
-  // from its cache; the date, the blueprints and entries recalled, the mood and working memory go with the user's message instead.
-  // An isolated run is told only what its task gives it: no identity, date, context, blueprint, entry or mood.
-  const instructions: Screened<string> = isolated ? { value: "", sources: new Set(), withheld: new Map() } : screened_instructions(database, context_id, conversation_id, "", screen);
-  const extra = options.instructions?.(screen);
-  for (const source of extra?.sources ?? []) instructions.sources.add(source);
-  const summaries = isolated ? [] : await contexts_feature.methods.list_collectors(database);
-  // The user's own approved blueprints that match the message, put in by CODEX itself; not fenced, and tainting nothing.
-  const recalled = isolated ? [] : await recall_blueprints(database, context_id, text);
-  // The entries of long term memory that match the message, each naming the items it references by id and title only.
-  const remembered = isolated ? { recalled: [], sources: new Set<string>() } : await recall_entries(database, context_id, text, screen);
-  for (const source of remembered.sources) instructions.sources.add(source);
-  const plugin_part = plugin_tools_part(plugin_tools, true);
-  // A hosted engine is told of no source app it may not be sent.
-  const collectors = (await open_collector_sources(database, context_id)).filter((source) => may_send(screen, source.id));
-  const linking = isolated ? "" : linking_guidance_of(database, context_id);
-  const guidance = run_guidance_part(plugin_tools, isolated ? [] : collectors, linking);
-  // The mood colours tone only; its reason carries the sources of the reply that set it.
-  const mood = !isolated && (!options.tools || options.tools.includes(set_mood_tool.name)) ? mood_part(database, screen, Date.now()) : null;
-  for (const source of mood?.sources ?? []) instructions.sources.add(source);
-  // A run neither isolated nor kept to a few named tools keeps the conversation's working memory, and is told all of it
-  // with every message.
-  const keeps_task_list = !isolated && !options.tools;
-  // With specialists the plugin tools and their guidance are theirs, so the run's instructions leave them out.
-  const told = (head: string, with_specialists: boolean) => [head, extra?.value ?? "", isolated ? "" : sources_part(summaries, with_specialists), with_specialists ? "" : plugin_part, with_specialists ? "" : guidance].filter(Boolean).join("\n\n");
-  // A conversation's run, whose CODEX calls may go to specialists, has instructions for that too, which say less of them.
-  const with_specialists = options.tools ? undefined : told(screened_instructions(database, context_id, conversation_id, "", screen, true).value, true);
-  instructions.value = told(instructions.value, false);
-  if (runs.has(conversation_id)) throw new Error("A reply is still being written here; stop it or wait for it first.");
-  const question = add_message(database, { conversation_id, role: "user", text: text.trim(), sources: [] });
-  // What the last reply left waiting is settled first, in code: a plain yes or no to its staged changes decides them.
-  const waited = keeps_task_list && presence === "conversation" ? await settle_awaiting(database, host, conversation_id, text, sender === "page") : "";
-  const open_list = keeps_task_list ? memory_part(read_working_memory(database, conversation_id)) : "";
-  const volatile = isolated ? "" : [fill(prompts.conversation.today, { today }), waited, recalled.length > 0 ? recalled_part(recalled) : "", recalled_entries_part(remembered.recalled), mood?.value ?? "", open_list].filter(Boolean).join("\n\n");
-  const notices = [
-    ...recalled.map(({ row }) => `Recalled the blueprint “${row.title}” for this message.`),
-    ...(remembered.recalled.length > 0 ? [`Recalled ${remembered.recalled.length === 1 ? "1 entry" : `${remembered.recalled.length} entries`} from memory for this message: ${remembered.recalled.map(({ entry }) => `“${entry.title}”`).join(", ")}.`] : []),
-  ];
-  const state: RunState = { run_id: new_id(), engine: found.engine.label, model: found.engine.model, started_at: new Date().toISOString(), text: "", thinking: [], tool_calls: [], notices };
-  record_uses(database, recalled.map(({ row }) => row.id), conversation_id, state.run_id);
-  // A live conversation always goes first: a background run writing now stops and runs again later.
-  if (presence === "conversation") give_way();
-  const run: Run = { conversation_id, presence, options, stopped_by: "", usage: { rounds: 0, input_tokens: 0, output_tokens: 0 }, screen, abort: new AbortController(), state, done: Promise.resolve() };
-  runs.set(conversation_id, run);
-  reply_started();
-  // An earlier answer replayed, or folded into the summary, counts as reading its sources again, so one that drew on an
-  // untrusted source taints the run.
-  const replayed_sources = isolated ? new Set<string>() : screened_turns(database, conversation_id, screen).sources;
-  const has_outside_content = taints(screen, [...instructions.sources, ...replayed_sources]);
-  const maker = { engine: found.engine.id, model: found.engine.model };
-  const tools_for = (earlier: Boundary | null) =>
-    engine_tools({
-      database: host.database,
-      call: host.call,
-      conversation_id,
-      context_id,
-      presence,
-      has_outside_content,
-      screen,
-      instruction_sources: [...instructions.sources],
-      ...(options.tools ? { only: new Set(options.tools) } : {}),
-      maker,
-      engine_label: found.engine!.label,
-      plugin_tools,
-      collectors,
-      signal: run.abort.signal,
-      asked_by: question.id,
-      run_id: state.run_id,
-      ...(options.own_tools ? { own_tools: options.own_tools } : {}),
-      ...(options.max_plugin_calls !== undefined ? { max_plugin_calls: options.max_plugin_calls } : {}),
-      ...(isolated ? { reads_nothing_private: true } : {}),
-      task_list: keeps_task_list,
-      ...(earlier ? { earlier } : {}),
-      specialists: {
-        engine: found.running!,
-        user_message: text.trim(),
-        max_rounds: Math.min(specialist_limits.max_rounds, options.limits?.max_rounds ?? specialist_limits.max_rounds),
-        max_tool_calls: specialist_limits.max_tool_calls,
-        on_usage: (input_tokens, output_tokens) => count_usage(run, input_tokens, output_tokens),
-        nest: (ask_name, label) => nest_of(run, ask_name, label, host),
-      },
-      on_decided: (name, record) => note_decision(run, name, record),
-    });
-  const request_for = (tools: EngineTools, history: Pick<History, "summary" | "turns">): EngineRequest => ({
-    instructions: instructions.value,
-    ...(with_specialists ? { instructions_with_specialists: with_specialists } : {}),
-    ...(history.summary ? { summary: history.summary } : {}),
-    conversation: history.turns,
-    ...(volatile ? { volatile } : {}),
-    tools,
-    ...(options.limits ? { limits: { max_rounds: options.limits.max_rounds } } : {}),
-  });
-  // With Plan first on, a conversation's reply plans the message and runs the plan's steps as fresh calls of the engine.
-  const plan_first = presence === "conversation" && !isolated && !options.tools && read_setting(database, plan_first_setting) !== false;
-  const engine = plan_first
-    ? plan_engine(found.running, {
+  if (chosen !== undefined && (runs.has(chosen) || starting.has(chosen))) throw new Error("A reply is still being written here; stop it or wait for it first.");
+  if (chosen !== undefined) starting.add(chosen);
+  try {
+    const found = await find_engine(database);
+    if (!found.running || !found.engine) throw new Error(found.problem);
+    const screen = await open_screen(database, is_hosted(found.running));
+    // A hosted engine is told of no plugin tool it is not offered, one whose results would be withheld from it.
+    const guidance_sources = new Set<string>();
+    const plugin_tools = with_user_guidance(database, await open_plugin_tools(database), context_id, screen, guidance_sources).filter((tool) => tool.enabled && (!options.tools || options.tools.includes(tool.name)) && may_send(screen, tool_source_of(tool.key)));
+    if (chosen !== undefined && (runs.has(chosen) || !has_conversation(database, chosen))) throw new Error(runs.has(chosen) ? "A reply is still being written here; stop it or wait for it first." : `There is no conversation ${chosen}.`);
+    const conversation_id = chosen ?? add_conversation_record(database, context_id);
+    const isolated = options.isolated === true;
+    const today = new Date().toISOString().slice(0, 10);
+    // The instructions stay the same from message to message, so a model that keeps the prompt it read before reads them
+    // from its cache; the date, the blueprints and entries recalled, the mood and working memory go with the user's message instead.
+    // An isolated run is told only what its task gives it: no identity, date, context, blueprint, entry or mood.
+    const instructions: Screened<string> = isolated ? { value: "", sources: new Set(), withheld: new Map() } : screened_instructions(database, context_id, conversation_id, "", screen);
+    const extra = options.instructions?.(screen);
+    for (const source of extra?.sources ?? []) instructions.sources.add(source);
+    const summaries = isolated ? [] : await contexts_feature.methods.list_collectors(database);
+    // The user's own approved blueprints that match the message, put in by CODEX itself; not fenced, and tainting nothing.
+    const recalled = isolated ? [] : await recall_blueprints(database, context_id, text);
+    // The entries of long term memory that match the message, each naming the items it references by id and title only.
+    const remembered = isolated ? { recalled: [], sources: new Set<string>() } : await recall_entries(database, context_id, text, screen);
+    for (const source of remembered.sources) instructions.sources.add(source);
+    const plugin_part = plugin_tools_part(plugin_tools, true);
+    // A hosted engine is told of no source app it may not be sent.
+    const collectors = (await open_collector_sources(database, context_id, screen, guidance_sources)).filter((source) => may_send(screen, source.id));
+    const linking = isolated ? "" : linking_guidance_of(database, context_id, screen, guidance_sources);
+    for (const source of guidance_sources) instructions.sources.add(source);
+    const guidance = run_guidance_part(plugin_tools, isolated ? [] : collectors, linking);
+    // The mood colours tone only; its reason carries the sources of the reply that set it.
+    const mood = !isolated && (!options.tools || options.tools.includes(set_mood_tool.name)) ? mood_part(database, screen, Date.now()) : null;
+    for (const source of mood?.sources ?? []) instructions.sources.add(source);
+    // A run neither isolated nor kept to a few named tools keeps the conversation's working memory, and is told all of it
+    // with every message.
+    const keeps_task_list = !isolated && !options.tools;
+    // With specialists the plugin tools and their guidance are theirs, so the run's instructions leave them out.
+    const told = (head: string, with_specialists: boolean) => [head, extra?.value ?? "", isolated ? "" : sources_part(summaries, with_specialists), with_specialists ? "" : plugin_part, with_specialists ? "" : guidance].filter(Boolean).join("\n\n");
+    // A conversation's run, whose CODEX calls may go to specialists, has instructions for that too, which say less of them.
+    const with_specialists = options.tools ? undefined : told(screened_instructions(database, context_id, conversation_id, "", screen, true).value, true);
+    instructions.value = told(instructions.value, false);
+    if (runs.has(conversation_id)) throw new Error("A reply is still being written here; stop it or wait for it first.");
+    const question = add_message(database, { conversation_id, role: "user", text: text.trim(), sources: [] });
+    // What the last reply left waiting is settled first, in code: a plain yes or no to its staged changes decides them.
+    const waited = keeps_task_list && presence === "conversation" ? await settle_awaiting(database, host, conversation_id, text, sender === "page") : "";
+    const open_list = keeps_task_list ? memory_part(read_working_memory(database, conversation_id)) : "";
+    const volatile = isolated ? "" : [fill(prompts.conversation.today, { today }), waited, recalled.length > 0 ? recalled_part(recalled) : "", recalled_entries_part(remembered.recalled), mood?.value ?? "", open_list].filter(Boolean).join("\n\n");
+    const notices = [
+      ...recalled.map(({ row }) => `Recalled the blueprint “${row.title}” for this message.`),
+      ...(remembered.recalled.length > 0 ? [`Recalled ${remembered.recalled.length === 1 ? "1 entry" : `${remembered.recalled.length} entries`} from memory for this message: ${remembered.recalled.map(({ entry }) => `“${entry.title}”`).join(", ")}.`] : []),
+    ];
+    const state: RunState = { run_id: new_id(), engine: found.engine.label, model: found.engine.model, started_at: new Date().toISOString(), text: "", thinking: [], tool_calls: [], notices };
+    record_uses(database, recalled.map(({ row }) => row.id), conversation_id, state.run_id);
+    // A live conversation always goes first: a background run writing now stops and runs again later.
+    if (presence === "conversation") give_way();
+    const run: Run = { conversation_id, presence, options, stopped_by: "", usage: { rounds: 0, input_tokens: 0, output_tokens: 0 }, screen, abort: new AbortController(), state, done: Promise.resolve() };
+    runs.set(conversation_id, run);
+    reply_started();
+    // An earlier answer replayed, or folded into the summary, counts as reading its sources again, so one that drew on an
+    // untrusted source taints the run.
+    const replayed_sources = isolated ? new Set<string>() : screened_turns(database, conversation_id, screen).sources;
+    const has_outside_content = taints(screen, [...instructions.sources, ...replayed_sources]);
+    const maker = { engine: found.engine.id, model: found.engine.model };
+    const tools_for = (earlier: Boundary | null) =>
+      engine_tools({
+        database: host.database,
+        call: host.call,
         conversation_id,
-        // The planner reads what waited and what became of it with the message, labelled as CODEX's; the answer to a
-        // plan's own question is taken as the user wrote it.
-        user_message: waited && !read_plan_state(database, conversation_id) ? message_with_volatile(text.trim(), waited) : text.trim(),
-        today,
-        answer_instructions: answer_instructions(today, mood?.value ?? ""),
-        show: (steps) => void Promise.resolve(host.call("set_working_tasks", [conversation_id, steps], "engine")).catch(() => undefined),
-        load_waiting: () => (has_conversation(database, conversation_id) ? read_plan_state(database, conversation_id) : null),
-        save_waiting: (state) => {
-          if (has_conversation(database, conversation_id)) write_plan_state(database, conversation_id, state);
+        context_id,
+        presence,
+        has_outside_content,
+        screen,
+        instruction_sources: [...instructions.sources],
+        ...(options.tools ? { only: new Set(options.tools) } : {}),
+        maker,
+        engine_label: found.engine!.label,
+        plugin_tools,
+        collectors,
+        signal: run.abort.signal,
+        asked_by: question.id,
+        run_id: state.run_id,
+        ...(options.own_tools ? { own_tools: options.own_tools } : {}),
+        ...(options.max_plugin_calls !== undefined ? { max_plugin_calls: options.max_plugin_calls } : {}),
+        ...(isolated ? { reads_nothing_private: true } : {}),
+        task_list: keeps_task_list,
+        ...(earlier ? { earlier } : {}),
+        specialists: {
+          engine: found.running!,
+          user_message: text.trim(),
+          max_rounds: Math.min(specialist_limits.max_rounds, options.limits?.max_rounds ?? specialist_limits.max_rounds),
+          max_tool_calls: specialist_limits.max_tool_calls,
+          on_usage: (input_tokens, output_tokens) => count_usage(run, input_tokens, output_tokens),
+          nest: (ask_name, label, call_id) => nest_of(run, ask_name, label, host, call_id),
         },
-      })
-    : found.running;
-  host.emit({ conversation_id, run_id: state.run_id, type: "started", engine: state.engine, model: state.model });
-  for (const notice of notices) host.emit({ conversation_id, run_id: state.run_id, type: "notice", text: notice });
-  const history_of = isolated
-    ? async (): Promise<History> => ({ summary: "", turns: [{ role: "user", text: text.trim() }], boundary: null, sources: [] })
-    : () => compacted_history(run, host, found.running!, found.engine!.label, request_for(tools_for(null), { summary: "", turns: [] }), { has_outside_content, maker, asked_by: question.id });
-  run.done = history_of().then((history) => drive(run, engine.run(request_for(tools_for(history.boundary), history), run.abort.signal), host));
-  return { conversation_id, run_id: state.run_id };
+        on_decided: (name, record, call_id) => note_decision(run, name, record, call_id),
+      });
+    const request_for = (tools: EngineTools, history: Pick<History, "summary" | "turns">): EngineRequest => ({
+      instructions: instructions.value,
+      ...(with_specialists ? { instructions_with_specialists: with_specialists } : {}),
+      ...(history.summary ? { summary: history.summary } : {}),
+      conversation: history.turns,
+      ...(volatile ? { volatile } : {}),
+      tools,
+      ...(options.limits ? { limits: { max_rounds: options.limits.max_rounds } } : {}),
+    });
+    // With Plan first on, a conversation's reply plans the message and runs the plan's steps as fresh calls of the engine.
+    // SmartHarness runs its own task-tree planner, so plan_engine never double-wraps it.
+    const plan_first = presence === "conversation" && !isolated && !options.tools && found.engine.id !== smartharness_engine_id && read_setting(database, plan_first_setting) !== false;
+    const engine = plan_first
+      ? plan_engine(found.running, {
+          conversation_id,
+          // The planner reads what waited and what became of it with the message, labelled as CODEX's; the answer to a
+          // plan's own question is taken as the user wrote it.
+          user_message: waited && !read_plan_state(database, conversation_id) ? message_with_volatile(text.trim(), waited) : text.trim(),
+          today,
+          answer_instructions: answer_instructions(today, mood?.value ?? ""),
+          show: (steps) => void Promise.resolve(host.call("set_working_tasks", [conversation_id, steps], "engine")).catch(() => undefined),
+          load_waiting: () => (has_conversation(database, conversation_id) ? read_plan_state(database, conversation_id) : null),
+          save_waiting: (state) => {
+            if (has_conversation(database, conversation_id)) write_plan_state(database, conversation_id, state);
+          },
+        })
+      : found.running;
+    host.emit({ conversation_id, run_id: state.run_id, type: "started", engine: state.engine, model: state.model });
+    for (const notice of notices) host.emit({ conversation_id, run_id: state.run_id, type: "notice", text: notice });
+    const history_of = isolated
+      ? async (): Promise<History> => ({ summary: "", turns: [{ role: "user", text: text.trim() }], boundary: null, sources: [] })
+      : () => compacted_history(run, host, found.running!, found.engine!.label, request_for(tools_for(null), { summary: "", turns: [] }), { has_outside_content, maker, asked_by: question.id });
+    run.done = history_of().then((history) => drive(run, engine.run(request_for(tools_for(history.boundary), history), run.abort.signal), host));
+    return { conversation_id, run_id: state.run_id };
+  } finally {
+    if (chosen !== undefined) starting.delete(chosen);
+  }
 }
 
 // Reads the user's message against what the last reply left waiting, and clears it: from the user at CODEX's own page, a
@@ -398,23 +409,23 @@ async function compacted_history(run: Run, host: AssistantHost, engine: Engine, 
   }
 }
 
-// What the policy made of a call, kept with the call the engine announced under that name and not yet decided; gives
-// back the call's id.
-function note_decision(run: Run, name: string, record: Pick<ToolCallRecord, "outcome" | "applied_by" | "proposal_id" | "undo">): string {
-  const call = run.state.tool_calls.find((each) => each.name === name && each.outcome === "pending");
+// What the policy made of a call, kept with the call the engine announced under that id (or name when no id was given);
+// gives back the call's id.
+function note_decision(run: Run, name: string, record: Pick<ToolCallRecord, "outcome" | "applied_by" | "proposal_id" | "undo">, call_id?: string): string {
+  const call = (call_id ? run.state.tool_calls.find((each) => each.id === call_id) : undefined) ?? run.state.tool_calls.find((each) => each.name === name && each.outcome === "pending");
   if (call) {
     Object.assign(call, record);
     return call.id;
   }
-  const id = `codex_${run.state.tool_calls.length + 1}`;
+  const id = call_id || `codex_${run.state.tool_calls.length + 1}`;
   run.state.tool_calls.push({ id, name, arguments: {}, result: "", is_error: false, text_at: run.state.text.length, ...record });
   return id;
 }
 
-// The ask call being made under this name, whose specialist's calls go under it and reach open pages as it changes,
-// its thinking and text streamed to them a few times a second.
-function nest_of(run: Run, ask_name: string, label: string, host: AssistantHost): Nest | null {
-  const call = run.state.tool_calls.findLast((each) => each.name === ask_name && each.outcome === "pending");
+// The ask call being made under this id (or name when no id was given), whose specialist's calls go under it and reach
+// open pages as it changes, its thinking and text streamed to them a few times a second.
+function nest_of(run: Run, ask_name: string, label: string, host: AssistantHost, call_id?: string): Nest | null {
+  const call = (call_id ? run.state.tool_calls.find((each) => each.id === call_id) : undefined) ?? run.state.tool_calls.findLast((each) => each.name === ask_name && each.outcome === "pending");
   if (!call) return null;
   const calls = (call.calls ??= []);
   const base = { conversation_id: run.conversation_id, run_id: run.state.run_id, call_id: call.id };

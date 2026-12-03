@@ -8,12 +8,14 @@ What is not decided yet, in one place, and the ideas waiting to be looked at. Wh
 
 | Question                                                                                         | About                | What would settle it                                                         |
 | ------------------------------------------------------------------------------------------------ | -------------------- | ---------------------------------------------------------------------------- |
-| Does recall work? Nothing records what a good recall is (D15).                    | Long term memory     | A recorded set of questions with the entries each should bring in            |
+| Does recall work? Nothing records what a good recall is.                                         | Long term memory     | A recorded set of questions with the entries each should bring in            |
 | Is a node's second parent a home and clones, as built, and what does removing one parent mean?   | The tree             | The owner's word; built as Trilium's clones                                  |
 | How far does recall reach beyond the open node and what is beneath it?                           | The tree             | The owner's word, then the recall measure above                              |
 | What does the interface call a node?                                                             | The page             | The owner's word                                                             |
 | How much of the plan can a small window carry on every call, and what is shown when it cannot?   | [Plans](../architecture/plans.md) | Measuring it on a 4B model                                      |
 | Does the model or the harness choose a step's kind, such as `compute` or `for_each`?           | [Plans](../architecture/plans.md) | Trying both when the planner is built                           |
+| Should plan step references stay inline text (`{{s1.field}}`) or use structured objects (`{ "ref": "s1.field" }`)? | [Plans](../architecture/plans.md) | Starting with text and counting reference errors on real models |
+| How short can the planner's history be on follow-up requests ("and the other one?"), and does a summary beat clipped answers? | [Plans](../architecture/plans.md) | Measuring follow-up requests against clipped turns vs a summary |
 | What do the item calls lack for X-Tasks: feeds, tag paths, parent ids?                           | Connections          | Comparing the bundled X-Tasks collector with the standard's calls            |
 | Is the assistant's persona the user's own text to edit in Settings?                              | Conversations        | The owner's word                                                             |
 
@@ -23,8 +25,8 @@ Each is a note or a proposal, not a plan. One is taken up by moving it to the ro
 
 | Idea                                                                        | From                                             |
 | --------------------------------------------------------------------------- | ------------------------------------------------ |
-| [Modes](ideas/modes.md)                                                     | the owner's note; mostly built, see [Modes and the loop](../architecture/modes.md) |
-| [The agentic loop](ideas/agentic-loop.md)                                   | the owner's note; mostly built                   |
+| [Modes](ideas/modes.md)                                                     | the owner's note; decided 2026-11-30, not built — see [Modes and the loop](../architecture/modes.md) |
+| [The agentic loop](ideas/agentic-loop.md)                                   | the owner's note; decided 2026-11-30, not built — see [Modes and the loop](../architecture/modes.md) |
 | [A behaviour tree as the top-level selector](ideas/behaviour-tree.md)       | the owner's sketch; not built                    |
 | [Autonomy that learns from approvals](ideas/learned-autonomy.md)            | the pre-merge reactive assistant                 |
 | [Commitments with a lifecycle](ideas/commitments.md)                        | the pre-merge reactive assistant                 |

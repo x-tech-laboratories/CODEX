@@ -82,7 +82,8 @@ describe("the levels", () => {
     expect(decide("auto", "background", false)).toEqual({ action: "propose", reason: "level" });
     expect(decide("background", "background", false)).toEqual({ action: "run", level: "background" });
     expect(decide("restricted", "background", false)).toEqual({ action: "refuse" });
-    expect(brings_outside_content("list_contexts")).toBe(false);
+    expect(brings_outside_content("list_contexts")).toBe(true);
+    expect(brings_outside_content("list_collectors")).toBe(false);
     expect(brings_outside_content("search_collector")).toBe(true);
     expect(brings_outside_content("get_context")).toBe(true);
     expect(brings_outside_content("refresh_items")).toBe(true);

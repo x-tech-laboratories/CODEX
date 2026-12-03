@@ -51,12 +51,23 @@ function newest_version(database: SqlDatabase, kind: UndoKind, item_id: string, 
   return row?.uid ?? null;
 }
 
-// What a change made, once History recorded it: each context and entry it touched, with the version before and the one it made.
+// This device's sync site, matching X-App History's `site` column; empty when sync has not run.
+function local_site(database: SqlDatabase): string {
+  try {
+    return (database.prepare("SELECT site FROM sync_state").get() as { site?: string } | undefined)?.site ?? "";
+  } catch {
+    return "";
+  }
+}
+
+// What a change made, once History recorded it: each context and entry it touched on this device, with the version
+// before and the one it made (synced versions from other devices are never swept in).
 export function undo_of_change(database: SqlDatabase, mark: ChangeMark, summary: string): ChangeUndo {
   const steps: Step[] = [];
+  const site = local_site(database);
   for (const kind of undoable_kinds) {
     const last_id = mark.last_ids[kind] ?? 0;
-    const made = database.prepare(`SELECT item_id, uid FROM ${versions_of(kind)} WHERE id > ? AND changed_at >= ? ORDER BY id`).all(last_id, mark.at) as { item_id: string; uid: string }[];
+    const made = database.prepare(`SELECT item_id, uid FROM ${versions_of(kind)} WHERE id > ? AND changed_at >= ? AND site = ? ORDER BY id`).all(last_id, mark.at, site) as { item_id: string; uid: string }[];
     const latest = new Map<string, string>();
     for (const row of made) latest.set(row.item_id, row.uid);
     for (const [item_id, uid] of latest) steps.push({ item_id, made: uid, before: newest_version(database, kind, item_id, last_id), ...(kind === "context" ? {} : { kind }) });

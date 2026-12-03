@@ -229,8 +229,9 @@ function Beneath({ node, all }: { node: ContextDetail; all: ContextSummary[] }) 
   if (rows.length === 0) return null;
   const item_rows: BeneathRow[] = [...open].flatMap((id) => (items.get(id) ?? []).map((item, at) => ({ id: `item:${id}:${item.id}`, parent_id: id, position: 1_000_000 + at, item })));
   const has_children = new Set([...rows.map((each) => each.parent_id), ...rows.filter((each) => (each.row?.node.item_count ?? 0) > 0 && each.row?.clone_under === null).map((each) => each.id)]);
+  const direct = rows.filter((each) => each.parent_id === null).length;
   return (
-    <Section title={`Beneath · ${rows.length}`} class_name="node-beneath">
+    <Section title={`Beneath · ${direct}`} class_name="node-beneath">
       <Tree<BeneathRow>
         items={[...rows, ...item_rows]}
         label={`Beneath ${node.name}`}
@@ -281,10 +282,17 @@ function Beneath({ node, all }: { node: ContextDetail; all: ContextSummary[] }) 
 
 function Items({ node }: { node: ContextDetail }) {
   const count = node.items.length;
+  // The graph draws the node with what is beneath and linked to it, never its items, so it is titled for itself.
+  if (node.view === "graph") {
+    return (
+      <Section title="Graph" class_name="node-items">
+        <GraphPanel key={node.id} context_id={node.id} label={`Graph of ${node.name}`} />
+      </Section>
+    );
+  }
   return (
     <Section title={`Items filed here · ${count}`} class_name="node-items" tools={<span className="muted small">kept in their apps</span>}>
-      {node.view === "graph" && <GraphPanel key={node.id} context_id={node.id} label={`Graph of ${node.name}`} />}
-      {node.view !== "graph" && count === 0 && <Empty title="Nothing filed here yet" hint="File tasks, notes, files, emails and links from the apps that keep them, or start a conversation in the Assistant pane." />}
+      {count === 0 && <Empty title="Nothing filed here yet" hint="File tasks, notes, files, emails and links from the apps that keep them, or start a conversation in the Assistant pane." />}
       {node.view === "cards" && count > 0 && <ItemCards context={node} />}
       {node.view === "grouped" && count > 0 && <KindCards context={node} />}
       {node.view === "list" && count > 0 && (

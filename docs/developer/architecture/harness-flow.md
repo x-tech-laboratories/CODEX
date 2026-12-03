@@ -2,6 +2,10 @@
 
 [How CODEX is put together](README.md) › [The assistant](assistant.md)
 
+> **Design spec — partially built.** This 13-page flowchart maps both built components and decided designs (such as
+> [Modes and the loop](modes.md) and step-at-a-time planning). Shape fills and borders distinguish built, part-built,
+> decided and open steps.
+
 What CODEX's harness does, from what wakes it to a kept reply, drawn as one flowchart over thirteen pages. Each
 shape's fill and border say whether it is built, part built, decided or still open; grey shapes only lead to another
 page or another part of the same page.

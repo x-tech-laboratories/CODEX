@@ -515,3 +515,44 @@ describe("where a reply's tool calls show", () => {
     expect(placed_in("  Hello there", "Hello there", [call("a", 7), call("b", 0), call("old")]).map((each) => each.text_at)).toEqual([5, 0, undefined]);
   });
 });
+
+describe("concurrency and call attribution", () => {
+  it("refuses a concurrent send_message on the same conversation before the first run even starts streaming", async () => {
+    const fixture = start_fixture();
+    const kitchen = fixture.calls.add_context("Kitchen");
+    const first_id = await talk(fixture, kitchen, "Start");
+    hold_replies(fixture);
+    const first = fixture.calls.send_message(kitchen, "One", first_id);
+    const second = fixture.calls.send_message(kitchen, "Two", first_id);
+    const settled = await Promise.allSettled([first, second]);
+    expect(settled.filter((each) => each.status === "fulfilled")).toHaveLength(1);
+    expect(settled.filter((each) => each.status === "rejected")).toHaveLength(1);
+    fixture.calls.stop_reply(first_id);
+    await wait_for_runs();
+  });
+
+  it("matches policy decisions to each tool call by call_id when two same-name calls are pending in one turn", async () => {
+    const fixture = start_fixture();
+    const home = fixture.calls.add_context("Home");
+    const garden = fixture.calls.add_context("Garden");
+    fixture.calls.set_action_level("rename_context", "auto");
+    fixture.calls.set_action_level("change_entry:entity", "proposal");
+    const ada = fixture.calls.add_entry("entity", "Ada", "", { kind: "person" });
+
+    fixture.set_script(async function* (request) {
+      // Announce two rename_node calls in parallel, then settle the second one first!
+      yield { type: "tool_call", id: "c1", name: "rename_node", arguments: { id: ada, name: "Ada L." } };
+      yield { type: "tool_call", id: "c2", name: "rename_node", arguments: { id: home, name: "House" } };
+      const r2 = await request.tools.call("rename_node", { id: home, name: "House" }, "c2");
+      yield { type: "tool_result", id: "c2", ...r2 };
+      const r1 = await request.tools.call("rename_node", { id: ada, name: "Ada L." }, "c1");
+      yield { type: "tool_result", id: "c1", ...r1 };
+      yield { type: "done", text: "Done." };
+    });
+
+    const id = await talk(fixture, garden, "Rename both");
+    const calls = fixture.calls.get_conversation(id).messages.at(-1)!.tool_calls;
+    expect(calls.find((each) => each.id === "c1")).toMatchObject({ outcome: "proposed" });
+    expect(calls.find((each) => each.id === "c2")).toMatchObject({ outcome: "ran", applied_by: "engine_auto" });
+  });
+});

@@ -37,9 +37,11 @@ call named for contexts. `merge_nodes` is new and has a level of its own.
 ## Reads
 
 - A read runs at once.
-- What it gives back is fenced, unless it is only the user's own words (`list_nodes`, `get_node_path`, `list_contexts`,
-  `list_collectors`) or holds no other app's text once screened. `list_nodes` gives a node's first line only when its
-  body carries no sources, so it stays the user's own; `list_node_items` is screened item by item like `get_context`.
+- What it gives back is fenced, unless it is only CODEX's own words (`list_collectors`, `list_entry_types`,
+  `list_blueprints`, `list_interests`, `list_jobs`, `list_job_runs`) or holds no other app's text once screened.
+  `list_nodes`, `get_node_path`, `list_contexts`, `list_guidance`, `get_guidance` and `get_context` are all screened
+  against `entry.sources` for hosted engines (withholding sourced entries that may not be sent, and fencing/tainting
+  when untrusted sources pass through); `list_node_items` is screened item by item like `get_context`.
 - Holding text from a source not marked trusted marks the run as having read outside content, as does such an item in
   the open context's instructions.
 
@@ -56,7 +58,10 @@ another:
 | `background` | as auto; the only level at which a background run, with nobody present, makes the change by itself; at any lower level its change waits as a proposal |
 
 A change to entries has a level per entry type, kept under the call and the type, such as `add_entry:note` or
-`link_entries:entity` ([Entries](entries.md#the-action-policy)). An entity and its links are written this way too
+`link_entries:entity` ([Entries](entries.md#the-action-policy)). When `rename_node`, `archive_node`, `remove_node` or
+`merge_nodes` targets a non-`note` entry (such as `entity` or `guidance`), the policy enforces the stricter of the node
+call's level and that entry type's corresponding level (`change_entry:<type>`, `retire_entry:<type>` or
+`remove_entry:<type>`). An entity and its links are written this way too
 ([The knowledge graph](the-knowledge-graph.md#who-decides)); the blueprints' and the interests' proposing calls
 (`proposing_calls`) are the only changes that run without a level, since what they make waits for the user anyway.
 
@@ -75,8 +80,9 @@ to drop; approving one whose call is no longer offered says so.
    proposals the same way; typed by a token or an MCP client it decides nothing
    ([Conversations and runs](conversations-and-runs.md#what-a-reply-leaves-waiting)).
 
-`resolve_proposal`, `set_action_level` and the privacy feature's `set_source_mark` answer only the page.
-`page_only_methods` in `page_api.ts` marks their specs `page_only` (X-App `api_spec`), so:
+`resolve_proposal`, `set_action_level`, `set_source_mark`, `undo_change`, `import_contexts`, `restore_item_version` and
+other sensitive calls answer only the page. Each feature marks them `page_only: true` inline on its `api` spec (X-App
+`api_spec`), with the shared refusal text `page_only_refusal` in `src/shared/page_api.ts`, so:
 
 - the server's sign-in refuses them to every bearer token;
 - the daemon takes them over its socket from the window;
@@ -139,4 +145,5 @@ A change cannot be undone:
 - once a context or entry it touched has changed since (its own rows; a link to a context does not count, and a
   version with the same rows, such as one an undo of a later change restored, counts as unchanged);
 - once History has pruned a version it needs;
-- when it touched nothing History keeps, such as a refresh, which the row says instead of offering Undo.
+- when it touched nothing History keeps, such as a refresh or an external plugin tool call, which the row says instead of offering Undo.
+- `undo_of_change` filters History versions by this device's `sync_state.site` so peer-synced versions arriving during a run are never swept into a call's undo steps.

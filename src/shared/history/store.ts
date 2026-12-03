@@ -319,7 +319,8 @@ export const history_feature = define_feature({
       params: [{ name: "limit", schema: { type: "integer", minimum: 1, description: "How many changes at most." } }],
     },
     restore_item_version: {
-      description: "Brings an item back to one of its versions, or a deleted item back with what was deleted along with it.",
+      page_only: true,
+      description: "Brings an item back to one of its versions, or a deleted item back with what was deleted along with it. Only the user at CODEX's own page can call this; tokens and MCP clients are refused.",
       params: [
         { name: "kind", schema: { type: "string", enum: kinds, description: "What the item is." } },
         { name: "version_id", schema: text("The version's id from list_item_history or list_recent_changes.") },

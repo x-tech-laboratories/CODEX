@@ -68,7 +68,7 @@ describe("the page", () => {
     expect(within(tree).getByText("also here")).toBeTruthy();
     expect(await screen.findByRole("heading", { level: 1, name: "Global" })).toBeTruthy();
     const main = document.querySelector<HTMLElement>(".main-pane")!;
-    expect(within(main).getByRole("heading", { level: 2, name: "Beneath · 5" })).toBeTruthy();
+    expect(within(main).getByRole("heading", { level: 2, name: "Beneath · 2" })).toBeTruthy();
 
     fireEvent.click(within(tree).getByText("Garden"));
     expect(window.location.hash).toBe(`#/context/${garden}`);
