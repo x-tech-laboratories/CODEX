@@ -20,11 +20,22 @@ function level_of(memory: WorkingMemory, parent: string | null): number {
   return level;
 }
 
-export function MemoryPanel({ conversation_id, memory, is_running }: { conversation_id: string; memory: WorkingMemory; is_running: boolean }) {
+export function MemoryPanel({
+  conversation_id,
+  memory,
+  is_running,
+  on_continue,
+}: {
+  conversation_id: string;
+  memory: WorkingMemory;
+  is_running: boolean;
+  on_continue?: () => void;
+}) {
   if (memory.tasks.length === 0 && memory.notes.length === 0) return null;
+  const has_open = memory.tasks.some(is_open);
   return (
     <div className="assistant-tasks">
-      <FormGroup open={memory.tasks.some(is_open)} summary={<span className="muted small">Working memory: {working_memory_summary(memory)}</span>}>
+      <FormGroup open={has_open} summary={<span className="muted small">Working memory: {working_memory_summary(memory)}</span>}>
         <ul className="assistant-task-steps small">
           {memory.tasks.map((each) => (
             <li key={each.id} style={{ marginInlineStart: `${level_of(memory, each.parent)}rem` }}>
@@ -35,6 +46,14 @@ export function MemoryPanel({ conversation_id, memory, is_running }: { conversat
         </ul>
         <p className="small">
           <a href={working_memory_route(conversation_id)}>Open working memory</a>
+          {!is_running && has_open && on_continue && (
+            <>
+              {" "}
+              <button type="button" className="small accent" onClick={on_continue}>
+                Continue
+              </button>
+            </>
+          )}
           {!is_running && (
             <>
               {" "}

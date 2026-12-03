@@ -672,4 +672,33 @@ describe("step-at-a-time harness_engine", () => {
     expect(entered_decider).toBe(true);
     expect(fixture.calls.get_conversation(id).messages.at(-1)!.text).toContain("car insurance");
   });
+
+  it("closes waiting working-memory tasks immediately when proposals are approved or rejected via resolve_proposal", async () => {
+    const fixture = step_fixture();
+    fixture.set_script(async function* (request) {
+      const role = role_of(request);
+      if (role === "router") {
+        yield* call_tool(request, "r1", choose_route_name, { route: "work" });
+      } else if (role === "decider") {
+        yield* call_tool(request, "d1", next_action_name, { kind: "run_agent", agent: "tree", brief: "Add Fitness node.", expect: "write" });
+      } else if (role === "specialist") {
+        yield* call_tool(request, "s1", "add_node", { name: "Fitness", parent_id: null });
+        yield { type: "done", text: "Proposed adding Fitness node." };
+      } else {
+        yield { type: "text", text: "I proposed adding Fitness. Do you want to proceed?" };
+        yield { type: "done", text: "I proposed adding Fitness. Do you want to proceed?" };
+      }
+    });
+
+    const id = await send(fixture, "Create a Fitness section.");
+    const before = fixture.calls.get_conversation(id);
+    expect(before.working_memory.tasks.some((t) => t.status === "waiting")).toBe(true);
+    const proposal = before.proposals.find((p) => p.status === "waiting")!;
+    expect(proposal).toBeTruthy();
+
+    await fixture.calls.resolve_proposal(proposal.id, "approve");
+    const after = fixture.calls.get_conversation(id);
+    expect(after.working_memory.tasks.some((t) => t.status === "waiting")).toBe(false);
+    expect(after.working_memory.tasks.some((t) => t.status === "done")).toBe(true);
+  });
 });

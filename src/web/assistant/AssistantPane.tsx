@@ -495,7 +495,24 @@ export function AssistantPane({ context_id }: { context_id: string | null }) {
           <ArrowDown size={14} /> Jump to latest
         </button>
       )}
-      {shown_id && data && <MemoryPanel conversation_id={shown_id} memory={data.working_memory} is_running={is_running} />}
+      {shown_id && data && (
+        <MemoryPanel
+          conversation_id={shown_id}
+          memory={data.working_memory}
+          is_running={is_running}
+          on_continue={
+            engine && waiting.length === 0
+              ? () =>
+                  void attempt(() => calls().send_message(context_id, "carry on", shown_id)).then((sent) => {
+                    if (sent) {
+                      pick(sent.conversation_id);
+                      on_sent_run(sent.run_id);
+                    }
+                  })
+              : undefined
+          }
+        />
+      )}
       {engine && <Composer key={shown_id ?? "new"} context_id={context_id} conversation_id={shown_id} is_running={is_running} on_sent={(sent) => (pick(sent.conversation_id), on_sent_run(sent.run_id))} />}
     </div>
   );

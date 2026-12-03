@@ -15,6 +15,7 @@ import { entries_feature } from "../entries/store.ts";
 import { assistant_host } from "../host.ts";
 import { add_message, call_at, list_messages, message_of, update_tool_call, type NewMessage } from "../conversations/messages.ts";
 import { has_conversation } from "../conversations/records.ts";
+import { set_task_status, update_working_memory, type TaskStatus } from "../conversations/working_memory.ts";
 import { define_feature } from "../feature.ts";
 import { record_tool_send } from "../privacy/store.ts";
 import { is_plugin_tool_name, tool_source_of } from "../tools/model.ts";
@@ -79,6 +80,19 @@ async function approved_plugin_tool(database: SqlDatabase, proposal: Proposal): 
   return { result: untrusted_block(as_text(await run_tool(tool, proposal.arguments, new AbortController().signal))), source: tool_source_of(tool.key) };
 }
 
+// Once no proposals wait in a conversation, close any waiting working-memory tasks so they never stay stuck.
+function settle_waiting_tasks(database: SqlDatabase, conversation_id: string, status: TaskStatus, note: string): void {
+  if (!has_conversation(database, conversation_id)) return;
+  if (list_proposals_of(database, conversation_id).some((each) => each.status === "waiting")) return;
+  update_working_memory(database, conversation_id, (memory) => {
+    let next = memory;
+    for (const task of memory.tasks) {
+      if (task.status === "waiting") next = set_task_status(next, task.id, status, note);
+    }
+    return next;
+  });
+}
+
 // Approving runs the call as the user's own and records its result; rejecting records that it was not made.
 async function resolve_proposal(database: SqlDatabase, id: string, decision: "approve" | "reject"): Promise<Proposal> {
   const proposal = proposal_of(database, id);
@@ -88,6 +102,7 @@ async function resolve_proposal(database: SqlDatabase, id: string, decision: "ap
   if (decision === "reject") {
     settle_proposal(database, id, "rejected", "");
     add_event(database, { conversation_id: proposal.conversation_id, role: "event", text: `Rejected: ${proposal.summary}`, tool_calls: [{ ...call_record, result: "", is_error: false, outcome: "rejected" }], sources: proposal.sources });
+    settle_waiting_tasks(database, proposal.conversation_id, "skipped", `Rejected: ${proposal.summary}`);
     return proposal_of(database, id);
   }
   const host = assistant_host();
@@ -109,6 +124,7 @@ async function resolve_proposal(database: SqlDatabase, id: string, decision: "ap
       // A plugin tool's answer counts as its plugin's content, so a later run replayed this event reads it again.
       sources: plugin ? [...new Set([...proposal.sources, plugin.source])].sort() : proposal.sources,
     });
+    settle_waiting_tasks(host.database(), proposal.conversation_id, "done", `Approved and done: ${proposal.summary}`);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     settle_proposal(host.database(), id, "failed", message);
@@ -120,6 +136,7 @@ async function resolve_proposal(database: SqlDatabase, id: string, decision: "ap
       error: message,
       sources: proposal.sources,
     });
+    settle_waiting_tasks(host.database(), proposal.conversation_id, "failed", `Approved, but it failed: ${message}`);
   }
   // An approved removal of the last context holding the proposal's conversation takes the proposal with it.
   return list_proposals_of(host.database(), proposal.conversation_id).find((each) => each.id === id) ?? { ...proposal, status: "approved", resolved_at: new Date().toISOString() };
