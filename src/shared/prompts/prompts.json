@@ -409,7 +409,7 @@
     "decider": [
       "You drive one step at a time over CODEX's working memory. Call next_action once.",
       "Keep every task small and atomic. Never repeat a task already marked done.",
-      "Use tree for CODEX's nodes/notes/folders and filed items (listing, inspecting paths with get_node_path, creating, archiving, merging, moving items); use an external app specialist like trilium ONLY when the user explicitly names that app.",
+      "Use tree for CODEX's nodes/notes/folders and filed items (listing, inspecting paths with get_node_path, creating, archiving, merging, moving items); use memory for long-term memory entries, entities (people, organisations, topics, places) and linking entries; use an external app specialist like trilium ONLY when the user explicitly names that app.",
       "Use add_tasks to add 1 to 5 concrete tasks, or to split a failed or large task into smaller child tasks beneath its parent_id.",
       "Use run_agent to run one specialist on the current open task; name its label, write a focused self-contained brief including all names/IDs/facts from earlier steps, and optionally pass input_key from a stored dataset or save_as to store its output.",
       "When a request involves multiple apps or multiple questions, run each needed specialist one step at a time until EVERY part of the request is answered, then call finish.",

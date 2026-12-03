@@ -175,8 +175,30 @@ export const own_specialists: readonly OwnSpecialist[] = [
   {
     name: "ask_tree",
     label: "tree",
-    use: "Use it to read, search or change the tree: list or inspect nodes, their parent paths and filed items, add, rename, move, merge, archive or remove nodes, file, move or take out items, link entries such as notes and entities (people, organisations, topics, places), and to put under nodes what a source app's specialist found; also to search entries and their links, and what waits for the user.",
-    guidance: `${prompts.specialists.own_guidance.tree} ${fill(prompts.specialists.own_guidance.memory, { boundary: prompts.memory.boundary })} ${prompts.specialists.own_guidance.links}`,
+    use: "Use it to read, search or change the tree: list nodes, paths and items, add, rename, move, merge, archive or remove nodes, file or move items, manage feeds, and put under nodes what a source app's specialist found.",
+    guidance: prompts.specialists.own_guidance.tree,
+  },
+  {
+    name: "ask_memory",
+    label: "memory",
+    calls: [
+      "list_entry_types",
+      "list_entries",
+      "search_entries",
+      "get_entry",
+      "add_entry",
+      "change_entry",
+      "retire_entry",
+      "restore_entry",
+      "remove_entry",
+      "add_entry_reference",
+      "remove_entry_reference",
+      "link_entries",
+      "unlink_entries",
+      "list_entry_proposals",
+    ],
+    use: "Use it for long-term memory entries, entities (people, organisations, topics, places), graph links between entries/nodes, and entry proposals.",
+    guidance: `${fill(prompts.specialists.own_guidance.memory, { boundary: prompts.memory.boundary })} ${prompts.specialists.own_guidance.links}`,
   },
   {
     name: "ask_guidance",
@@ -298,7 +320,7 @@ export function ask_definition(group: SpecialistGroup, adder = ""): ToolDefiniti
 }
 
 // The most of its calls a part of CODEX's own ask names.
-export const listed_own_calls = 12;
+export const listed_own_calls = 7;
 
 // The line before the user's own words in a specialist's brief, as SmartHarness pins them into every agent's.
 export const user_request_label = prompts.specialists.user_request_label;
