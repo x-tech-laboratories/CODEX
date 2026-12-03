@@ -9,6 +9,7 @@ import { untrusted_block } from "@x-tech-laboratories/x-app/untrusted_text";
 import type { Engine, EngineEvent, EngineRequest, EngineTools, ToolDefinition, ToolOutcome } from "../engines/engine.ts";
 import { fill, prompts } from "../prompts/prompts.ts";
 import { match_template } from "./harness_templates.ts";
+import { open_page_tool } from "./navigation.ts";
 import { compact_memory_view, extract_list_items, fast_route, should_search_before_answering, should_search_before_asking, should_use_work_loop, verify_step_outcome } from "./harness_verify.ts";
 import { current_task, type TaskExpectation, type TaskStatus, type WorkingMemory } from "./working_memory.ts";
 
@@ -51,9 +52,10 @@ export const next_action_name = "next_action";
 export const give_item_result_name = "give_item_result";
 export const skip_item_name = "skip_item";
 export const tree_read_label = "tree_read";
+export const page_label = "page";
 
 const tree_read_tool_names: ReadonlySet<string> = new Set(["list_nodes", "list_node_items", "get_node_path", "search_index"]);
-const excluded_apply_tools: ReadonlySet<string> = new Set(["write_task", "write_note", "clear_working_memory", "set_mood", "read_tool_result", "list_earlier_messages"]);
+const excluded_apply_tools: ReadonlySet<string> = new Set(["write_task", "write_note", "clear_working_memory", "set_mood", open_page_tool.name, "read_tool_result", "list_earlier_messages"]);
 const preferred_apply_tools: ReadonlySet<string> = new Set(["move_item", "add_item_to_contexts", "set_item_note", "merge_nodes", "remove_node", "archive_node"]);
 
 export const choose_route_tool: ToolDefinition = {
@@ -128,6 +130,7 @@ interface OfferedAgent {
   ask_name: string;
   use: string;
   read_only_tree?: boolean;
+  open_page?: boolean;
 }
 
 function describe_agent(text: string, max = 360): string {
@@ -155,6 +158,15 @@ function agents_of(tools: EngineTools): OfferedAgent[] {
       ask_name: tree_read_label,
       use: "Read-only tree lookup with 4 tools (list_nodes, list_node_items, get_node_path, search_index): use FIRST for any question about the user's projects, tasks, priorities, what to work on, nodes, parent paths from Global, filed items, or appointments.",
       read_only_tree: true,
+    });
+  }
+  const open_page_def = tools.definitions.find((d) => d.name === open_page_tool.name);
+  if (asks.length > 0 && open_page_def) {
+    asks.push({
+      label: page_label,
+      ask_name: open_page_tool.name,
+      use: "Opens a CODEX page in the main view beside the chat (node/context by id or name, inbox, notes, graph, blueprints, guidance, jobs, search, working-memory, or history) when the user explicitly asks to open or view a page.",
+      open_page: true,
     });
   }
   return asks;
@@ -630,6 +642,44 @@ async function* call_specialist(
     input_value === undefined
       ? brief
       : `${brief}\n\nRelevant input data:\n${untrusted_block(clip(format_dataset_value(input_value)))}`;
+  if (agent.open_page) {
+    const open_def = tools.definitions.find((d) => d.name === open_page_tool.name);
+    if (!open_def) {
+      out.outcome = { result: "open_page tool is not available.", is_error: true };
+      return;
+    }
+    let opened = false;
+    let last_outcome: ToolOutcome | null = null;
+    const page_tools: EngineTools = {
+      definitions: [open_def],
+      core: [open_def],
+      call: async (name, args, id) => {
+        if (name !== open_page_tool.name) return { result: `Only ${open_page_tool.name} is offered here.`, is_error: true };
+        const outcome = await tools.call(name, args, id);
+        last_outcome = outcome;
+        if (!outcome.is_error) opened = true;
+        return outcome;
+      },
+    };
+    const page_out = { text: "", error: "" };
+    yield* fresh_call(
+      inner,
+      {
+        instructions: prompts.harness.page_instructions,
+        conversation: [{ role: "user", text: full_brief }],
+        tools: page_tools,
+        limits: { max_rounds: 3 },
+      },
+      signal,
+      false,
+      page_out,
+      () => opened,
+      true,
+    );
+    const chosen = last_outcome as ToolOutcome | null;
+    out.outcome = chosen ?? { result: page_out.error || page_out.text || "Could not open the requested page.", is_error: true };
+    return;
+  }
   // Lightweight 4-tool read-only tree mode: runs in ~900 tokens with zero write tools and auto-grounds node IDs/items.
   if (agent.read_only_tree) {
     const capture: TreeReadCapture = { facts: {}, items: [] };

@@ -436,6 +436,7 @@
     "map_kept": "Item result kept. Stop here.",
     "answer_prompt": "The user wrote:\n{request}\n\nWorking memory:\n{memory}\n\nStep results:\n{results}\n\nAnswer plainly and concisely from what was actually done and found, including exact names, paths, dates, and numbers from the facts and step results. Never claim a change was completed unless a step succeeded; if proposals wait for approval, tell the user clearly.",
     "approval_prompt": "The user wrote:\n{request}\n\nWorking memory:\n{memory}\n\nStep results:\n{results}\n\nOne or more changes are waiting for the user's approval. Briefly list what is proposed and ask if they want to proceed.",
+    "page_instructions": "Call open_page once to open the CODEX page the user asked for. For a node or context, pass page=\"context\" and id as the node's id or display name.",
     "step_limit_notice": "Reached the harness step limit ({limit}); reply summarizes progress so far. Send \"carry on\" to continue."
   }
 }

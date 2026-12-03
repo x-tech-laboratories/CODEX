@@ -721,7 +721,7 @@ describe("CODEX's own specialists", () => {
 
     const tools = await tools_of(fixture, { collectors: await open_collector_sources(fixture.database) });
     // The run keeps the tree's reads, so a plain read of the tree needs no specialist.
-    for (const view of [tools.specialists!.definitions, tools.specialists!.core!]) expect(view.map((each) => each.name).filter((name) => !name.startsWith("ask_"))).toEqual(["list_nodes", "list_node_items", "get_node_path", "set_mood", "read_tool_result"]);
+    for (const view of [tools.specialists!.definitions, tools.specialists!.core!]) expect(view.map((each) => each.name).filter((name) => !name.startsWith("ask_"))).toEqual(["list_nodes", "list_node_items", "get_node_path", "set_mood", "open_page", "read_tool_result"]);
     expect(tools.specialists!.delegated.map((each) => each.name)).toEqual(expect.arrayContaining(["add_item", "add_entry", "fake__lookup"]));
     const tree = tools.specialists!.definitions.find((each) => each.name === "ask_tree")!;
     expect(tree.description).toMatch(/an assistant with \d+ of CODEX's calls, such as list_nodes, list_node_items, get_node_path, add_node,/);

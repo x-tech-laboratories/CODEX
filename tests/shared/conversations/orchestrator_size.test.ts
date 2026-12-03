@@ -62,7 +62,7 @@ describe("the orchestrator's request", () => {
     const chosen = chosen_request(request, odin.specialists, odin.window_size);
     const offered = offered_tools(chosen.tools, odin.tool_set, odin.window_size, chosen.instructions);
     const names = offered.map((tool) => tool.name);
-    expect(names.filter((name) => !name.startsWith("ask_"))).toEqual(["list_nodes", "list_node_items", "get_node_path", "set_mood", "write_task", "write_note", "read_tool_result"]);
+    expect(names.filter((name) => !name.startsWith("ask_"))).toEqual(["list_nodes", "list_node_items", "get_node_path", "set_mood", "open_page", "write_task", "write_note", "read_tool_result"]);
     expect(names).toEqual(expect.arrayContaining(["ask_tree", "ask_memory", "ask_guidance", "ask_interests", "ask_jobs", "ask_web", "ask_x_fitness", "ask_x_tasks", "ask_trilium"]));
 
     // What the orchestrator no longer has is not described to it.
@@ -70,10 +70,10 @@ describe("the orchestrator's request", () => {
     expect(chosen.instructions).toContain("Your tools are specialists");
 
     // About two thirds of before, with the working memory calls and the rule to work one step at a time. The line was 65%
-    // until 2026-12-01 (write_task/write_note, +100 tokens) and 67% until ask_memory split entries/links out of ask_tree
-    // (+~100 tokens on the orchestrator to cut ask_tree nearly in half for small windows); a guard against sliding back.
+    // until 2026-12-01 (write_task/write_note, +100 tokens), 67% until ask_memory split entries/links out of ask_tree,
+    // and 70% until open_page was added (+~60 tokens); a guard against sliding back.
     const tokens = Math.ceil((chosen.instructions.length + tools_chars(offered)) / default_chars_per_token);
-    expect(tokens).toBeLessThan(tokens_before * 0.70);
+    expect(tokens).toBeLessThan(tokens_before * 0.71);
   });
 
   it("goes to specialists on a small context even with no plugin, and keeps CODEX's calls for a large one", async () => {
@@ -82,7 +82,7 @@ describe("the orchestrator's request", () => {
     await wait_for_runs();
     const request = fixture.requests[0]!;
     const names = (window_size: number) => chosen_request(request, "auto", window_size).tools.definitions.map((tool) => tool.name);
-    expect(names(32_768).filter((name) => !name.startsWith("ask_"))).toEqual(["list_nodes", "list_node_items", "get_node_path", "set_mood", "write_task", "write_note", "read_tool_result"]);
+    expect(names(32_768).filter((name) => !name.startsWith("ask_"))).toEqual(["list_nodes", "list_node_items", "get_node_path", "set_mood", "open_page", "write_task", "write_note", "read_tool_result"]);
     expect(names(200_000)).toContain("add_item");
     expect(chosen_request(request, "off", 32_768).instructions).toBe(request.instructions);
   });

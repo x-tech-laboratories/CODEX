@@ -6,7 +6,7 @@ import { NumberField, Select, Switch } from "@x-tech-laboratories/x-app/web/reac
 import { SettingRow, type SettingsSection } from "@x-tech-laboratories/x-app/web/react/layout";
 import { Loaded } from "@x-tech-laboratories/x-app/web/react/states";
 
-import { fold_at_setting, fold_defaults, fold_to_setting, keep_thinking_setting, plan_first_setting } from "../../shared/conversations/model.ts";
+import { auto_open_pages_setting, fold_at_setting, fold_defaults, fold_to_setting, keep_thinking_setting, plan_first_setting } from "../../shared/conversations/model.ts";
 import type { PolicyEntry, PolicyLevel } from "../../shared/policy/model.ts";
 import { attempt, calls, set_setting, succeeds, use_data } from "../api.ts";
 import { use_declared } from "../declared/declared.tsx";
@@ -48,6 +48,15 @@ function KeepThinking({ on }: { on: boolean }) {
   );
 }
 
+// Whether the main view automatically opens the page CODEX is discussing or changing beside the chat.
+function AutoOpenPages({ on }: { on: boolean }) {
+  return (
+    <SettingRow label="Auto-open pages" hint="Automatically opens the relevant node, inbox, or page in the main view as the assistant answers, while keeping your conversation open in the side pane. Off, each reply still shows a clickable link to open the page." as_label>
+      <Switch label="Auto-open pages" checked={on} on_change={(next) => void succeeds(() => set_setting(auto_open_pages_setting, next))} />
+    </SettingRow>
+  );
+}
+
 // Whether a conversation's reply plans the message first; off, the engine works through the message in one loop.
 function PlanFirst({ on }: { on: boolean }) {
   return (
@@ -83,6 +92,7 @@ export function engine_section(settings: Record<string, unknown>): SettingsSecti
       <>
         <EngineChoice stored={String(settings.engine ?? "")} />
         <KeepThinking on={settings[keep_thinking_setting] !== false} />
+        <AutoOpenPages on={settings[auto_open_pages_setting] !== false} />
         <PlanFirst on={settings[plan_first_setting] !== false} />
         <FoldMarks at={typeof settings[fold_at_setting] === "number" ? (settings[fold_at_setting] as number) : fold_defaults.at} to={typeof settings[fold_to_setting] === "number" ? (settings[fold_to_setting] as number) : fold_defaults.to} />
         <EngineRows />

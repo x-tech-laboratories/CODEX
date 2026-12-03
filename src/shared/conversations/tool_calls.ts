@@ -12,6 +12,7 @@ import { is_read_only } from "../page_api.ts";
 import { brings_outside_content, decide, level_of, offered_api, proposing_calls, sourced_calls, type Decision } from "../policy/policy.ts";
 import { clip_excerpt } from "../entries/records.ts";
 import { engine_set_mood, set_mood_tool } from "../mood/mood.ts";
+import { engine_open_page, open_page_tool } from "./navigation.ts";
 import type { ProposalRead } from "../policy/model.ts";
 import { add_proposal } from "../policy/proposals.ts";
 import { mark_before_change, undo_of_change } from "../policy/undo.ts";
@@ -356,6 +357,12 @@ async function call_tool(state: ToolRun, id: string, name: string, given: Record
   if (name === set_mood_tool.name && (!state.only || state.only.has(name))) {
     const set = engine_set_mood(context.database(), given && typeof given === "object" ? given : {}, { conversation_id: context.conversation_id, run_id: context.run_id ?? "", sources: read_sources(state.screen) }, Date.now());
     return decided(state, name, { outcome: set.is_error ? "failed" : "ran" }, { result: set.text, is_error: set.is_error }, engine_call_id);
+  }
+  // Opening a CODEX page changes no user data, so it runs at once and notifies open pages.
+  if (name === open_page_tool.name && context.presence === "conversation" && (!state.only || state.only.has(name))) {
+    const opened = engine_open_page(context.database(), given && typeof given === "object" ? given : {}, context.conversation_id);
+    if (opened.ok) context.on_navigate?.(opened.target);
+    return decided(state, name, { outcome: opened.ok ? "ran" : "failed" }, { result: opened.text, is_error: !opened.ok }, engine_call_id);
   }
   if (!state.offered(name)) return decided(state, name, { outcome: "refused" }, { result: no_such_tool_text(name), is_error: true }, engine_call_id);
   let args: unknown[];
