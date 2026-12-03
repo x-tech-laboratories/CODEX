@@ -711,11 +711,11 @@ describe("CODEX's own specialists", () => {
   it("share every offered call by feature, the source apps' reads left to those apps, so the orchestrator holds only asks", async () => {
     const { fixture } = two_plugins();
     const groups = own_groups(is_offered);
-    expect(groups.map((group) => group.name)).toEqual(["ask_tree", "ask_guidance", "ask_interests", "ask_jobs"]);
+    expect(groups.map((group) => group.name)).toEqual(["ask_tree", "ask_memory", "ask_guidance", "ask_interests", "ask_jobs"]);
     // Every call shown to an engine is one part's; those named for contexts are shown as the calls named for nodes.
     expect(groups.flatMap((group) => group.own!.calls).sort()).toEqual(Object.keys(offered_api).filter((name) => !hidden_from_engines.has(name)).sort());
-    expect(groups[0]!.own!.calls).toEqual(expect.arrayContaining(["merge_nodes", "move_node", "link_entries", "add_entry", "list_nodes"]));
-    expect(groups[0]!.own!.calls).toEqual(expect.arrayContaining(["add_item", "search_index", "search_collector"]));
+    expect(groups[0]!.own!.calls).toEqual(expect.arrayContaining(["merge_nodes", "move_node", "list_nodes", "add_item", "search_index", "search_collector"]));
+    expect(groups[1]!.own!.calls).toEqual(expect.arrayContaining(["link_entries", "add_entry", "search_entries", "list_entry_proposals"]));
     expect(own_groups(is_offered, collector_read_calls)[0]!.own!.calls).not.toContain("search_collector");
     expect(ask_name_of("Tree", "tests.tree/tree", new Set())).toMatch(/^ask_tree_[0-9a-f]{8}$/);
 
@@ -755,8 +755,8 @@ describe("CODEX's own specialists", () => {
     expect(inner.instructions).toContain("one tree under Global");
     expect(inner.conversation[0]!.text).toContain("Rename Kitchen to Cooking and add Garden");
     const names = inner.tools.definitions.map((each) => each.name);
-    expect(names).toEqual(expect.arrayContaining(["rename_node", "add_item", "search_index", "add_entry", "link_entries"]));
-    for (const absent of ["search_collector", "set_guidance", "set_mood", "fake__lookup", "rename_context", "list_contexts"]) expect(names).not.toContain(absent);
+    expect(names).toEqual(expect.arrayContaining(["rename_node", "add_item", "search_index"]));
+    for (const absent of ["add_entry", "link_entries", "search_collector", "set_guidance", "set_mood", "fake__lookup", "rename_context", "list_contexts"]) expect(names).not.toContain(absent);
     expect(inner.tools.specialists).toBeUndefined();
     expect(seen.slice(0, 5).every((result) => result.startsWith("There is no tool named"))).toBe(true);
     expect(calls).toEqual([]);
@@ -837,7 +837,7 @@ describe("CODEX's own specialists", () => {
     program.add_entry("entity", "Ada", "", { kind: "person" });
     program.add_entry("entity", "Bob", "", { kind: "person" });
     const seen: string[] = [];
-    asks_own(fixture, "ask_tree", async function* (request) {
+    asks_own(fixture, "ask_memory", async function* (request) {
       yield* call_tool(request, "s1", "list_entry_proposals", { limit: 1 }, seen);
       yield* call_tool(request, "s2", "write_task", { text: "Look at Ada", status: "done", note: "kept" }, seen);
       yield* call_tool(request, "s2b", "write_task", { text: "Look at Bob" }, seen);

@@ -227,6 +227,42 @@ interface ChosenRoute {
   question?: string;
 }
 
+function route_tool_for(agents: OfferedAgent[]): ToolDefinition {
+  const labels = agents.map((agent) => agent.label);
+  return {
+    ...choose_route_tool,
+    parameters: {
+      ...choose_route_tool.parameters,
+      properties: {
+        ...(choose_route_tool.parameters.properties as Record<string, unknown>),
+        agent: {
+          type: "string",
+          ...(labels.length > 0 ? { enum: labels } : {}),
+          description: "For route=single, the specialist label (without ask_).",
+        },
+      },
+    },
+  };
+}
+
+function action_tool_for(agents: OfferedAgent[]): ToolDefinition {
+  const labels = agents.map((agent) => agent.label);
+  return {
+    ...next_action_tool,
+    parameters: {
+      ...next_action_tool.parameters,
+      properties: {
+        ...(next_action_tool.parameters.properties as Record<string, unknown>),
+        agent: {
+          type: "string",
+          ...(labels.length > 0 ? { enum: labels } : {}),
+          description: "Specialist label (without ask_) for run_agent or optional specialist map_items.",
+        },
+      },
+    },
+  };
+}
+
 async function* classify_route(
   inner: Engine,
   agents: OfferedAgent[],
@@ -237,10 +273,18 @@ async function* classify_route(
 ): AsyncGenerator<EngineEvent> {
   const instructions = prompts.harness.router.join("\n").replace("{agents}", agent_lines(agents));
   let captured: ChosenRoute | null = null;
-  const tools = single_tool(choose_route_tool, (args) => {
+  const tools = single_tool(route_tool_for(agents), (args) => {
     const route = args.route;
     if (route !== "answer" && route !== "ask" && route !== "single" && route !== "work") {
       return { ok: false, reply: "route must be one of answer, ask, single, work." };
+    }
+    if (route === "single") {
+      if (!resolve_agent(agents, args.agent)) {
+        return { ok: false, reply: `Unknown specialist "${String(args.agent ?? "")}". Valid labels: ${agents.map((each) => each.label).join(", ")}.` };
+      }
+      if (typeof args.brief !== "string" || !args.brief.trim()) {
+        return { ok: false, reply: "route=single requires a non-empty brief." };
+      }
     }
     captured = {
       route,
@@ -309,10 +353,27 @@ async function* decide_next_action(
     last_outcome: last_outcome || "none yet",
   });
   let captured: NextAction | null = null;
-  const tools = single_tool(next_action_tool, (args) => {
+  const tools = single_tool(action_tool_for(agents), (args) => {
     const kind = args.kind;
     if (kind !== "add_tasks" && kind !== "run_agent" && kind !== "map_items" && kind !== "ask_user" && kind !== "finish") {
       return { ok: false, reply: "kind must be one of add_tasks, run_agent, map_items, ask_user, finish." };
+    }
+    if (kind === "add_tasks") {
+      const texts = Array.isArray(args.tasks) ? args.tasks.map((each) => String(each ?? "").trim()).filter(Boolean) : [];
+      if (texts.length === 0) return { ok: false, reply: "add_tasks requires 1 to 5 non-empty strings in tasks." };
+    }
+    if (kind === "run_agent" && !resolve_agent(agents, args.agent)) {
+      return { ok: false, reply: `Unknown specialist "${String(args.agent ?? "")}". Valid labels: ${agents.map((each) => each.label).join(", ")}.` };
+    }
+    if (kind === "map_items") {
+      const key = normalize_dataset_key(args.source);
+      if (!key || !datasets.has(key)) {
+        const available = datasets.size > 0 ? [...datasets.keys()].join(", ") : "none";
+        return { ok: false, reply: `map_items requires source to name an existing stored dataset (available: ${available}).` };
+      }
+      if (typeof args.instruction !== "string" || !args.instruction.trim()) {
+        return { ok: false, reply: "map_items requires a non-empty instruction." };
+      }
     }
     captured = {
       kind,
@@ -556,12 +617,12 @@ export function harness_engine(inner: Engine, host: HarnessHost): Engine {
             last_outcome = `Unknown specialist "${String(action.agent ?? "")}". Valid labels: ${agents.map((each) => each.label).join(", ")}.`;
             continue;
           }
-          const brief = (action.brief ?? "").trim();
+          const target = (action.task_id ? memory.tasks.find((each) => each.id === action.task_id) : current_task(memory)) ?? null;
+          const brief = (action.brief ?? "").trim() || target?.text.trim() || "";
           if (!brief) {
             last_outcome = `run_agent for ${agent.label} needs a non-empty brief.`;
             continue;
           }
-          const target = (action.task_id ? memory.tasks.find((each) => each.id === action.task_id) : current_task(memory)) ?? null;
           if (target) host.set_task_status(target.id, "doing");
 
           const input_key = normalize_dataset_key(action.input_key);
