@@ -90,11 +90,11 @@ function keep(state: ToolRun, id: string, kept: KeptResult): string {
   return shown_result(id, kept);
 }
 
-function decided(state: ToolRun, name: string, record: Pick<ToolCallRecord, "outcome" | "applied_by" | "proposal_id" | "undo">, outcome: ToolOutcome): ToolOutcome {
+function decided(state: ToolRun, name: string, record: Pick<ToolCallRecord, "outcome" | "applied_by" | "proposal_id" | "undo">, outcome: ToolOutcome, call_id?: string): ToolOutcome {
   const { context } = state;
-  const call_id = context.on_decided?.(name, record);
+  const noted_id = context.on_decided?.(name, record, call_id);
   const read = state.reads.at(-1);
-  if (call_id && read && read.name === name && !read.call_id) read.call_id = call_id;
+  if (noted_id && read && read.name === name && !read.call_id) read.call_id = noted_id;
   return outcome;
 }
 
@@ -147,40 +147,42 @@ async function use_plugin_tool(state: ToolRun, id: string, tool: OpenedTool, giv
   return { text: keep(state, id, { name: tool.name, text: plain, fenced: true, sources: new Set([source]), taints: !tool.marks.trusted }), plain, sources: new Set([source]) };
 }
 
-async function call_plugin_tool(state: ToolRun, id: string, tool: OpenedTool, given: Record<string, unknown>): Promise<ToolOutcome> {
+async function call_plugin_tool(state: ToolRun, id: string, tool: OpenedTool, given: Record<string, unknown>, engine_call_id?: string): Promise<ToolOutcome> {
   const { context } = state;
   const name = tool.name;
-  if (!given || typeof given !== "object" || Array.isArray(given)) return decided(state, name, { outcome: "failed" }, { result: prompts.tool_results.not_an_object, is_error: true });
+  if (!given || typeof given !== "object" || Array.isArray(given)) return decided(state, name, { outcome: "failed" }, { result: prompts.tool_results.not_an_object, is_error: true }, engine_call_id);
   const required = Array.isArray(tool.tool.parameters.required) ? (tool.tool.parameters.required as unknown[]).map(String) : [];
   const missing = required.filter((field) => given[field] === undefined);
-  if (missing.length > 0) return decided(state, name, { outcome: "failed" }, { result: fill(prompts.tool_results.missing_argument, { names: missing.join(", ") }), is_error: true });
+  if (missing.length > 0) return decided(state, name, { outcome: "failed" }, { result: fill(prompts.tool_results.missing_argument, { names: missing.join(", ") }), is_error: true }, engine_call_id);
   if (context.max_plugin_calls !== undefined && state.used.plugin_calls >= context.max_plugin_calls) {
-    return decided(state, name, { outcome: "refused" }, { result: fill(prompts.tool_results.plugin_limit, { count: context.max_plugin_calls }), is_error: true });
+    return decided(state, name, { outcome: "refused" }, { result: fill(prompts.tool_results.plugin_limit, { count: context.max_plugin_calls }), is_error: true }, engine_call_id);
   }
   if (context.max_calls_here !== undefined && state.uses_here >= context.max_calls_here) {
     context.hit_call_limit = true;
-    return decided(state, name, { outcome: "refused" }, { result: fill(prompts.tool_results.specialist_limit, { count: context.max_calls_here }), is_error: true });
+    return decided(state, name, { outcome: "refused" }, { result: fill(prompts.tool_results.specialist_limit, { count: context.max_calls_here }), is_error: true }, engine_call_id);
   }
   // What the run has read of a source the user keeps from hosted engines never leaves through a tool either.
   if (tool.tool.sends_outside && !tool.marks.after_private && !context.reads_nothing_private && has_read_private(state.screen)) {
-    return decided(state, 
+    return decided(
+      state,
       name,
       { outcome: "refused" },
       {
         result: fill(prompts.tool_results.private_then_outside, { name, label: tool.label }),
         is_error: true,
       },
+      engine_call_id,
     );
   }
   try {
     if (!tool.tool.changes) {
       const read = await use_plugin_tool(state, id, tool, given);
       await note_read(state, name, given, read.sources, read.plain);
-      return decided(state, name, { outcome: "ran" }, { result: read.text, is_error: false });
+      return decided(state, name, { outcome: "ran" }, { result: read.text, is_error: false }, engine_call_id);
     }
     const database = context.database();
     const decision = decide(level_of(database, name), context.presence, context.has_outside_content);
-    if (decision.action === "refuse") return decided(state, name, { outcome: "refused" }, { result: fill(prompts.tool_results.not_permitted, { name }), is_error: true });
+    if (decision.action === "refuse") return decided(state, name, { outcome: "refused" }, { result: fill(prompts.tool_results.not_permitted, { name }), is_error: true }, engine_call_id);
     const summary = plugin_tool_summary(tool, given);
     if (decision.action === "propose") {
       const sources = read_sources(state.screen);
@@ -188,18 +190,20 @@ async function call_plugin_tool(state: ToolRun, id: string, tool: OpenedTool, gi
       const evidence = { asked_by: context.asked_by ?? "", run_id: context.run_id ?? "", reads: structuredClone(state.reads), seen };
       const proposal = add_proposal(database, { conversation_id: context.conversation_id, method: name, arguments: given, summary, reason: decision.reason, sources, evidence });
       const waits = decision.reason === "outside content" ? prompts.tool_results.waits_for_approval_outside : prompts.tool_results.waits_for_approval;
-      return decided(state, 
+      return decided(
+        state,
         name,
         { outcome: "proposed", proposal_id: proposal.id },
         { result: fill(waits, { id: proposal.id }), is_error: false },
+        engine_call_id,
       );
     }
-    const mark = mark_before_change(database);
+    // External plugin tools change another app outside CODEX's database, so CODEX History has no steps to undo them.
     const result = (await use_plugin_tool(state, id, tool, given)).text;
-    return decided(state, name, { outcome: "ran", applied_by: "engine_auto", undo: undo_of_change(context.database(), mark, summary) }, { result, is_error: false });
+    return decided(state, name, { outcome: "ran", applied_by: "engine_auto", undo: { summary, steps: [] } }, { result, is_error: false }, engine_call_id);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    return decided(state, name, { outcome: "failed" }, { result: fill(prompts.tool_results.error_from, { label: tool.label, message: untrusted_block(message) }), is_error: true });
+    return decided(state, name, { outcome: "failed" }, { result: fill(prompts.tool_results.error_from, { label: tool.label, message: untrusted_block(message) }), is_error: true }, engine_call_id);
   }
 }
 
@@ -213,7 +217,7 @@ function specialist_context(context: ToolContext, group: SpecialistGroup, nest: 
     own_tools: [],
     collectors: [],
     max_calls_here: host.max_tool_calls ?? specialist_limits.max_tool_calls,
-    on_decided: (called, record) => note_nested(nest, called, record),
+    on_decided: (called, record, call_id) => note_nested(nest, called, record, call_id),
     results: new Map(),
     hit_call_limit: false,
   };
@@ -239,15 +243,15 @@ export function ask_fixed_chars(state: ToolRun, name: string, window_size: numbe
 // A specialist runs the same engine with only its part of CODEX's calls, its plugin's tools or its source app's read
 // calls, through this same wrapper with the run's screen, reads and limits; its answer is fenced as outside data, and
 // a plugin's or app's lowers the run unless it is trusted.
-async function ask_specialist(state: ToolRun, id: string, group: SpecialistGroup, given: Record<string, unknown>): Promise<ToolOutcome> {
+async function ask_specialist(state: ToolRun, id: string, group: SpecialistGroup, given: Record<string, unknown>, engine_call_id?: string): Promise<ToolOutcome> {
   const { context } = state;
   const host = context.specialists!;
   const name = group.name;
   const request = given && typeof given === "object" && typeof given.request === "string" ? given.request.trim() : "";
   // A plan's step: its brief alone, and no working memory, since the plan is its tasks.
   const plan_step = given && typeof given === "object" && given.plan_step === true;
-  if (!request) return decided(state, name, { outcome: "failed" }, { result: fill(prompts.tool_results.missing_argument, { names: "request" }), is_error: true });
-  const nest: Nest = host.nest?.(name, group.label) ?? { calls: [], thought: () => undefined, wrote: () => undefined, changed: () => undefined };
+  if (!request) return decided(state, name, { outcome: "failed" }, { result: fill(prompts.tool_results.missing_argument, { names: "request" }), is_error: true }, engine_call_id);
+  const nest: Nest = host.nest?.(name, group.label, engine_call_id) ?? { calls: [], thought: () => undefined, wrote: () => undefined, changed: () => undefined };
   const child = specialist_context(context, group, nest, plan_step);
   const tools = engine_tools(child);
   const signal = context.signal ?? new AbortController().signal;
@@ -271,20 +275,20 @@ async function ask_specialist(state: ToolRun, id: string, group: SpecialistGroup
     const done = nest.calls.filter((call) => call.outcome === "ran" || call.outcome === "proposed").map((call) => `- ${call.name} ${clipped(JSON.stringify(call.arguments) ?? "", 200)}: ${call.outcome}`);
     const body = [done.length > 0 ? fill(words.stopped_calls, { calls: done.join("\n") }) : words.stopped_no_calls, answer.text ? fill(words.stopped_wrote, { text: answer.text }) : words.stopped_wrote_nothing].join("\n");
     const told = fill(words.stopped, { label: group.label, limit });
-    return decided(state, name, { outcome: "ran" }, { result: `${told}\n${kept_answer(body)}`, is_error: false });
+    return decided(state, name, { outcome: "ran" }, { result: `${told}\n${kept_answer(body)}`, is_error: false }, engine_call_id);
   }
   if (answer.error) {
     const partial = answer.text ? `\n${fill(words.wrote_before_stopping, { text: kept_answer(answer.text) })}` : "";
-    return decided(state, name, { outcome: "failed" }, { result: `${fill(words.could_not_finish, { label: group.label, error: answer.error })}${partial}`, is_error: true });
+    return decided(state, name, { outcome: "failed" }, { result: `${fill(words.could_not_finish, { label: group.label, error: answer.error })}${partial}`, is_error: true }, engine_call_id);
   }
-  return decided(state, name, { outcome: "ran" }, { result: kept_answer(answer.text || words.no_answer), is_error: false });
+  return decided(state, name, { outcome: "ran" }, { result: kept_answer(answer.text || words.no_answer), is_error: false }, engine_call_id);
 }
 
 // The words for a message's role in a list of folded messages.
 const role_words: Record<string, string> = { user: prompts.compaction.role_user, assistant: prompts.compaction.role_assistant, event: prompts.compaction.role_event };
 
 // A page of the messages folded into the summary, screened as replay is, each message's sources noted as read again.
-function read_folded(state: ToolRun, given: Record<string, unknown>): ToolOutcome {
+function read_folded(state: ToolRun, given: Record<string, unknown>, engine_call_id?: string): ToolOutcome {
   const { context } = state;
   const words = prompts.compaction;
   const query = typeof given.query === "string" ? given.query.trim() : "";
@@ -298,18 +302,18 @@ function read_folded(state: ToolRun, given: Record<string, unknown>): ToolOutcom
     const more = read.total - to;
     text = [fill(words.earlier_heading, { from: read.offset + 1, to, total: read.total, matching: query ? fill(words.earlier_matching, { query }) : "" }), ...lines, ...(more > 0 ? [fill(words.earlier_more, { more, offset: to })] : [])].join("\n\n");
   }
-  return decided(state, earlier_name, { outcome: "ran" }, { result: text, is_error: false });
+  return decided(state, earlier_name, { outcome: "ran" }, { result: text, is_error: false }, engine_call_id);
 }
 
 // A slice of a result this context kept, which lowers the run and counts as a read just as the call that gave it did.
-async function read_result(state: ToolRun, given: Record<string, unknown>): Promise<ToolOutcome> {
+async function read_result(state: ToolRun, given: Record<string, unknown>, engine_call_id?: string): Promise<ToolOutcome> {
   const { context } = state;
   const read = read_kept(state.results, given);
   if (read.kept) {
     if (read.kept.taints) context.has_outside_content = true;
     await note_read(state, read_result_name, given, new Set(read.kept.sources), read.slice ?? "");
   }
-  return decided(state, read_result_name, { outcome: read.is_error ? "failed" : "ran" }, { result: read.text, is_error: read.is_error });
+  return decided(state, read_result_name, { outcome: read.is_error ? "failed" : "ran" }, { result: read.text, is_error: read.is_error }, engine_call_id);
 }
 
 // What a call of a tool that does not exist answers: for one named as if it merged, moved or read nodes, which call does.
@@ -320,19 +324,19 @@ export function no_such_tool_text(name: string): string {
 }
 
 // One call by its name, its result kept under its id.
-async function call_tool(state: ToolRun, id: string, name: string, given: Record<string, unknown>): Promise<ToolOutcome> {
+async function call_tool(state: ToolRun, id: string, name: string, given: Record<string, unknown>, engine_call_id?: string): Promise<ToolOutcome> {
   const { context } = state;
   const plugin_tool = state.plugin_tools.get(name);
-  if (plugin_tool) return call_plugin_tool(state, id, plugin_tool, given);
+  if (plugin_tool) return call_plugin_tool(state, id, plugin_tool, given, engine_call_id);
   const group = state.asks.get(name);
-  if (group) return ask_specialist(state, id, group, given);
+  if (group) return ask_specialist(state, id, group, given, engine_call_id);
   const own_tool = context.own_tools?.find((tool) => tool.name === name);
   if (own_tool) {
     try {
       const answer = own_tool.call(given && typeof given === "object" && !Array.isArray(given) ? given : {}, { run_id: context.run_id ?? "", conversation_id: context.conversation_id });
-      return decided(state, name, { outcome: answer.is_error ? "failed" : "ran" }, { result: answer.text, is_error: answer.is_error });
+      return decided(state, name, { outcome: answer.is_error ? "failed" : "ran" }, { result: answer.text, is_error: answer.is_error }, engine_call_id);
     } catch (error) {
-      return decided(state, name, { outcome: "failed" }, { result: fill(prompts.tool_results.error, { message: (error as Error).message }), is_error: true });
+      return decided(state, name, { outcome: "failed" }, { result: fill(prompts.tool_results.error, { message: (error as Error).message }), is_error: true }, engine_call_id);
     }
   }
   // Working memory changes nothing of the user's, so each change is kept at once, through the store so open pages show it.
@@ -341,32 +345,32 @@ async function call_tool(state: ToolRun, id: string, name: string, given: Record
     try {
       const { call, args } = memory_call.route(given && typeof given === "object" && !Array.isArray(given) ? given : {});
       const kept = (await context.call(call, [context.conversation_id, ...args], "engine")) as WorkingMemory;
-      return decided(state, name, { outcome: "ran" }, { result: memory_answer(kept), is_error: false });
+      return decided(state, name, { outcome: "ran" }, { result: memory_answer(kept), is_error: false }, engine_call_id);
     } catch (error) {
-      return decided(state, name, { outcome: "failed" }, { result: fill(prompts.tool_results.error_as_said, { message: (error as Error).message }), is_error: true });
+      return decided(state, name, { outcome: "failed" }, { result: fill(prompts.tool_results.error_as_said, { message: (error as Error).message }), is_error: true }, engine_call_id);
     }
   }
   // The folded messages are read through the run's screen, and what they carried counts as read again.
-  if (context.earlier && name === earlier_name) return read_folded(state, given && typeof given === "object" && !Array.isArray(given) ? given : {});
+  if (context.earlier && name === earlier_name) return read_folded(state, given && typeof given === "object" && !Array.isArray(given) ? given : {}, engine_call_id);
   // The mood changes nothing of the user's, so it is kept at once, with the call recorded in the reply.
   if (name === set_mood_tool.name && (!state.only || state.only.has(name))) {
     const set = engine_set_mood(context.database(), given && typeof given === "object" ? given : {}, { conversation_id: context.conversation_id, run_id: context.run_id ?? "", sources: read_sources(state.screen) }, Date.now());
-    return decided(state, name, { outcome: set.is_error ? "failed" : "ran" }, { result: set.text, is_error: set.is_error });
+    return decided(state, name, { outcome: set.is_error ? "failed" : "ran" }, { result: set.text, is_error: set.is_error }, engine_call_id);
   }
-  if (!state.offered(name)) return decided(state, name, { outcome: "refused" }, { result: no_such_tool_text(name), is_error: true });
+  if (!state.offered(name)) return decided(state, name, { outcome: "refused" }, { result: no_such_tool_text(name), is_error: true }, engine_call_id);
   let args: unknown[];
   try {
     // A source app's specialist state.reads its own collector, whichever it named.
     const named = state.bound !== undefined && collector_read_calls.has(name) && given && typeof given === "object" ? { ...given, collector: state.bound } : given;
     args = positional_args(offered_api[name]!, named);
   } catch (error) {
-    return decided(state, name, { outcome: "failed" }, { result: fill(prompts.tool_results.error, { message: (error as Error).message }), is_error: true });
+    return decided(state, name, { outcome: "failed" }, { result: fill(prompts.tool_results.error, { message: (error as Error).message }), is_error: true }, engine_call_id);
   }
   // A specialist's calls of CODEX's own count toward its limit as its plugin tool calls do.
   if (context.max_calls_here !== undefined) {
     if (state.uses_here >= context.max_calls_here) {
       context.hit_call_limit = true;
-      return decided(state, name, { outcome: "refused" }, { result: fill(prompts.tool_results.specialist_limit, { count: context.max_calls_here }), is_error: true });
+      return decided(state, name, { outcome: "refused" }, { result: fill(prompts.tool_results.specialist_limit, { count: context.max_calls_here }), is_error: true }, engine_call_id);
     }
     state.uses_here += 1;
   }
@@ -374,27 +378,29 @@ async function call_tool(state: ToolRun, id: string, name: string, given: Record
     if (is_read_only(name)) {
       const read = await run_call(state, id, name, args);
       await note_read(state, name, given, read.sources, read.plain);
-      return decided(state, name, { outcome: "ran" }, { result: read.text, is_error: false });
+      return decided(state, name, { outcome: "ran" }, { result: read.text, is_error: false }, engine_call_id);
     }
     // A proposal of a blueprint or an interest waits for the user anyway, so it runs at once, carrying what the run has read.
     if (proposing_calls.has(name)) {
       const padded = [...args, ...Array.from({ length: Math.max(0, offered_api[name]!.params.length - args.length) }, () => undefined)];
       const maker = { engine: context.maker?.engine ?? "", model: context.maker?.model ?? "", sources: read_sources(state.screen), conversation_id: context.conversation_id, run_id: context.run_id ?? "" };
-      return decided(state, name, { outcome: "ran" }, { result: (await run_call(state, id, name, [...padded, maker])).text, is_error: false });
+      return decided(state, name, { outcome: "ran" }, { result: (await run_call(state, id, name, [...padded, maker])).text, is_error: false }, engine_call_id);
     }
     const database = context.database();
     const decision: Decision = decide(level_of(database, name, given), context.presence, context.has_outside_content);
-    if (decision.action === "refuse") return decided(state, name, { outcome: "refused" }, { result: fill(prompts.tool_results.not_permitted, { name }), is_error: true });
+    if (decision.action === "refuse") return decided(state, name, { outcome: "refused" }, { result: fill(prompts.tool_results.not_permitted, { name }), is_error: true }, engine_call_id);
     if (decision.action === "propose") {
       const sources = [...new Set([...read_sources(state.screen), ...sources_named(database, given)])].sort();
       const seen = [...new Set([...(context.instruction_sources ?? []), ...state.reads.flatMap((read) => read.sources)])].sort();
       const evidence = { asked_by: context.asked_by ?? "", run_id: context.run_id ?? "", reads: structuredClone(state.reads), seen };
       const proposal = add_proposal(database, { conversation_id: context.conversation_id, method: name, arguments: given, summary: summarize_call(database, name, given), reason: decision.reason, sources, evidence });
       const waits = decision.reason === "outside content" ? prompts.tool_results.waits_for_approval_outside : prompts.tool_results.waits_for_approval;
-      return decided(state, 
+      return decided(
+        state,
         name,
         { outcome: "proposed", proposal_id: proposal.id },
         { result: fill(waits, { id: proposal.id }), is_error: false },
+        engine_call_id,
       );
     }
     // Noted as it is made, so the user can undo it from the conversation.
@@ -403,9 +409,9 @@ async function call_tool(state: ToolRun, id: string, name: string, given: Record
     // What it writes carries the engine, the model and what the run had read, so hosted engines are screened from it.
     const sent = sourced_calls.has(name) ? [...args, ...Array.from({ length: Math.max(0, offered_api[name]!.params.length - args.length) }, () => undefined), { engine: context.maker?.engine ?? "", model: context.maker?.model ?? "", sources: read_sources(state.screen) }] : args;
     const result = (await run_call(state, id, name, sent)).text;
-    return decided(state, name, { outcome: "ran", applied_by: "engine_auto", undo: undo_of_change(context.database(), mark, summary) }, { result, is_error: false });
+    return decided(state, name, { outcome: "ran", applied_by: "engine_auto", undo: undo_of_change(context.database(), mark, summary) }, { result, is_error: false }, engine_call_id);
   } catch (error) {
-    return decided(state, name, { outcome: "failed" }, { result: fill(prompts.tool_results.error_as_said, { message: (error as Error).message }), is_error: true });
+    return decided(state, name, { outcome: "failed" }, { result: fill(prompts.tool_results.error_as_said, { message: (error as Error).message }), is_error: true }, engine_call_id);
   }
 }
 
@@ -425,9 +431,9 @@ function with_reminder(state: ToolRun, name: string, outcome: ToolOutcome): Tool
 
 // One call the engine made, by its name, its result kept under the engine's own id for it.
 export async function call_from_engine(state: ToolRun, name: string, given: Record<string, unknown>, engine_call_id?: string): Promise<ToolOutcome> {
-  if (name === read_result_name) return with_reminder(state, name, await read_result(state, given && typeof given === "object" && !Array.isArray(given) ? given : {}));
+  if (name === read_result_name) return with_reminder(state, name, await read_result(state, given && typeof given === "object" && !Array.isArray(given) ? given : {}, engine_call_id));
   const id = result_id(state.results, engine_call_id);
-  const outcome = await call_tool(state, id, name, given);
+  const outcome = await call_tool(state, id, name, given, engine_call_id);
   // Every other result is kept too, as given, so a dropped one can be read again.
   if (!state.results.has(id)) state.results.set(id, { name, text: outcome.result, fenced: false, sources: new Set(), taints: false });
   return with_reminder(state, name, outcome);

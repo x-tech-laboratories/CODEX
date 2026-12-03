@@ -27,6 +27,8 @@ export const shortened_guidance = 300;
 // Where a specialist's calls are kept: the ask call's own nested calls, and a way to tell open pages they changed.
 export interface Nest {
   calls: ToolCallRecord[];
+  // Optional lookup from the engine's call id to its recorded nested call, so parallel same-name calls never cross-wire.
+  call_by_event?: (event_id: string) => ToolCallRecord | undefined;
   // Adds a piece of the specialist's thinking after the calls made so far, kept and heard by open pages as it streams.
   thought(text: string): void;
   // Tells open pages a piece of the specialist's text, which is never kept.
@@ -81,13 +83,13 @@ export interface SpecialistHost {
   max_tool_calls?: number;
   // Adds a specialist's model round to the run's own count.
   on_usage?: (input_tokens: number, output_tokens: number) => void;
-  // The ask call being made under this name for the specialist with this label, whose nested calls the specialist's go under.
-  nest?: (ask_name: string, label: string) => Nest | null;
+  // The ask call being made under this name (and id, when given) for the specialist with this label, whose nested calls the specialist's go under.
+  nest?: (ask_name: string, label: string, call_id?: string) => Nest | null;
 }
 
-// Keeps what the policy made of a specialist's call with the call announced under that name; gives back its id.
-export function note_nested(nest: Nest, name: string, record: Pick<ToolCallRecord, "outcome" | "applied_by" | "proposal_id" | "undo">): string {
-  const call = nest.calls.find((each) => each.name === name && each.outcome === "pending");
+// Keeps what the policy made of a specialist's call with the call announced under that id or name; gives back its id.
+export function note_nested(nest: Nest, name: string, record: Pick<ToolCallRecord, "outcome" | "applied_by" | "proposal_id" | "undo">, call_id?: string): string {
+  const call = (call_id ? nest.call_by_event?.(call_id) : undefined) ?? nest.calls.find((each) => each.name === name && each.outcome === "pending");
   if (call) {
     Object.assign(call, record);
     nest.changed();
@@ -107,6 +109,7 @@ export async function run_specialist(host: SpecialistHost, request: EngineReques
   let final: string | null = null;
   // Each call the engine announced, by the id it gave, which may repeat an id of the run's own.
   const by_event = new Map<string, ToolCallRecord>();
+  nest.call_by_event = (event_id) => by_event.get(event_id);
   try {
     for await (const event of host.engine.run(request, signal)) {
       if (signal.aborted) break;

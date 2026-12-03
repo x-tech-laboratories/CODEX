@@ -12,12 +12,12 @@ import { blueprint_collector } from "../blueprints/model.ts";
 import { conversation_collector } from "../conversations/model.ts";
 import { finding_collector } from "../interests/model.ts";
 import { current_caller } from "../caller.ts";
-import { note_type } from "../entries/model.ts";
+import { note_type, type EntryMakerInput } from "../entries/model.ts";
 import { add_clone, all_parent_rows, children_by_parent, parents_of, remove_parent_row, set_home, with_beneath, type ParentRow } from "../entries/parents.ts";
 import { attributes_of, attributes_json, checked_title, now as entry_now, parse_attributes } from "../entries/records.ts";
 import { entries, entry_parents } from "../entries/schema.ts";
 import { node_attributes } from "../entries/types.ts";
-import { ensure_fixed_entry, insert_entry, remove_node, set_entry_attributes, when_items_left } from "../entries/writing.ts";
+import { ensure_fixed_entry, guard_node_write, insert_entry, remove_node, set_entry_attributes, when_items_left, with_maker_sources } from "../entries/writing.ts";
 import { drizzle_of } from "../feature.ts";
 import { context_or_global, global_context_id, old_context_type, type CardPlace, type ContextDetail, type ContextItem, type ContextSummary, type ContextView, type FollowedFeed, type Item, type KeptItem, type NodeParent, type SeededFrom } from "./model.ts";
 import { context_feeds, filed_items, items } from "./schema.ts";
@@ -238,15 +238,17 @@ export function now(): string {
   return entry_now();
 }
 
-// Who a node is recorded as made by when the tree's calls make it: the user at the page, or the engine or program
-// that called. It is accepted whoever makes it, under the tree calls' own levels.
-function context_maker(): "user" | "engine" | "program" {
+// Who a node is recorded as made by, and its status: the user's own is accepted, an engine's applied change carries
+// its engine/model/sources, and a program through a token or MCP only proposes.
+function context_made(maker?: EntryMakerInput): { status: "accepted" | "proposed"; made_by: "user" | "engine" | "program"; engine: string; model: string; sources: string[] } {
   const caller = current_caller();
-  return caller === "engine" || caller === "program" ? caller : "user";
+  if (caller === "program") return { status: "proposed", made_by: "program", engine: "", model: "", sources: [] };
+  if (caller === "engine") return { status: "accepted", made_by: "engine", engine: String(maker?.engine ?? ""), model: String(maker?.model ?? ""), sources: Array.isArray(maker?.sources) ? maker.sources.map(String) : [] };
+  return { status: "accepted", made_by: "user", engine: "", model: "", sources: [] };
 }
 
-// Marks a node's entry as changed, with its new title or body when given.
-function touch(database: SqlDatabase, id: string, set: { title?: string; body?: string } = {}): void {
+// Marks a node's entry as changed, with its new title, body or sources when given.
+function touch(database: SqlDatabase, id: string, set: { title?: string; body?: string; sources?: string } = {}): void {
   drizzle_of(database)
     .update(entries)
     .set({ ...set, changed_at: now() })
@@ -261,23 +263,26 @@ function checked_name(name: unknown): string {
 
 // Adds a note under another node, or directly under Global for null or none given, and gives back its id. Names need
 // not be unique: two of the same name may sit in different places.
-export function add_context(database: SqlDatabase, name: string, given_parent: string | null = null): string {
+export function add_context(database: SqlDatabase, name: string, given_parent: string | null = null, maker?: EntryMakerInput): string {
   const title = checked_name(name);
   const parent_id = context_or_global(given_parent);
   context_row(database, parent_id);
-  const id = insert_entry(database, { type: note_type, title, body: "", attributes: {}, status: "accepted", made_by: context_maker() });
+  const id = insert_entry(database, { type: note_type, title, body: "", attributes: {}, ...context_made(maker) });
   set_home(database, id, parent_id);
   return id;
 }
 
-export function rename_context(database: SqlDatabase, id: string, name: string): void {
+export function rename_context(database: SqlDatabase, id: string, name: string, maker?: EntryMakerInput): void {
   const title = checked_name(name);
-  if (context_row(database, id).name !== title) touch(database, id, { title });
+  const row = context_row(database, id);
+  const entry = guard_node_write(database, id, "change_entry");
+  if (row.name !== title) touch(database, id, { title, sources: with_maker_sources(entry, maker) });
 }
 
 export function set_context_archived(database: SqlDatabase, id: string, is_archived: boolean): void {
   context_row(database, id);
   if (id === global_context_id) throw new Error(global_fixed);
+  guard_node_write(database, id, "retire_entry");
   if (set_entry_attributes(database, id, { archived: is_archived === true })) touch(database, id);
 }
 
@@ -292,6 +297,7 @@ function guard_no_cycle(database: SqlDatabase, id: string, parent_id: string): v
 export function move_context(database: SqlDatabase, id: string, given_parent: string | null, position: number | null = null): void {
   context_row(database, id);
   if (id === global_context_id) throw new Error(global_fixed);
+  guard_node_write(database, id, "change_entry");
   const parent_id = context_or_global(given_parent);
   guard_no_cycle(database, id, parent_id);
   context_row(database, parent_id);
@@ -302,6 +308,7 @@ export function move_context(database: SqlDatabase, id: string, given_parent: st
 export function add_node_parent(database: SqlDatabase, id: string, parent_id: string): void {
   context_row(database, id);
   if (id === global_context_id) throw new Error(global_fixed);
+  guard_node_write(database, id, "change_entry");
   context_row(database, parent_id);
   guard_no_cycle(database, id, parent_id);
   if (parents_of(database, id).some((row) => row.parent_id === parent_id)) throw new Error("It is already under that node.");
@@ -311,6 +318,7 @@ export function add_node_parent(database: SqlDatabase, id: string, parent_id: st
 // Takes a node out from under one of its second parents; its home stays, and moving it changes that.
 export function remove_node_parent(database: SqlDatabase, id: string, parent_id: string): void {
   context_row(database, id);
+  guard_node_write(database, id, "change_entry");
   const row = parents_of(database, id).find((each) => each.parent_id === parent_id);
   if (!row) throw new Error("It is not under that node.");
   if (row.is_home === 1) throw new Error("That is its home parent, which its path follows; move it to another home instead.");
@@ -322,7 +330,8 @@ export function remove_node_parent(database: SqlDatabase, id: string, parent_id:
 export function remove_context(database: SqlDatabase, id: string): void {
   const row = context_row(database, id);
   if (id === global_context_id) throw new Error(global_fixed);
-  if (drizzle_of(database).select({ is_fixed: entries.is_fixed }).from(entries).where(eq(entries.id, row.id)).get()?.is_fixed === 1) throw new Error(`“${row.name}” is one CODEX keeps, so it cannot be removed.`);
+  const entry = guard_node_write(database, id, "remove_entry");
+  if (entry.is_fixed === 1) throw new Error(`“${row.name}” is one CODEX keeps, so it cannot be removed.`);
   remove_node(database, id);
 }
 
@@ -471,24 +480,33 @@ function adopt_stray_contexts(database: SqlDatabase): void {
 function tidy_parents(database: SqlDatabase): void {
   const db = drizzle_of(database);
   const ids = new Set(db.select({ id: entries.id }).from(entries).all().map((row) => row.id));
-  const remove = (row: ParentRow) => remove_parent_row(database, row.child_id, row.parent_id);
+  // Load parent rows once and keep the in-memory view in sync so clean trees do zero extra DB reads.
   let rows = all_parent_rows(database);
-  for (const row of rows) if (row.child_id === global_context_id || !ids.has(row.parent_id) || row.child_id === row.parent_id) remove(row);
-  rows = all_parent_rows(database);
+  const drop_row = (target: ParentRow) => {
+    remove_parent_row(database, target.child_id, target.parent_id);
+    rows = rows.filter((each) => !(each.child_id === target.child_id && each.parent_id === target.parent_id));
+  };
+  const assign_home = (id: string, parent_id: string, position: number | null = null) => {
+    set_home(database, id, parent_id, position);
+    const prev = rows.find((each) => each.child_id === id && each.parent_id === parent_id);
+    rows = rows.filter((each) => !(each.child_id === id && (each.is_home === 1 || each.parent_id === parent_id)));
+    rows.push({ child_id: id, parent_id, position: position ?? prev?.position ?? 0, is_home: 1, added_at: prev?.added_at ?? now() });
+  };
+  const initial = rows;
+  for (const row of initial) if (row.child_id === global_context_id || !ids.has(row.parent_id) || row.child_id === row.parent_id) drop_row(row);
   const by_child = new Map<string, ParentRow[]>();
   for (const row of rows) by_child.set(row.child_id, [...(by_child.get(row.child_id) ?? []), row]);
   for (const id of [...ids].sort()) {
     if (id === global_context_id) continue;
     const own = by_child.get(id) ?? [];
     const homes = own.filter((row) => row.is_home === 1).sort((first, second) => second.added_at.localeCompare(first.added_at) || first.parent_id.localeCompare(second.parent_id));
-    if (homes.length > 1) for (const row of homes.slice(1)) remove(row);
+    if (homes.length > 1) for (const row of homes.slice(1)) drop_row(row);
     else if (homes.length === 0) {
       const clone = own.sort((first, second) => first.parent_id.localeCompare(second.parent_id))[0];
-      set_home(database, id, clone?.parent_id ?? global_context_id, clone ? clone.position : null);
+      assign_home(id, clone?.parent_id ?? global_context_id, clone ? clone.position : null);
     }
   }
   // A cycle of homes, as two devices moving two nodes under each other make: each node of it goes under Global.
-  rows = all_parent_rows(database);
   const home_of = new Map(rows.filter((row) => row.is_home === 1).map((row) => [row.child_id, row.parent_id]));
   const out = new Set<string>();
   for (const id of [...home_of.keys()].sort()) {
@@ -502,12 +520,12 @@ function tidy_parents(database: SqlDatabase): void {
       path.push(at);
     }
   }
-  for (const id of [...out].sort()) set_home(database, id, global_context_id);
+  for (const id of [...out].sort()) assign_home(id, global_context_id);
   // A clone under its own child or anything beneath it would close a cycle, so it goes.
-  rows = all_parent_rows(database);
-  for (const clone of rows.filter((row) => row.is_home === 0).sort((first, second) => first.child_id.localeCompare(second.child_id) || first.parent_id.localeCompare(second.parent_id))) {
-    const current = all_parent_rows(database).filter((row) => !(row.child_id === clone.child_id && row.parent_id === clone.parent_id));
-    if (with_beneath(database, [clone.child_id], current).includes(clone.parent_id)) remove(clone);
+  const clones = rows.filter((row) => row.is_home === 0).sort((first, second) => first.child_id.localeCompare(second.child_id) || first.parent_id.localeCompare(second.parent_id));
+  for (const clone of clones) {
+    const without = rows.filter((row) => !(row.child_id === clone.child_id && row.parent_id === clone.parent_id));
+    if (with_beneath(database, [clone.child_id], without).includes(clone.parent_id)) drop_row(clone);
   }
 }
 
@@ -571,7 +589,7 @@ export function put_context(database: SqlDatabase, row: ContextExportRow, extra:
   const existing = drizzle_of(database).select().from(entries).where(eq(entries.id, id)).get();
   const place = () => (is_global ? false : set_home(database, id, row.parent_id || global_context_id, Number(row.position ?? 0) || 0));
   if (!existing) {
-    insert_entry(database, { id, type: note_type, title, body: "", attributes, status: "accepted", made_by: context_maker(), ...(row.created_at ? { created_at: String(row.created_at) } : {}) });
+    insert_entry(database, { id, type: note_type, title, body: "", attributes, ...context_made(), ...(row.created_at ? { created_at: String(row.created_at) } : {}) });
     place();
     return "added";
   }

@@ -9,6 +9,7 @@ import { synced_tables } from "@x-tech-laboratories/x-app/drizzle";
 import type { MigrationStep, SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { id_of, text } from "../api_schemas.ts";
+import type { EntryMakerInput } from "../entries/model.ts";
 import { define_feature } from "../feature.ts";
 import { migrations } from "./migrations/index.ts";
 import type { CardPlace, ContextView } from "./model.ts";
@@ -113,8 +114,8 @@ export const contexts_feature = define_feature({
     list_nodes,
     list_node_items,
     get_node_path,
-    add_node: (database: SqlDatabase, name: string, parent_id?: string | null): string => add_context(database, name, parent_id ?? null),
-    rename_node: (database: SqlDatabase, id: string, name: string): void => rename_context(database, id, name),
+    add_node: (database: SqlDatabase, name: string, parent_id?: string | null, maker?: EntryMakerInput): string => add_context(database, name, parent_id ?? null, maker),
+    rename_node: (database: SqlDatabase, id: string, name: string, maker?: EntryMakerInput): void => rename_context(database, id, name, maker),
     move_node: (database: SqlDatabase, id: string, parent_id: string | null, position?: number | null): void => move_context(database, id, parent_id, position ?? null),
     archive_node: (database: SqlDatabase, id: string, is_archived: boolean): void => set_context_archived(database, id, is_archived),
     remove_node: (database: SqlDatabase, id: string): void => remove_context(database, id),
@@ -411,7 +412,8 @@ export const contexts_feature = define_feature({
       params: [{ name: "context_id", schema: nullable_context, optional: true }],
     },
     import_contexts: {
-      description: "Imports an export_contexts file; a node or item with the same id is set to the file's.",
+      page_only: true,
+      description: "Imports an export_contexts file; a node or item with the same id is set to the file's. Only the user at CODEX's own page can call this; tokens and MCP clients are refused.",
       params: [{ name: "json", schema: text("The whole file's text.") }],
     },
   },

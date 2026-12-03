@@ -164,4 +164,27 @@ describe("the tree of nodes", () => {
     other.import_contexts(JSON.stringify(exported));
     expect(other.list_item_history("entry", kitchen)).toHaveLength(versions);
   });
+
+  it("enforces program proposal rules on tree mutations and scopes note title uniqueness to siblings", () => {
+    const { store, program } = open_methods();
+    const course_a = store.add_context("Course A");
+    const course_b = store.add_context("Course B");
+    const hw_a = store.add_node("Homework", course_a);
+    const hw_b = store.add_node("Homework", course_b);
+    // Notes with the same title under different parents can each be changed via change_entry without clashing.
+    store.change_entry(hw_a, { body: "First course work." });
+    store.change_entry(hw_b, { title: "Homework", body: "Second course work." });
+    expect(store.get_entry(hw_b).entry.body).toBe("Second course work.");
+
+    // A program adding a node proposes it and cannot mutate or delete accepted nodes.
+    const proposed = program.add_node("Suggested", course_a);
+    expect(store.get_entry(proposed).entry).toMatchObject({ status: "proposed", made_by: "program" });
+    program.rename_node(proposed, "Suggested v2");
+    expect(() => program.rename_node(course_a, "Hacked")).toThrow("A program only proposes");
+    expect(() => program.move_node(course_a, course_b)).toThrow("A program only proposes");
+    expect(() => program.archive_node(course_a, true)).toThrow("A program only proposes");
+    expect(() => program.remove_node(course_a)).toThrow("A program only proposes");
+    expect(() => program.add_node_parent(course_a, course_b)).toThrow("A program only proposes");
+    expect(() => program.merge_nodes(course_a, course_b)).toThrow("A program only proposes");
+  });
 });

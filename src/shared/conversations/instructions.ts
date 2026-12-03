@@ -6,6 +6,7 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
+import { inArray } from "@x-tech-laboratories/x-app/drizzle";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 import { untrusted_block } from "@x-tech-laboratories/x-app/untrusted_text";
 
@@ -13,11 +14,14 @@ import { blueprint_collector } from "../blueprints/model.ts";
 import type { CollectorSummary } from "../collectors/collector.ts";
 import { contexts_feature } from "../contexts/store.ts";
 import { context_or_global, global_context_id, type ContextItem } from "../contexts/model.ts";
+import { parse_sources } from "../entries/records.ts";
+import { entries as entries_table } from "../entries/schema.ts";
+import { drizzle_of } from "../feature.ts";
 import { general_guidance_in, guidance_said } from "../guidance/store.ts";
 import { notes_target } from "../guidance/model.ts";
 import { finding_collector } from "../interests/model.ts";
 import { fill, fill_each, prompts } from "../prompts/prompts.ts";
-import { item_sources, local_screen, may_send, screen_sourced, withheld_line, type Screen, type Screened } from "../privacy/screen.ts";
+import { item_sources, local_screen, may_send, merge_withheld, screen_sourced, withheld_line, type Screen, type Screened } from "../privacy/screen.ts";
 import { conversation_collector, conversation_of_item } from "./model.ts";
 import { conversation_row } from "./records.ts";
 
@@ -49,8 +53,8 @@ export function global_notes_of(notes: string): string {
 
 // The user's standing guidance given everywhere, instructions then conventions, for a conversation in any other
 // context; empty when there is none.
-function global_guidance(database: SqlDatabase, context_id: string): string {
-  const said = guidance_said(general_guidance_in(database, context_id).everywhere);
+function global_guidance(database: SqlDatabase, context_id: string, screen: Screen, sources: Set<string>): string {
+  const said = guidance_said(general_guidance_in(database, context_id, screen, sources).everywhere);
   return said ? fill(prompts.conversation.global_guidance, { notes: global_notes_of(said) }) : "";
 }
 
@@ -109,18 +113,39 @@ export function capped<Entry>(entries: Entry[], text_of: (entry: Entry) => strin
   return kept;
 }
 
+// The sources each node carries, by entry id.
+function node_sources_map(database: SqlDatabase, ids: string[]): Map<string, string[]> {
+  const unique = [...new Set(ids.filter(Boolean))];
+  if (unique.length === 0) return new Map();
+  return new Map(
+    drizzle_of(database)
+      .select({ id: entries_table.id, sources: entries_table.sources })
+      .from(entries_table)
+      .where(inArray(entries_table.id, unique))
+      .all()
+      .map((row) => [row.id, parse_sources(row.sources)]),
+  );
+}
+
 // The open context: its name, where it sits in the tree, its notes, the contexts inside it, the items it may be sent and
 // its other conversations by title.
 function context_part(database: SqlDatabase, context_id: string, conversation_id: string | null, screen: Screen): Screened<string> {
   const context = contexts_feature.methods.get_context(database, context_id);
   const all = contexts_feature.methods.list_contexts(database, true);
   const by_id = new Map(all.map((each) => [each.id, each]));
-  const path: string[] = [];
+  const path_nodes: (typeof all)[number][] = [];
   for (let at = by_id.get(context_id); at; at = at.parent_id ? by_id.get(at.parent_id) : undefined) {
-    path.unshift(at.name);
-    if (path.length > all.length) break;
+    path_nodes.unshift(at);
+    if (path_nodes.length > all.length) break;
   }
   const children = all.filter((each) => each.parent_id === context_id);
+  const node_sources = node_sources_map(database, [...path_nodes.map((node) => node.id), ...children.map((node) => node.id)]);
+  const path_screened = screen_sourced(screen, path_nodes, (node) => node_sources.get(node.id) ?? [], (node) => `entry:${node.id}`, () => "node");
+  const kept_path_ids = new Set(path_screened.value.map((node) => node.id));
+  const path = path_nodes.map((node) => (kept_path_ids.has(node.id) ? node.name : "(withheld)"));
+  const open_name = kept_path_ids.has(context.id) ? context.name : "(withheld)";
+  const children_screened = screen_sourced(screen, children, (node) => node_sources.get(node.id) ?? [], (node) => `entry:${node.id}`, () => "node");
+  const visible_children = children_screened.value;
   // Blueprints are recalled on their own when they match, so they are not listed here.
   const held = context.items.filter((item) => item.collector !== conversation_collector && item.collector !== blueprint_collector);
   const others = context.items.filter((item) => item.collector === conversation_collector && conversation_of_item(item.id) !== conversation_id && item.status !== "missing");
@@ -130,23 +155,26 @@ function context_part(database: SqlDatabase, context_id: string, conversation_id
   const chosen = new Set(capped(held.filter(sendable), item_line, listing_caps.items));
   const screened = screen_sourced(screen, held.filter((item) => chosen.has(item) || !sendable(item)), item_sources, (item) => item.id);
   const listed = screened.value;
-  const child_text = (child: (typeof children)[number]) => `"${child.name}" (id ${child.id})`;
-  const listed_children = capped(children, child_text, listing_caps.children);
+  const child_text = (child: (typeof visible_children)[number]) => `"${child.name}" (id ${child.id})`;
+  const listed_children = capped(visible_children, child_text, listing_caps.children);
   const is_global = context_id === global_context_id;
-  const guidance = general_guidance_in(database, context_id);
+  const guidance_sources = new Set<string>();
+  const guidance = general_guidance_in(database, context_id, screen, guidance_sources);
   const notes = context_notes_of(guidance_said(is_global ? guidance.everywhere : guidance.context), context.id);
   const words = prompts.open_context;
   const opened = is_global ? words.global : context.is_archived ? words.open_archived : words.open;
   const lines = [
-    fill(opened, { name: context.name, id: context.id }),
+    fill(opened, { name: open_name, id: context.id }),
     fill(words.where, { path: path.join(" › ") }),
     notes ? fill(is_global ? words.notes_global : words.notes, { notes }) : words.no_notes,
   ];
-  if (children.length === 0) lines.push(words.no_children);
+  if (visible_children.length === 0) lines.push(words.no_children);
   else {
-    const more = children.length - listed_children.length;
+    const more = visible_children.length - listed_children.length;
     lines.push(fill(more > 0 ? words.children_more : words.children, { listed: listed_children.map(child_text).join(", "), more }));
   }
+  const children_withheld = withheld_line(screen, children_screened.withheld, children_screened.withheld_kinds);
+  if (children_withheld) lines.push(children_withheld);
   if (held.length === 0) lines.push(words.no_items);
   else {
     lines.push(fill(words.items, { count: held.length }));
@@ -162,7 +190,8 @@ function context_part(database: SqlDatabase, context_id: string, conversation_id
     const more = others.length - listed_others.length;
     lines.push(fill(more > 0 ? words.conversations_more : words.conversations, { listed: listed_others.map(other_text).join(", "), more }));
   }
-  return { ...screened, value: lines.join("\n") };
+  const sources = new Set([...path_screened.sources, ...children_screened.sources, ...screened.sources, ...guidance_sources]);
+  return { value: lines.join("\n"), sources, ...merge_withheld([path_screened, children_screened, screened]) };
 }
 
 // The instructions with the sources whose items they hold, so a run knows whether it starts having read outside content.
@@ -173,7 +202,7 @@ export function screened_instructions(database: SqlDatabase, given_context: stri
   if (conversation_id !== null) conversation_row(database, conversation_id);
   const context_id = context_or_global(given_context);
   const context = context_part(database, context_id, conversation_id, screen);
-  const guidance = context_id === global_context_id ? "" : global_guidance(database, context_id);
+  const guidance = context_id === global_context_id ? "" : global_guidance(database, context_id, screen, context.sources);
   return { ...context, value: [identity_of(with_specialists), today ? fill(prompts.conversation.today, { today }) : "", guidance, context.value].filter(Boolean).join("\n\n") };
 }
 

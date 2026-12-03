@@ -79,7 +79,7 @@ export interface ToolContext {
   // Set for a source app's specialist: the collector every read call it makes reads, whatever it names.
   bound_collector?: string;
   // Hears what the policy made of each call, in order, so it can be kept with the call; gives back the call's id.
-  on_decided?: (name: string, record: Pick<ToolCallRecord, "outcome" | "applied_by" | "proposal_id" | "undo">) => string | void;
+  on_decided?: (name: string, record: Pick<ToolCallRecord, "outcome" | "applied_by" | "proposal_id" | "undo">, call_id?: string) => string | void;
   // Each call's whole result by call id, for read_tool_result; a specialist's context has its own.
   results?: KeptResults;
   // Set once a specialist's call was refused for its limit of tool calls.
@@ -124,10 +124,10 @@ export function engine_tools(context: ToolContext): EngineTools {
 
 // The source apps running that a run may read, each with its plugin's description and the guidance for its specialist
 // that applies in the open context; CODEX's own conversations, blueprints and findings are not source apps.
-export async function open_collector_sources(database: SqlDatabase, context_id: string | null = null): Promise<CollectorSource[]> {
+export async function open_collector_sources(database: SqlDatabase, context_id: string | null = null, screen?: Screen, sources?: Set<string>): Promise<CollectorSource[]> {
   const host = await open_plugin_host(database);
   const descriptions = new Map(host.list().map((status) => [status.manifest.id, status.manifest.description ?? ""]));
-  const guidance = plugin_guidance_by_source(database, context_id);
+  const guidance = plugin_guidance_by_source(database, context_id, screen, sources);
   // The MCP server the configuration links to each collector, by the server's collector field alone, and each
   // connection that answers the item calls to its own collector.
   const linked = new Map([

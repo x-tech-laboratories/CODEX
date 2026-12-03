@@ -22,7 +22,7 @@
     "db:generate": "for config in src/shared/*/drizzle.config.ts; do drizzle-kit generate --config \"$config\" && x-app-bundle-migrations \"$(dirname \"$config\")/migrations\" || exit 1; done",
     "test": "vitest run --config config/vitest.config.ts",
     "coverage": "vitest run --coverage --config config/vitest.config.ts",
-    "lint": "oxlint --ignore-pattern 'legacy/**'",
+    "lint": "oxlint --ignore-pattern 'legacy/**' --ignore-pattern '.claude/**'",
     "seed": "node scripts/seed.ts",
     "icons": "node scripts/icons.ts",
     "dist": "npm run build:desktop && electron-builder --linux --publish never --config config/electron-builder.mjs"

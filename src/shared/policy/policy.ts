@@ -8,7 +8,7 @@ import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { blueprints_feature } from "../blueprints/store.ts";
 import { contexts_feature } from "../contexts/store.ts";
-import { entry_write_calls, renamed_entry_types } from "../entries/model.ts";
+import { entry_write_calls, note_type, renamed_entry_types } from "../entries/model.ts";
 import { entries_feature } from "../entries/store.ts";
 import { entry_types, takes_type } from "../entries/types.ts";
 import { type_of_write } from "../entries/writing.ts";
@@ -131,7 +131,7 @@ export const guidance_calls: ReadonlySet<string> = new Set(["set_guidance", "set
 
 // Changes an engine's run passes its maker to, as the proposing calls get theirs: the engine, the model and the sources
 // the run had read, which what it writes carries.
-export const sourced_calls: ReadonlySet<string> = new Set(["add_entry", "change_entry", "link_entries", "add_entry_reference", ...guidance_calls]);
+export const sourced_calls: ReadonlySet<string> = new Set(["add_entry", "change_entry", "link_entries", "add_entry_reference", "add_node", "add_context", "rename_node", "rename_context", ...guidance_calls]);
 
 // The key a level is kept under: the call's name, or for an entries change the call and the entry type, such as
 // "add_entry:note".
@@ -152,9 +152,9 @@ export function split_key(key: string): { method: string; type: string | null } 
   return at < 0 ? { method: key, type: null } : { method: key.slice(0, at), type: key.slice(at + 1) };
 }
 
-// Reads that give back only what the user wrote in CODEX, its jobs and guidance included; every other offered read carries text from
-// other apps, such as a collector's search, an item's title or a feed.
-const own_reads = new Set(["list_nodes", "get_node_path", "list_contexts", "list_collectors", "list_jobs", "list_guidance", "get_guidance", "list_entry_types"]);
+// Reads that give back only CODEX's own definitions or the user's jobs; every other offered read can carry text
+// derived from other apps (items, sourced nodes/guidance, or feeds) and passes through privacy screening.
+const own_reads = new Set(["list_collectors", "list_jobs", "list_entry_types"]);
 
 // Changes whose answer carries text from other apps: what a refresh found, or the items a feed brought.
 const changes_with_outside_content = new Set(["refresh_items", "follow_feed"]);
@@ -188,13 +188,41 @@ export function level_of_key(database: SqlDatabase, key: string): PolicyLevel {
   return stored_levels(database)[key] ?? default_level;
 }
 
+// The strictest of several policy levels (earliest in policy_levels).
+function strictest_level(levels: PolicyLevel[]): PolicyLevel {
+  return policy_levels.find((level) => levels.includes(level)) ?? default_level;
+}
+
+// Entry-level equivalents enforced whenever a generic tree call targets a non-note entry (such as guidance or entity).
+const node_entry_equivalents: Readonly<Record<string, string>> = {
+  rename_context: "change_entry",
+  set_context_archived: "retire_entry",
+  remove_context: "remove_entry",
+};
+
 // The level of a call made with these arguments by name: an entries change at the level of the entry's type, or the
-// default when the entry it names is not found.
+// default when the entry it names is not found. A tree call targeting a non-note entry takes the strictest of its own
+// level and the entry type's corresponding level.
 export function level_of(database: SqlDatabase, method: string, args: Record<string, unknown> = {}): PolicyLevel {
-  if (Object.hasOwn(node_call_aliases, method)) return level_of_key(database, node_call_aliases[method]!);
+  const canonical = Object.hasOwn(node_call_aliases, method) ? node_call_aliases[method]! : method;
+  if (Object.hasOwn(node_entry_equivalents, canonical)) {
+    const base = level_of_key(database, canonical);
+    const type = type_of_write(database, "change_entry", args ?? {});
+    if (type !== null && type !== note_type) return strictest_level([base, level_of_key(database, typed_key(node_entry_equivalents[canonical]!, type))]);
+    return base;
+  }
+  if (canonical === "merge_nodes") {
+    const levels: PolicyLevel[] = [level_of_key(database, canonical)];
+    const from_type = type_of_write(database, "remove_entry", { id: args?.id });
+    if (from_type !== null && from_type !== note_type) levels.push(level_of_key(database, typed_key("remove_entry", from_type)));
+    const into_type = type_of_write(database, "change_entry", { id: args?.into_id });
+    if (into_type !== null && into_type !== note_type) levels.push(level_of_key(database, typed_key("change_entry", into_type)));
+    return strictest_level(levels);
+  }
+  if (Object.hasOwn(node_call_aliases, method)) return level_of_key(database, canonical);
   if (guidance_calls.has(method)) {
     const levels = guidance_writes(database, method, args ?? {}).map((call) => level_of_key(database, typed_key(call, guidance_type)));
-    return policy_levels.find((level) => levels.includes(level)) ?? default_level;
+    return strictest_level(levels);
   }
   if (!typed_calls.has(method)) return level_of_key(database, method);
   const type = type_of_write(database, method, args ?? {});

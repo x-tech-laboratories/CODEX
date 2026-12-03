@@ -151,6 +151,51 @@ describe("withholding from a hosted engine", () => {
     const { tools } = await tools_of(local, false);
     expect((await tools.call("get_context", { id: own.kitchen })).result).toContain("Grout guide");
   });
+
+  it("screens sourced nodes and sourced guidance from hosted engines across instructions and reads, and tracks sources on add_node/rename_node", async () => {
+    const fixture = start_fixture();
+    const { kitchen, email } = kitchen_of(fixture);
+    fixture.calls.set_source_mark("codex.email", "trusted", true);
+    fixture.calls.set_source_mark("codex.links", "trusted", true);
+    fixture.calls.set_action_level("add_context", "auto");
+    fixture.calls.set_action_level("rename_context", "auto");
+    fixture.calls.set_action_level("add_entry:guidance", "auto");
+    fixture.calls.set_action_level("change_entry:guidance", "auto");
+    fixture.calls.set_action_level("remove_entry:guidance", "auto");
+
+    let created = "";
+    fixture.set_script(async function* (request) {
+      await request.tools.call("get_item", { id: email });
+      const added = await request.tools.call("add_node", { name: "Secret Quote", parent_id: kitchen });
+      created = added.result.split("\n")[0]!;
+      await request.tools.call("rename_node", { id: created, name: "Secret Tiler Quote" });
+      await request.tools.call("set_guidance", { target: `context:${kitchen}`, guidance: "Always check the secret tiler quote." });
+      yield { type: "done", text: "Recorded." };
+    });
+    await fixture.calls.send_message(kitchen, "Note this.");
+    await wait_for_runs();
+
+    expect(fixture.calls.get_entry(created).entry.sources).toEqual(["email", "links"]);
+
+    const hosted = await tools_of(fixture, true);
+    expect((await hosted.tools.call("list_nodes", { parent_id: kitchen })).result).not.toContain("Secret Tiler Quote");
+    expect((await hosted.tools.call("list_contexts", {})).result).not.toContain("Secret Tiler Quote");
+    expect((await hosted.tools.call("get_node_path", { id: created })).result).not.toContain("Secret Tiler Quote");
+    expect((await hosted.tools.call("get_context", { id: created })).result).toContain('"withheld":true');
+    expect((await hosted.tools.call("get_guidance", { target: `context:${kitchen}` })).result).not.toContain("secret tiler quote");
+    expect((await hosted.tools.call("list_guidance", {})).result).not.toContain("secret tiler quote");
+
+    // Hosted instructions also withhold the sourced child node and sourced guidance.
+    const hosted_fixture = start_fixture({ hosted: true });
+    const h_kitchen = hosted_fixture.calls.add_context("Kitchen");
+    const h_engine = (await import("../../fixtures/store.ts")).bind_methods(() => hosted_fixture.database, () => undefined, "engine");
+    h_engine.add_node("Private Child", h_kitchen, { engine: "fake", model: "m", sources: ["email"] });
+    await h_engine.set_guidance(`context:${h_kitchen}`, "Private guidance from email.", "", "instruction", { engine: "fake", model: "m", sources: ["email"] });
+    await hosted_fixture.calls.send_message(h_kitchen, "Hello");
+    await wait_for_runs();
+    expect(hosted_fixture.requests[0]!.instructions).not.toContain("Private Child");
+    expect(hosted_fixture.requests[0]!.instructions).not.toContain("Private guidance from email.");
+  });
 });
 
 describe("trusted content", () => {
