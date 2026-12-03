@@ -3,7 +3,7 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { current_task, is_open, type WorkingMemory, type WorkingTask } from "./working_memory.ts";
+import { current_task, is_open, type TaskExpectation, type WorkingMemory, type WorkingTask } from "./working_memory.ts";
 
 // ── Selector ─────────────────────────────────────────────────────────────────
 
@@ -17,10 +17,37 @@ const carry_on_message = /^(carry on|continue|keep going|go on|next|resume)[!.,\
 const lookup_question_start = /^(when|where|what|who|which|how much|how many|do i have|is there|are there|can you find|find|show me|list|check)\b/i;
 const write_intent = /\b(add|create|delete|remove|move|merge|archive|rename|send|email|update|edit|change|mark|complete)\b/i;
 
+// Strips the CODEX harness-note wrapper when run.ts prepends awaiting/volatile notes before "The user wrote:".
+export function strip_harness_notes(message: string): string {
+  const trimmed = message.trim();
+  const marker = "[End of CODEX's notes.]";
+  if (!trimmed.startsWith("[CODEX harness notes")) return trimmed;
+  const end = trimmed.indexOf(marker);
+  if (end === -1) return trimmed;
+  return trimmed.slice(end + marker.length).replace(/^\s*The user wrote:\s*/i, "").trim();
+}
+
 // True when the user is asking a personal lookup question that CODEX should search before ever asking the user.
 export function should_search_before_asking(message: string): boolean {
-  const trimmed = message.trim();
+  const trimmed = strip_harness_notes(message);
   return lookup_question_start.test(trimmed) && !write_intent.test(trimmed);
+}
+
+const conditional_action_pattern = /(?<!\bas\s)\bif\b[\s\S]{1,120}\b(add|create|move|delete|remove|archive|merge|update|complete|link)\b/i;
+
+// True when a request clearly spans multiple specialists or a conditional action, so route=single should promote to work.
+export function should_use_work_loop(message: string, specialist_labels: readonly string[]): boolean {
+  const text = strip_harness_notes(message);
+  const lower = text.toLowerCase();
+  if (conditional_action_pattern.test(text)) return true;
+  let hits = 0;
+  for (const label of specialist_labels) {
+    if (label === "tree_read" || label === "tree" || label === "memory" || label === "guidance" || label === "interests" || label === "jobs") continue;
+    const spaced = label.toLowerCase().replace(/_/g, "[-_\\s]?");
+    if (new RegExp(`\\b${spaced}\\b`, "i").test(lower)) hits += 1;
+    if (hits >= 2) return true;
+  }
+  return false;
 }
 
 // Decides deterministically whether to skip the route classifier altogether:
@@ -28,7 +55,7 @@ export function should_search_before_asking(message: string): boolean {
 // 2. Trivial greeting/thanks with no open tasks -> fast single-turn answer with no tools.
 // 3. Everything else -> ask the tiny route classifier.
 export function fast_route(message: string, memory: WorkingMemory, waiting_proposals: boolean): FastRoute {
-  const trimmed = message.trim();
+  const trimmed = strip_harness_notes(message);
   const has_open = memory.tasks.some(is_open);
   if (waiting_proposals || has_open || carry_on_message.test(trimmed)) return "resume";
   if (trimmed.length <= 60 && !trimmed.includes("?") && trivial_message.test(trimmed)) return "fast_answer";
@@ -44,6 +71,8 @@ export interface StepVerificationInput {
   // Whether a mutating tool or proposal ran during this step.
   had_mutation: boolean;
   had_proposal: boolean;
+  // Optional typed task expectation so write tasks cannot silently pass with zero mutations.
+  expect?: TaskExpectation;
   // For map_items: how many items were in the input list vs produced a non-error result.
   expected_items?: number;
   handled_items?: number;
@@ -137,6 +166,17 @@ export function verify_step_outcome(input: StepVerificationInput): StepVerificat
     };
   }
 
+  // Enforce explicit write expectations deterministically (prevents marking write tasks done after read-only or prose replies).
+  if (input.expect === "write" && !input.had_mutation && !input.had_proposal) {
+    return {
+      ok: false,
+      pause_for_approval: false,
+      should_split: false,
+      reason: "Task expected a write, but no mutating tool call or proposal ran. Call the specialist to perform the actual write.",
+      summary: clip_summary(trimmed),
+    };
+  }
+
   // Catch hallucinated writes: specialist claims it mutated something while zero mutating calls ran.
   if (!input.had_mutation && claimed_write.test(trimmed) && !negated_write.test(trimmed)) {
     return {
@@ -182,23 +222,31 @@ function depth_of(memory: WorkingMemory, task: WorkingTask): number {
 function render_task(memory: WorkingMemory, task: WorkingTask, active_id: string | null): string {
   const indent = "  ".repeat(depth_of(memory, task));
   const marker = task.id === active_id ? " <- current" : "";
+  const expect = task.expect && is_open(task) ? ` (${task.expect})` : "";
   const note = task.note ? ` — ${task.note}` : "";
-  return `${indent}- [${task.status}] ${task.id}: ${task.text}${note}${marker}`;
+  return `${indent}- [${task.status}] ${task.id}${expect}: ${task.text}${note}${marker}`;
 }
 
-// Renders working memory within a character budget so small models always see the active path, open tasks and recent
-// notes without overflowing a narrow window.
-export function compact_memory_view(memory: WorkingMemory, max_chars = 2400): string {
-  if (memory.tasks.length === 0 && memory.notes.length === 0) return "(empty — no tasks or notes yet)";
+function render_facts(memory: WorkingMemory): string[] {
+  const entries = Object.entries(memory.facts ?? {});
+  return entries.length > 0 ? ["Facts:", ...entries.map(([key, value]) => `- ${key}: ${value}`)] : [];
+}
+
+// Renders working memory within a character budget so small models always see the active path, open tasks, structured
+// facts, and recent notes without overflowing a narrow window.
+export function compact_memory_view(memory: WorkingMemory, max_chars = 2800): string {
+  const fact_lines = render_facts(memory);
+  if (memory.tasks.length === 0 && memory.notes.length === 0 && fact_lines.length === 0) return "(empty — no tasks or notes yet)";
   const active = current_task(memory);
   const full_lines = [
     ...memory.tasks.map((task) => render_task(memory, task, active?.id ?? null)),
     ...memory.notes.map((note) => `- (${note.kind} ${note.id}) ${note.text}`),
+    ...fact_lines,
   ];
   const full = full_lines.join("\n");
   if (full.length <= max_chars) return full;
 
-  // Keep active path + all open tasks + recently failed tasks + last 6 notes; count collapsed closed tasks.
+  // Keep active path + all open tasks + recently failed tasks + facts + last 6 notes; count collapsed closed tasks.
   const keep = active ? ancestors_of(memory, active.id) : new Set<string>();
   for (const task of memory.tasks) if (is_open(task) || task.status === "failed") keep.add(task.id);
   const kept_tasks = memory.tasks.filter((task) => keep.has(task.id));
@@ -209,6 +257,7 @@ export function compact_memory_view(memory: WorkingMemory, max_chars = 2400): st
   const tail_notes = memory.notes.slice(-6);
   if (memory.notes.length > tail_notes.length) lines.push(`(${memory.notes.length - tail_notes.length} earlier note(s) omitted)`);
   for (const note of tail_notes) lines.push(`- (${note.kind} ${note.id}) ${note.text}`);
+  lines.push(...fact_lines);
   const compacted = lines.join("\n");
   return compacted.length <= max_chars ? compacted : `${compacted.slice(0, max_chars - 1)}…`;
 }
