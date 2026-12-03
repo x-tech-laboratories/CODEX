@@ -77,6 +77,15 @@ export function reply_parts(text: string, calls: ToolCallRecord[], thinking: Thi
   return parts;
 }
 
+// Whether the main view automatically follows the page CODEX is discussing or opening; on unless false.
+export const auto_open_pages_setting = "auto_open_pages";
+
+// A page in CODEX's web view that the assistant opened or focused on during a reply.
+export interface PageTarget {
+  route: string;
+  label: string;
+}
+
 // The setting that keeps a reasoning model's thinking with each reply; off, it still shows while it streams.
 export const keep_thinking_setting = "keep_thinking";
 
@@ -135,6 +144,8 @@ export interface ConversationMessage {
   created_at: string;
   // What a plan-first reply planned and what became of each step; absent on a reply written without a plan.
   plan?: PlanRecord;
+  // The CODEX page this reply opened or focused on, when one applies.
+  opened_page?: PageTarget;
 }
 
 // One step of a plan as kept with its reply: what it was, what became of it, and when it ran.
@@ -179,6 +190,8 @@ export interface RunState {
   notices: string[];
   // The plan record so far, on a plan-first reply.
   plan?: PlanRecord;
+  // The CODEX page this reply opened or focused on, when one applies.
+  opened_page?: PageTarget;
 }
 
 // ── Conversations ────────────────────────────────────────────────────────────
@@ -261,6 +274,7 @@ export type ConversationEvent = { conversation_id: string; run_id: string } & (
   | { type: "specialist_started"; call_id: string; label: string }
   | { type: "specialist_reasoning"; call_id: string; text: string; calls_before: number }
   | { type: "specialist_text"; call_id: string; text: string; calls_before: number }
+  | { type: "navigate"; target: PageTarget }
   | { type: "finished"; error: string; error_detail?: string }
 );
 

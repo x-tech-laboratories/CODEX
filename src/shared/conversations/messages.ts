@@ -8,6 +8,7 @@ import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 import { drizzle_of, new_id } from "../feature.ts";
 import { parse_sources, unrecorded_source } from "../privacy/sources.ts";
 import { call_path_mark, type ConversationMessage, type PlanRecord, type ThinkingPiece, type ToolCallRecord } from "./model.ts";
+import { context_name_map, resolve_reply_page } from "./navigation.ts";
 import { has_conversation, refresh_conversation_items } from "./records.ts";
 import { conversation_messages } from "./schema.ts";
 
@@ -54,16 +55,19 @@ function parsed_thinking(text: string): ThinkingPiece[] {
 }
 
 export function list_messages(database: SqlDatabase, conversation_id: string): ConversationMessage[] {
-  return drizzle_of(database)
+  const rows = drizzle_of(database)
     .select()
     .from(conversation_messages)
     .where(eq(conversation_messages.conversation_id, conversation_id))
     .orderBy(asc(conversation_messages.created_at), asc(conversation_messages.id))
-    .all()
-    .map(({ plan, ...row }) => {
-      const record = parsed_plan(plan);
-      return { ...row, role: row.role as ConversationMessage["role"], tool_calls: parsed_calls(row.tool_calls), notices: parsed_notices(row.notices), sources: parse_sources(row.sources), thinking: parsed_thinking(row.thinking), ...(record ? { plan: record } : {}) };
-    });
+    .all();
+  const contexts = rows.some((row) => row.role === "assistant" && row.tool_calls !== "[]") ? context_name_map(database) : undefined;
+  return rows.map(({ plan, ...row }) => {
+    const record = parsed_plan(plan);
+    const tool_calls = parsed_calls(row.tool_calls);
+    const opened_page = row.role === "assistant" && tool_calls.length > 0 ? resolve_reply_page(database, tool_calls, row.text, conversation_id, contexts) : null;
+    return { ...row, role: row.role as ConversationMessage["role"], tool_calls, notices: parsed_notices(row.notices), sources: parse_sources(row.sources), thinking: parsed_thinking(row.thinking), ...(record ? { plan: record } : {}), ...(opened_page ? { opened_page } : {}) };
+  });
 }
 
 export type NewMessage = Pick<ConversationMessage, "conversation_id" | "role" | "text"> & Partial<Pick<ConversationMessage, "engine" | "model" | "tool_calls" | "error" | "error_detail" | "notices" | "input_tokens" | "output_tokens" | "sources" | "thinking" | "plan">>;

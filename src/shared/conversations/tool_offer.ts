@@ -9,6 +9,7 @@ import type { EngineTools, ToolDefinition } from "../engines/engine.ts";
 import { linking_guidance_of } from "../guidance/store.ts";
 import { core_tools, hidden_from_engines, is_offered, offered_api } from "../policy/policy.ts";
 import { set_mood_brief, set_mood_tool } from "../mood/mood.ts";
+import { open_page_brief, open_page_tool } from "./navigation.ts";
 import { local_screen, may_send, type Screen } from "../privacy/screen.ts";
 import { tool_source_of } from "../tools/model.ts";
 import { type OpenedTool } from "../collectors/tool_plugins.ts";
@@ -120,6 +121,7 @@ export function offer_tools(context: ToolContext): ToolOffer {
       .filter(([name]) => (only ? only.has(name) : !hidden_from_engines.has(name)))
       .map(([name, spec]) => ({ name, description: spec.description, parameters: bound !== undefined && collector_read_calls.has(name) ? without_collector(input_schema(spec)) : input_schema(spec) })),
     ...(!only || only.has(set_mood_tool.name) ? [{ name: set_mood_tool.name, description: set_mood_tool.description, parameters: set_mood_tool.parameters as JsonSchema }] : []),
+    ...(context.presence === "conversation" && (!only || only.has(open_page_tool.name)) ? [{ name: open_page_tool.name, description: open_page_tool.description, parameters: open_page_tool.parameters as JsonSchema }] : []),
     ...(context.own_tools ?? []).map((tool) => ({ name: tool.name, description: tool.description, parameters: tool.parameters })),
     ...[...plugin_tools.values()].map((tool) => ({ name: tool.name, description: plugin_description(tool, longest_tool_description), parameters: tool.tool.parameters })),
     ...(context.task_list ? memory_tools.map((tool) => ({ name: tool.name, description: tool.description, parameters: tool.parameters })) : []),
@@ -160,6 +162,7 @@ export function offer_tools(context: ToolContext): ToolOffer {
           .filter(([name]) => is_offered(name))
           .map(([name, description]) => ({ name, description, parameters: brief_schema(input_schema(offered_api[name]!)) })),
         { name: set_mood_tool.name, description: set_mood_brief, parameters: brief_schema(set_mood_tool.parameters as JsonSchema) },
+        ...(context.presence === "conversation" ? [{ name: open_page_tool.name, description: open_page_brief, parameters: brief_schema(open_page_tool.parameters as JsonSchema) }] : []),
         ...(context.task_list ? memory_tools.map((tool) => ({ name: tool.name, description: tool.brief, parameters: brief_schema(tool.parameters) })) : []),
         ...(context.earlier ? [{ ...earlier_tool, description: earlier_brief, parameters: brief_schema(earlier_tool.parameters) }] : []),
         read_result_tool,

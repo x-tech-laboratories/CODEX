@@ -6,7 +6,7 @@
 import { create_watch } from "@x-tech-laboratories/x-app/web/watch";
 
 import { global_context_id } from "../../shared/contexts/model.ts";
-import { conversation_route } from "../../shared/conversations/model.ts";
+import { conversation_route, type PageTarget } from "../../shared/conversations/model.ts";
 import { context_href } from "../contexts/actions.tsx";
 
 // ── Asked for ────────────────────────────────────────────────────────────────
@@ -37,6 +37,13 @@ export function take_wanted(context_id: string | null): string | null {
   const { id } = wanted;
   wanted = null;
   return id;
+}
+
+// Opens a page in the main view while keeping the active conversation pinned in the side pane.
+export function follow_page(target: PageTarget, conversation_id: string | null): void {
+  const next_context = target.route.startsWith("#/context/") ? decodeURIComponent(target.route.slice("#/context/".length)) : global_context_id;
+  if (conversation_id) want_conversation(next_context, conversation_id);
+  if (window.location.hash !== target.route) window.location.hash = target.route;
 }
 
 // Shows a conversation in the pane: on the context open now when it holds it, or else on the first holding it; with no

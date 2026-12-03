@@ -79,6 +79,7 @@ export function next_run(run: LiveRun | null, event: ConversationEvent): LiveRun
   if (event.type === "tool_call") return { ...current, tool_calls: [...current.tool_calls, event.call], writing: current.writing.filter((each) => each.call_id !== event.call.id) };
   if (event.type === "tool_result") return { ...current, tool_calls: current.tool_calls.map((call) => (call.id === event.call.id ? event.call : call)) };
   if (event.type === "specialist_started" || event.type === "specialist_reasoning" || event.type === "specialist_text") return next_specialist(current, event);
+  if (event.type === "navigate") return { ...current, opened_page: event.target };
   // Whatever was still being written goes with the reply's end, however it ended.
   const specialists = Object.fromEntries(Object.entries(current.specialists).map(([id, specialist]) => [id, { ...specialist, writing: [] }]));
   return { ...current, finished: true, writing: [], specialists };

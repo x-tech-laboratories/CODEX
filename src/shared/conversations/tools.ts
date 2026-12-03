@@ -20,7 +20,7 @@ import { declarations } from "../declared/current.ts";
 import { mcp_key_of } from "../mcp/model.ts";
 import { read_servers } from "../mcp/records.ts";
 import { collector_of_source } from "../sources/model.ts";
-import type { ToolCallRecord } from "./model.ts";
+import type { PageTarget, ToolCallRecord } from "./model.ts";
 import type { Boundary } from "./replay.ts";
 import { guidance_part, specialist_groups, type CollectorSource } from "./specialist_groups.ts";
 import { shortened_guidance, type SpecialistHost } from "./specialists.ts";
@@ -60,6 +60,8 @@ export interface ToolContext {
   signal?: AbortSignal;
   // The engine's label, which the hosted log names beside each use of a tool that sends outside.
   engine_label?: string;
+  // Called when open_page navigates the main UI beside this conversation.
+  on_navigate?: (target: PageTarget) => void;
   // Tools of the run's own, handled by the task that started it rather than as CODEX's calls, such as a research run's
   // saving of a finding; each changes nothing of the user's, so it runs at once.
   own_tools?: RunTool[];

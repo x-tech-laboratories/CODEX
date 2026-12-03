@@ -651,3 +651,13 @@
   justify-content: space-between;
   gap: var(--space-3);
 }
+
+.assistant-page-chip {
+  margin: 0.35rem 0 0;
+}
+
+.assistant-page-chip button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}

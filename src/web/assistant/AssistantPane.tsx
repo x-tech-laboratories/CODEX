@@ -16,17 +16,17 @@ import { Empty, Skeleton } from "@x-tech-laboratories/x-app/web/react/states";
 import { use_now } from "@x-tech-laboratories/x-app/web/react/time";
 import { toast } from "@x-tech-laboratories/x-app/web/react/toasts";
 import { use_watch } from "@x-tech-laboratories/x-app/web/react/watch";
-import { ArrowDown, Send, Square } from "lucide-react";
+import { ArrowDown, ArrowUpRight, Send, Square } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 
 import { global_context_id } from "../../shared/contexts/model.ts";
-import { conversation_item_id, reply_parts, type AssistantStatus, type ConversationCompaction, type ConversationMessage, type ConversationSummary } from "../../shared/conversations/model.ts";
+import { auto_open_pages_setting, conversation_item_id, reply_parts, type AssistantStatus, type ConversationCompaction, type ConversationMessage, type ConversationSummary, type PageTarget } from "../../shared/conversations/model.ts";
 import type { Proposal } from "../../shared/policy/model.ts";
 import type { ChangeUndoState } from "../../shared/policy/undo.ts";
-import { attempt, calls, on_conversation, succeeds, use_data } from "../api.ts";
+import { attempt, calls, on_conversation, succeeds, use_data, use_settings } from "../api.ts";
 import { BlueprintProposalCard } from "../blueprints/ProposalCard.tsx";
 import { add_to_contexts, delete_conversation, move_to_context, rename_conversation } from "../contexts/item_actions.tsx";
-import { open_conversation, take_wanted, wanted_watch } from "./selection.ts";
+import { follow_page, open_conversation, take_wanted, wanted_watch } from "./selection.ts";
 import { Mascot } from "./Mascot.tsx";
 import { lasting_mood, moment_after, mood_summary, type MascotMood } from "./mascot.ts";
 import { use_conversation, type LiveRun } from "./use_conversation.ts";
@@ -64,6 +64,17 @@ export function ReplyError({ error, detail }: { error: string; detail: string })
 // Each applied change's undo state, by "<message id>:<call id>".
 type Undos = Map<string, ChangeUndoState>;
 
+// Clickable chip that opens the page a reply focused on while keeping this conversation pinned.
+function PageChip({ target, conversation_id }: { target: PageTarget; conversation_id: string | null }) {
+  return (
+    <p className="assistant-page-chip">
+      <button type="button" className="link small" onClick={() => follow_page(target, conversation_id)}>
+        <ArrowUpRight size={13} /> Open {target.label}
+      </button>
+    </p>
+  );
+}
+
 function Message({ message, decided, undos }: { message: ConversationMessage; decided: Map<string, Proposal["status"]>; undos: Undos }) {
   if (message.role === "user") {
     return (
@@ -95,6 +106,7 @@ function Message({ message, decided, undos }: { message: ConversationMessage; de
           <Markdown key={`text-${at}`} text={part.text} />
         ),
       )}
+      {message.opened_page && <PageChip target={message.opened_page} conversation_id={message.conversation_id} />}
       {message.error && <ReplyError error={message.error} detail={message.error_detail} />}
       {message.engine && <p className="muted small">{[message.engine, message.model].filter(Boolean).join(" · ")}</p>}
     </div>
@@ -115,7 +127,7 @@ function Folded({ compaction }: { compaction: ConversationCompaction }) {
   );
 }
 
-function Reply({ run }: { run: LiveRun }) {
+function Reply({ run, conversation_id }: { run: LiveRun; conversation_id: string | null }) {
   const parts = grouped_parts(reply_parts(run.text, run.tool_calls, run.thinking));
   return (
     <div className="chat-message from-assistant" aria-live="polite" aria-busy={!run.finished}>
@@ -129,6 +141,7 @@ function Reply({ run }: { run: LiveRun }) {
           <Markdown key={`text-${at}`} text={part.text} follow={at === parts.length - 1} />
         ),
       )}
+      {run.opened_page && <PageChip target={run.opened_page} conversation_id={conversation_id} />}
       {!run.finished && run.writing.map((draft) => <CallDraft key={draft.call_id} draft={draft} />)}
       {!run.text && !parts.some((part) => "thinking" in part) && run.writing.length === 0 && <p className="muted small">Thinking…</p>}
     </div>
@@ -397,10 +410,19 @@ function Face({ mood, moment, summary }: { mood: MascotMood; moment: { mood: Mas
 
 export function AssistantPane({ context_id }: { context_id: string | null }) {
   const status = use_data((api) => api.get_assistant_status());
+  const settings = use_settings();
+  const auto_open_pages = settings.data?.[auto_open_pages_setting] !== false;
   const list = use_data((api) => api.list_conversations(context_id), [context_id]);
   const [shown_id, pick, forget_pick] = use_shown(context_id, list.data);
   const { conversation, run, ended } = use_conversation(shown_id);
   const [end, on_sent_run] = use_ends(ended);
+  // Follow assistant-driven page navigation in the main view while keeping this conversation pinned.
+  useEffect(() => {
+    if (!auto_open_pages || !shown_id) return;
+    return on_conversation((event) => {
+      if (event.conversation_id === shown_id && event.type === "navigate") follow_page(event.target, shown_id);
+    });
+  }, [auto_open_pages, shown_id]);
   // One picked that has gone, such as one deleted on another device, gives way to the most recent.
   useEffect(() => {
     if (conversation.status === "failed") forget_pick();
@@ -458,7 +480,7 @@ export function AssistantPane({ context_id }: { context_id: string | null }) {
                 {folds.get(message.id) && <Folded compaction={folds.get(message.id)!} />}
               </Fragment>
             ))}
-            {run && <Reply run={run} />}
+            {run && <Reply run={run} conversation_id={shown_id} />}
             {waiting.map((proposal) => (
               <ProposalCard key={proposal.id} proposal={proposal} asked={asked_text(proposal.evidence.asked_by)} label_of={label_of} />
             ))}

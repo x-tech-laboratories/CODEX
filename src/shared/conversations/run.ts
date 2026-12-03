@@ -42,6 +42,7 @@ import { specialist_limits, stream_throttle, type Nest } from "./specialists.ts"
 import { fill, prompts } from "../prompts/prompts.ts";
 import { add_conversation_record, conversation_ids_in, conversation_row, has_conversation, summaries_of } from "./records.ts";
 import { memory_part } from "./memory_tools.ts";
+import { resolve_reply_page } from "./navigation.ts";
 import { add_note as add_memory_note, add_task as add_memory_task, empty_memory, is_open as is_open_task, read_working_memory, replace_tasks, set_dataset as set_memory_dataset, set_dataset_cursor as set_memory_dataset_cursor, set_fact as set_memory_fact, set_task_status as set_memory_task_status, update_working_memory } from "./working_memory.ts";
 import { engine_tools, open_collector_sources, read_sources, run_guidance_part, type RunTool } from "./tools.ts";
 import { plugin_tools_part } from "./tool_offer.ts";
@@ -282,6 +283,14 @@ export async function start_run(database: SqlDatabase, context_id: string | null
           nest: (ask_name, label, call_id) => nest_of(run, ask_name, label, host, call_id),
         },
         on_decided: (name, record, call_id) => note_decision(run, name, record, call_id),
+        ...(presence === "conversation" && !isolated
+          ? {
+              on_navigate: (target) => {
+                state.opened_page = target;
+                host.emit({ conversation_id, run_id: state.run_id, type: "navigate", target });
+              },
+            }
+          : {}),
       });
     const request_for = (tools: EngineTools, history: Pick<History, "summary" | "turns">): EngineRequest => ({
       instructions: instructions.value,
@@ -658,6 +667,13 @@ async function drive(run: Run, events: AsyncIterable<EngineEvent>, host: Assista
     if (run.presence === "conversation" && !run.options.isolated && !run.options.tools) leave_waiting(host.database(), conversation_id, state, text, error);
     const keep = keeps_thinking(host.database());
     const calls = placed_in(state.text, text, state.tool_calls);
+    if (run.presence === "conversation" && !run.options.isolated && !error && !state.opened_page) {
+      const target = resolve_reply_page(host.database(), calls, text, conversation_id);
+      if (target) {
+        state.opened_page = target;
+        host.emit({ ...base, type: "navigate", target });
+      }
+    }
     add_message(host.database(), {
       conversation_id,
       role: "assistant",
