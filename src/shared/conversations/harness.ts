@@ -9,7 +9,7 @@ import { untrusted_block } from "@x-tech-laboratories/x-app/untrusted_text";
 import type { Engine, EngineEvent, EngineRequest, EngineTools, ToolDefinition, ToolOutcome } from "../engines/engine.ts";
 import { fill, prompts } from "../prompts/prompts.ts";
 import { match_template } from "./harness_templates.ts";
-import { compact_memory_view, extract_list_items, fast_route, should_search_before_asking, should_use_work_loop, verify_step_outcome } from "./harness_verify.ts";
+import { compact_memory_view, extract_list_items, fast_route, should_search_before_answering, should_search_before_asking, should_use_work_loop, verify_step_outcome } from "./harness_verify.ts";
 import { current_task, type TaskExpectation, type TaskStatus, type WorkingMemory } from "./working_memory.ts";
 
 // ── Host ─────────────────────────────────────────────────────────────────────
@@ -153,7 +153,7 @@ function agents_of(tools: EngineTools): OfferedAgent[] {
     asks.unshift({
       label: tree_read_label,
       ask_name: tree_read_label,
-      use: "Read-only tree lookup with 4 tools (list_nodes, list_node_items, get_node_path, search_index): use to find nodes, exact parent paths from Global, filed items, or appointments.",
+      use: "Read-only tree lookup with 4 tools (list_nodes, list_node_items, get_node_path, search_index): use FIRST for any question about the user's projects, tasks, priorities, what to work on, nodes, parent paths from Global, filed items, or appointments.",
       read_only_tree: true,
     });
   }
@@ -741,25 +741,29 @@ export function harness_engine(inner: Engine, host: HarnessHost): Engine {
       }
 
       if (route.route === "answer") {
-        const out = { text: "", error: "" };
-        const direct_prompt = fill(prompts.harness.direct_answer_prompt, {
-          request: user_request,
-          agents: agent_lines(agents),
-        });
-        yield* fresh_call(
-          inner,
-          {
-            instructions: host.answer_instructions,
-            conversation: [{ role: "user", text: direct_prompt }],
-            tools: no_tools(),
-            limits: { max_rounds: 1 },
-          },
-          signal,
-          true,
-          out,
-        );
-        if (!out.error) yield { type: "done", text: out.text };
-        return;
+        if (should_search_before_answering(host.user_message)) {
+          route = { route: "work" };
+        } else {
+          const out = { text: "", error: "" };
+          const direct_prompt = fill(prompts.harness.direct_answer_prompt, {
+            request: user_request,
+            agents: agent_lines(agents),
+          });
+          yield* fresh_call(
+            inner,
+            {
+              instructions: host.answer_instructions,
+              conversation: [{ role: "user", text: direct_prompt }],
+              tools: no_tools(),
+              limits: { max_rounds: 1 },
+            },
+            signal,
+            true,
+            out,
+          );
+          if (!out.error) yield { type: "done", text: out.text };
+          return;
+        }
       }
 
       if (route.route === "ask") {
