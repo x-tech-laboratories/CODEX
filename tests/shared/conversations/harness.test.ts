@@ -6,9 +6,9 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { choose_route_name, give_item_result_name, next_action_name, skip_item_name, tree_read_label } from "../../../src/shared/conversations/harness.ts";
 import { match_template } from "../../../src/shared/conversations/harness_templates.ts";
-import { compact_memory_view, extract_list_items, fast_route, should_search_before_asking, should_use_work_loop, strip_harness_notes, verify_step_outcome } from "../../../src/shared/conversations/harness_verify.ts";
-import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
-import { add_note, add_task, empty_memory, parse_working_memory, set_dataset, set_dataset_cursor, set_fact, set_task_status } from "../../../src/shared/conversations/working_memory.ts";
+import { compact_memory_view, extract_list_items, fast_route, grounding_problems, missing_listed_items, should_search_before_asking, should_use_work_loop, strip_harness_notes, uncited_urls, unsupported_values, verify_step_outcome } from "../../../src/shared/conversations/harness_verify.ts";
+import { give_way, on_foreground_run, wait_for_background_yield, wait_for_runs } from "../../../src/shared/conversations/run.ts";
+import { add_note, add_task, empty_memory, parse_working_memory, set_dataset, set_dataset_cursor, set_fact, set_task_status, update_working_memory } from "../../../src/shared/conversations/working_memory.ts";
 import type { EngineEvent, EngineRequest } from "../../../src/shared/engines/engine.ts";
 import { use_host } from "../../../src/shared/host.ts";
 import { start_fixture, type Fixture } from "../../fixtures/assistant_fixture.ts";
@@ -816,5 +816,117 @@ describe("step-at-a-time harness_engine", () => {
     const conv3 = fixture3.calls.get_conversation(id3);
     expect(conv3.working_memory.facts?.book_count).toBe("2");
     expect(conv3.messages.at(-1)!.text).toContain("Book A");
+  });
+
+  it("flags uncited URLs, unsupported dates/versions, and omitted listed items deterministically", () => {
+    expect(uncited_urls("See https://example.com/a and https://fake.test/b.", "Found https://example.com/a")).toEqual(["https://fake.test/b"]);
+    expect(unsupported_values("Released v2.4.1 on October 9, 2026.", "Release 2.4.1 on 2026-10-09")).toEqual([]);
+    expect(unsupported_values("Released v9.9.9 on 15 January 2027.\n```txt\nv8.8.8 on 2029-01-01\n```", "Release 1.0.0 on 2026-10-09")).toEqual(["9.9.9", "15 January 2027"]);
+    expect(missing_listed_items("List all books in Reading", "Book A is ready.", ["Book A", "Book B", "Book B", "x"])).toEqual(["Book B"]);
+    expect(missing_listed_items("What is my top book?", "Book A is ready.", ["Book A", "Book B"])).toEqual([]);
+    expect(grounding_problems({ request: "List all items", answer: "", evidence: "item" })).toEqual([]);
+    const probs = grounding_problems({
+      request: "List all items",
+      answer: "Item A is at https://invented.test/x on 2028-05-01.",
+      evidence: "Item A, Item B",
+      today: "2026-12-03",
+      listed_titles: ["Item A", "Item B"],
+    });
+    expect(probs).toHaveLength(3);
+  });
+
+  it("revises an ungrounded draft once, condenses oversized step notes, and sets tight JSON token limits", async () => {
+    const fixture = step_fixture();
+    const seen_limits: (number | undefined)[] = [];
+    let answer_calls = 0;
+    let condensed = false;
+    let decider_step = 0;
+    fixture.set_script(async function* (request) {
+      const role = role_of(request);
+      if (role === "router") {
+        seen_limits.push(request.limits?.max_tokens);
+        yield* call_tool(request, "r_g", choose_route_name, { route: "work" });
+      } else if (role === "decider") {
+        seen_limits.push(request.limits?.max_tokens);
+        decider_step += 1;
+        if (decider_step === 1) {
+          yield* call_tool(request, "d_g1", next_action_name, { kind: "run_agent", agent: tree_read_label, brief: "Read long notes." });
+        } else {
+          yield* call_tool(request, "d_g2", next_action_name, { kind: "finish" });
+        }
+      } else if (request.instructions.startsWith("You are CODEX's read-only tree specialist.")) {
+        yield { type: "done", text: `Verified date 2026-12-03. ${"detail ".repeat(1100)}` };
+      } else if (request.conversation.at(-1)!.text.startsWith("Condense the earlier step results")) {
+        condensed = true;
+        yield { type: "done", text: "Condensed summary: verified date 2026-12-03." };
+      } else {
+        answer_calls += 1;
+        if (answer_calls === 1) {
+          yield { type: "done", text: "It happened on 2029-01-01 at https://hallucinated.example/doc." };
+        } else {
+          yield { type: "text", text: "Verified date is 2026-12-03." };
+          yield { type: "done", text: "Verified date is 2026-12-03." };
+        }
+      }
+    });
+    const id = await send(fixture, "Summarize the long notes.");
+    expect(seen_limits).toEqual([512, 768, 768]);
+    expect(condensed).toBe(true);
+    expect(answer_calls).toBe(2);
+    expect(fixture.calls.get_conversation(id).messages.at(-1)!.text).toBe("Verified date is 2026-12-03.");
+  });
+
+  it("recovers orphaned doing tasks and hydrates done checkpoints on resume", async () => {
+    const fixture = step_fixture();
+    const { conversation_id } = await fixture.calls.send_message(null, "Hi", null);
+    await wait_for_runs();
+    update_working_memory(fixture.database, conversation_id, (memory) => {
+      let next = add_task(memory, { text: "Read Kitchen", status: "done", note: "Found sink quote." });
+      next = add_task(next, { text: "Check Garden", status: "doing", note: "" });
+      return next;
+    });
+    let saw_checkpoint_in_answer = false;
+    let decider_step = 0;
+    fixture.set_script(async function* (request) {
+      const role = role_of(request);
+      if (role === "decider") {
+        decider_step += 1;
+        if (decider_step === 1) {
+          // Verify t2 was reset from doing -> todo before the decider saw it.
+          expect(request.conversation.at(-1)!.text).toContain("[todo] t2");
+          yield* call_tool(request, "d_res1", next_action_name, { kind: "run_agent", agent: tree_read_label, brief: "Check Garden." });
+        } else {
+          yield* call_tool(request, "d_res2", next_action_name, { kind: "finish" });
+        }
+      } else if (request.instructions.startsWith("You are CODEX's read-only tree specialist.")) {
+        yield { type: "done", text: "Garden has mulch task." };
+      } else {
+        saw_checkpoint_in_answer = request.conversation.at(-1)!.text.includes("[checkpoint t1] Read Kitchen: Found sink quote.");
+        yield { type: "text", text: "Kitchen has sink quote; Garden has mulch task." };
+        yield { type: "done", text: "Kitchen has sink quote; Garden has mulch task." };
+      }
+    });
+    await fixture.calls.send_message(null, "carry on", conversation_id);
+    await wait_for_runs();
+    expect(saw_checkpoint_in_answer).toBe(true);
+    const conv = fixture.calls.get_conversation(conversation_id);
+    expect(conv.working_memory.tasks.map((t) => t.status)).toEqual(["done", "done"]);
+  });
+
+  it("notifies foreground listeners when give_way fires and handles listener errors safely", async () => {
+    let notified = 0;
+    const off_good = on_foreground_run(() => {
+      notified += 1;
+    });
+    const off_bad = on_foreground_run(() => {
+      throw new Error("boom");
+    });
+    give_way();
+    expect(notified).toBe(1);
+    off_good();
+    off_bad();
+    give_way();
+    expect(notified).toBe(1);
+    await wait_for_background_yield(50);
   });
 });

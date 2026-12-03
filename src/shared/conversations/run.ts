@@ -139,13 +139,38 @@ export function has_live_runs(): boolean {
   return [...runs.values()].some((run) => run.presence === "conversation");
 }
 
-// Stops every background run, which gives way to a live conversation and runs again at its next turn.
+const foreground_listeners = new Set<() => void>();
+
+// Subscribes to foreground conversation starts so background loops (maintenance, dreaming) can yield immediately.
+export function on_foreground_run(listener: () => void): () => void {
+  foreground_listeners.add(listener);
+  return () => foreground_listeners.delete(listener);
+}
+
+// Stops every background run and notifies background listeners so a live conversation always goes first.
 export function give_way(): void {
   for (const run of runs.values()) {
     if (run.presence !== "background") continue;
     run.stopped_by = "gave_way";
     run.abort.abort();
   }
+  for (const listener of foreground_listeners) {
+    try {
+      listener();
+    } catch {
+      // A failing background listener never blocks a foreground conversation.
+    }
+  }
+}
+
+// Waits briefly for aborted background runs to settle so a local model slot is free before a foreground call starts.
+export async function wait_for_background_yield(timeout_ms = 2000): Promise<void> {
+  const active = [...runs.values()].filter((run) => run.presence === "background").map((run) => run.done);
+  if (active.length === 0) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<void>((resolve) => (timer = setTimeout(resolve, timeout_ms)));
+  await Promise.race([Promise.allSettled(active).then(() => undefined), timeout]);
+  clearTimeout(timer);
 }
 
 export function stop_all_runs(): void {
@@ -238,8 +263,11 @@ export async function start_run(database: SqlDatabase, context_id: string | null
     ];
     const state: RunState = { run_id: new_id(), engine: found.engine.label, model: found.engine.model, started_at: new Date().toISOString(), text: "", thinking: [], tool_calls: [], notices };
     record_uses(database, recalled.map(({ row }) => row.id), conversation_id, state.run_id);
-    // A live conversation always goes first: a background run writing now stops and runs again later.
-    if (presence === "conversation") give_way();
+    // A live conversation always goes first: a background run writing now stops and yields before the foreground call starts.
+    if (presence === "conversation") {
+      give_way();
+      await wait_for_background_yield();
+    }
     const run: Run = { conversation_id, presence, options, stopped_by: "", usage: { rounds: 0, input_tokens: 0, output_tokens: 0 }, screen, abort: new AbortController(), state, done: Promise.resolve() };
     runs.set(conversation_id, run);
     reply_started();

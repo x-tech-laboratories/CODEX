@@ -205,6 +205,115 @@ export function verify_step_outcome(input: StepVerificationInput): StepVerificat
   };
 }
 
+// ── Grounding & Coverage Checks ──────────────────────────────────────────────
+
+const code_block_pattern = /```[\s\S]*?(?:```|$)/g;
+const url_pattern = /https?:\/\/[^\s<>()[\]"'`]+/g;
+const version_pattern = /(?<![\w.])v?(\d+(?:\.\d+)+)(?![\w.]*\d)/g;
+
+const month_names: readonly (readonly string[])[] = [
+  ["january", "jan"],
+  ["february", "feb"],
+  ["march", "mar"],
+  ["april", "apr"],
+  ["may"],
+  ["june", "jun"],
+  ["july", "jul"],
+  ["august", "aug"],
+  ["september", "sep", "sept"],
+  ["october", "oct"],
+  ["november", "nov"],
+  ["december", "dec"],
+];
+const month_map = new Map<string, number>(month_names.flatMap((names, index) => names.map((name) => [name, index + 1] as [string, number])));
+const month_alt = `(${[...month_map.keys()].sort((a, b) => b.length - a.length).join("|")})\\.?`;
+
+type DateField = "year" | "month" | "day";
+const date_formats: readonly [RegExp, readonly DateField[]][] = [
+  [/\b(\d{4})-(\d{1,2})-(\d{1,2})\b/g, ["year", "month", "day"]],
+  [new RegExp(`\\b${month_alt}\\s+(\\d{1,2})(?:st|nd|rd|th)?,?\\s+(\\d{4})\\b`, "gi"), ["month", "day", "year"]],
+  [new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+${month_alt},?\\s+(\\d{4})\\b`, "gi"), ["day", "month", "year"]],
+];
+
+interface FoundDate {
+  written: string;
+  key: string;
+}
+
+function find_dates(text: string): FoundDate[] {
+  const found: FoundDate[] = [];
+  for (const [pattern, fields] of date_formats) {
+    for (const match of text.matchAll(pattern)) {
+      const parts = Object.fromEntries(fields.map((field, index) => [field, match[index + 1] ?? ""])) as Record<DateField, string>;
+      const month = /^\d+$/.test(parts.month) ? Number(parts.month) : (month_map.get(parts.month.toLowerCase()) ?? 0);
+      const year = Number(parts.year);
+      const day = Number(parts.day);
+      if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+        found.push({ written: match[0], key: `${year}-${month}-${day}` });
+      }
+    }
+  }
+  return found;
+}
+
+// Lists URLs cited in the answer that appear nowhere in the captured evidence.
+export function uncited_urls(answer: string, evidence: string): string[] {
+  const urls = new Set((answer.match(url_pattern) ?? []).map((url) => url.replace(/[.,;:!?]+$/, "")));
+  return [...urls].filter((url) => !evidence.includes(url));
+}
+
+// Lists version numbers and calendar dates stated in prose that appear nowhere in the evidence (dates normalized by value).
+export function unsupported_values(answer: string, evidence: string): string[] {
+  const prose = answer.replace(code_block_pattern, " ").replace(url_pattern, " ");
+  const known_versions = new Set([...evidence.matchAll(version_pattern)].map((match) => match[1]!));
+  const known_dates = new Set(find_dates(evidence).map((date) => date.key));
+  const values = [...prose.matchAll(version_pattern)].map((match) => match[1]!).filter((version) => !known_versions.has(version));
+  values.push(...find_dates(prose).filter((date) => !known_dates.has(date.key)).map((date) => date.written));
+  return [...new Set(values)];
+}
+
+const exhaustive_request = /\b(list all|go through|classify|categorize|categorise)\b|\b(all|every|each)\s+(the\s+|my\s+)?[a-z]/i;
+
+// Lists captured item titles omitted from an answer when the user asked to cover all/every/each item.
+export function missing_listed_items(request: string, answer: string, listed_titles: readonly string[]): string[] {
+  if (!exhaustive_request.test(request) || listed_titles.length === 0) return [];
+  const lower = answer.toLowerCase();
+  const seen = new Set<string>();
+  const missing: string[] = [];
+  for (const raw of listed_titles.slice(0, 25)) {
+    const title = raw.trim();
+    if (title.length < 2) continue;
+    const key = title.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (!lower.includes(key)) missing.push(title);
+  }
+  return missing;
+}
+
+export interface GroundingCheckInput {
+  request: string;
+  answer: string;
+  evidence: string;
+  today?: string;
+  listed_titles?: readonly string[];
+}
+
+// Deterministic post-check over a synthesized answer: flags uncited URLs, ungrounded dates/versions, and omitted items.
+export function grounding_problems(input: GroundingCheckInput): string[] {
+  const trimmed = input.answer.trim();
+  if (!trimmed || !input.evidence.trim()) return [];
+  const full_evidence = [input.request, input.today ?? "", input.evidence].filter(Boolean).join("\n");
+  const problems: string[] = [];
+  const bad_urls = uncited_urls(trimmed, full_evidence);
+  if (bad_urls.length > 0) problems.push(`Remove or verify URLs not present in the tool results: ${bad_urls.join(", ")}.`);
+  const bad_values = unsupported_values(trimmed, full_evidence);
+  if (bad_values.length > 0) problems.push(`Remove or correct dates/versions not found in the tool results: ${bad_values.join(", ")}.`);
+  const omitted = missing_listed_items(input.request, trimmed, input.listed_titles ?? []);
+  if (omitted.length > 0) problems.push(`Cover every listed item; these were omitted: ${omitted.join(", ")}.`);
+  return problems;
+}
+
 // ── Compact Memory View ──────────────────────────────────────────────────────
 
 function ancestors_of(memory: WorkingMemory, id: string): Set<string> {
