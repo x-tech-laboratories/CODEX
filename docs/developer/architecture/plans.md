@@ -3,13 +3,15 @@
 [How CODEX is put together](README.md) › [The assistant](assistant.md)
 
 A plan is a list of steps the model writes and the harness runs: the harness checks it, makes every call, holds every
-value, loops over items and shows the steps as the tasks in working memory. Built 2026-11-28 to 2026-11-30 and on by default under
-**Plan first**. The owner has since decided how a plan is to be written from now on, [a step at a time](#decided-next-a-plan-built-a-step-at-a-time); of that,
-only [working memory](#working-memory), the state it is built on, is built.
+value, loops over items and shows the steps as the tasks in working memory. One-shot planning (`plan_engine`, under
+**Plan first**) was built 2026-11-28 to 2026-11-30. The [step-at-a-time working-memory harness](#step-at-a-time-working-memory-harness)
+(`harness_mode: "step"`) and [working memory](#working-memory) were built 2026-12-01 to 2026-12-03, selectable via the
+synced `harness_mode` setting (`"step" | "plan" | "direct"`).
 
-**Code:** `src/shared/conversations/plan.ts` (the schema, `check_plan`, `mend_plan`, `plan_waves`), `plan_run.ts` (the
-planner, fresh calls and executor), `plan_state.ts`, `working_memory.ts`, and the planner's words under `plan` in
-`src/shared/prompts/prompts.json`.
+**Code:** `src/shared/conversations/harness.ts` (step-at-a-time harness engine, `tree_read`, direct-tool `map_items`),
+`harness_verify.ts` (deterministic selector, verifier, compact view), `harness_templates.ts` (phased task-tree
+templates), `working_memory.ts` (task tree, notes, facts, persisted datasets/cursors), `plan.ts` / `plan_run.ts` /
+`plan_state.ts` (one-shot planner), and prompts under `harness` and `plan` in `src/shared/prompts/prompts.json`.
 
 ## How a plan-first run goes
 
@@ -232,63 +234,65 @@ The insurance example reviewed on 2026-11-28, rewritten:
 - **In a conversation** (2026-11-30, Qwen 4B at 12,288 tokens, asked to tidy a messy tree): the plan was refused twice
   on the shapes of its `gives`, and the reply fell back to the engine's own loop.
 
-## Decided next: a plan built a step at a time
+## Step-at-a-time working-memory harness
 
-Decided by the owner on 2026-11-30, after the Qwen 4B run; not built. A small model should still write plans, but
-writing a whole plan in one go is the hard part, so the plan stops being one document the model writes once.
+Built 2026-12-03 (`harness_engine` in `src/shared/conversations/harness.ts`, enabled when `harness_mode` is `"step"`).
+Instead of asking a small local model to emit an entire multi-step plan in one JSON document, the harness keeps the
+mutable task tree, facts, and datasets in [working memory](#working-memory) and makes one narrow, fresh-context micro-call
+at a time.
 
-**The plan is state the harness holds.** It is a tree of steps, and the harness puts it into every call as the same
-block, so the model always sees where the work stands. The model never rewrites it whole.
+**How a step-mode run goes:**
 
-**Atomic calls change it.** Add a step, change a step, remove a step, set a step's status or its note. Each call
-answers with the updated plan. A plan grows a step at a time until the model is satisfied with it, and can still be
-changed while it runs.
+1. **Deterministic top-level selector (`fast_route` in `harness_verify.ts`).** Strips any `[CODEX harness notes ...]`
+   wrapper (`strip_harness_notes`), then decides in code:
+   - Open tasks, waiting proposals, or `"carry on"` → `resume` the step loop directly.
+   - Short greeting/thanks with no open tasks → `fast_answer` (1 fresh no-tool call, 0 classifier calls).
+   - Everything else → `classify` via one `choose_route` micro-call (`answer`, `ask`, `single`, or `work`), with enum
+     validation and immediate stop on capture (`stop_when`).
+   - Two deterministic safety promotions keep small models from short-circuiting: personal lookup questions routed to
+     `ask` promote to `work` (`should_search_before_asking`), and multi-specialist or conditional-action requests routed
+     to `single` promote to `work` (`should_use_work_loop`).
+2. **Settled-proposal cleanup & phased templates.** If `settle_awaiting` already resolved waiting proposals before the
+   turn runs, the harness closes `waiting` tasks cleanly so write specialists are never re-run against already-applied
+   changes. When starting with empty working memory on a recognized multi-phase job (`harness_templates.ts`:
+   `tree_reorganization` or `inbox_triage`), the harness seeds an ordered, typed task tree.
+3. **Decider loop (`next_action`, up to 16 steps).** Each step runs a fresh single-tool call over `compact_memory_view`
+   choosing one atomic action: `add_tasks` (with optional `expect: "read" | "write" | "map"` and `parent_id` for
+   splitting), `run_agent`, `map_items`, `ask_user`, or `finish`.
+   - **Loop guards:** Nudges once if `finish` is called with zero steps run, nudges once per open `todo` task before
+     accepting `finish`, nudges once on generic `"What next?"` follow-up questions, and breaks out after 3 consecutive
+     verification failures on the same specialist.
+4. **Lightweight `tree_read` virtual specialist with auto-grounding.** Offered alongside `ask_*` specialists with only 4
+   read-only tools (`list_nodes`, `list_node_items`, `get_node_path`, `search_index`; ~900 tokens, `max_rounds: 10`).
+   Tool results are intercepted in code to automatically record discovered `node_<name>` UUIDs into `working_memory.facts`
+   and exact `{ context_id, context_name, item_id, title }` arrays from `list_node_items` into stored datasets.
+5. **Code-driven `map_items` with persisted cursors.** Iterates over a stored list dataset in code (up to 80 items) with
+   a fresh context per item, persisting the resume `cursor` in working memory after each item so approval pauses or
+   multi-turn continuations resume mid-list with zero duplicates. Supports two modes:
+   - **Direct-tool mode (`apply_tool`):** offers only `[apply_tool, skip_item]` under CODEX's action policy (e.g.
+     `move_item`, `x_tasks__add_task`), injecting `working_memory.facts` and retrying within 3 rounds on malformed args.
+   - **Specialist or `give_item_result` mode:** delegates each item to a named specialist or extracts a per-item result.
+6. **Deterministic post-step verification (`verify_step_outcome`).** Checks every step in code before marking a task
+   `done`: pauses immediately when proposals are staged (`waiting`), rejects `expect: "write"` steps that made zero
+   mutations/proposals, catches hallucinated write claims with zero mutating calls, and checks `map_items` coverage.
+7. **Fresh final answer.** Synthesizes the user-facing reply with a single no-tool call from the final working memory
+   and step summaries.
 
-**A decision process is a question asked over that state.** Each is one small call that reads the plan and may change
-it with the atomic calls, so different processes work on the same plan without knowing of each other:
+**Measured on the deterministic eval bench (`evals/bench/`, 2026-12-03):**
 
-| Process           | The question it asks                                                |
-| ----------------- | ------------------------------------------------------------------- |
-| Planning          | what is the next step towards the goal, if any is still missing     |
-| Tools             | does this plan need a tool call from your set; if so, add it        |
-| Review            | is anything missing, in the wrong order, or not needed              |
-| Splitting         | this step could not be done; break it into smaller steps beneath it |
-| Chunking          | this is too big for one call; which instruction runs on each part   |
-| Verifying         | did this step deliver what it was to                                |
+On `Ternary-Bonsai-2-9B-Q2_0.gguf` (2.56 GB, 2,962 MiB VRAM at 16,384-token window, `--cache-type-k q8_0 --cache-type-v q8_0 -fa on --reasoning-budget 0`) across the 13 standard scenarios (`fast_path`, `lookup`, `cross_app`, `map_items`, `ambiguity`, `approval`, `memory`, `long_horizon`):
 
-The owner named the first two; the rest are where the mechanisms planned beside it attach, and the list is open.
+| Mode | Passed | Mean score | Categories at 100% |
+| --- | :---: | :---: | :---: |
+| `direct` | 9/13 (69%) | 80% | 4/8 |
+| `step` (initial) | 7/13 (54%) | 76% | 3/8 |
+| `step` (upgraded) | 11/13 (85%) | 93% | 7/8 |
 
-**Who sees what.**
+For local `llama-server` runs with this harness, low temperature (`--temp 0.1 --top-p 0.9 --repeat-penalty 1.05`) reduces
+tool-call variance on small quantized models.
 
-| Call                 | Sees                                                                                         | May change                    |
-| -------------------- | -------------------------------------------------------------------------------------------- | ----------------------------- |
-| The user             | the full tree, always, with everything that is happening: every step, every specialist's space in full, live | nothing here; it is a view    |
-| The main model       | the whole plan, a specialist's own space shown as one line of where it stands, whole when it asks (decided 2026-12-01) | any step outside those spaces |
-| A specialist         | the step it was given, the steps above it, and its own space: the steps beneath its step     | only its own space            |
-
-The user's view is the working memory page: the one place the whole tree is shown, whoever is working in it. A
-specialist sees only its subset.
-
-A specialist's space is its place in the tree to keep track of its own work, with the same atomic calls. It replaces
-the task list a specialist keeps today, and it is where a step is split when it turns out too big.
-
-**Working memory is that same static space, with more in it than the plan.** As the owner put it on 2026-11-30:
-a static space with notes, decisions and so on, and a task tree the model can update atomically at any point, with the
-harness giving guidance at specific steps, such as "does this task need a tool call? If yes, add one". The task tree is
-the plan above; notes and decisions are kept beside it and changed the same way.
-
-**What this replaces:** "the model writes the plan once" with its repair turns, the separate task list, and the rule
-that a step's call never sees the plan. **What stays:** the step kinds, typed outputs, references between steps, the
-checks (run on each change instead of on the whole plan at once), and the harness making every call and holding every
-value.
-
-**Planned with it** ([the roadmap](../roadmap/README.md)): dropping a level to split a step the model cannot do, and
-running one instruction over chunks of work too big for the window. (The Working memory page showing the model's full
-working memory is already built; see [Working memory](#working-memory) below.)
-
-**Still to settle before it is built:** how much of the plan a small window can carry on every call, and what is
-shown when it does not fit (the path to the current step and its neighbours, with the rest counted); whether a step
-kind such as `compute` or `for_each` is still written by the model or chosen by the harness from the step's words.
+**Still open from the original design:** per-specialist private subtrees inside working memory (step 3 of the roadmap)
+and full multi-phase completion on the 55-item `messy_tree` stress benchmark on 2-bit 9B models.
 
 ## Working memory
 
@@ -302,11 +306,15 @@ is built on. It took the task list's place in every run on 2026-12-01 (below).
 conversation:
 
 - **Tasks**, as a tree: each with an id (`t1`, `t2`…), the task it sits beneath or none at the top, its text, a status
-  (six: todo, doing, waiting, done, failed, skipped) and a short note.
+  (six: todo, doing, waiting, done, failed, skipped), an optional typed expectation (`read`, `write`, `map`), and a short note.
 - **Notes and decisions** beside the tree, each with an id (`n1`, `n2`…), a kind (`note` or `decision`) and its text.
+- **Facts** (`facts`): exact key-value strings (node UUIDs, counts, paths) persisted across turns so small models never
+  lose identifiers.
+- **Datasets** (`datasets`): named item lists with a resume `cursor` so code-driven `map_items` resumes mid-list across
+  approval pauses or follow-up turns.
 
-Ids are never used twice in a conversation, even after a removal or a clear. Limits: 80 tasks, 6 levels, 40 notes;
-a task's text is cut to 200 characters, its note to 300, a note to 500.
+Ids are never used twice in a conversation, even after a removal or a clear. Limits: 80 tasks, 6 levels, 40 notes, 48
+facts, 8 datasets (80 items each); a task's text is cut to 200 characters, its note to 300, a note to 500, a fact to 240.
 
 **Atomic calls.** Each changes one thing and gives back the whole state, so the caller always sees where the work
 stands. A refused change says why in plain words, naming the ids that do exist.

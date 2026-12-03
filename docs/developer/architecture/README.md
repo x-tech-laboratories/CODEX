@@ -70,7 +70,7 @@ and the rules for changing code in [`CLAUDE.md`](../../../CLAUDE.md).
 - [Tools and the action policy](tools-and-the-action-policy.md)
 - [Tool plugins](tool-plugins.md)
 - [Specialists](specialists.md)
-- [Plans](plans.md) *(includes the decided step-at-a-time design, not yet built)*
+- [Plans](plans.md) *(one-shot plan-first, step-at-a-time working-memory harness, and working memory)*
 - [The pane](the-pane.md)
 - [Blueprints](blueprints.md)
 - [Jobs and background runs](jobs-and-background-runs.md)

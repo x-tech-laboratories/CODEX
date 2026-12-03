@@ -9,23 +9,25 @@ lands, its row leaves this page and its architecture page says what was built.
 ## 1. The planner and working memory
 
 Decided 2026-11-30 after a 4B model's plan, written in one go, was refused twice ([Plans](../architecture/plans.md)).
-Working memory as state the harness holds, with its atomic calls, its page, and its place in every call of the main
-model in place of the task list are built ([Working memory](../architecture/plans.md#working-memory)). The order below is proposed, not the owner's.
+Working memory (task tree, notes, facts, persisted datasets/cursors) and the step-at-a-time working-memory harness
+(`harness_mode: "step"`: top-level deterministic selector, fresh-context micro-calls, deterministic post-step
+verification, task splitting, code-driven `map_items` with direct-tool mode, `tree_read` auto-grounding, and phased
+templates) are built ([Plans](../architecture/plans.md#step-at-a-time-working-memory-harness)). Remaining items:
 
-| Step | What                                                                                                                                                          |
-| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1    | The plan built on it a step at a time until the model is satisfied, checked on each change, then executed from the tree by the executor that exists           |
-| 2    | Guidance from the harness at specific steps, each one question over the state, such as "does this need a tool call from your set? If so, add it"             |
-| 3    | A specialist's own space in the tree: it sees the step it was given, the steps above it and what is beneath, and changes only that                            |
-| 4    | Splitting: a step the model cannot do is broken into smaller steps beneath it, and the harness drops a level and works on those                               |
-| 5    | Chunking: work reviewed and written in parts, so one instruction runs over each part when the whole is too big for the window                                |
-| 6    | The selector at the top, from [the owner's sketch](../open-questions/ideas/behaviour-tree.md): refuse or ask one question; resume what waits; answer a simple request in one turn; otherwise the long run with budgets, a gate on risky changes, and verify or plan again |
+| Step | What | Status |
+| ---- | ---- | ------ |
+| 1 | Step-at-a-time loop over working memory with atomic `next_action`, typed expectations, and deterministic verification | built (2026-12-03) |
+| 2 | Narrow read-only `tree_read` with auto-grounding, phased templates, and loop guards (early/open-task `finish` nudge, repeat-failure breaker) | built (2026-12-03) |
+| 3 | A specialist's own space in the tree: it sees the step it was given, the steps above it and what is beneath, and changes only that | open |
+| 4 | Splitting: a failed or large step is broken into child tasks beneath `parent_id` | built (2026-12-03) |
+| 5 | Code-driven list mapping (`map_items`) with persisted resume cursors and 2-tool direct-tool micro-calls | built (2026-12-03) |
+| 6 | Deterministic top-level selector (`fast_route` + `choose_route`) with lookup/multi-specialist safety promotions | built (2026-12-03) |
 
 **Decided 2026-12-01:** the main model sees a specialist's space as one line of where it stands, and can ask to see it
 whole (step 3).
 
-**How to measure:** the messy-tree eval (`evals/messy_tree/`) before and after each step, on Qwen 4B at 12,288 tokens
-and on Inkling-2-Mini: items in the right place, calls made, tokens read and written.
+**How to measure:** the 14-scenario deterministic eval bench (`evals/bench/`, including `messy_tree`) before and after
+each change, comparing pass rate, mean score, calls, tokens, and runtime (`node evals/bench/run.ts --compare`).
 
 ## 2. Long term memory
 
@@ -98,11 +100,11 @@ only what adds to it, each part ported into a CODEX feature, with tests. Until s
 
 | Step | What                                                                                                                                                             | Where it lands                                      |
 | ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
-| 1    | The eval bench and the recall benchmark: fixed task sets scored without a model, repeated runs, one run compared with another, recall scored against known answers | CODEX's own loop and recall ([open question](../open-questions/README.md)) |
-| 2    | Checks that use no model: a cited URL, version or date found in no evidence, a claimed change no tool made, listed items left out                                  | the loop's verification                             |
-| 3    | Check a step's result against what it was to deliver, revise once, and split it into smaller steps when it still fails                                            | the loop's Observe and review                       |
-| 4    | Narrow steps for a small local model: one goal a call (decide, gather, write, check, revise), the choice held by a grammar                                        | an option of the loop, chosen by the engine         |
-| 5    | Splitting in code: a request over "every" or "each" of what a tool listed becomes one step a group, joined without the model                                     | the loop's Think and plan                           |
+| 1    | The eval bench (`evals/bench/`, 14 scenarios across 8 categories, deterministic scoring & `--compare` diffs) — **built 2026-12-03**; recall benchmark still open | `evals/bench/` and recall ([open question](../open-questions/README.md)) |
+| 2    | Checks that use no model: claimed changes with zero mutating calls, write-expectation enforcement, map completeness — **built 2026-12-03** (`harness_verify.ts`) | `harness_verify.ts`                                 |
+| 3    | Check a step's result against what it was to deliver, revise once, and split it into smaller steps when it still fails — **built 2026-12-03** | `harness.ts` / `harness_verify.ts`                  |
+| 4    | Narrow steps for a small local model: one goal a call (`choose_route`, `next_action`, `tree_read`, 2-tool `map_items`) — **built 2026-12-03** | `harness.ts` (`harness_mode: "step"`)               |
+| 5    | Splitting in code: code-driven `map_items` over stored lists with persisted resume cursors — **built 2026-12-03** | `harness.ts` / `working_memory.ts`                  |
 | 6    | The prompt rules its evals proved, such as working arithmetic out step by step and searching when a request names outside facts                                   | `prompts.json`                                      |
 | 7    | Checks on researched facts, with staleness and confidence: a fact stating what its source lacks is dropped, sources expire, stale ones are researched again      | research, as attributes of the entries it writes    |
 | 8    | Comparing two at a time with a fixed verdict (same, contradicts, different), the contradicted one set aside                                                       | background review of memory (the modes' step 5)     |

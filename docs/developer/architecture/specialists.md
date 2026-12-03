@@ -11,8 +11,10 @@ Every safeguard of an ordinary run still applies inside a specialist.
 
 Built 2026-11-27 and 2026-11-28 from the [merge plan](../done/merge-with-x-context.md): tool plugins (MCP servers among them), the source apps' collectors
 and then CODEX's own calls as specialists, each told how its part or app works. With specialists in use, the
-orchestrator holds only `ask_` tools, the tree's three walk reads, `set_mood`, `write_task` and `write_note`. Since 2026-12-01 one
-specialist, `ask_tree`, holds the tree; it replaced `ask_contexts` and `ask_graph`.
+orchestrator holds only `ask_` tools, the tree's three walk reads, `set_mood`, `write_task` and `write_note`. Since
+2026-12-03 CODEX's own knowledge calls are split into `ask_tree` (nodes and filed items) and `ask_memory` (entries,
+entities, and links) to keep each specialist's tool schema compact on small local windows; the step-at-a-time harness
+also offers a 4-tool read-only `tree_read` virtual specialist.
 
 ## Why
 
@@ -50,17 +52,20 @@ In a run offered every call (no `only`), `engine_tools` also groups the offered 
 
 | Ask               | Calls                                                                                                                      |
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `ask_tree`      | every call that reads or changes nodes, their place, their links and their filed items: the tree's calls named for nodes, `merge_nodes`, `add_item` and the feeds included, `search_index`, and every entries call an engine is offered, entities among them (see [The knowledge graph](the-knowledge-graph.md#engines-and-the-graph)) |
+| `ask_tree`      | calls that read or change tree nodes and filed items: the tree's calls named for nodes, `merge_nodes`, `add_item` and the feeds included, `move_item`, and `search_index` |
+| `ask_memory`    | every long-term memory entry, entity, reference, and link call (`list_entries`, `add_entry`, `update_entry`, `link_entries`, `unlink_entries`, etc.; see [The knowledge graph](the-knowledge-graph.md#engines-and-the-graph)) |
 | `ask_guidance`  | the guidance's three calls and the blueprints' four (see [Guidance](guidance.md)); it was `ask_blueprints` until 2026-11-30 |
 | `ask_interests` | the interests' calls                                                                                                       |
 | `ask_jobs`      | the jobs' calls                                                                                                            |
 
 - Every call an engine is shown is in exactly one; the calls named for contexts are hidden from every engine and from
   `ask_tree` alike. Once any source app has an ask, its three read calls are that app's specialist's and not the tree's.
-- These four names are reserved, so a plugin labelled Tree gets a hashed name.
-- Each ask's description names its calls, the first 12 of a part with more (`listed_own_calls`), and says when to use
+- These five names are reserved, so a plugin labelled Tree or Memory gets a hashed name.
+- Each ask's description names its calls, the first 7 of a part with more (`listed_own_calls`), and says when to use
   it. That is where the identity lines on
   remembering entries, proposing a blueprint or an interest went.
+- Both `ask_tree` and `ask_memory` receive the user's linking guidance whole; `ask_tree`'s guidance explicitly requires
+  exact node UUIDs from `list_nodes` on all node mutations.
 - Its specialist's instructions say how its part works: proposals wait for the user, interests carry nothing personal,
   Global is the root, and an entry never says what an item contains, whether a task is done or a date its app holds.
 - All their calls leave the `specialists` view and join `delegated`, but for `list_nodes`, `list_node_items` and
