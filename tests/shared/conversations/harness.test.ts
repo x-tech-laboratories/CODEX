@@ -776,5 +776,45 @@ describe("step-at-a-time harness_engine", () => {
     const conv2 = fixture2.calls.get_conversation(id2);
     expect(conv2.messages.at(-1)!.text).toBe("Which folder should I use?");
     expect(conv2.working_memory.tasks.some((t) => t.status === "waiting")).toBe(true);
+
+    // Cover specialist-backed map_items, input_key passing, add_tasks with parent_id, and finish facts/note.
+    const fixture3 = step_fixture();
+    const list_node = fixture3.calls.add_context("Reading");
+    fixture3.calls.add_item([list_node], "notes", { source_id: "b1", kind: "note", title: "Book A", uri: "notes://b1" });
+    fixture3.calls.add_item([list_node], "notes", { source_id: "b2", kind: "note", title: "Book B", uri: "notes://b2" });
+    let step3 = 0;
+    fixture3.set_script(async function* (request) {
+      const role = role_of(request);
+      if (role === "router") {
+        yield* call_tool(request, "r3", choose_route_name, { route: "work" });
+      } else if (role === "decider") {
+        step3 += 1;
+        if (step3 === 1) {
+          yield* call_tool(request, "d3_1", next_action_name, { kind: "add_tasks", tasks: ["Inspect Reading", "Summarize books"], expect: "read" });
+        } else if (step3 === 2) {
+          yield* call_tool(request, "d3_2", next_action_name, { kind: "add_tasks", parent_id: "t1", tasks: ["Read Reading items"] });
+        } else if (step3 === 3) {
+          yield* call_tool(request, "d3_3", next_action_name, { kind: "run_agent", agent: tree_read_label, brief: "Read Reading items.", save_as: "books" });
+        } else if (step3 === 4) {
+          yield* call_tool(request, "d3_4", next_action_name, { kind: "map_items", source: "books", agent: "tree", instruction: "Inspect this book." });
+        } else if (step3 === 5) {
+          yield* call_tool(request, "d3_5", next_action_name, { kind: "run_agent", agent: tree_read_label, brief: "Cross-check books.", input_key: "books" });
+        } else {
+          yield* call_tool(request, "d3_6", next_action_name, { kind: "finish", facts: { book_count: "2" }, note: "Reviewed both books." });
+        }
+      } else if (request.instructions.startsWith("You are CODEX's read-only tree specialist.")) {
+        yield* call_tool(request, "tr3", "list_node_items", { id: list_node });
+        yield { type: "done", text: "Found Book A and Book B." };
+      } else if (role === "specialist") {
+        yield { type: "done", text: "Checked book item." };
+      } else {
+        yield { type: "text", text: "Reviewed Book A and Book B." };
+        yield { type: "done", text: "Reviewed Book A and Book B." };
+      }
+    });
+    const id3 = await send(fixture3, "Review the books in Reading.");
+    const conv3 = fixture3.calls.get_conversation(id3);
+    expect(conv3.working_memory.facts?.book_count).toBe("2");
+    expect(conv3.messages.at(-1)!.text).toContain("Book A");
   });
 });
