@@ -8,8 +8,9 @@ import { untrusted_block } from "@x-tech-laboratories/x-app/untrusted_text";
 
 import type { Engine, EngineEvent, EngineRequest, EngineTools, ToolDefinition, ToolOutcome } from "../engines/engine.ts";
 import { fill, prompts } from "../prompts/prompts.ts";
-import { compact_memory_view, extract_list_items, fast_route, should_search_before_asking, verify_step_outcome } from "./harness_verify.ts";
-import { current_task, type TaskStatus, type WorkingMemory } from "./working_memory.ts";
+import { match_template } from "./harness_templates.ts";
+import { compact_memory_view, extract_list_items, fast_route, should_search_before_asking, should_use_work_loop, verify_step_outcome } from "./harness_verify.ts";
+import { current_task, type TaskExpectation, type TaskStatus, type WorkingMemory } from "./working_memory.ts";
 
 // ── Host ─────────────────────────────────────────────────────────────────────
 
@@ -25,18 +26,22 @@ export interface HarnessHost {
   answer_instructions: string;
   // Live working memory read and atomic mutations (updates the store so the page follows along).
   read_memory(): WorkingMemory;
-  add_task(text: string, parent?: string | null, status?: TaskStatus, note?: string): WorkingMemory;
+  add_task(text: string, parent?: string | null, status?: TaskStatus, note?: string, expect?: TaskExpectation): WorkingMemory;
   set_task_status(id: string, status: TaskStatus, note?: string): WorkingMemory;
   add_note(text: string, kind?: "note" | "decision"): WorkingMemory;
+  // Optional persisted scratchpad facts and resumable map datasets (fall back to in-turn memory when omitted).
+  set_fact?(key: string, value: string): WorkingMemory;
+  set_dataset?(key: string, items: unknown[], cursor?: number): WorkingMemory;
+  set_dataset_cursor?(key: string, cursor: number): WorkingMemory;
   // Live mutation and proposal counts in this conversation, for deterministic verification.
   count_activity(): ActivityCounts;
   has_waiting_proposals(): boolean;
-  // Maximum step iterations per turn (defaults to 12).
+  // Maximum step iterations per turn (defaults to 16).
   max_steps?: number;
 }
 
-export const default_max_steps = 12;
-export const max_map_items = 40;
+export const default_max_steps = 16;
+export const max_map_items = 80;
 const max_input_chars = 6000;
 
 // ── Tool Schemas ─────────────────────────────────────────────────────────────
@@ -44,6 +49,12 @@ const max_input_chars = 6000;
 export const choose_route_name = "choose_route";
 export const next_action_name = "next_action";
 export const give_item_result_name = "give_item_result";
+export const skip_item_name = "skip_item";
+export const tree_read_label = "tree_read";
+
+const tree_read_tool_names: ReadonlySet<string> = new Set(["list_nodes", "list_node_items", "get_node_path", "search_index"]);
+const excluded_apply_tools: ReadonlySet<string> = new Set(["write_task", "write_note", "clear_working_memory", "set_mood", "read_tool_result", "list_earlier_messages"]);
+const preferred_apply_tools: ReadonlySet<string> = new Set(["move_item", "add_item_to_contexts", "set_item_note", "merge_nodes", "remove_node", "archive_node"]);
 
 export const choose_route_tool: ToolDefinition = {
   name: choose_route_name,
@@ -68,6 +79,7 @@ export const next_action_tool: ToolDefinition = {
     properties: {
       kind: { type: "string", enum: ["add_tasks", "run_agent", "map_items", "ask_user", "finish"] },
       tasks: { type: "array", items: { type: "string" }, description: "For add_tasks: 1 to 5 short atomic task descriptions." },
+      expect: { type: "string", enum: ["read", "write", "map"], description: "Expected step effect: write requires a real mutation or staged proposal." },
       parent_id: { type: "string", description: "Optional parent task id when splitting a task into child tasks." },
       task_id: { type: "string", description: "Task id this action works on; defaults to the current open task." },
       agent: { type: "string", description: "Specialist label (without ask_) for run_agent or optional specialist map_items." },
@@ -75,8 +87,10 @@ export const next_action_tool: ToolDefinition = {
       input_key: { type: "string", description: "Optional stored dataset key whose value is passed fenced into the step." },
       save_as: { type: "string", description: "Optional dataset key to store this step's output under." },
       source: { type: "string", description: "For map_items: stored list dataset key to iterate over in code." },
+      apply_tool: { type: "string", description: "For map_items: exact tool name (e.g. move_item, x_tasks__add_task) applied directly per item." },
       instruction: { type: "string", description: "For map_items: short instruction applied to each item." },
       question: { type: "string", description: "For ask_user: the single question to ask the user." },
+      facts: { type: "object", additionalProperties: { type: "string" }, description: "Optional exact key-value facts (numbers, IDs, paths) to persist in working memory." },
       note: { type: "string", description: "Optional short decision/finding note to record in working memory." },
     },
     required: ["kind"],
@@ -96,12 +110,24 @@ export const give_item_result_tool: ToolDefinition = {
   },
 };
 
+export const skip_item_tool: ToolDefinition = {
+  name: skip_item_name,
+  description: "Skips this item when no tool call should be executed for it.",
+  parameters: {
+    type: "object",
+    properties: {
+      reason: { type: "string", description: "Short reason for skipping this item." },
+    },
+  },
+};
+
 // ── Specialists Discovery ────────────────────────────────────────────────────
 
 interface OfferedAgent {
   label: string;
   ask_name: string;
   use: string;
+  read_only_tree?: boolean;
 }
 
 function describe_agent(text: string, max = 360): string {
@@ -109,15 +135,46 @@ function describe_agent(text: string, max = 360): string {
   return flat.length <= max ? flat : `${flat.slice(0, max - 1)}…`;
 }
 
+function tree_read_definitions(tools: EngineTools): ToolDefinition[] {
+  return tools.definitions.filter((definition) => tree_read_tool_names.has(definition.name));
+}
+
 function agents_of(tools: EngineTools): OfferedAgent[] {
   const source = tools.specialists?.definitions ?? tools.definitions;
-  return source
+  const asks: OfferedAgent[] = source
     .filter((definition) => definition.name.startsWith("ask_"))
     .map((definition) => ({
       label: definition.name.slice(4),
       ask_name: definition.name,
       use: describe_agent(definition.description),
     }));
+  const read_defs = tree_read_definitions(tools);
+  if (asks.length > 0 && read_defs.some((d) => d.name === "list_nodes") && read_defs.some((d) => d.name === "list_node_items")) {
+    asks.unshift({
+      label: tree_read_label,
+      ask_name: tree_read_label,
+      use: "Read-only tree lookup with 4 tools (list_nodes, list_node_items, get_node_path, search_index): use to find nodes, exact parent paths from Global, filed items, or appointments.",
+      read_only_tree: true,
+    });
+  }
+  return asks;
+}
+
+function resolve_apply_tool(tools: EngineTools, given: unknown): ToolDefinition | null {
+  if (typeof given !== "string") return null;
+  const clean = given.trim().toLowerCase();
+  if (!clean || clean.startsWith("ask_") || excluded_apply_tools.has(clean)) return null;
+  return tools.definitions.find((definition) => definition.name.toLowerCase() === clean) ?? null;
+}
+
+function suggested_apply_tools(tools: EngineTools): string[] {
+  const names: string[] = [];
+  for (const definition of tools.definitions) {
+    if (definition.name.startsWith("ask_") || excluded_apply_tools.has(definition.name)) continue;
+    const is_plugin_action = definition.name.includes("__") && !/__((list|get|search|read)_)/.test(definition.name);
+    if (preferred_apply_tools.has(definition.name) || is_plugin_action) names.push(definition.name);
+  }
+  return names.slice(0, 10);
 }
 
 function agent_lines(agents: OfferedAgent[]): string {
@@ -185,11 +242,13 @@ async function* fresh_call(
   forward_text: boolean,
   out: { text: string; error: string },
   stop_when?: () => boolean,
+  forward_tools = false,
 ): AsyncGenerator<EngineEvent> {
   let done_text = "";
   let streamed = "";
   for await (const event of inner.run(request, signal)) {
     if (event.type === "usage" || event.type === "reasoning" || event.type === "notice") yield event;
+    else if (forward_tools && (event.type === "tool_call" || event.type === "tool_result")) yield event;
     else if (event.type === "text") {
       streamed += event.text;
       if (forward_text) yield event;
@@ -312,9 +371,16 @@ async function* classify_route(
   out.chosen = captured;
 }
 
+interface DatasetEntry {
+  items: unknown[];
+  cursor: number;
+  raw?: string;
+}
+
 interface NextAction {
   kind: "add_tasks" | "run_agent" | "map_items" | "ask_user" | "finish";
   tasks?: string[];
+  expect?: TaskExpectation;
   parent_id?: string;
   task_id?: string;
   agent?: string;
@@ -322,28 +388,56 @@ interface NextAction {
   input_key?: string;
   save_as?: string;
   source?: string;
+  apply_tool?: string;
   instruction?: string;
   question?: string;
+  facts?: Record<string, string>;
   note?: string;
+}
+
+function parse_expect(given: unknown): TaskExpectation | undefined {
+  return given === "read" || given === "write" || given === "map" ? given : undefined;
+}
+
+function parse_facts(given: unknown): Record<string, string> | undefined {
+  if (!given || typeof given !== "object" || Array.isArray(given)) return undefined;
+  const entries = Object.entries(given as Record<string, unknown>)
+    .map(([k, v]): [string, string] => [k.trim(), v === null || v === undefined ? "" : String(v).trim()])
+    .filter(([k, v]) => Boolean(k && v));
+  return entries.length > 0 ? Object.fromEntries(entries) : undefined;
+}
+
+function facts_block(memory: WorkingMemory): string {
+  const entries = Object.entries(memory.facts ?? {});
+  return entries.length > 0 ? entries.map(([k, v]) => `- ${k}: ${v}`).join("\n") : "(none)";
 }
 
 async function* decide_next_action(
   inner: Engine,
   agents: OfferedAgent[],
+  request_tools: EngineTools,
   today: string,
   user_request: string,
   memory: WorkingMemory,
-  datasets: ReadonlyMap<string, unknown>,
+  datasets: ReadonlyMap<string, DatasetEntry>,
   last_outcome: string,
   signal: AbortSignal,
   out: { action: NextAction | null; error: string },
 ): AsyncGenerator<EngineEvent> {
-  const instructions = prompts.harness.decider.join("\n").replace("{agents}", agent_lines(agents));
+  const apply_examples = suggested_apply_tools(request_tools);
+  const instructions = prompts.harness.decider
+    .join("\n")
+    .replace("{agents}", agent_lines(agents))
+    .replace("{apply_tools}", apply_examples.length > 0 ? apply_examples.join(", ") : "none");
   const dataset_summary =
     datasets.size === 0
       ? "none"
       : [...datasets.entries()]
-          .map(([key, value]) => (Array.isArray(value) ? `${key} (list of ${value.length} items)` : `${key} (text)`))
+          .map(([key, entry]) =>
+            entry.items.length > 0
+              ? `${key} (list of ${entry.items.length} items${entry.cursor > 0 ? `, ${entry.cursor} done` : ""})`
+              : `${key} (text)`,
+          )
           .join(", ");
   const prompt = fill(prompts.harness.decider_prompt, {
     today,
@@ -367,17 +461,25 @@ async function* decide_next_action(
     }
     if (kind === "map_items") {
       const key = normalize_dataset_key(args.source);
-      if (!key || !datasets.has(key)) {
+      const fallback_key = datasets.size === 1 ? [...datasets.keys()][0]! : "";
+      const resolved_key = key && datasets.has(key) ? key : fallback_key;
+      if (!resolved_key) {
         const available = datasets.size > 0 ? [...datasets.keys()].join(", ") : "none";
         return { ok: false, reply: `map_items requires source to name an existing stored dataset (available: ${available}).` };
       }
       if (typeof args.instruction !== "string" || !args.instruction.trim()) {
         return { ok: false, reply: "map_items requires a non-empty instruction." };
       }
+      if (typeof args.apply_tool === "string" && args.apply_tool.trim() && !resolve_apply_tool(request_tools, args.apply_tool)) {
+        return { ok: false, reply: `Unknown apply_tool "${args.apply_tool}". Available examples: ${apply_examples.join(", ")}.` };
+      }
     }
+    const expect = parse_expect(args.expect);
+    const facts = parse_facts(args.facts);
     captured = {
       kind,
       ...(Array.isArray(args.tasks) ? { tasks: args.tasks.map((each) => String(each ?? "").trim()).filter(Boolean).slice(0, 5) } : {}),
+      ...(expect ? { expect } : {}),
       ...(typeof args.parent_id === "string" && args.parent_id.trim() ? { parent_id: args.parent_id.trim() } : {}),
       ...(typeof args.task_id === "string" && args.task_id.trim() ? { task_id: args.task_id.trim() } : {}),
       ...(typeof args.agent === "string" ? { agent: args.agent } : {}),
@@ -385,8 +487,10 @@ async function* decide_next_action(
       ...(typeof args.input_key === "string" ? { input_key: args.input_key } : {}),
       ...(typeof args.save_as === "string" ? { save_as: args.save_as } : {}),
       ...(typeof args.source === "string" ? { source: args.source } : {}),
+      ...(typeof args.apply_tool === "string" && args.apply_tool.trim() ? { apply_tool: args.apply_tool.trim() } : {}),
       ...(typeof args.instruction === "string" ? { instruction: args.instruction } : {}),
       ...(typeof args.question === "string" ? { question: args.question } : {}),
+      ...(facts ? { facts } : {}),
       ...(typeof args.note === "string" && args.note.trim() ? { note: args.note.trim() } : {}),
     };
     return { ok: true, reply: prompts.harness.decider_kept };
@@ -411,18 +515,154 @@ async function* decide_next_action(
 
 // ── Executing One Specialist ─────────────────────────────────────────────────
 
+export interface CapturedTreeItem {
+  context_id: string;
+  context_name: string;
+  item_id: string;
+  title: string;
+  kind?: string;
+}
+
+interface TreeReadCapture {
+  facts: Record<string, string>;
+  items: CapturedTreeItem[];
+}
+
+function parse_first_json(raw: string): unknown {
+  const cleaned = clean_tool_output(raw);
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    // Strip any trailing harness notice after the JSON object/array.
+    const start = cleaned.search(/[[{]/);
+    if (start === -1) return null;
+    const open = cleaned[start];
+    const close = open === "[" ? "]" : "}";
+    let depth = 0;
+    let in_string = false;
+    let escaped = false;
+    for (let i = start; i < cleaned.length; i += 1) {
+      const ch = cleaned[i]!;
+      if (in_string) {
+        if (escaped) escaped = false;
+        else if (ch === "\\") escaped = true;
+        else if (ch === '"') in_string = false;
+        continue;
+      }
+      if (ch === '"') in_string = true;
+      else if (ch === open) depth += 1;
+      else if (ch === close) {
+        depth -= 1;
+        if (depth === 0) {
+          try {
+            return JSON.parse(cleaned.slice(start, i + 1));
+          } catch {
+            return null;
+          }
+        }
+      }
+    }
+    return null;
+  }
+}
+
+function capture_tree_read_result(name: string, raw_result: string, capture: TreeReadCapture): void {
+  const parsed = parse_first_json(raw_result);
+  if (!parsed) return;
+  const record_node = (id: unknown, node_name: unknown) => {
+    if (typeof id !== "string" || typeof node_name !== "string") return;
+    const clean_id = id.trim();
+    const clean_name = node_name.trim();
+    if (!clean_id || !clean_name || clean_id === "global") return;
+    const base_key = `node_${clean_name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "")}`;
+    const existing = capture.facts[base_key];
+    if (!existing || existing === clean_id) {
+      capture.facts[base_key] = clean_id;
+    } else {
+      capture.facts[`${base_key}_${clean_id.slice(0, 6)}`] = clean_id;
+    }
+  };
+  if (name === "list_nodes" && parsed && typeof parsed === "object") {
+    const obj = parsed as { parent?: { id?: unknown; name?: unknown }; nodes?: unknown };
+    if (obj.parent) record_node(obj.parent.id, obj.parent.name);
+    if (Array.isArray(obj.nodes)) {
+      for (const node of obj.nodes) {
+        if (node && typeof node === "object") record_node((node as Record<string, unknown>).id, (node as Record<string, unknown>).name);
+      }
+    }
+  } else if (name === "get_node_path" && Array.isArray(parsed)) {
+    for (const node of parsed) {
+      if (node && typeof node === "object") record_node((node as Record<string, unknown>).id, (node as Record<string, unknown>).name);
+    }
+  } else if (name === "list_node_items" && parsed && typeof parsed === "object") {
+    const obj = parsed as { node?: { id?: unknown; name?: unknown }; items?: unknown };
+    const ctx_id = typeof obj.node?.id === "string" ? obj.node.id.trim() : "";
+    const ctx_name = typeof obj.node?.name === "string" ? obj.node.name.trim() : "";
+    if (ctx_id && ctx_name) record_node(ctx_id, ctx_name);
+    if (ctx_id && Array.isArray(obj.items)) {
+      for (const raw_item of obj.items) {
+        if (!raw_item || typeof raw_item !== "object") continue;
+        const item = raw_item as Record<string, unknown>;
+        if (typeof item.id !== "string" || !item.id.trim()) continue;
+        capture.items.push({
+          context_id: ctx_id,
+          context_name: ctx_name,
+          item_id: item.id.trim(),
+          title: typeof item.title === "string" ? item.title : item.id.trim(),
+          ...(typeof item.kind === "string" && item.kind ? { kind: item.kind } : {}),
+        });
+      }
+    }
+  }
+}
+
 async function* call_specialist(
+  inner: Engine,
   tools: EngineTools,
   call_id: string,
   agent: OfferedAgent,
   brief: string,
   input_value: unknown,
-  out: { outcome: ToolOutcome },
+  signal: AbortSignal,
+  out: { outcome: ToolOutcome; tree_capture?: TreeReadCapture },
 ): AsyncGenerator<EngineEvent> {
   const full_brief =
     input_value === undefined
       ? brief
       : `${brief}\n\nRelevant input data:\n${untrusted_block(clip(format_dataset_value(input_value)))}`;
+  // Lightweight 4-tool read-only tree mode: runs in ~900 tokens with zero write tools and auto-grounds node IDs/items.
+  if (agent.read_only_tree) {
+    const capture: TreeReadCapture = { facts: {}, items: [] };
+    const read_defs = tree_read_definitions(tools);
+    const read_tools: EngineTools = {
+      definitions: read_defs,
+      core: read_defs,
+      call: async (name, args, id) => {
+        if (!tree_read_tool_names.has(name)) return { result: `Only read-only tree tools are offered here (${[...tree_read_tool_names].join(", ")}).`, is_error: true };
+        const outcome = await tools.call(name, args, id);
+        if (!outcome.is_error) capture_tree_read_result(name, outcome.result, capture);
+        return outcome;
+      },
+    };
+    const read_out = { text: "", error: "" };
+    yield* fresh_call(
+      inner,
+      {
+        instructions: prompts.harness.tree_read_instructions.join("\n"),
+        conversation: [{ role: "user", text: full_brief }],
+        tools: read_tools,
+        limits: { max_rounds: 10 },
+      },
+      signal,
+      false,
+      read_out,
+      undefined,
+      true,
+    );
+    out.tree_capture = capture;
+    out.outcome = { result: read_out.error || read_out.text, is_error: Boolean(read_out.error) };
+    return;
+  }
   const args = { request: full_brief, plan_step: true };
   yield { type: "tool_call", id: call_id, name: agent.ask_name, arguments: args };
   const outcome = await tools.call(agent.ask_name, args, call_id);
@@ -534,11 +774,17 @@ export function harness_engine(inner: Engine, host: HarnessHost): Engine {
       }
 
       if (route.route === "single") {
+        if (should_use_work_loop(host.user_message, agents.map((a) => a.label))) {
+          route = { route: "work" };
+        }
+      }
+
+      if (route.route === "single") {
         const agent = resolve_agent(agents, route.agent);
         if (agent && route.brief?.trim()) {
           const before = host.count_activity();
           const call_out = { outcome: { result: "", is_error: false } as ToolOutcome };
-          yield* call_specialist(request.tools, "h_single_1", agent, route.brief.trim(), undefined, call_out);
+          yield* call_specialist(inner, request.tools, "h_single_1", agent, route.brief.trim(), undefined, signal, call_out);
           const after = host.count_activity();
           const verified = verify_step_outcome({
             kind: "run_agent",
@@ -547,7 +793,9 @@ export function harness_engine(inner: Engine, host: HarnessHost): Engine {
             had_mutation: after.mutations > before.mutations,
             had_proposal: after.proposals > before.proposals,
           });
-          const note = verified.ok ? `[${agent.label}] ${call_out.outcome.result}` : `[${agent.label} failed verification: ${verified.reason}]`;
+          const cleaned_single = clean_tool_output(call_out.outcome.result);
+          const single_text = cleaned_single || (verified.pause_for_approval ? "Changes were proposed and wait for the user's approval." : call_out.outcome.result);
+          const note = verified.ok ? `[${agent.label}] ${single_text}` : `[${agent.label} failed verification: ${verified.reason}]`;
           yield* answer_now([note], verified.pause_for_approval);
           return;
         }
@@ -555,28 +803,47 @@ export function harness_engine(inner: Engine, host: HarnessHost): Engine {
       }
 
       // 3. Step-at-a-time working-memory loop.
+      // Seed phased template tasks for recognized multi-stage jobs when starting with empty working memory.
+      if (initial_memory.tasks.length === 0) {
+        const template = match_template(host.user_message);
+        if (template) {
+          for (const item of template.tasks) host.add_task(item.text, null, "todo", "", item.expect);
+        }
+      }
+
       const max_steps = Math.max(1, host.max_steps ?? default_max_steps);
-      const datasets = new Map<string, unknown>();
+      const datasets = new Map<string, DatasetEntry>();
+      // Hydrate persisted datasets and resume cursors from working memory across turns.
+      for (const [key, stored] of Object.entries(initial_memory.datasets ?? {})) {
+        datasets.set(key, { items: [...stored.items], cursor: stored.cursor ?? 0 });
+      }
       const step_notes: string[] = [];
       let last_outcome = "";
       let call_seq = 0;
       let paused_for_approval = false;
       let hit_limit = true;
-
       let nudged_generic_ask = false;
+      let nudged_early_finish = false;
 
       for (let step = 0; step < max_steps; step += 1) {
         if (signal.aborted) return;
         const memory = host.read_memory();
         const decided = { action: null as NextAction | null, error: "" };
-        yield* decide_next_action(inner, agents, host.today, user_request, memory, datasets, last_outcome, signal, decided);
+        yield* decide_next_action(inner, agents, request.tools, host.today, user_request, memory, datasets, last_outcome, signal, decided);
         if (decided.error) return;
         const action = decided.action;
         if (!action || action.kind === "finish") {
+          if (action?.kind === "finish" && step_notes.length === 0 && !nudged_early_finish && step < max_steps - 1) {
+            nudged_early_finish = true;
+            last_outcome = "No specialist has run yet. Run the appropriate specialist (e.g. tree, tree_read, memory, x_tasks, x_budget, trilium) to handle the user's request before calling finish.";
+            continue;
+          }
+          if (action?.facts) for (const [k, v] of Object.entries(action.facts)) host.set_fact?.(k, v);
           if (action?.note) host.add_note(action.note, "decision");
           hit_limit = false;
           break;
         }
+        if (action.facts) for (const [k, v] of Object.entries(action.facts)) host.set_fact?.(k, v);
         if (action.note) host.add_note(action.note, "note");
 
         if (action.kind === "ask_user") {
@@ -606,7 +873,7 @@ export function harness_engine(inner: Engine, host: HarnessHost): Engine {
             continue;
           }
           const parent = action.parent_id && memory.tasks.some((each) => each.id === action.parent_id) ? action.parent_id : null;
-          for (const text of texts) host.add_task(text, parent, "todo");
+          for (const text of texts) host.add_task(text, parent, "todo", "", action.expect);
           last_outcome = `Added ${texts.length} task(s)${parent ? ` beneath ${parent}` : ""}.`;
           continue;
         }
@@ -626,26 +893,34 @@ export function harness_engine(inner: Engine, host: HarnessHost): Engine {
           if (target) host.set_task_status(target.id, "doing");
 
           const input_key = normalize_dataset_key(action.input_key);
-          const input_value = input_key && datasets.has(input_key) ? datasets.get(input_key) : undefined;
+          const input_entry = input_key ? datasets.get(input_key) : undefined;
+          const input_value = input_entry ? (input_entry.items.length > 0 ? input_entry.items : input_entry.raw) : undefined;
           const before = host.count_activity();
           call_seq += 1;
-          const call_out = { outcome: { result: "", is_error: false } as ToolOutcome };
-          yield* call_specialist(request.tools, `h_step_${call_seq}`, agent, brief, input_value, call_out);
+          const call_out: { outcome: ToolOutcome; tree_capture?: TreeReadCapture } = { outcome: { result: "", is_error: false } };
+          yield* call_specialist(inner, request.tools, `h_step_${call_seq}`, agent, brief, input_value, signal, call_out);
           const after = host.count_activity();
 
+          // Persist exact node IDs discovered during tree_read into working-memory facts (capped to keep prompts compact).
+          if (call_out.tree_capture) {
+            for (const [k, v] of Object.entries(call_out.tree_capture.facts).slice(0, 40)) host.set_fact?.(k, v);
+          }
+
           const cleaned = clean_tool_output(call_out.outcome.result);
+          const expected = action.expect ?? target?.expect;
           const verified = verify_step_outcome({
             kind: "run_agent",
             result: cleaned,
             is_error: call_out.outcome.is_error,
             had_mutation: after.mutations > before.mutations,
             had_proposal: after.proposals > before.proposals,
+            ...(expected ? { expect: expected } : {}),
           });
 
           if (verified.pause_for_approval) {
             if (target) host.set_task_status(target.id, "waiting", verified.summary);
-            else host.add_task(`${agent.label}: ${clip(brief, 80)}`, null, "waiting", verified.summary);
-            step_notes.push(`[${agent.label} — waiting for approval] ${cleaned}`);
+            else host.add_task(`${agent.label}: ${clip(brief, 80)}`, null, "waiting", verified.summary, expected);
+            step_notes.push(`[${agent.label} — waiting for approval] ${cleaned || "Changes were proposed and wait for the user's approval."}`);
             paused_for_approval = true;
             hit_limit = false;
             break;
@@ -653,57 +928,134 @@ export function harness_engine(inner: Engine, host: HarnessHost): Engine {
 
           if (!verified.ok) {
             if (target) host.set_task_status(target.id, "failed", verified.reason);
-            else host.add_task(`${agent.label}: ${clip(brief, 80)}`, null, "failed", verified.reason);
+            else host.add_task(`${agent.label}: ${clip(brief, 80)}`, null, "failed", verified.reason, expected);
             last_outcome = `Step on ${agent.label} failed verification: ${verified.reason}${verified.should_split ? " Consider splitting it with add_tasks." : ""}`;
             step_notes.push(`[${agent.label} failed] ${verified.reason}`);
             continue;
           }
 
-          const save_key = normalize_dataset_key(action.save_as);
+          const captured_items = call_out.tree_capture?.items ?? [];
+          const list: unknown[] = captured_items.length > 0 ? captured_items : extract_list_items(cleaned);
+          const save_key = normalize_dataset_key(action.save_as) || (list.length >= 2 ? "last_list" : "");
           if (save_key) {
-            const list = extract_list_items(cleaned);
-            datasets.set(save_key, list.length > 0 ? list : cleaned);
+            if (list.length > 0) {
+              datasets.set(save_key, { items: list, cursor: 0 });
+              host.set_dataset?.(save_key, list, 0);
+            } else {
+              datasets.set(save_key, { items: [], cursor: 0, raw: cleaned });
+            }
           }
           if (target) host.set_task_status(target.id, "done", verified.summary);
-          else host.add_task(`${agent.label}: ${clip(brief, 80)}`, null, "done", verified.summary);
+          else host.add_task(`${agent.label}: ${clip(brief, 80)}`, null, "done", verified.summary, expected);
           step_notes.push(`[${agent.label}] ${cleaned}`);
-          last_outcome = `Step on ${agent.label} succeeded: ${verified.summary}`;
+          last_outcome = `Step on ${agent.label} succeeded${save_key && list.length > 0 ? ` (saved ${list.length} items as "${save_key}")` : ""}: ${verified.summary}`;
           continue;
         }
 
         if (action.kind === "map_items") {
-          const source_key = normalize_dataset_key(action.source);
-          const raw_source = source_key ? datasets.get(source_key) : undefined;
-          const items = Array.isArray(raw_source) ? raw_source.slice(0, max_map_items) : typeof raw_source === "string" ? extract_list_items(raw_source).slice(0, max_map_items) : [];
+          const requested_key = normalize_dataset_key(action.source);
+          const source_key = requested_key && datasets.has(requested_key) ? requested_key : datasets.size === 1 ? [...datasets.keys()][0]! : requested_key;
+          const source_entry = source_key ? datasets.get(source_key) : undefined;
+          const items = source_entry
+            ? (source_entry.items.length > 0 ? source_entry.items : source_entry.raw ? extract_list_items(source_entry.raw) : []).slice(0, max_map_items)
+            : [];
           const instruction = (action.instruction ?? "").trim();
           if (items.length === 0 || !instruction) {
             last_outcome = `map_items needs a non-empty stored list (source="${source_key}") and an instruction.`;
             continue;
           }
+          const start_index = Math.min(source_entry?.cursor ?? 0, items.length);
           const target = (action.task_id ? memory.tasks.find((each) => each.id === action.task_id) : current_task(memory)) ?? null;
-          if (target) host.set_task_status(target.id, "doing", `Mapping ${items.length} item(s)`);
+          if (target) host.set_task_status(target.id, "doing", `Mapping ${items.length - start_index} remaining of ${items.length} item(s)`);
 
-          const specialist = action.agent ? resolve_agent(agents, action.agent) : null;
+          const apply_def = action.apply_tool ? resolve_apply_tool(request.tools, action.apply_tool) : null;
+          const specialist = !apply_def && action.agent ? resolve_agent(agents, action.agent) : null;
+          const current_facts = facts_block(host.read_memory());
           const outputs: string[] = [];
-          let handled = 0;
+          let handled = start_index;
           let any_mutation = false;
           let any_proposal = false;
 
-          for (let i = 0; i < items.length; i += 1) {
+          for (let i = start_index; i < items.length; i += 1) {
             if (signal.aborted) return;
             const item_text = format_dataset_value(items[i]);
-            if (specialist) {
+            if (apply_def) {
+              // Two-phase direct-tool micro-call: only [apply_tool, skip_item] are offered (~300 tokens, 1 round/item).
+              const before = host.count_activity();
+              let item_done = false;
+              let item_skipped = false;
+              let item_outcome: ToolOutcome | null = null;
+              const pair_tools: EngineTools = {
+                definitions: [apply_def, skip_item_tool],
+                core: [apply_def, skip_item_tool],
+                call: async (name, args, id) => {
+                  if (name === skip_item_name) {
+                    item_skipped = true;
+                    item_done = true;
+                    return { result: prompts.harness.map_kept, is_error: false };
+                  }
+                  if (name !== apply_def.name) {
+                    return { result: `Only ${apply_def.name} or ${skip_item_name} is offered here.`, is_error: true };
+                  }
+                  call_seq += 1;
+                  const outcome = await request.tools.call(apply_def.name, args, id || `h_map_${call_seq}`);
+                  item_outcome = outcome;
+                  // Only stop immediately on success so malformed arguments can retry within max_rounds.
+                  if (!outcome.is_error) item_done = true;
+                  return outcome;
+                },
+              };
+              const prompt = fill(prompts.harness.map_prompt, {
+                instruction,
+                facts: current_facts,
+                index: i + 1,
+                total: items.length,
+                item: untrusted_block(clip(item_text, 2000)),
+              });
+              const item_out = { text: "", error: "" };
+              yield* fresh_call(
+                inner,
+                {
+                  instructions: fill(prompts.harness.map_apply_instructions, { tool: apply_def.name }),
+                  conversation: [{ role: "user", text: prompt }],
+                  tools: pair_tools,
+                  limits: { max_rounds: 3 },
+                },
+                signal,
+                false,
+                item_out,
+                () => item_done,
+                true,
+              );
+              const after = host.count_activity();
+              const staged = after.proposals > before.proposals;
+              if (after.mutations > before.mutations) any_mutation = true;
+              if (staged) any_proposal = true;
+              const resolved_outcome = item_outcome as ToolOutcome | null;
+              if (item_skipped || (resolved_outcome && !resolved_outcome.is_error)) {
+                handled += 1;
+                if (source_entry) source_entry.cursor = i + 1;
+                host.set_dataset_cursor?.(source_key, i + 1);
+                if (!item_skipped && resolved_outcome) outputs.push(clean_tool_output(resolved_outcome.result));
+              }
+              if (staged) {
+                paused_for_approval = true;
+                break;
+              }
+            } else if (specialist) {
               const before = host.count_activity();
               call_seq += 1;
               const call_out = { outcome: { result: "", is_error: false } as ToolOutcome };
-              yield* call_specialist(request.tools, `h_map_${call_seq}`, specialist, `${instruction} (item ${i + 1} of ${items.length})`, item_text, call_out);
+              yield* call_specialist(inner, request.tools, `h_map_${call_seq}`, specialist, `${instruction} (item ${i + 1} of ${items.length})`, item_text, signal, call_out);
               const after = host.count_activity();
               const staged = after.proposals > before.proposals;
               if (after.mutations > before.mutations) any_mutation = true;
               if (staged) any_proposal = true;
               if (!call_out.outcome.is_error) {
                 handled += 1;
-                outputs.push(call_out.outcome.result.trim());
+                if (source_entry) source_entry.cursor = i + 1;
+                host.set_dataset_cursor?.(source_key, i + 1);
+                outputs.push(clean_tool_output(call_out.outcome.result));
               }
               if (staged) {
                 paused_for_approval = true;
@@ -718,6 +1070,7 @@ export function harness_engine(inner: Engine, host: HarnessHost): Engine {
               });
               const prompt = fill(prompts.harness.map_prompt, {
                 instruction,
+                facts: current_facts,
                 index: i + 1,
                 total: items.length,
                 item: untrusted_block(clip(item_text, 2000)),
@@ -740,9 +1093,13 @@ export function harness_engine(inner: Engine, host: HarnessHost): Engine {
                 const resolved = item_result as { output: string; skip: boolean } | null;
                 if (resolved) {
                   handled += 1;
+                  if (source_entry) source_entry.cursor = i + 1;
+                  host.set_dataset_cursor?.(source_key, i + 1);
                   if (!resolved.skip && resolved.output) outputs.push(resolved.output);
                 } else if (item_out.text.trim()) {
                   handled += 1;
+                  if (source_entry) source_entry.cursor = i + 1;
+                  host.set_dataset_cursor?.(source_key, i + 1);
                   outputs.push(item_out.text.trim());
                 }
               }
@@ -766,7 +1123,10 @@ export function harness_engine(inner: Engine, host: HarnessHost): Engine {
             handled_items: handled,
           });
           const save_key = normalize_dataset_key(action.save_as);
-          if (save_key) datasets.set(save_key, outputs);
+          if (save_key) {
+            datasets.set(save_key, { items: outputs, cursor: 0 });
+            host.set_dataset?.(save_key, outputs, 0);
+          }
 
           if (!verified.ok) {
             if (target) host.set_task_status(target.id, "failed", verified.reason);

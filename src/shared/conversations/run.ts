@@ -42,7 +42,7 @@ import { specialist_limits, stream_throttle, type Nest } from "./specialists.ts"
 import { fill, prompts } from "../prompts/prompts.ts";
 import { add_conversation_record, conversation_ids_in, conversation_row, has_conversation, summaries_of } from "./records.ts";
 import { memory_part } from "./memory_tools.ts";
-import { add_note as add_memory_note, add_task as add_memory_task, empty_memory, is_open as is_open_task, read_working_memory, replace_tasks, set_task_status as set_memory_task_status, update_working_memory } from "./working_memory.ts";
+import { add_note as add_memory_note, add_task as add_memory_task, empty_memory, is_open as is_open_task, read_working_memory, replace_tasks, set_dataset as set_memory_dataset, set_dataset_cursor as set_memory_dataset_cursor, set_fact as set_memory_fact, set_task_status as set_memory_task_status, update_working_memory } from "./working_memory.ts";
 import { engine_tools, open_collector_sources, read_sources, run_guidance_part, type RunTool } from "./tools.ts";
 import { plugin_tools_part } from "./tool_offer.ts";
 
@@ -312,10 +312,10 @@ export async function start_run(database: SqlDatabase, context_id: string | null
             today,
             answer_instructions: answer_instructions(today, mood?.value ?? ""),
             read_memory: () => (has_conversation(host.database(), conversation_id) ? read_working_memory(host.database(), conversation_id) : empty_memory()),
-            add_task: (task_text, parent = null, status = "todo", note = "") => {
+            add_task: (task_text, parent = null, status = "todo", note = "", expect) => {
               const db = host.database();
               if (!has_conversation(db, conversation_id)) return empty_memory();
-              const next = update_working_memory(db, conversation_id, (memory) => add_memory_task(memory, { text: task_text, parent, status, note }));
+              const next = update_working_memory(db, conversation_id, (memory) => add_memory_task(memory, { text: task_text, parent, status, note, ...(expect ? { expect } : {}) }));
               host.announce();
               return next;
             },
@@ -330,6 +330,27 @@ export async function start_run(database: SqlDatabase, context_id: string | null
               const db = host.database();
               if (!has_conversation(db, conversation_id)) return empty_memory();
               const next = update_working_memory(db, conversation_id, (memory) => add_memory_note(memory, { text: note_text, kind }));
+              host.announce();
+              return next;
+            },
+            set_fact: (key, value) => {
+              const db = host.database();
+              if (!has_conversation(db, conversation_id)) return empty_memory();
+              const next = update_working_memory(db, conversation_id, (memory) => set_memory_fact(memory, key, value));
+              host.announce();
+              return next;
+            },
+            set_dataset: (key, items, cursor = 0) => {
+              const db = host.database();
+              if (!has_conversation(db, conversation_id)) return empty_memory();
+              const next = update_working_memory(db, conversation_id, (memory) => set_memory_dataset(memory, key, items, cursor));
+              host.announce();
+              return next;
+            },
+            set_dataset_cursor: (key, cursor) => {
+              const db = host.database();
+              if (!has_conversation(db, conversation_id)) return empty_memory();
+              const next = update_working_memory(db, conversation_id, (memory) => set_memory_dataset_cursor(memory, key, cursor));
               host.announce();
               return next;
             },

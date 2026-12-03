@@ -4,11 +4,12 @@
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { choose_route_name, give_item_result_name, next_action_name } from "../../../src/shared/conversations/harness.ts";
-import { compact_memory_view, extract_list_items, fast_route, should_search_before_asking, verify_step_outcome } from "../../../src/shared/conversations/harness_verify.ts";
+import { choose_route_name, give_item_result_name, next_action_name, skip_item_name, tree_read_label } from "../../../src/shared/conversations/harness.ts";
+import { match_template } from "../../../src/shared/conversations/harness_templates.ts";
+import { compact_memory_view, extract_list_items, fast_route, should_search_before_asking, should_use_work_loop, strip_harness_notes, verify_step_outcome } from "../../../src/shared/conversations/harness_verify.ts";
 import { harness_mode_setting } from "../../../src/shared/conversations/model.ts";
 import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
-import { add_note, add_task, empty_memory, set_task_status } from "../../../src/shared/conversations/working_memory.ts";
+import { add_note, add_task, empty_memory, parse_working_memory, set_dataset, set_dataset_cursor, set_fact, set_task_status } from "../../../src/shared/conversations/working_memory.ts";
 import type { EngineEvent, EngineRequest } from "../../../src/shared/engines/engine.ts";
 import { use_host } from "../../../src/shared/host.ts";
 import { start_fixture, type Fixture } from "../../fixtures/assistant_fixture.ts";
@@ -384,5 +385,215 @@ describe("step-at-a-time harness_engine", () => {
     // Unscheduled run_agent step was auto-recorded as done in working memory.
     expect(conversation.working_memory.tasks).toHaveLength(1);
     expect(conversation.working_memory.tasks[0]!.status).toBe("done");
+  });
+
+  it("enforces write expectations, persists facts and dataset cursors, and seeds phased templates", () => {
+    // 1. Typed write expectation rejects read-only / prose replies with zero mutations or proposals.
+    const prose_only = verify_step_outcome({
+      kind: "run_agent",
+      result: "Proposal: Move 4 items to Car. Do you approve?",
+      is_error: false,
+      had_mutation: false,
+      had_proposal: false,
+      expect: "write",
+    });
+    expect(prose_only.ok).toBe(false);
+    expect(prose_only.reason).toContain("expected a write");
+
+    // 2. Working memory persists expect, facts, and dataset cursors cleanly through JSON round-trip.
+    let memory = add_task(empty_memory(), { text: "Move items", expect: "write" });
+    memory = set_fact(memory, "car_node_id", "ctx-car");
+    memory = set_dataset(memory, "inbox", ["a", "b", "c"], 0);
+    memory = set_dataset_cursor(memory, "inbox", 2);
+    const round_trip = parse_working_memory(JSON.stringify(memory));
+    expect(round_trip.tasks[0]!.expect).toBe("write");
+    expect(round_trip.facts).toEqual({ car_node_id: "ctx-car" });
+    expect(round_trip.datasets).toEqual({ inbox: { items: ["a", "b", "c"], cursor: 2 } });
+    const view = compact_memory_view(round_trip);
+    expect(view).toContain("(write)");
+    expect(view).toContain("car_node_id: ctx-car");
+
+    // 3. Phased templates match tree reorganization and inbox triage requests.
+    expect(match_template("Please organize my messy tree and merge duplicate nodes")?.id).toBe("tree_reorganization");
+    expect(match_template("Move every item inside To sort into Car or Garden")?.id).toBe("inbox_triage");
+    expect(match_template("What is my groceries spend?")?.id).toBeUndefined();
+
+    // 4. should_use_work_loop promotes multi-specialist and conditional actions while ignoring wrapped CODEX harness notes.
+    expect(should_use_work_loop("Check X-Budget and X-Tasks for me.", ["tree_read", "x_budget", "x_tasks"])).toBe(true);
+    expect(should_use_work_loop("If Groceries is over budget, add a task to review receipts.", ["x_budget", "x_tasks"])).toBe(true);
+    const wrapped = "[CODEX harness notes for this message. Never answer them as if the user had said them.]\nYour last reply asked to add a book.\n[End of CODEX's notes.]\n\nThe user wrote:\nDo I have a Dentist node?";
+    expect(strip_harness_notes(wrapped)).toBe("Do I have a Dentist node?");
+    expect(should_use_work_loop(wrapped, ["tree_read", "x_budget", "x_tasks"])).toBe(false);
+  });
+
+  it("runs narrow 4-tool tree_read lookups and two-phase direct-tool map_items with cursor persistence", async () => {
+    const fixture = step_fixture();
+    fixture.calls.set_source_mark("codex.x-tasks", "trusted", true);
+    fixture.calls.set_action_level("move_item", "auto");
+    const sort_id = fixture.calls.add_context("To sort");
+    const car_id = fixture.calls.add_context("Car");
+    const garden_id = fixture.calls.add_context("Garden");
+    const item_car = fixture.calls.add_item([sort_id], "x-tasks", { source_id: "t-mot", kind: "task", title: "Book MOT inspection" });
+    const item_garden = fixture.calls.add_item([sort_id], "x-tasks", { source_id: "t-seeds", kind: "task", title: "Order tomato seeds" });
+
+    let decider_step = 0;
+    const seen_tree_read_tools: string[][] = [];
+    const seen_map_tool_sets: string[][] = [];
+
+    fixture.set_script(async function* (request) {
+      const names = request.tools.definitions.map((d) => d.name);
+      if (names.includes(choose_route_name)) {
+        yield* call_tool(request, "r1", choose_route_name, { route: "work" });
+      } else if (names.includes(next_action_name)) {
+        decider_step += 1;
+        if (decider_step === 1) {
+          yield* call_tool(request, "d1", next_action_name, {
+            kind: "run_agent",
+            agent: tree_read_label,
+            brief: "List nodes and items in To sort.",
+            save_as: "inbox",
+          });
+        } else if (decider_step === 2) {
+          yield* call_tool(request, "d2", next_action_name, {
+            kind: "map_items",
+            source: "inbox",
+            apply_tool: "move_item",
+            instruction: "Move car items to Car and garden items to Garden.",
+          });
+        } else {
+          yield* call_tool(request, "d3", next_action_name, { kind: "finish" });
+        }
+      } else if (request.instructions.startsWith("You are CODEX's read-only tree specialist.")) {
+        seen_tree_read_tools.push(names);
+        yield* call_tool(request, "tr1", "list_nodes", {});
+        yield* call_tool(request, "tr2", "list_node_items", { id: sort_id });
+        yield { type: "done", text: "Found To sort, Car, and Garden with 2 items in To sort." };
+      } else if (names.includes(skip_item_name)) {
+        seen_map_tool_sets.push(names);
+        const prompt = request.conversation.at(-1)!.text;
+        expect(prompt).toContain(`node_car: ${car_id}`);
+        expect(prompt).toContain(`node_garden: ${garden_id}`);
+        const is_car = prompt.includes("MOT");
+        yield* call_tool(request, "m1", "move_item", {
+          context_id: sort_id,
+          item_id: is_car ? item_car : item_garden,
+          to_context_id: is_car ? car_id : garden_id,
+        });
+      } else {
+        yield { type: "text", text: "Moved both items out of To sort." };
+        yield { type: "done", text: "Moved both items out of To sort." };
+      }
+    });
+
+    const id = await send(fixture, "Move every item currently inside 'To sort' into either 'Car' or 'Garden'.");
+    const conversation = fixture.calls.get_conversation(id);
+
+    // 1. Phased inbox_triage template was seeded automatically (2 typed tasks, both now done).
+    expect(conversation.working_memory.tasks.map((t) => ({ expect: t.expect, status: t.status }))).toEqual([
+      { expect: "read", status: "done" },
+      { expect: "map", status: "done" },
+    ]);
+    // 2. tree_read received ONLY the 4 read-only tools (zero write tools) and auto-grounded node IDs + items.
+    expect(seen_tree_read_tools[0]!.sort()).toEqual(["get_node_path", "list_node_items", "list_nodes", "search_index"]);
+    expect(conversation.working_memory.facts).toMatchObject({
+      node_car: car_id,
+      node_garden: garden_id,
+      node_to_sort: sort_id,
+    });
+    // 3. Direct-tool map_items offered ONLY [move_item, skip_item] per item and persisted cursor=2.
+    expect(seen_map_tool_sets).toEqual([
+      ["move_item", "skip_item"],
+      ["move_item", "skip_item"],
+    ]);
+    expect(conversation.working_memory.datasets?.inbox?.cursor).toBe(2);
+    // 4. Real CODEX store reflects both moves and empty To sort!
+    expect(fixture.calls.get_context(sort_id).items).toHaveLength(0);
+    expect(fixture.calls.get_context(car_id).items.map((i) => i.title)).toEqual(["Book MOT inspection"]);
+    expect(fixture.calls.get_context(garden_id).items.map((i) => i.title)).toEqual(["Order tomato seeds"]);
+  });
+
+  it("promotes conditional single routes, nudges early finish, handles duplicate nodes, and retries/skips direct map_items", async () => {
+    const fixture = step_fixture();
+    fixture.calls.set_source_mark("codex.x-tasks", "trusted", true);
+    fixture.calls.set_action_level("move_item", "auto");
+    const tax_a = fixture.calls.add_context("Taxes");
+    const tax_b = fixture.calls.add_context("Taxes");
+    const item_1 = fixture.calls.add_item([tax_a], "x-tasks", { source_id: "t-1", kind: "task", title: "File W-2" });
+    const item_2 = fixture.calls.add_item([tax_a], "x-tasks", { source_id: "t-2", kind: "task", title: "Keep receipt" });
+
+    let decider_step = 0;
+    let map_call = 0;
+    let saw_early_finish_nudge = false;
+
+    fixture.set_script(async function* (request) {
+      const names = request.tools.definitions.map((d) => d.name);
+      if (names.includes(choose_route_name)) {
+        // Router tries route=single on a conditional request -> harness promotes it to work.
+        yield* call_tool(request, "r1", choose_route_name, { route: "single", agent: tree_read_label, brief: "Check Taxes." });
+      } else if (names.includes(next_action_name)) {
+        decider_step += 1;
+        const prompt = request.conversation.at(-1)!.text;
+        if (prompt.includes("No specialist has run yet")) saw_early_finish_nudge = true;
+        if (decider_step === 1) {
+          // Premature finish with 0 steps ran -> harness nudges instead of exiting empty.
+          yield* call_tool(request, "d1", next_action_name, { kind: "finish" });
+        } else if (decider_step === 2) {
+          yield* call_tool(request, "d2", next_action_name, {
+            kind: "run_agent",
+            agent: tree_read_label,
+            brief: "Inspect Taxes nodes and items.",
+          });
+        } else if (decider_step === 3) {
+          // Omit source to exercise single-dataset ("last_list") fallback.
+          yield* call_tool(request, "d3", next_action_name, {
+            kind: "map_items",
+            apply_tool: "move_item",
+            instruction: "Move W-2 to second Taxes node; skip receipt.",
+          });
+        } else {
+          yield* call_tool(request, "d4", next_action_name, { kind: "finish" });
+        }
+      } else if (request.instructions.startsWith("You are CODEX's read-only tree specialist.")) {
+        yield* call_tool(request, "tr1", "list_nodes", {});
+        yield* call_tool(request, "tr2", "get_node_path", { id: tax_a });
+        yield* call_tool(request, "tr3", "list_node_items", { id: tax_a });
+        yield { type: "done", text: "Found two Taxes nodes and 2 items." };
+      } else if (names.includes(skip_item_name)) {
+        map_call += 1;
+        const prompt = request.conversation.at(-1)!.text;
+        if (prompt.includes("W-2")) {
+          // First call intentionally errors (bad context_id), then retries and succeeds.
+          yield* call_tool(request, `m${map_call}_bad`, "move_item", { context_id: "missing", item_id: item_1, to_context_id: tax_b });
+          yield* call_tool(request, `m${map_call}_ok`, "move_item", { context_id: tax_a, item_id: item_1, to_context_id: tax_b });
+        } else {
+          yield* call_tool(request, `m${map_call}_skip`, skip_item_name, { reason: "Keep receipt in place" });
+        }
+      } else {
+        yield { type: "text", text: "Moved W-2 and kept receipt." };
+        yield { type: "done", text: "Moved W-2 and kept receipt." };
+      }
+    });
+
+    const id = await send(fixture, "If there are items in Taxes, move W-2 to the other Taxes node.");
+    const conversation = fixture.calls.get_conversation(id);
+    expect(saw_early_finish_nudge).toBe(true);
+    // Both duplicate Taxes nodes recorded under distinct fact keys.
+    const fact_values = Object.values(conversation.working_memory.facts ?? {});
+    expect(fact_values).toContain(tax_a);
+    expect(fact_values).toContain(tax_b);
+    expect(fixture.calls.get_context(tax_b).items.map((i) => i.title)).toEqual(["File W-2"]);
+    expect(fixture.calls.get_context(tax_a).items.map((i) => i.id)).toEqual([item_2]);
+
+    // Also cover route=answer direct-answer path.
+    fixture.set_script(async function* (request) {
+      if (role_of(request) === "router") {
+        yield* call_tool(request, "ra1", choose_route_name, { route: "answer" });
+      } else {
+        yield { type: "text", text: "I cannot send emails directly." };
+        yield { type: "done", text: "I cannot send emails directly." };
+      }
+    });
+    const ans_id = await send(fixture, "Send an email to Alex.");
+    expect(fixture.calls.get_conversation(ans_id).messages.at(-1)!.text).toBe("I cannot send emails directly.");
   });
 });

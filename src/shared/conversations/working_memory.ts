@@ -18,6 +18,10 @@ export const task_statuses = ["todo", "doing", "waiting", "done", "failed", "ski
 
 export type TaskStatus = (typeof task_statuses)[number];
 
+export const task_expectations = ["read", "write", "map"] as const;
+
+export type TaskExpectation = (typeof task_expectations)[number];
+
 export interface WorkingTask {
   // "t" and a number, never reused in its conversation.
   id: string;
@@ -27,6 +31,14 @@ export interface WorkingTask {
   status: TaskStatus;
   // What was decided or found, kept short; empty until there is something to say.
   note: string;
+  // Optional harness expectation for deterministic post-step verification; omitted when unspecified.
+  expect?: TaskExpectation;
+}
+
+export interface StoredDataset {
+  items: unknown[];
+  // Zero-based index of the next item to process when resuming a multi-turn map_items job.
+  cursor?: number;
 }
 
 export const note_kinds = ["note", "decision"] as const;
@@ -47,6 +59,10 @@ export interface WorkingMemory {
   // The numbers the next task and note take.
   next_task: number;
   next_note: number;
+  // Optional structured key-value facts extracted across steps (exact numbers, IDs, paths); omitted when empty.
+  facts?: Record<string, string>;
+  // Optional persisted datasets with resume cursors for cross-turn map_items; omitted when empty.
+  datasets?: Record<string, StoredDataset>;
 }
 
 // A task the harness writes from a list, such as a plan's steps: its text, status and note, with no place in a tree.
@@ -61,14 +77,19 @@ export interface TaskChanges {
   parent?: string | null;
   status?: TaskStatus;
   note?: string;
+  expect?: TaskExpectation;
 }
 
 export const most_tasks = 80;
 export const deepest = 6;
 export const most_notes = 40;
+export const most_facts = 48;
+export const most_datasets = 8;
+export const most_dataset_items = 80;
 export const longest_task = 200;
 export const longest_task_note = 300;
 export const longest_note = 500;
+export const longest_fact = 240;
 
 export function empty_memory(): WorkingMemory {
   return { tasks: [], notes: [], next_task: 1, next_note: 1 };
@@ -138,14 +159,30 @@ function in_tree_order(tasks: WorkingTask[]): WorkingTask[] {
 
 // ── Changes ──────────────────────────────────────────────────────────────────
 
+function expectation_of(given: unknown): TaskExpectation | undefined {
+  return typeof given === "string" && (task_expectations as readonly string[]).includes(given) ? (given as TaskExpectation) : undefined;
+}
+
+function key_of(given: unknown): string {
+  return typeof given === "string" ? given.trim().toLowerCase().replace(/[^a-z0-9_]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 60) : "";
+}
+
 // Adds a task beneath its parent, or at the top: last among its siblings, or right after the sibling named.
-export function add_task(memory: WorkingMemory, given: { text: unknown; parent?: unknown; after?: unknown; status?: unknown; note?: unknown }): WorkingMemory {
+export function add_task(memory: WorkingMemory, given: { text: unknown; parent?: unknown; after?: unknown; status?: unknown; note?: unknown; expect?: unknown }): WorkingMemory {
   const text = flat(given.text, longest_task);
   if (!text) throw new Error("A task needs its text.");
   if (memory.tasks.length >= most_tasks) throw new Error(`Working memory holds at most ${most_tasks} tasks; remove finished ones or group the work.`);
   const parent = given.parent === undefined || given.parent === null || given.parent === "" ? null : task_in(memory, given.parent).id;
   if (depth_of(memory, parent) + 1 > deepest) throw new Error(`Tasks go at most ${deepest} levels deep.`);
-  const task: WorkingTask = { id: `t${memory.next_task}`, parent, text, status: given.status === undefined ? "todo" : status_of(given.status), note: flat(given.note, longest_task_note) };
+  const expect = expectation_of(given.expect);
+  const task: WorkingTask = {
+    id: `t${memory.next_task}`,
+    parent,
+    text,
+    status: given.status === undefined ? "todo" : status_of(given.status),
+    note: flat(given.note, longest_task_note),
+    ...(expect ? { expect } : {}),
+  };
   const siblings = memory.tasks.filter((each) => each.parent === parent);
   let tasks: WorkingTask[];
   if (given.after === undefined || given.after === null || given.after === "") tasks = [...memory.tasks, task];
@@ -169,6 +206,10 @@ export function change_task(memory: WorkingMemory, id: unknown, changes: TaskCha
   }
   if (changes.status !== undefined) next.status = status_of(changes.status);
   if (changes.note !== undefined) next.note = flat(changes.note, longest_task_note);
+  if (changes.expect !== undefined) {
+    const exp = expectation_of(changes.expect);
+    if (exp) next.expect = exp;
+  }
   let tasks = memory.tasks;
   if (changes.parent !== undefined) {
     const parent = changes.parent === null || changes.parent === "" ? null : task_in(memory, changes.parent).id;
@@ -215,9 +256,39 @@ export function remove_note(memory: WorkingMemory, id: unknown): WorkingMemory {
   return { ...memory, notes: memory.notes.filter((each) => each.id !== note.id) };
 }
 
+// Records or updates one structured fact in working memory, keeping the newest entries within the cap.
+export function set_fact(memory: WorkingMemory, key: unknown, value: unknown): WorkingMemory {
+  const clean_key = key_of(key);
+  const clean_value = flat(typeof value === "string" ? value : value === undefined || value === null ? "" : String(value), longest_fact);
+  if (!clean_key || !clean_value) return memory;
+  const entries = Object.entries(memory.facts ?? {}).filter(([k]) => k !== clean_key);
+  entries.push([clean_key, clean_value]);
+  const kept = entries.slice(-most_facts);
+  return { ...memory, facts: Object.fromEntries(kept) };
+}
+
+// Stores a bounded dataset and optional resume cursor in working memory so multi-turn map_items can resume mid-list.
+export function set_dataset(memory: WorkingMemory, key: unknown, items: unknown[], cursor = 0): WorkingMemory {
+  const clean_key = key_of(key);
+  if (!clean_key) return memory;
+  const trimmed = items.slice(0, most_dataset_items);
+  const clamped = Math.max(0, Math.min(trimmed.length, Math.floor(cursor)));
+  const entries = Object.entries(memory.datasets ?? {}).filter(([k]) => k !== clean_key);
+  entries.push([clean_key, { items: trimmed, ...(clamped > 0 ? { cursor: clamped } : {}) }]);
+  const kept = entries.slice(-most_datasets);
+  return { ...memory, datasets: Object.fromEntries(kept) };
+}
+
+export function set_dataset_cursor(memory: WorkingMemory, key: unknown, cursor: number): WorkingMemory {
+  const clean_key = key_of(key);
+  const existing = clean_key ? memory.datasets?.[clean_key] : undefined;
+  if (!clean_key || !existing) return memory;
+  return set_dataset(memory, clean_key, existing.items, cursor);
+}
+
 // Empties it, keeping the numbers so no id is used twice in the conversation.
 export function clear_memory(memory: WorkingMemory): WorkingMemory {
-  return { ...memory, tasks: [], notes: [] };
+  return { tasks: [], notes: [], next_task: memory.next_task, next_note: memory.next_note };
 }
 
 // Replaces every task with the list given, each at the top, keeping the notes; a task with the same text in the same
@@ -270,7 +341,8 @@ export function parse_working_memory(stored: string): WorkingMemory {
     const text = flat(entry.text, longest_task);
     const status = (task_statuses as readonly unknown[]).includes(entry.status) ? (entry.status as TaskStatus) : null;
     if (typeof entry.id !== "string" || !text || !status) return [];
-    return [{ id: entry.id, parent: typeof entry.parent === "string" ? entry.parent : null, text, status, note: flat(entry.note, longest_task_note) }];
+    const expect = expectation_of(entry.expect);
+    return [{ id: entry.id, parent: typeof entry.parent === "string" ? entry.parent : null, text, status, note: flat(entry.note, longest_task_note), ...(expect ? { expect } : {}) }];
   });
   // A task whose parent is gone moves to the top, so nothing kept is lost from the walk.
   const ids = new Set(tasks.map((each) => each.id));
@@ -281,7 +353,35 @@ export function parse_working_memory(stored: string): WorkingMemory {
     if (typeof entry.id !== "string" || !text) return [];
     return [{ id: entry.id, kind: (note_kinds as readonly unknown[]).includes(entry.kind) ? (entry.kind as NoteKind) : "note", text }];
   });
-  return { tasks: in_tree_order(rooted), notes, next_task: whole_number(record.next_task, 1), next_note: whole_number(record.next_note, 1) };
+  const facts_entries: [string, string][] =
+    record.facts && typeof record.facts === "object" && !Array.isArray(record.facts)
+      ? Object.entries(record.facts as Record<string, unknown>)
+          .map(([k, v]): [string, string] => [key_of(k), flat(typeof v === "string" ? v : v === null || v === undefined ? "" : String(v), longest_fact)])
+          .filter(([k, v]) => Boolean(k && v))
+          .slice(-most_facts)
+      : [];
+  const dataset_entries: [string, StoredDataset][] =
+    record.datasets && typeof record.datasets === "object" && !Array.isArray(record.datasets)
+      ? Object.entries(record.datasets as Record<string, unknown>)
+          .flatMap(([k, v]): [string, StoredDataset][] => {
+            const clean_key = key_of(k);
+            if (!clean_key || !v || typeof v !== "object" || Array.isArray(v)) return [];
+            const obj = v as Record<string, unknown>;
+            if (!Array.isArray(obj.items)) return [];
+            const items = obj.items.slice(0, most_dataset_items);
+            const cursor = typeof obj.cursor === "number" && Number.isInteger(obj.cursor) && obj.cursor > 0 ? Math.min(items.length, obj.cursor) : 0;
+            return [[clean_key, { items, ...(cursor > 0 ? { cursor } : {}) }]];
+          })
+          .slice(-most_datasets)
+      : [];
+  return {
+    tasks: in_tree_order(rooted),
+    notes,
+    next_task: whole_number(record.next_task, 1),
+    next_note: whole_number(record.next_note, 1),
+    ...(facts_entries.length > 0 ? { facts: Object.fromEntries(facts_entries) } : {}),
+    ...(dataset_entries.length > 0 ? { datasets: Object.fromEntries(dataset_entries) } : {}),
+  };
 }
 
 // ── Words ────────────────────────────────────────────────────────────────────
