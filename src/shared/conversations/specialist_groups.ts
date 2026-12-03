@@ -211,7 +211,7 @@ export const own_specialists: readonly OwnSpecialist[] = [
     name: "ask_interests",
     label: "interests",
     calls: ["list_interests", "propose_interest"],
-    use: "Use it when the conversation shows a topic the user cares about that you could learn more of on the public web, to propose it as an interest of your own, or to list the interests; the user accepts one first.",
+    use: "Public-web background research topics ONLY: use ONLY when the user explicitly mentions research interests or asks CODEX to research a public topic on the web. NEVER use for tree nodes, projects, goals, folders, notes, or tasks (use tree/tree_read instead).",
     guidance: prompts.specialists.own_guidance.interests,
   },
   {
