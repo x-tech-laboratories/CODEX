@@ -124,6 +124,27 @@ const trilium_tools: PluginTool[] = [
   },
 ];
 
+export const stub_collector_ids = ["evals.email", "evals.collector-x-tasks", "evals.collector-trilium", "evals.links"] as const;
+
+// Minimal collector metadata stubs so scenarios can file items with add_item without exposing unconfigured HTTP
+// network collectors that would collide with the mock tool plugins above.
+export function create_stub_collectors(): ContextPlugin[] {
+  const defs: Array<{ plugin_id: string; collector_id: string; label: string; kinds: string[] }> = [
+    { plugin_id: "evals.email", collector_id: "email", label: "Email", kinds: ["email"] },
+    { plugin_id: "evals.collector-x-tasks", collector_id: "x-tasks", label: "X-Tasks", kinds: ["task"] },
+    { plugin_id: "evals.collector-trilium", collector_id: "trilium", label: "Trilium", kinds: ["note"] },
+    { plugin_id: "evals.links", collector_id: "links", label: "Links", kinds: ["link"] },
+  ];
+  return defs.map((def) =>
+    define_plugin<ContextPluginApi>({
+      id: def.plugin_id,
+      name: def.label,
+      version: "1.0.0",
+      start: (context) => context.provide("collector", def.collector_id, { label: def.label, kinds: def.kinds }),
+    }),
+  );
+}
+
 export function create_mock_plugins(state: MockAppsState): ContextPlugin[] {
   let next_task = state.tasks.length + 1;
 

@@ -5,7 +5,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import { choose_route_name, give_item_result_name, next_action_name } from "../../../src/shared/conversations/harness.ts";
-import { compact_memory_view, extract_list_items, fast_route, verify_step_outcome } from "../../../src/shared/conversations/harness_verify.ts";
+import { compact_memory_view, extract_list_items, fast_route, should_search_before_asking, verify_step_outcome } from "../../../src/shared/conversations/harness_verify.ts";
 import { harness_mode_setting } from "../../../src/shared/conversations/model.ts";
 import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
 import { add_note, add_task, empty_memory, set_task_status } from "../../../src/shared/conversations/working_memory.ts";
@@ -341,5 +341,48 @@ describe("step-at-a-time harness_engine", () => {
     await send(fixture, "yes", id);
     const all_nodes = fixture.calls.list_contexts(false);
     expect(all_nodes.some((node) => node.name === "Winter prep" && node.parent_id === home)).toBe(true);
+  });
+
+  it("stops single-tool micro-calls immediately after capture, redirects lookup asks, and nudges generic follow-ups", async () => {
+    expect(should_search_before_asking("When is my dentist appointment?")).toBe(true);
+    expect(should_search_before_asking("Add the book I told you about earlier to my Reading list.")).toBe(false);
+
+    const fixture = step_fixture();
+    let router_post_capture_ran = false;
+    let decider_step = 0;
+
+    fixture.set_script(async function* (request) {
+      const role = role_of(request);
+      if (role === "router") {
+        yield* call_tool(request, "r1", choose_route_name, { route: "ask", question: "What is your dentist appointment ID?" });
+        // Must never execute past tool_result once choose_route captured valid args!
+        router_post_capture_ran = true;
+        yield { type: "error", message: "The model kept repeating itself, so it was stopped." };
+      } else if (role === "decider") {
+        decider_step += 1;
+        if (decider_step === 1) {
+          yield* call_tool(request, "d1", next_action_name, { kind: "run_agent", agent: "tree", brief: "Find dentist appointment" });
+        } else if (decider_step === 2) {
+          // Generic ask_user should be nudged back to finish instead of stranding the user.
+          yield* call_tool(request, "d2", next_action_name, { kind: "ask_user", question: "What would you like to do next?" });
+        } else {
+          yield* call_tool(request, "d3", next_action_name, { kind: "finish" });
+        }
+      } else if (role === "specialist") {
+        yield { type: "done", text: "Dentist appointment: 14 December at 09:30." };
+      } else {
+        yield { type: "text", text: "Your dentist appointment is on 14 December at 09:30." };
+        yield { type: "done", text: "Your dentist appointment is on 14 December at 09:30." };
+      }
+    });
+
+    const id = await send(fixture, "When is my dentist appointment?");
+    const conversation = fixture.calls.get_conversation(id);
+    expect(router_post_capture_ran).toBe(false);
+    expect(decider_step).toBe(3);
+    expect(conversation.messages.at(-1)!.text).toContain("14 December");
+    // Unscheduled run_agent step was auto-recorded as done in working memory.
+    expect(conversation.working_memory.tasks).toHaveLength(1);
+    expect(conversation.working_memory.tasks[0]!.status).toBe("done");
   });
 });

@@ -14,6 +14,15 @@ const trivial_message = /^(thanks|thank you|thx|ty|cheers|ok|okay|got it|sounds 
 
 const carry_on_message = /^(carry on|continue|keep going|go on|next|resume)[!.,\s]*$/i;
 
+const lookup_question_start = /^(when|where|what|who|which|how much|how many|do i have|is there|are there|can you find|find|show me|list|check)\b/i;
+const write_intent = /\b(add|create|delete|remove|move|merge|archive|rename|send|email|update|edit|change|mark|complete)\b/i;
+
+// True when the user is asking a personal lookup question that CODEX should search before ever asking the user.
+export function should_search_before_asking(message: string): boolean {
+  const trimmed = message.trim();
+  return lookup_question_start.test(trimmed) && !write_intent.test(trimmed);
+}
+
 // Decides deterministically whether to skip the route classifier altogether:
 // 1. Open tasks or waiting proposals -> resume working memory directly.
 // 2. Trivial greeting/thanks with no open tasks -> fast single-turn answer with no tools.
@@ -58,7 +67,7 @@ const negated_write = /\b(can't|cannot|unable|did not|didn't|could not|couldn't|
 // Proposal phrasing emitted by CODEX's action policy wrapper when a write is staged.
 const proposal_marker = /\b(not done yet:.*waits for the user's approval|it is proposal [a-z0-9-]+)\b/i;
 
-function clip_summary(text: string, max = 260): string {
+function clip_summary(text: string, max = 450): string {
   const flat = text.replace(/\s+/g, " ").trim();
   return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
 }

@@ -8,7 +8,7 @@ import { untrusted_block } from "@x-tech-laboratories/x-app/untrusted_text";
 
 import type { Engine, EngineEvent, EngineRequest, EngineTools, ToolDefinition, ToolOutcome } from "../engines/engine.ts";
 import { fill, prompts } from "../prompts/prompts.ts";
-import { compact_memory_view, extract_list_items, fast_route, verify_step_outcome } from "./harness_verify.ts";
+import { compact_memory_view, extract_list_items, fast_route, should_search_before_asking, verify_step_outcome } from "./harness_verify.ts";
 import { current_task, type TaskStatus, type WorkingMemory } from "./working_memory.ts";
 
 // ── Host ─────────────────────────────────────────────────────────────────────
@@ -104,10 +104,9 @@ interface OfferedAgent {
   use: string;
 }
 
-function first_sentence(text: string): string {
-  const flat = text.replace(/\s+/g, " ").trim();
-  const dot = flat.search(/[.!?](\s|$)/);
-  return dot >= 0 ? flat.slice(0, dot + 1) : flat.slice(0, 140);
+function describe_agent(text: string, max = 360): string {
+  const flat = text.replace(/<\/?untrusted-data>/g, " ").replace(/\s+/g, " ").trim();
+  return flat.length <= max ? flat : `${flat.slice(0, max - 1)}…`;
 }
 
 function agents_of(tools: EngineTools): OfferedAgent[] {
@@ -117,7 +116,7 @@ function agents_of(tools: EngineTools): OfferedAgent[] {
     .map((definition) => ({
       label: definition.name.slice(4),
       ask_name: definition.name,
-      use: first_sentence(definition.description),
+      use: describe_agent(definition.description),
     }));
 }
 
@@ -125,10 +124,14 @@ function agent_lines(agents: OfferedAgent[]): string {
   return agents.length > 0 ? agents.map((agent) => `- ${agent.label}: ${agent.use}`).join("\n") : "(none)";
 }
 
+function normalize_agent_label(text: string): string {
+  return text.trim().toLowerCase().replace(/^ask_/, "").replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+}
+
 function resolve_agent(agents: OfferedAgent[], given: unknown): OfferedAgent | null {
   if (typeof given !== "string") return null;
-  const clean = given.trim().toLowerCase().replace(/^ask_/, "");
-  return agents.find((agent) => agent.label.toLowerCase() === clean) ?? null;
+  const clean = normalize_agent_label(given);
+  return agents.find((agent) => normalize_agent_label(agent.label) === clean) ?? null;
 }
 
 // ── Fresh Single-Call Runner ─────────────────────────────────────────────────
@@ -174,12 +177,14 @@ function format_dataset_value(value: unknown): string {
 }
 
 // Runs one fresh call of the inner engine, forwarding usage/thinking/writing events and returning final text.
+// When stop_when becomes true (e.g. a single-tool call was captured), returns immediately to skip an unnecessary next round.
 async function* fresh_call(
   inner: Engine,
   request: EngineRequest,
   signal: AbortSignal,
   forward_text: boolean,
   out: { text: string; error: string },
+  stop_when?: () => boolean,
 ): AsyncGenerator<EngineEvent> {
   let done_text = "";
   let streamed = "";
@@ -195,9 +200,23 @@ async function* fresh_call(
       yield event;
       return;
     }
+    if (stop_when?.()) return;
   }
   out.text = done_text || streamed;
 }
+
+// Reconstructs the effective user request on multi-turn follow-ups ("carry on", "yes") so fresh micro-calls never lose the goal.
+function effective_request(request: EngineRequest, host: HarnessHost): string {
+  const earlier = request.conversation.slice(0, -1);
+  if (earlier.length === 0) return host.user_message;
+  const recent = earlier
+    .slice(-4)
+    .map((turn) => `${turn.role === "user" ? "User" : "Assistant"}: ${clip(turn.text.replace(/\s+/g, " ").trim(), 400)}`)
+    .join("\n");
+  return `Earlier in this conversation:\n${recent}\n\nLatest user message: ${host.user_message}`;
+}
+
+const generic_followup_question = /^(what would you like( me)? to do next|how would you like to proceed|is there anything else|anything else|what next)\??$/i;
 
 // ── Route & Step Calls ───────────────────────────────────────────────────────
 
@@ -211,7 +230,8 @@ interface ChosenRoute {
 async function* classify_route(
   inner: Engine,
   agents: OfferedAgent[],
-  host: HarnessHost,
+  today: string,
+  user_request: string,
   signal: AbortSignal,
   out: { chosen: ChosenRoute | null; error: string },
 ): AsyncGenerator<EngineEvent> {
@@ -235,13 +255,14 @@ async function* classify_route(
     inner,
     {
       instructions,
-      conversation: [{ role: "user", text: `Today is ${host.today}.\nUser message: ${host.user_message}` }],
+      conversation: [{ role: "user", text: `Today is ${today}.\nUser message: ${user_request}` }],
       tools,
-      limits: { max_rounds: 2 },
+      limits: { max_rounds: 3 },
     },
     signal,
     false,
     call_out,
+    () => captured !== null,
   );
   out.error = call_out.error;
   out.chosen = captured;
@@ -265,7 +286,8 @@ interface NextAction {
 async function* decide_next_action(
   inner: Engine,
   agents: OfferedAgent[],
-  host: HarnessHost,
+  today: string,
+  user_request: string,
   memory: WorkingMemory,
   datasets: ReadonlyMap<string, unknown>,
   last_outcome: string,
@@ -280,8 +302,8 @@ async function* decide_next_action(
           .map(([key, value]) => (Array.isArray(value) ? `${key} (list of ${value.length} items)` : `${key} (text)`))
           .join(", ");
   const prompt = fill(prompts.harness.decider_prompt, {
-    today: host.today,
-    request: host.user_message,
+    today,
+    request: user_request,
     memory: compact_memory_view(memory),
     datasets: dataset_summary,
     last_outcome: last_outcome || "none yet",
@@ -315,11 +337,12 @@ async function* decide_next_action(
       instructions,
       conversation: [{ role: "user", text: prompt }],
       tools,
-      limits: { max_rounds: 2 },
+      limits: { max_rounds: 3 },
     },
     signal,
     false,
     call_out,
+    () => captured !== null,
   );
   out.error = call_out.error;
   out.action = captured;
@@ -361,13 +384,14 @@ export function harness_engine(inner: Engine, host: HarnessHost): Engine {
       const agents = agents_of(request.tools);
       const initial_memory = host.read_memory();
       const quick = fast_route(host.user_message, initial_memory, host.has_waiting_proposals());
+      const user_request = effective_request(request, host);
 
       // Helper to synthesize a final answer with a fresh no-tool call.
       const answer_now = async function* (step_notes: string[], for_approval: boolean): AsyncGenerator<EngineEvent> {
         const memory_view = compact_memory_view(host.read_memory());
         const results_text = step_notes.length > 0 ? untrusted_block(clip(step_notes.join("\n\n"))) : "(no tool steps ran)";
         const prompt = fill(for_approval ? prompts.harness.approval_prompt : prompts.harness.answer_prompt, {
-          request: host.user_message,
+          request: user_request,
           memory: memory_view,
           results: results_text,
         });
@@ -410,18 +434,22 @@ export function harness_engine(inner: Engine, host: HarnessHost): Engine {
       let route: ChosenRoute = { route: "work" };
       if (quick === "classify") {
         const routed = { chosen: null as ChosenRoute | null, error: "" };
-        yield* classify_route(inner, agents, host, signal, routed);
+        yield* classify_route(inner, agents, host.today, user_request, signal, routed);
         if (routed.error) return;
         route = routed.chosen ?? { route: "work" };
       }
 
       if (route.route === "answer") {
         const out = { text: "", error: "" };
+        const direct_prompt = fill(prompts.harness.direct_answer_prompt, {
+          request: user_request,
+          agents: agent_lines(agents),
+        });
         yield* fresh_call(
           inner,
           {
             instructions: host.answer_instructions,
-            conversation: [{ role: "user", text: host.user_message }],
+            conversation: [{ role: "user", text: direct_prompt }],
             tools: no_tools(),
             limits: { max_rounds: 1 },
           },
@@ -434,10 +462,14 @@ export function harness_engine(inner: Engine, host: HarnessHost): Engine {
       }
 
       if (route.route === "ask") {
-        const question = (route.question ?? "").trim() || "Could you share a bit more detail before I proceed?";
-        yield { type: "text", text: question };
-        yield { type: "done", text: question };
-        return;
+        if (should_search_before_asking(host.user_message)) {
+          route = { route: "work" };
+        } else {
+          const question = (route.question ?? "").trim() || "Could you share a bit more detail before I proceed?";
+          yield { type: "text", text: question };
+          yield { type: "done", text: question };
+          return;
+        }
       }
 
       if (route.route === "single") {
@@ -470,11 +502,13 @@ export function harness_engine(inner: Engine, host: HarnessHost): Engine {
       let paused_for_approval = false;
       let hit_limit = true;
 
+      let nudged_generic_ask = false;
+
       for (let step = 0; step < max_steps; step += 1) {
         if (signal.aborted) return;
         const memory = host.read_memory();
         const decided = { action: null as NextAction | null, error: "" };
-        yield* decide_next_action(inner, agents, host, memory, datasets, last_outcome, signal, decided);
+        yield* decide_next_action(inner, agents, host.today, user_request, memory, datasets, last_outcome, signal, decided);
         if (decided.error) return;
         const action = decided.action;
         if (!action || action.kind === "finish") {
@@ -485,12 +519,22 @@ export function harness_engine(inner: Engine, host: HarnessHost): Engine {
         if (action.note) host.add_note(action.note, "note");
 
         if (action.kind === "ask_user") {
-          const question = (action.question ?? "").trim() || "How would you like me to proceed?";
+          const question = (action.question ?? "").trim();
+          if ((!question || generic_followup_question.test(question)) && step < max_steps - 1) {
+            if (!nudged_generic_ask) {
+              nudged_generic_ask = true;
+              last_outcome = "Do not ask a generic follow-up question. Check if every part of the user's request is answered; run the next specialist if anything remains, otherwise call finish.";
+              continue;
+            }
+            hit_limit = false;
+            break;
+          }
+          const final_question = question || "How would you like me to proceed?";
           const target = action.task_id ? memory.tasks.find((each) => each.id === action.task_id) : current_task(memory);
-          if (target) host.set_task_status(target.id, "waiting", question);
-          else host.add_task(question, null, "waiting");
-          yield { type: "text", text: question };
-          yield { type: "done", text: question };
+          if (target) host.set_task_status(target.id, "waiting", final_question);
+          else host.add_task(final_question, null, "waiting");
+          yield { type: "text", text: final_question };
+          yield { type: "done", text: final_question };
           return;
         }
 
@@ -539,6 +583,7 @@ export function harness_engine(inner: Engine, host: HarnessHost): Engine {
 
           if (verified.pause_for_approval) {
             if (target) host.set_task_status(target.id, "waiting", verified.summary);
+            else host.add_task(`${agent.label}: ${clip(brief, 80)}`, null, "waiting", verified.summary);
             step_notes.push(`[${agent.label} — waiting for approval] ${cleaned}`);
             paused_for_approval = true;
             hit_limit = false;
@@ -547,6 +592,7 @@ export function harness_engine(inner: Engine, host: HarnessHost): Engine {
 
           if (!verified.ok) {
             if (target) host.set_task_status(target.id, "failed", verified.reason);
+            else host.add_task(`${agent.label}: ${clip(brief, 80)}`, null, "failed", verified.reason);
             last_outcome = `Step on ${agent.label} failed verification: ${verified.reason}${verified.should_split ? " Consider splitting it with add_tasks." : ""}`;
             step_notes.push(`[${agent.label} failed] ${verified.reason}`);
             continue;
@@ -558,6 +604,7 @@ export function harness_engine(inner: Engine, host: HarnessHost): Engine {
             datasets.set(save_key, list.length > 0 ? list : cleaned);
           }
           if (target) host.set_task_status(target.id, "done", verified.summary);
+          else host.add_task(`${agent.label}: ${clip(brief, 80)}`, null, "done", verified.summary);
           step_notes.push(`[${agent.label}] ${cleaned}`);
           last_outcome = `Step on ${agent.label} succeeded: ${verified.summary}`;
           continue;
@@ -621,11 +668,12 @@ export function harness_engine(inner: Engine, host: HarnessHost): Engine {
                   instructions: prompts.harness.map_instructions,
                   conversation: [{ role: "user", text: prompt }],
                   tools: item_tools,
-                  limits: { max_rounds: 2 },
+                  limits: { max_rounds: 3 },
                 },
                 signal,
                 false,
                 item_out,
+                () => item_result !== null,
               );
               if (!item_out.error) {
                 const resolved = item_result as { output: string; skip: boolean } | null;

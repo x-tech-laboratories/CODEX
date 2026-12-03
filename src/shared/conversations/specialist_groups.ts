@@ -175,7 +175,7 @@ export const own_specialists: readonly OwnSpecialist[] = [
   {
     name: "ask_tree",
     label: "tree",
-    use: "Use it to change the tree: add, rename, move, merge, archive or remove nodes, file, move or take out items, link entries such as notes and entities (people, organisations, topics, places), and to put under nodes what a source app's specialist found; also to search entries and their links, and what waits for the user.",
+    use: "Use it to read, search or change the tree: list or inspect nodes, their parent paths and filed items, add, rename, move, merge, archive or remove nodes, file, move or take out items, link entries such as notes and entities (people, organisations, topics, places), and to put under nodes what a source app's specialist found; also to search entries and their links, and what waits for the user.",
     guidance: `${prompts.specialists.own_guidance.tree} ${fill(prompts.specialists.own_guidance.memory, { boundary: prompts.memory.boundary })} ${prompts.specialists.own_guidance.links}`,
   },
   {
