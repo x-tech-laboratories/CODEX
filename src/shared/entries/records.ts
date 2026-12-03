@@ -8,7 +8,6 @@ import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { filed_items, items } from "../contexts/schema.ts";
 import { conversation_collector } from "../conversations/model.ts";
-import { conversation_messages } from "../conversations/schema.ts";
 import { drizzle_of } from "../feature.ts";
 import {
   entry_link_types,
@@ -244,6 +243,21 @@ export function ends_of(database: SqlDatabase, ids: Iterable<string>): Map<strin
 
 // ── Evidence ─────────────────────────────────────────────────────────────────
 
+export interface MessageEvidenceRow {
+  id: string;
+  role: string;
+  sources: string;
+}
+
+type MessageEvidenceReader = (database: SqlDatabase, message_id: string) => MessageEvidenceRow | undefined;
+
+let read_message_evidence: MessageEvidenceReader = () => undefined;
+
+// Lets the conversations feature answer message-id evidence lookups without this folder importing its table.
+export function set_message_evidence_reader(reader: MessageEvidenceReader): void {
+  read_message_evidence = reader;
+}
+
 const longest_excerpt = 280;
 
 export function clip_excerpt(text: unknown): string {
@@ -261,7 +275,7 @@ export function resolve_evidence(database: SqlDatabase, evidence: EntryEvidenceI
     return { ref: `item:${row.id}`, excerpt: clip_excerpt(evidence.excerpt), sources: row.collector === conversation_collector ? [] : [row.collector] };
   }
   if (typeof evidence.message_id === "string" && evidence.message_id) {
-    const row = db.select({ id: conversation_messages.id, role: conversation_messages.role, sources: conversation_messages.sources }).from(conversation_messages).where(eq(conversation_messages.id, evidence.message_id)).get();
+    const row = read_message_evidence(database, evidence.message_id);
     if (!row) throw new Error(`There is no message ${evidence.message_id} to give as evidence.`);
     return { ref: `message:${row.id}`, excerpt: clip_excerpt(evidence.excerpt), sources: row.role === "user" ? [] : parse_sources(row.sources) };
   }

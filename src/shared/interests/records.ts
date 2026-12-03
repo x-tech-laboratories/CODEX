@@ -3,14 +3,13 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { and, asc, eq, inArray, ne } from "@x-tech-laboratories/x-app/drizzle";
+import { and, asc, eq, ne } from "@x-tech-laboratories/x-app/drizzle";
 import { in_transaction, type SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { item_id_of } from "../collectors/collector.ts";
 import { filed_items, items } from "../contexts/schema.ts";
 import { tree_nodes } from "../contexts/tree.ts";
 import { add_context } from "../contexts/records.ts";
-import { conversations } from "../conversations/schema.ts";
 import { drizzle_of, new_id } from "../feature.ts";
 import { parse_sources } from "../privacy/sources.ts";
 import { read_setting, write_setting } from "../settings.ts";
@@ -104,11 +103,20 @@ export function finding_titles(database: SqlDatabase, interest_id: string): stri
     .map((row) => row.title);
 }
 
+type ConversationTitleReader = (database: SqlDatabase, ids: string[]) => Map<string, string>;
+
+let read_conversation_titles: ConversationTitleReader = () => new Map();
+
+// Lets the conversations feature supply titles for interests without this folder importing its table.
+export function set_conversation_title_reader(reader: ConversationTitleReader): void {
+  read_conversation_titles = reader;
+}
+
 export function list_interest_rows(database: SqlDatabase): Interest[] {
   const db = drizzle_of(database);
   const rows = db.select().from(interests).orderBy(asc(interests.created_at)).all();
   const conversation_ids = [...new Set(rows.map((row) => row.conversation_id).filter(Boolean))];
-  const titles = new Map(conversation_ids.length > 0 ? db.select({ id: conversations.id, title: conversations.title }).from(conversations).where(inArray(conversations.id, conversation_ids)).all().map((row) => [row.id, row.title]) : []);
+  const titles = conversation_ids.length > 0 ? read_conversation_titles(database, conversation_ids) : new Map<string, string>();
   const counts = new Map<string, number>();
   for (const finding of finding_rows(database)) counts.set(finding.interest_id, (counts.get(finding.interest_id) ?? 0) + 1);
   const order: Record<string, number> = { proposed: 0, accepted: 1, paused: 2, dropped: 3 };

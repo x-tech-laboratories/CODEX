@@ -16,7 +16,6 @@ import { blueprints } from "../blueprints/schema.ts";
 import { global_context_id } from "../contexts/model.ts";
 import { filed_items, items } from "../contexts/schema.ts";
 import { tree_nodes } from "../contexts/tree.ts";
-import { conversation_messages } from "../conversations/schema.ts";
 import { conversation_collector, conversation_item_id } from "../conversations/model.ts";
 import { drizzle_of } from "../feature.ts";
 import { with_beneath } from "../entries/parents.ts";
@@ -46,6 +45,35 @@ export interface SourceDocument {
   sources: string[];
   // Changes when what the item's app said of it changes, which is when its text is read again.
   source_hash: string;
+}
+
+export interface IndexedMessage {
+  id: string;
+  conversation_id: string;
+  role: string;
+  text: string;
+  sources: string;
+}
+
+export interface MessageIndexReader {
+  list_messages(database: SqlDatabase): IndexedMessage[];
+  message_ids_of(database: SqlDatabase, conversation_id: string): string[];
+  conversations_of(database: SqlDatabase, message_ids: string[]): Map<string, string>;
+}
+
+let message_index_reader: MessageIndexReader = {
+  list_messages: () => [],
+  message_ids_of: () => [],
+  conversations_of: () => new Map(),
+};
+
+// Lets the conversations feature supply messages to the search index without this folder importing its table.
+export function set_message_index_reader(reader: MessageIndexReader): void {
+  message_index_reader = reader;
+}
+
+export function message_reader(): MessageIndexReader {
+  return message_index_reader;
 }
 
 // Every document the store holds now.
@@ -85,7 +113,7 @@ export function read_documents(database: SqlDatabase): SourceDocument[] {
       source_hash: text_hash(JSON.stringify([item.collector, item.title, item.snippet, item.uri, item.status, item.detail, ...(stamps.has(item.id) ? [stamps.get(item.id)] : [])])),
     });
   }
-  const messages = db.select().from(conversation_messages).where(ne(conversation_messages.role, "event")).all();
+  const messages = message_index_reader.list_messages(database);
   for (const message of messages) {
     if (!message.text.trim()) continue;
     const context_ids = [...(held.get(conversation_item_id(message.conversation_id))?.context_ids ?? [])].sort();

@@ -3,17 +3,16 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { eq, inArray } from "@x-tech-laboratories/x-app/drizzle";
+import { inArray } from "@x-tech-laboratories/x-app/drizzle";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 import { dot, from_blob, fts_query, fuse_ranks, unit } from "@x-tech-laboratories/x-app/text_index";
 
 import { scope_of } from "../contexts/model.ts";
 import { items } from "../contexts/schema.ts";
-import { conversation_messages } from "../conversations/schema.ts";
 import { drizzle_of } from "../feature.ts";
 import { entries } from "../entries/schema.ts";
 import { parse_sources } from "../privacy/sources.ts";
-import { context_tree, subtree } from "./documents.ts";
+import { context_tree, message_reader, subtree } from "./documents.ts";
 import { find_embedder } from "./embedding.ts";
 import type { HitKind, HitPlace, SearchHit } from "./model.ts";
 import { conversation_item_id } from "../conversations/model.ts";
@@ -170,8 +169,7 @@ export const message_weight = 0.85;
 // The keys of a conversation's messages, to leave out of a search made from within it.
 function message_keys_of(database: SqlDatabase, conversation_id: string | null): Set<string> {
   if (!conversation_id) return new Set();
-  const rows = drizzle_of(database).select({ id: conversation_messages.id }).from(conversation_messages).where(eq(conversation_messages.conversation_id, conversation_id)).all();
-  return new Set(rows.map((row) => `message:${row.id}`));
+  return new Set(message_reader().message_ids_of(database, conversation_id).map((id) => `message:${id}`));
 }
 
 // Finds items, contexts and messages by words and by meaning, in one context and those inside it or everywhere; the
@@ -196,7 +194,7 @@ export async function search(database: SqlDatabase, index: SqlDatabase, query: s
   const item_ids = [...rows.values()].filter((row) => row.kind === "item").map((row) => row.ref_id);
   const item_rows = new Map(item_ids.length > 0 ? drizzle_of(database).select({ id: items.id, kind: items.kind, uri: items.uri }).from(items).where(inArray(items.id, item_ids)).all().map((row) => [row.id, row]) : []);
   const message_ids = [...rows.values()].filter((row) => row.kind === "message").map((row) => row.ref_id);
-  const conversation_of = new Map(message_ids.length > 0 ? drizzle_of(database).select({ id: conversation_messages.id, conversation_id: conversation_messages.conversation_id }).from(conversation_messages).where(inArray(conversation_messages.id, message_ids)).all().map((row) => [row.id, row.conversation_id]) : []);
+  const conversation_of = message_ids.length > 0 ? message_reader().conversations_of(database, message_ids) : new Map<string, string>();
   // Each conversation as its item keeps it: its title and where it opens, written whenever it changes.
   const conversation_ids = [...new Set(conversation_of.values())].map(conversation_item_id);
   const conversations = new Map(conversation_ids.length > 0 ? drizzle_of(database).select({ id: items.source_id, title: items.title, uri: items.uri }).from(items).where(inArray(items.id, conversation_ids)).all().map((row) => [row.id, row]) : []);
