@@ -338,8 +338,11 @@ describe("step-at-a-time harness_engine", () => {
     expect(first.proposals[0]!.status).toBe("waiting");
     expect(first.working_memory.tasks[0]!.status).toBe("waiting");
 
-    // User approves with "yes" -> proposal runs and Winter prep exists under Home!
+    // User approves with "yes" -> proposal runs, waiting task closes cleanly without re-running specialists, and Winter prep exists under Home!
     await send(fixture, "yes", id);
+    const after_approve = fixture.calls.get_conversation(id);
+    expect(after_approve.working_memory.tasks[0]!.status).toBe("done");
+    expect(decider_calls).toBe(2);
     const all_nodes = fixture.calls.list_contexts(false);
     expect(all_nodes.some((node) => node.name === "Winter prep" && node.parent_id === home)).toBe(true);
   });
@@ -595,5 +598,47 @@ describe("step-at-a-time harness_engine", () => {
     });
     const ans_id = await send(fixture, "Send an email to Alex.");
     expect(fixture.calls.get_conversation(ans_id).messages.at(-1)!.text).toBe("I cannot send emails directly.");
+  });
+
+  it("nudges premature finish while open todo tasks remain and breaks out of repeated specialist failures", async () => {
+    const fixture = step_fixture();
+    let decider_step = 0;
+    let saw_open_task_nudge = false;
+    let specialist_attempts = 0;
+
+    fixture.set_script(async function* (request) {
+      const role = role_of(request);
+      if (role === "router") {
+        yield* call_tool(request, "r1", choose_route_name, { route: "work" });
+      } else if (role === "decider") {
+        decider_step += 1;
+        const prompt = request.conversation.at(-1)!.text;
+        if (prompt.includes("is still open")) saw_open_task_nudge = true;
+        if (decider_step === 1) {
+          yield* call_tool(request, "d1", next_action_name, { kind: "add_tasks", tasks: ["Read tree", "Write node"], expect: "write" });
+        } else if (decider_step === 2) {
+          yield* call_tool(request, "d2", next_action_name, { kind: "run_agent", agent: tree_read_label, brief: "Read top nodes.", expect: "read" });
+        } else if (decider_step === 3) {
+          // Try to finish while t2 ("Write node") is still todo -> harness nudges once.
+          yield* call_tool(request, "d3", next_action_name, { kind: "finish" });
+        } else {
+          // Repeatedly fail verification on t2 -> repeat-failure breaker stops after 3 attempts instead of 16.
+          yield* call_tool(request, `d${decider_step}`, next_action_name, { kind: "run_agent", agent: "tree", brief: "Add node", expect: "write" });
+        }
+      } else if (request.instructions.startsWith("You are CODEX's read-only tree specialist.")) {
+        yield { type: "done", text: "Read complete." };
+      } else if (role === "specialist") {
+        specialist_attempts += 1;
+        yield { type: "done", text: "Prose only without calling any write tool." };
+      } else {
+        yield { type: "text", text: "Stopped after repeated failure." };
+        yield { type: "done", text: "Stopped after repeated failure." };
+      }
+    });
+
+    const id = await send(fixture, "Check the tree and add a node.");
+    expect(saw_open_task_nudge).toBe(true);
+    expect(specialist_attempts).toBe(3);
+    expect(fixture.calls.get_conversation(id).messages.at(-1)!.text).toBe("Stopped after repeated failure.");
   });
 });

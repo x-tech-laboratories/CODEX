@@ -803,8 +803,22 @@ export function harness_engine(inner: Engine, host: HarnessHost): Engine {
       }
 
       // 3. Step-at-a-time working-memory loop.
+      // When settle_awaiting already resolved waiting proposals before this turn, close waiting tasks so we never re-run them.
+      const step_notes: string[] = [];
+      let working = initial_memory;
+      if (working.tasks.some((task) => task.status === "waiting") && !host.has_waiting_proposals() && host.user_message.startsWith("[CODEX harness notes")) {
+        for (const task of working.tasks) {
+          if (task.status === "waiting") working = host.set_task_status(task.id, "done", "Settled by user.");
+        }
+        step_notes.push("[proposals] The user's approval decision was applied.");
+        if (!current_task(working)) {
+          yield* answer_now(step_notes, false);
+          return;
+        }
+      }
+
       // Seed phased template tasks for recognized multi-stage jobs when starting with empty working memory.
-      if (initial_memory.tasks.length === 0) {
+      if (working.tasks.length === 0) {
         const template = match_template(host.user_message);
         if (template) {
           for (const item of template.tasks) host.add_task(item.text, null, "todo", "", item.expect);
@@ -814,10 +828,11 @@ export function harness_engine(inner: Engine, host: HarnessHost): Engine {
       const max_steps = Math.max(1, host.max_steps ?? default_max_steps);
       const datasets = new Map<string, DatasetEntry>();
       // Hydrate persisted datasets and resume cursors from working memory across turns.
-      for (const [key, stored] of Object.entries(initial_memory.datasets ?? {})) {
+      for (const [key, stored] of Object.entries(working.datasets ?? {})) {
         datasets.set(key, { items: [...stored.items], cursor: stored.cursor ?? 0 });
       }
-      const step_notes: string[] = [];
+      const failures = new Map<string, number>();
+      const nudged_open_tasks = new Set<string>();
       let last_outcome = "";
       let call_seq = 0;
       let paused_for_approval = false;
@@ -833,10 +848,18 @@ export function harness_engine(inner: Engine, host: HarnessHost): Engine {
         if (decided.error) return;
         const action = decided.action;
         if (!action || action.kind === "finish") {
-          if (action?.kind === "finish" && step_notes.length === 0 && !nudged_early_finish && step < max_steps - 1) {
-            nudged_early_finish = true;
-            last_outcome = "No specialist has run yet. Run the appropriate specialist (e.g. tree, tree_read, memory, x_tasks, x_budget, trilium) to handle the user's request before calling finish.";
-            continue;
+          if (action?.kind === "finish" && step < max_steps - 1) {
+            if (step_notes.length === 0 && !nudged_early_finish) {
+              nudged_early_finish = true;
+              last_outcome = "No specialist has run yet. Run the appropriate specialist (e.g. tree, tree_read, memory, x_tasks, x_budget, trilium) to handle the user's request before calling finish.";
+              continue;
+            }
+            const open = current_task(memory);
+            if (open && open.status === "todo" && !nudged_open_tasks.has(open.id)) {
+              nudged_open_tasks.add(open.id);
+              last_outcome = `Task ${open.id} ("${clip(open.text, 120)}") is still open. Run the next step for it now, or call finish again if it genuinely does not apply.`;
+              continue;
+            }
           }
           if (action?.facts) for (const [k, v] of Object.entries(action.facts)) host.set_fact?.(k, v);
           if (action?.note) host.add_note(action.note, "decision");
@@ -927,12 +950,22 @@ export function harness_engine(inner: Engine, host: HarnessHost): Engine {
           }
 
           if (!verified.ok) {
+            const fail_count = (failures.get(agent.label) ?? 0) + 1;
+            failures.set(agent.label, fail_count);
             if (target) host.set_task_status(target.id, "failed", verified.reason);
             else host.add_task(`${agent.label}: ${clip(brief, 80)}`, null, "failed", verified.reason, expected);
-            last_outcome = `Step on ${agent.label} failed verification: ${verified.reason}${verified.should_split ? " Consider splitting it with add_tasks." : ""}`;
             step_notes.push(`[${agent.label} failed] ${verified.reason}`);
+            if (fail_count >= 3) {
+              hit_limit = false;
+              break;
+            }
+            last_outcome =
+              fail_count >= 2
+                ? `Step on ${agent.label} failed ${fail_count} times (${verified.reason}). Do not repeat the same call; move to another task or call finish.`
+                : `Step on ${agent.label} failed verification: ${verified.reason}${verified.should_split ? " Consider splitting it with add_tasks." : ""}`;
             continue;
           }
+          failures.delete(agent.label);
 
           const captured_items = call_out.tree_capture?.items ?? [];
           const list: unknown[] = captured_items.length > 0 ? captured_items : extract_list_items(cleaned);
