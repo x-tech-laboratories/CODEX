@@ -2,16 +2,15 @@
 
 [How CODEX is put together](README.md) › [The assistant](assistant.md)
 
-A plan is a list of steps the model writes and the harness runs: the harness checks it, makes every call, holds every
-value, loops over items and shows the steps as the tasks in working memory. One-shot planning (`plan_engine`, under
-**Plan first**) was built 2026-11-28 to 2026-11-30. The [step-at-a-time working-memory harness](#step-at-a-time-working-memory-harness)
-(`harness_mode: "step"`) and [working memory](#working-memory) were built 2026-12-01 to 2026-12-03, selectable via the
-synced `harness_mode` setting (`"step" | "plan" | "direct"`).
+A conversation reply runs through CODEX's [step-at-a-time working-memory harness](#step-at-a-time-working-memory-harness)
+(`harness_engine`) backed by [working memory](#working-memory), built 2026-12-01 to 2026-12-03. It is the sole
+interactive conversation harness (unless an engine declares `manages_loop: true`, such as SmartHarness); the earlier
+one-shot JSON planner (`plan_engine` / **Plan first**) has been removed.
 
-**Code:** `src/shared/conversations/harness.ts` (step-at-a-time harness engine, `tree_read`, direct-tool `map_items`),
-`harness_verify.ts` (deterministic selector, verifier, compact view), `harness_templates.ts` (phased task-tree
-templates), `working_memory.ts` (task tree, notes, facts, persisted datasets/cursors), `plan.ts` / `plan_run.ts` /
-`plan_state.ts` (one-shot planner), and prompts under `harness` and `plan` in `src/shared/prompts/prompts.json`.
+**Code:** `src/shared/conversations/harness.ts` (step-at-a-time harness engine, `tree_read`, `page`, direct-tool
+`map_items`), `harness_verify.ts` (deterministic selector, verifier, compact view), `harness_templates.ts` (phased
+task-tree templates), `working_memory.ts` (task tree, notes, facts, persisted datasets/cursors), `navigation.ts`
+(`open_page` tool and deterministic auto-follow), and prompts under `harness` in `src/shared/prompts/prompts.json`.
 
 ## How a plan-first run goes
 

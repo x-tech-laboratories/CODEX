@@ -4,7 +4,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import { run_state, turns_of, wait_for_runs } from "../../../src/shared/conversations/run.ts";
-import type { EngineEvent, EngineRequest } from "../../../src/shared/engines/engine.ts";
 import { use_host } from "../../../src/shared/host.ts";
 import { start_fixture } from "../../fixtures/assistant_fixture.ts";
 
@@ -60,30 +59,5 @@ describe("a call being written", () => {
     expect(drafts_of(fixture.events).map((event) => event.type)).toEqual(["tool_call_writing", "tool_call_dropped"]);
     expect(fixture.events.at(-1)).toMatchObject({ type: "finished", error: "The connection closed." });
     expect(fixture.calls.get_conversation(conversation_id).messages[1]!.tool_calls).toEqual([]);
-  });
-
-  it("shows a plan-first reply's plan as it is written, under the id its finished call takes", async () => {
-    const fixture = start_fixture({ plan_first: true });
-    const plan = { steps: [{ id: "reply", answer: "Say hello." }] };
-    fixture.set_script(async function* (request: EngineRequest): AsyncGenerator<EngineEvent> {
-      if (request.tools.definitions.some((definition) => definition.name === "set_plan")) {
-        yield { type: "tool_call_writing", id: "p1", name: "set_plan", arguments: '{"steps":[', length: 10 };
-        yield { type: "tool_call", id: "p1", name: "set_plan", arguments: plan };
-        const outcome = await request.tools.call("set_plan", plan, "p1");
-        yield { type: "tool_result", id: "p1", ...outcome };
-        yield { type: "done", text: "Planned." };
-        return;
-      }
-      yield { type: "text", text: "Hello." };
-      yield { type: "done", text: "Hello." };
-    });
-
-    const { conversation_id } = await fixture.calls.send_message(null, "Hi");
-    await wait_for_runs();
-
-    const [draft] = drafts_of(fixture.events) as unknown as { call_id: string; name: string }[];
-    const kept = fixture.calls.get_conversation(conversation_id).messages[1]!.tool_calls;
-    expect(draft).toMatchObject({ name: "set_plan" });
-    expect(kept.map((call) => call.id)).toContain(draft!.call_id);
   });
 });

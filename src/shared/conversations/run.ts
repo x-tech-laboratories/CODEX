@@ -10,7 +10,6 @@ import { open_plugin_host } from "../collectors/host.ts";
 import { contexts_feature } from "../contexts/store.ts";
 import { context_or_global } from "../contexts/model.ts";
 import { engine_setting, is_hosted, message_with_volatile, type Engine, type EngineEvent, type EngineRequest, type EngineTools, type EngineTurn } from "../engines/engine.ts";
-import { smartharness_engine_id } from "../engines/manifests.ts";
 import { recall_blueprints, recalled_part } from "../blueprints/recall.ts";
 import { record_uses } from "../blueprints/records.ts";
 import { recall_entries, recalled_entries_part } from "./recall.ts";
@@ -34,10 +33,8 @@ import { answer_of, awaiting_note, confirm_question, confirmed_list, read_awaiti
 import { list_proposals_of } from "../policy/proposals.ts";
 import { prepare_history, type History } from "./compaction.ts";
 import { screened_turns, type Boundary } from "./replay.ts";
-import { add_thinking, harness_mode_setting, keep_thinking_setting, plan_first_setting, type AssistantStatus, type EngineSummary, type HarnessMode, type RunState, type ThinkingPiece, type ToolCallRecord } from "./model.ts";
+import { add_thinking, keep_thinking_setting, type AssistantStatus, type EngineSummary, type RunState, type ThinkingPiece, type ToolCallRecord } from "./model.ts";
 import { harness_engine } from "./harness.ts";
-import { plan_engine } from "./plan_run.ts";
-import { read_plan_state, write_plan_state } from "./plan_state.ts";
 import { specialist_limits, stream_throttle, type Nest } from "./specialists.ts";
 import { fill, prompts } from "../prompts/prompts.ts";
 import { add_conversation_record, conversation_ids_in, conversation_row, has_conversation, summaries_of } from "./records.ts";
@@ -301,90 +298,66 @@ export async function start_run(database: SqlDatabase, context_id: string | null
       tools,
       ...(options.limits ? { limits: { max_rounds: options.limits.max_rounds } } : {}),
     });
-    // Resolve the harness mode: explicit harness_mode ("step" | "plan" | "direct") wins, else plan_first_setting.
-    // SmartHarness runs its own task-tree planner, so neither CODEX harness wraps it.
-    const can_wrap = presence === "conversation" && !isolated && !options.tools && found.engine.id !== smartharness_engine_id;
-    const raw_mode = String(read_setting(database, harness_mode_setting) ?? "");
-    const effective_mode: HarnessMode = !can_wrap
-      ? "direct"
-      : raw_mode === "step" || raw_mode === "plan" || raw_mode === "direct"
-        ? raw_mode
-        : read_setting(database, plan_first_setting) !== false
-          ? "plan"
-          : "direct";
+    // Wrap interactive conversation replies in CODEX's step-at-a-time working-memory harness unless the engine manages its own loop.
+    const use_step_harness = presence === "conversation" && !isolated && !options.tools && !found.running.manages_loop;
     const count_mutations = (records: ToolCallRecord[]): number => records.reduce((sum, each) => sum + (each.applied_by ? 1 : 0) + count_mutations(each.calls ?? []), 0);
-    const engine =
-      effective_mode === "step"
-        ? harness_engine(found.running, {
-            conversation_id,
-            user_message: waited ? message_with_volatile(text.trim(), waited) : text.trim(),
-            today,
-            answer_instructions: answer_instructions(today, mood?.value ?? ""),
-            read_memory: () => (has_conversation(host.database(), conversation_id) ? read_working_memory(host.database(), conversation_id) : empty_memory()),
-            add_task: (task_text, parent = null, status = "todo", note = "", expect) => {
-              const db = host.database();
-              if (!has_conversation(db, conversation_id)) return empty_memory();
-              const next = update_working_memory(db, conversation_id, (memory) => add_memory_task(memory, { text: task_text, parent, status, note, ...(expect ? { expect } : {}) }));
-              host.announce();
-              return next;
-            },
-            set_task_status: (id, status, note) => {
-              const db = host.database();
-              if (!has_conversation(db, conversation_id)) return empty_memory();
-              const next = update_working_memory(db, conversation_id, (memory) => set_memory_task_status(memory, id, status, note));
-              host.announce();
-              return next;
-            },
-            add_note: (note_text, kind = "note") => {
-              const db = host.database();
-              if (!has_conversation(db, conversation_id)) return empty_memory();
-              const next = update_working_memory(db, conversation_id, (memory) => add_memory_note(memory, { text: note_text, kind }));
-              host.announce();
-              return next;
-            },
-            set_fact: (key, value) => {
-              const db = host.database();
-              if (!has_conversation(db, conversation_id)) return empty_memory();
-              const next = update_working_memory(db, conversation_id, (memory) => set_memory_fact(memory, key, value));
-              host.announce();
-              return next;
-            },
-            set_dataset: (key, items, cursor = 0) => {
-              const db = host.database();
-              if (!has_conversation(db, conversation_id)) return empty_memory();
-              const next = update_working_memory(db, conversation_id, (memory) => set_memory_dataset(memory, key, items, cursor));
-              host.announce();
-              return next;
-            },
-            set_dataset_cursor: (key, cursor) => {
-              const db = host.database();
-              if (!has_conversation(db, conversation_id)) return empty_memory();
-              const next = update_working_memory(db, conversation_id, (memory) => set_memory_dataset_cursor(memory, key, cursor));
-              host.announce();
-              return next;
-            },
-            count_activity: () => ({
-              mutations: count_mutations(run.state.tool_calls),
-              proposals: has_conversation(host.database(), conversation_id) ? list_proposals_of(host.database(), conversation_id).length : 0,
-            }),
-            has_waiting_proposals: () =>
-              has_conversation(host.database(), conversation_id) && list_proposals_of(host.database(), conversation_id).some((each) => each.status === "waiting"),
-          })
-        : effective_mode === "plan"
-          ? plan_engine(found.running, {
-              conversation_id,
-              // The planner reads what waited and what became of it with the message, labelled as CODEX's; the answer to a
-              // plan's own question is taken as the user wrote it.
-              user_message: waited && !read_plan_state(database, conversation_id) ? message_with_volatile(text.trim(), waited) : text.trim(),
-              today,
-              answer_instructions: answer_instructions(today, mood?.value ?? ""),
-              show: (steps) => void Promise.resolve(host.call("set_working_tasks", [conversation_id, steps], "engine")).catch(() => undefined),
-              load_waiting: () => (has_conversation(database, conversation_id) ? read_plan_state(database, conversation_id) : null),
-              save_waiting: (state) => {
-                if (has_conversation(database, conversation_id)) write_plan_state(database, conversation_id, state);
-              },
-            })
-          : found.running;
+    const engine = use_step_harness
+      ? harness_engine(found.running, {
+          conversation_id,
+          user_message: waited ? message_with_volatile(text.trim(), waited) : text.trim(),
+          today,
+          answer_instructions: answer_instructions(today, mood?.value ?? ""),
+          read_memory: () => (has_conversation(host.database(), conversation_id) ? read_working_memory(host.database(), conversation_id) : empty_memory()),
+          add_task: (task_text, parent = null, status = "todo", note = "", expect) => {
+            const db = host.database();
+            if (!has_conversation(db, conversation_id)) return empty_memory();
+            const next = update_working_memory(db, conversation_id, (memory) => add_memory_task(memory, { text: task_text, parent, status, note, ...(expect ? { expect } : {}) }));
+            host.announce();
+            return next;
+          },
+          set_task_status: (id, status, note) => {
+            const db = host.database();
+            if (!has_conversation(db, conversation_id)) return empty_memory();
+            const next = update_working_memory(db, conversation_id, (memory) => set_memory_task_status(memory, id, status, note));
+            host.announce();
+            return next;
+          },
+          add_note: (note_text, kind = "note") => {
+            const db = host.database();
+            if (!has_conversation(db, conversation_id)) return empty_memory();
+            const next = update_working_memory(db, conversation_id, (memory) => add_memory_note(memory, { text: note_text, kind }));
+            host.announce();
+            return next;
+          },
+          set_fact: (key, value) => {
+            const db = host.database();
+            if (!has_conversation(db, conversation_id)) return empty_memory();
+            const next = update_working_memory(db, conversation_id, (memory) => set_memory_fact(memory, key, value));
+            host.announce();
+            return next;
+          },
+          set_dataset: (key, items, cursor = 0) => {
+            const db = host.database();
+            if (!has_conversation(db, conversation_id)) return empty_memory();
+            const next = update_working_memory(db, conversation_id, (memory) => set_memory_dataset(memory, key, items, cursor));
+            host.announce();
+            return next;
+          },
+          set_dataset_cursor: (key, cursor) => {
+            const db = host.database();
+            if (!has_conversation(db, conversation_id)) return empty_memory();
+            const next = update_working_memory(db, conversation_id, (memory) => set_memory_dataset_cursor(memory, key, cursor));
+            host.announce();
+            return next;
+          },
+          count_activity: () => ({
+            mutations: count_mutations(run.state.tool_calls),
+            proposals: has_conversation(host.database(), conversation_id) ? list_proposals_of(host.database(), conversation_id).length : 0,
+          }),
+          has_waiting_proposals: () =>
+            has_conversation(host.database(), conversation_id) && list_proposals_of(host.database(), conversation_id).some((each) => each.status === "waiting"),
+        })
+      : found.running;
     host.emit({ conversation_id, run_id: state.run_id, type: "started", engine: state.engine, model: state.model });
     for (const notice of notices) host.emit({ conversation_id, run_id: state.run_id, type: "notice", text: notice });
     const history_of = isolated
@@ -568,10 +541,9 @@ export function keeps_thinking(database: SqlDatabase): boolean {
 // asking them to confirm; and, for a reply with no plan asking to confirm a list of changes, that list as the tasks in
 // working memory, so the next reply sees what remains.
 function leave_waiting(database: SqlDatabase, conversation_id: string, state: RunState, text: string, error: string): void {
-  // A plan stopped on its own question carries on with the answer itself, so that question is not one to confirm.
-  const question = error || read_plan_state(database, conversation_id) ? "" : confirm_question(text);
+  const question = error ? "" : confirm_question(text);
   write_awaiting(database, conversation_id, { proposal_ids: staged_proposals(state.tool_calls), question });
-  const list = state.plan ? null : confirmed_list(text, read_working_memory(database, conversation_id));
+  const list = confirmed_list(text, read_working_memory(database, conversation_id));
   if (list) update_working_memory(database, conversation_id, (memory) => replace_tasks(memory, list));
 }
 
@@ -613,8 +585,6 @@ async function drive(run: Run, events: AsyncIterable<EngineEvent>, host: Assista
       } else if (event.type === "usage") {
         // A background job stops at its limits, whatever the engine would do next.
         if (count_usage(run, event.input_tokens, event.output_tokens)) break;
-      } else if (event.type === "plan") {
-        state.plan = event.record;
       } else if (event.type === "done") {
         final_text = event.text;
         break;
@@ -688,7 +658,6 @@ async function drive(run: Run, events: AsyncIterable<EngineEvent>, host: Assista
       input_tokens,
       output_tokens,
       sources: read_sources(run.screen),
-      ...(state.plan ? { plan: state.plan } : {}),
     });
   } finally {
     host.emit({ ...base, type: "finished", error, ...(error_detail ? { error_detail } : {}) });

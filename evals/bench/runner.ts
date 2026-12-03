@@ -53,11 +53,12 @@ export async function run_scenario(scenario: Scenario, config: BenchConfig, engi
   const calls = bind_methods(() => database, () => undefined);
   const apps = empty_mock_apps();
 
+  const bench_engine: Engine = config.harness === "direct" ? { ...engine, manages_loop: true } : engine;
   const engine_plugin = define_plugin<ContextPluginApi>({
     id: "evals.bench-engine",
     name: "Bench engine",
     version: "1.0.0",
-    start: (context) => context.provide("engine", "bench", engine),
+    start: (context) => context.provide("engine", "bench", bench_engine),
   });
 
   use_host({ plugins: [...create_stub_collectors(), ...create_mock_plugins(apps), engine_plugin] });
@@ -66,8 +67,6 @@ export async function run_scenario(scenario: Scenario, config: BenchConfig, engi
   const started_at = Date.now();
   try {
     calls.set_setting("engine", "bench");
-    calls.set_setting("plan_first", config.plan_first);
-    if (config.harness) calls.set_setting("harness_mode", config.harness);
 
     // Mark mock plugins and stub fixture sources trusted when running in auto mode so recall doesn't force proposals.
     const use_auto = config.auto && !scenario.force_proposal;

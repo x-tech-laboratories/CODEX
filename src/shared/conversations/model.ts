@@ -6,7 +6,7 @@
 import { item_link } from "@x-tech-laboratories/x-app/items";
 
 import type { Proposal } from "../policy/model.ts";
-import type { TaskStatus, WorkingMemory } from "./working_memory.ts";
+import type { WorkingMemory } from "./working_memory.ts";
 
 // ── Messages ─────────────────────────────────────────────────────────────────
 
@@ -89,18 +89,6 @@ export interface PageTarget {
 // The setting that keeps a reasoning model's thinking with each reply; off, it still shows while it streams.
 export const keep_thinking_setting = "keep_thinking";
 
-// Whether a conversation's reply plans the message first and runs the plan's steps as fresh calls; on unless false.
-export const plan_first_setting = "plan_first";
-
-// Which assistant harness wraps the engine for conversation replies: "step" (step-at-a-time working memory),
-// "plan" (one-shot JSON plan_engine), or "direct" (engine's own loop). Empty defers to plan_first_setting.
-export const harness_mode_setting = "harness_mode";
-export const harness_modes = ["step", "plan", "direct"] as const;
-export type HarnessMode = (typeof harness_modes)[number];
-
-// The one tool a plan-first reply's planner calls, with the whole plan as its arguments.
-export const set_plan_name = "set_plan";
-
 // How full the replayed history may get, as a percentage of the room an engine has for it, before its oldest turns are
 // folded into the conversation's summary, and how far down a fold takes it.
 export const fold_at_setting = "fold_at_percent";
@@ -142,36 +130,8 @@ export interface ConversationMessage {
   input_tokens: number;
   output_tokens: number;
   created_at: string;
-  // What a plan-first reply planned and what became of each step; absent on a reply written without a plan.
-  plan?: PlanRecord;
   // The CODEX page this reply opened or focused on, when one applies.
   opened_page?: PageTarget;
-}
-
-// One step of a plan as kept with its reply: what it was, what became of it, and when it ran.
-export interface PlanRecordStep {
-  id: string;
-  kind: string;
-  agent: string | null;
-  text: string;
-  status: TaskStatus;
-  note: string;
-  started_at: string | null;
-  ended_at: string | null;
-}
-
-// One plan a reply made: why (the user's message, a replan after a failure, a later plan, or a plan carried on after the
-// user's answer), what the checker put right in it, and its steps.
-export interface PlanRecordPlan {
-  reason: "message" | "replan" | "later" | "resumed";
-  mended: string[];
-  steps: PlanRecordStep[];
-}
-
-// The record of a plan-first reply: each plan in the order it ran. It holds the steps' own words and statuses, never
-// the values they found, which stay with the items they came from.
-export interface PlanRecord {
-  plans: PlanRecordPlan[];
 }
 
 // ── Runs ─────────────────────────────────────────────────────────────────────
@@ -188,8 +148,6 @@ export interface RunState {
   thinking: ThinkingPiece[];
   tool_calls: ToolCallRecord[];
   notices: string[];
-  // The plan record so far, on a plan-first reply.
-  plan?: PlanRecord;
   // The CODEX page this reply opened or focused on, when one applies.
   opened_page?: PageTarget;
 }

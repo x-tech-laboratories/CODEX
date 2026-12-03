@@ -7,7 +7,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import { choose_route_name, give_item_result_name, next_action_name, skip_item_name, tree_read_label } from "../../../src/shared/conversations/harness.ts";
 import { match_template } from "../../../src/shared/conversations/harness_templates.ts";
 import { compact_memory_view, extract_list_items, fast_route, should_search_before_asking, should_use_work_loop, strip_harness_notes, verify_step_outcome } from "../../../src/shared/conversations/harness_verify.ts";
-import { harness_mode_setting } from "../../../src/shared/conversations/model.ts";
 import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
 import { add_note, add_task, empty_memory, parse_working_memory, set_dataset, set_dataset_cursor, set_fact, set_task_status } from "../../../src/shared/conversations/working_memory.ts";
 import type { EngineEvent, EngineRequest } from "../../../src/shared/engines/engine.ts";
@@ -33,9 +32,7 @@ function role_of(request: EngineRequest): HarnessRole {
 }
 
 function step_fixture(): Fixture {
-  const fixture = start_fixture({ plan_first: false });
-  fixture.calls.set_setting(harness_mode_setting, "step");
-  return fixture;
+  return start_fixture({ step_harness: true });
 }
 
 async function send(fixture: Fixture, text: string, conversation_id?: string): Promise<string> {
