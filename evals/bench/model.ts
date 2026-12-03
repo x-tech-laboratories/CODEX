@@ -49,6 +49,7 @@ export interface BenchConfig {
   endpoint: string;
   window: number;
   plan_first: boolean;
+  harness?: "step" | "plan" | "direct";
   auto: boolean;
   rounds: number;
   max_turns: number;
@@ -219,7 +220,8 @@ function signed(value: number, suffix = ""): string {
 export function format_report(report: BenchReport): string {
   const lines: string[] = [];
   const { config, summary } = report;
-  lines.push(`CODEX eval bench — ${config.label || config.model || "unnamed"} (plan_first=${config.plan_first ? "on" : "off"}, auto=${config.auto ? "on" : "off"}, window=${config.window})`);
+  const mode = config.harness ?? (config.plan_first ? "plan" : "direct");
+  lines.push(`CODEX eval bench — ${config.label || config.model || "unnamed"} (harness=${mode}, auto=${config.auto ? "on" : "off"}, window=${config.window})`);
   lines.push(`Overall: ${summary.passed}/${summary.tasks} passed (${pct(summary.pass_rate)}), mean score ${pct(summary.mean_score)}, ${summary.total_calls} calls, ${summary.total_input_tokens.toLocaleString("en")} in / ${summary.total_output_tokens.toLocaleString("en")} out, ${(summary.total_elapsed_ms / 1000).toFixed(1)}s`);
   lines.push("");
   lines.push("By category:");

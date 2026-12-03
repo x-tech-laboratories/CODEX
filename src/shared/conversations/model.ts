@@ -83,6 +83,12 @@ export const keep_thinking_setting = "keep_thinking";
 // Whether a conversation's reply plans the message first and runs the plan's steps as fresh calls; on unless false.
 export const plan_first_setting = "plan_first";
 
+// Which assistant harness wraps the engine for conversation replies: "step" (step-at-a-time working memory),
+// "plan" (one-shot JSON plan_engine), or "direct" (engine's own loop). Empty defers to plan_first_setting.
+export const harness_mode_setting = "harness_mode";
+export const harness_modes = ["step", "plan", "direct"] as const;
+export type HarnessMode = (typeof harness_modes)[number];
+
 // The one tool a plan-first reply's planner calls, with the whole plan as its arguments.
 export const set_plan_name = "set_plan";
 
