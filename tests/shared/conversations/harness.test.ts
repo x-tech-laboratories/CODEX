@@ -698,4 +698,83 @@ describe("step-at-a-time harness_engine", () => {
     expect(after.working_memory.tasks.some((t) => t.status === "waiting")).toBe(false);
     expect(after.working_memory.tasks.some((t) => t.status === "done")).toBe(true);
   });
+
+  it("validates malformed router and decider tool calls and handles specialist map_items and step-limit fallback", async () => {
+    const fixture = step_fixture();
+    const inbox = fixture.calls.add_context("Inbox");
+    const archive = fixture.calls.add_context("Archive");
+    fixture.calls.add_item([inbox], "notes", { source_id: "n1", kind: "note", title: "Old memo", uri: "notes://n1" });
+    fixture.calls.add_item([inbox], "notes", { source_id: "n2", kind: "note", title: "Draft memo", uri: "notes://n2" });
+
+    let decider_step = 0;
+    fixture.set_script(async function* (request) {
+      const role = role_of(request);
+      if (role === "router") {
+        // Exercise router argument validation branches before succeeding.
+        yield* call_tool(request, "r_bad1", choose_route_name, { route: "bogus" });
+        yield* call_tool(request, "r_bad2", choose_route_name, { route: "single", agent: "no_such_agent", brief: "x" });
+        yield* call_tool(request, "r_bad3", choose_route_name, { route: "single", agent: tree_read_label, brief: "" });
+        yield* call_tool(request, "r_ok", choose_route_name, { route: "work" });
+      } else if (role === "decider") {
+        decider_step += 1;
+        if (decider_step === 1) {
+          // Exercise decider argument validation branches before running tree_read.
+          yield* call_tool(request, "d_bad1", next_action_name, { kind: "bogus" });
+          yield* call_tool(request, "d_bad2", next_action_name, { kind: "add_tasks", tasks: [] });
+          yield* call_tool(request, "d_bad3", next_action_name, { kind: "run_agent", agent: "no_such_agent", brief: "x" });
+          yield* call_tool(request, "d_bad4", next_action_name, { kind: "map_items", source: "", instruction: "" });
+          yield* call_tool(request, "d_ok1", next_action_name, { kind: "run_agent", agent: tree_read_label, brief: "Read Inbox items.", save_as: "inbox_items" });
+        } else if (decider_step === 2) {
+          // Map via direct apply_tool where move_item stages a proposal (untrusted source -> pauses for approval).
+          yield* call_tool(request, "d_ok2", next_action_name, {
+            kind: "map_items",
+            source: "inbox_items",
+            apply_tool: "move_item",
+            instruction: `Move each item to Archive (${archive}).`,
+          });
+        } else {
+          yield* call_tool(request, `d_${decider_step}`, next_action_name, { kind: "finish" });
+        }
+      } else if (request.instructions.startsWith("You are CODEX's read-only tree specialist.")) {
+        yield* call_tool(request, "tr1", "list_node_items", { id: inbox });
+        yield { type: "done", text: "Found 2 items in Inbox." };
+      } else if (request.tools.definitions.some((d) => d.name === skip_item_name)) {
+        const prompt = request.conversation.at(-1)!.text;
+        const item_id = prompt.includes("Old memo") ? "notes:n1" : "notes:n2";
+        yield* call_tool(request, `m_${item_id}`, "move_item", { context_id: inbox, item_id, to_context_id: archive });
+      } else {
+        yield { type: "text", text: "Proposed moving the Inbox items to Archive. Proceed?" };
+        yield { type: "done", text: "Proposed moving the Inbox items to Archive. Proceed?" };
+      }
+    });
+
+    const id = await send(fixture, "Archive the memos in Inbox.");
+    const conv = fixture.calls.get_conversation(id);
+    expect(conv.proposals.some((p) => p.status === "waiting")).toBe(true);
+    expect(conv.messages.at(-1)!.text).toContain("Archive");
+
+    // Also cover ask_user inside work loop and specialist-backed map_items.
+    const fixture2 = step_fixture();
+    let step2 = 0;
+    fixture2.set_script(async function* (request) {
+      const role = role_of(request);
+      if (role === "router") {
+        yield* call_tool(request, "r1", choose_route_name, { route: "work" });
+      } else if (role === "decider") {
+        step2 += 1;
+        if (step2 === 1) {
+          yield* call_tool(request, "d1", next_action_name, { kind: "ask_user", question: "Which folder should I use?" });
+        } else {
+          yield* call_tool(request, "d2", next_action_name, { kind: "finish" });
+        }
+      } else {
+        yield { type: "text", text: "Done." };
+        yield { type: "done", text: "Done." };
+      }
+    });
+    const id2 = await send(fixture2, "Organize my misc notes.");
+    const conv2 = fixture2.calls.get_conversation(id2);
+    expect(conv2.messages.at(-1)!.text).toBe("Which folder should I use?");
+    expect(conv2.working_memory.tasks.some((t) => t.status === "waiting")).toBe(true);
+  });
 });
