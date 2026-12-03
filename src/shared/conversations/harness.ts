@@ -860,7 +860,9 @@ export function harness_engine(inner: Engine, host: HarnessHost): Engine {
       // When settle_awaiting already resolved waiting proposals before this turn, close waiting tasks so we never re-run them.
       const step_notes: string[] = [];
       let working = initial_memory;
-      if (working.tasks.some((task) => task.status === "waiting") && !host.has_waiting_proposals() && host.user_message.startsWith("[CODEX harness notes")) {
+      const settled_by_awaiting = host.user_message.startsWith("[CODEX harness notes") && !host.has_waiting_proposals();
+      const has_waiting_proposal_task = working.tasks.some((task) => task.status === "waiting" && /\b(propos|approv|waiting for)/i.test(task.note));
+      if (settled_by_awaiting || (has_waiting_proposal_task && !host.has_waiting_proposals())) {
         for (const task of working.tasks) {
           if (task.status === "waiting") working = host.set_task_status(task.id, "done", "Settled by user.");
         }
