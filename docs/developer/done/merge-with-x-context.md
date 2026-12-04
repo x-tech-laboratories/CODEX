@@ -259,7 +259,7 @@ dialog showing the exact topic, never ticked with others; a mood still never mak
     (contexts, items, feeds and search), `ask_graph`, `ask_blueprints`, `ask_interests` and `ask_jobs`, through the same
     machinery, so with specialists in use the orchestrator holds only `ask_` tools and `set_mood`, with shorter
     instructions that leave each part's tool lines to its specialist; Automatic chooses specialists for any context of
-    32,768 tokens or less, which on an Odin-like setup takes the request from about 7,000 tokens to about 3,900. Left: a
+    32,768 tokens or less, which on a laptop-like setup takes the request from about 7,000 tokens to about 3,900. Left: a
     measured comparison on a real model, previewing a feed's items without following it, and SmartHarness's native
     delegation.* Instead of one run seeing every collector's, plugin's and MCP server's tools and CODEX's own calls,
     each becomes a specialist with a fresh window and only its own tools, and the orchestrating run sees one "ask the

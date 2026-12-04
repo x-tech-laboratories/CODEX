@@ -1,4 +1,4 @@
-// The orchestrator's request on an Odin-like setup: a local engine at 32,768 tokens with the core tool set, three MCP-like
+// The orchestrator's request on a laptop-like setup: a local engine at 32,768 tokens with the core tool set, three MCP-like
 // servers with many tools, the X-Tasks and Trilium collectors and the Web plugin. Its instructions and tool definitions
 // stay well under what they were when CODEX's own calls went to the model directly.
 
@@ -26,7 +26,7 @@ afterEach(async () => {
 // The size of the request before CODEX's own calls became specialists, measured on this same setup.
 const tokens_before = 7001;
 
-const odin = { window_size: 32_768, tool_set: "core", specialists: "auto" } as const;
+const orbit = { window_size: 32_768, tool_set: "core", specialists: "auto" } as const;
 
 // A server with as many tools as given, each described and shaped like an X-app's MCP tool.
 function server_like(id: string, label: string, count: number): ContextPlugin {
@@ -59,8 +59,8 @@ describe("the orchestrator's request", () => {
     await wait_for_runs();
 
     const request = fixture.requests[0]!;
-    const chosen = chosen_request(request, odin.specialists, odin.window_size);
-    const offered = offered_tools(chosen.tools, odin.tool_set, odin.window_size, chosen.instructions);
+    const chosen = chosen_request(request, orbit.specialists, orbit.window_size);
+    const offered = offered_tools(chosen.tools, orbit.tool_set, orbit.window_size, chosen.instructions);
     const names = offered.map((tool) => tool.name);
     expect(names.filter((name) => !name.startsWith("ask_"))).toEqual(["list_nodes", "list_node_items", "get_node_path", "set_mood", "open_page", "write_task", "write_note", "read_tool_result"]);
     expect(names).toEqual(expect.arrayContaining(["ask_tree", "ask_memory", "ask_guidance", "ask_interests", "ask_jobs", "ask_web", "ask_x_fitness", "ask_x_tasks", "ask_trilium"]));
