@@ -10,7 +10,7 @@ import type { Engine, EngineEvent, EngineRequest, EngineTools, ToolDefinition, T
 import { fill, prompts } from "../prompts/prompts.ts";
 import { match_template } from "./harness_templates.ts";
 import { open_page_tool } from "./navigation.ts";
-import { compact_memory_view, extract_list_items, fast_route, should_search_before_answering, should_search_before_asking, should_use_work_loop, verify_step_outcome } from "./harness_verify.ts";
+import { compact_memory_view, extract_list_items, fast_route, grounding_problems, should_search_before_answering, should_search_before_asking, should_use_work_loop, verify_step_outcome } from "./harness_verify.ts";
 import { current_task, type TaskExpectation, type TaskStatus, type WorkingMemory } from "./working_memory.ts";
 
 // ── Host ─────────────────────────────────────────────────────────────────────
@@ -372,7 +372,7 @@ async function* classify_route(
       instructions,
       conversation: [{ role: "user", text: `Today is ${today}.\nUser message: ${user_request}` }],
       tools,
-      limits: { max_rounds: 3 },
+      limits: { max_rounds: 3, max_tokens: 512 },
     },
     signal,
     false,
@@ -514,7 +514,7 @@ async function* decide_next_action(
       instructions,
       conversation: [{ role: "user", text: prompt }],
       tools,
-      limits: { max_rounds: 3 },
+      limits: { max_rounds: 3, max_tokens: 768 },
     },
     signal,
     false,
@@ -737,15 +737,59 @@ export function harness_engine(inner: Engine, host: HarnessHost): Engine {
       const quick = fast_route(host.user_message, initial_memory, host.has_waiting_proposals());
       const user_request = effective_request(request, host);
 
-      // Helper to synthesize a final answer with a fresh no-tool call.
+      const listed_titles: string[] = [];
+      const record_listed_titles = (items: readonly unknown[]) => {
+        for (const item of items) {
+          if (item && typeof item === "object" && typeof (item as Record<string, unknown>).title === "string") {
+            const title = ((item as Record<string, unknown>).title as string).trim();
+            if (title) listed_titles.push(title);
+          }
+        }
+      };
+
+      // Condenses oversized step notes once before falling back to hard clipping, preserving exact facts and names.
+      const fit_step_notes = async function* (step_notes: string[], out: { text: string }): AsyncGenerator<EngineEvent> {
+        const joined = step_notes.join("\n\n");
+        if (joined.length <= max_input_chars) {
+          out.text = joined;
+          return;
+        }
+        const condensed_out = { text: "", error: "" };
+        const condense_prompt = fill(prompts.harness.condense_prompt, {
+          max_chars: max_input_chars,
+          results: untrusted_block(clip(joined, max_input_chars * 3)),
+        });
+        yield* fresh_call(
+          inner,
+          {
+            instructions: host.answer_instructions,
+            conversation: [{ role: "user", text: condense_prompt }],
+            tools: no_tools(),
+            limits: { max_rounds: 1, max_tokens: 1024 },
+          },
+          signal,
+          false,
+          condensed_out,
+        );
+        out.text = !condensed_out.error && condensed_out.text.trim() ? clip(condensed_out.text.trim()) : clip(joined);
+      };
+
+      // Helper to synthesize a final answer with a fresh no-tool call, checking grounding once when evidence exists.
       const answer_now = async function* (step_notes: string[], for_approval: boolean): AsyncGenerator<EngineEvent> {
-        const memory_view = compact_memory_view(host.read_memory());
-        const results_text = step_notes.length > 0 ? untrusted_block(clip(step_notes.join("\n\n"))) : "(no tool steps ran)";
+        const memory = host.read_memory();
+        const memory_view = compact_memory_view(memory);
+        let results_body = "(no tool steps ran)";
+        if (step_notes.length > 0) {
+          const fitted = { text: "" };
+          yield* fit_step_notes(step_notes, fitted);
+          results_body = untrusted_block(fitted.text);
+        }
         const prompt = fill(for_approval ? prompts.harness.approval_prompt : prompts.harness.answer_prompt, {
           request: user_request,
           memory: memory_view,
-          results: results_text,
+          results: results_body,
         });
+        const should_verify = step_notes.length > 0 && !for_approval;
         const answer_out = { text: "", error: "" };
         yield* fresh_call(
           inner,
@@ -756,10 +800,48 @@ export function harness_engine(inner: Engine, host: HarnessHost): Engine {
             limits: { max_rounds: 1 },
           },
           signal,
-          true,
+          !should_verify,
           answer_out,
         );
-        if (!answer_out.error) yield { type: "done", text: answer_out.text };
+        if (answer_out.error) return;
+        if (!should_verify) {
+          yield { type: "done", text: answer_out.text };
+          return;
+        }
+        const evidence = [memory_view, ...step_notes].join("\n");
+        const problems = grounding_problems({
+          request: user_request,
+          answer: answer_out.text,
+          evidence,
+          today: host.today,
+          listed_titles,
+        });
+        if (problems.length === 0) {
+          yield { type: "text", text: answer_out.text };
+          yield { type: "done", text: answer_out.text };
+          return;
+        }
+        const revise_prompt = fill(prompts.harness.revise_answer_prompt, {
+          request: user_request,
+          memory: memory_view,
+          results: results_body,
+          draft: answer_out.text,
+          problems: problems.map((p) => `- ${p}`).join("\n"),
+        });
+        const revised_out = { text: "", error: "" };
+        yield* fresh_call(
+          inner,
+          {
+            instructions: host.answer_instructions,
+            conversation: [{ role: "user", text: revise_prompt }],
+            tools: no_tools(),
+            limits: { max_rounds: 1 },
+          },
+          signal,
+          true,
+          revised_out,
+        );
+        if (!revised_out.error) yield { type: "done", text: revised_out.text };
       };
 
       // 1. Fast path: trivial conversational message -> 1 fresh no-tool answer call.
@@ -857,9 +939,18 @@ export function harness_engine(inner: Engine, host: HarnessHost): Engine {
       }
 
       // 3. Step-at-a-time working-memory loop.
-      // When settle_awaiting already resolved waiting proposals before this turn, close waiting tasks so we never re-run them.
+      // Recover checkpoints from earlier turns or interrupted runs: reset orphaned "doing" tasks to "todo" and hydrate
+      // completed task notes so resumed runs carry prior evidence without redoing finished work.
       const step_notes: string[] = [];
       let working = initial_memory;
+      for (const task of working.tasks) {
+        if (task.status === "doing") {
+          working = host.set_task_status(task.id, "todo", task.note || "Resumed after interruption.");
+        } else if (task.status === "done") {
+          step_notes.push(`[checkpoint ${task.id}] ${task.text}${task.note ? `: ${task.note}` : ""}`);
+        }
+      }
+      // When settle_awaiting already resolved waiting proposals before this turn, close waiting tasks so we never re-run them.
       const settled_by_awaiting = host.user_message.startsWith("[CODEX harness notes") && !host.has_waiting_proposals();
       const has_waiting_proposal_task = working.tasks.some((task) => task.status === "waiting" && /\b(propos|approv|waiting for)/i.test(task.note));
       if (settled_by_awaiting || (has_waiting_proposal_task && !host.has_waiting_proposals())) {
@@ -1024,7 +1115,9 @@ export function harness_engine(inner: Engine, host: HarnessHost): Engine {
           failures.delete(agent.label);
 
           const captured_items = call_out.tree_capture?.items ?? [];
+          if (captured_items.length > 0) record_listed_titles(captured_items);
           const list: unknown[] = captured_items.length > 0 ? captured_items : extract_list_items(cleaned);
+          if (captured_items.length === 0 && list.length > 0) record_listed_titles(list);
           const save_key = normalize_dataset_key(action.save_as) || (list.length >= 2 ? "last_list" : "");
           if (save_key) {
             if (list.length > 0) {
@@ -1108,7 +1201,7 @@ export function harness_engine(inner: Engine, host: HarnessHost): Engine {
                   instructions: fill(prompts.harness.map_apply_instructions, { tool: apply_def.name }),
                   conversation: [{ role: "user", text: prompt }],
                   tools: pair_tools,
-                  limits: { max_rounds: 3 },
+                  limits: { max_rounds: 3, max_tokens: 512 },
                 },
                 signal,
                 false,
@@ -1171,7 +1264,7 @@ export function harness_engine(inner: Engine, host: HarnessHost): Engine {
                   instructions: prompts.harness.map_instructions,
                   conversation: [{ role: "user", text: prompt }],
                   tools: item_tools,
-                  limits: { max_rounds: 3 },
+                  limits: { max_rounds: 3, max_tokens: 512 },
                 },
                 signal,
                 false,

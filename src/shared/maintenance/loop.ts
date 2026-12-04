@@ -10,7 +10,7 @@
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import type { RefreshReport } from "../contexts/model.ts";
-import { has_live_runs } from "../conversations/run.ts";
+import { has_live_runs, on_foreground_run } from "../conversations/run.ts";
 import { host as current_host, use_host } from "../host.ts";
 import { note_event_mood } from "../mood/mood.ts";
 import { background_setting, is_paused, register_device, runs_here } from "../jobs/records.ts";
@@ -57,21 +57,25 @@ async function wait_for_quiet(host: MaintenanceHost): Promise<boolean> {
   return !stopping.signal.aborted && !is_paused(host.database());
 }
 
-// A signal that aborts at the run's time limit, when background work is paused, or when the loop stops.
+// A signal that aborts at the run's time limit, when background work is paused, when a live conversation starts, or when the loop stops.
 function run_signal(host: MaintenanceHost, seconds: number): { signal: AbortSignal; end: () => void } {
   const control = new AbortController();
   const time = setTimeout(() => control.abort(new Error("time")), seconds * 1000);
   const watch = setInterval(() => {
     if (is_paused(host.database())) control.abort(new Error("paused"));
+    else if (has_live_runs()) control.abort(new Error("gave_way"));
   }, host.wait_ms ?? 2000);
   const on_stop = () => control.abort(new Error("stopped"));
   stopping.signal.addEventListener("abort", on_stop, { once: true });
+  const off_foreground = on_foreground_run(() => control.abort(new Error("gave_way")));
+  if (has_live_runs()) control.abort(new Error("gave_way"));
   return {
     signal: control.signal,
     end: () => {
       clearTimeout(time);
       clearInterval(watch);
       stopping.signal.removeEventListener("abort", on_stop);
+      off_foreground();
     },
   };
 }

@@ -60,8 +60,8 @@ export interface EngineRequest {
   // sent with the user's new message so everything before it stays as it was; empty or left out for none.
   volatile?: string;
   tools: EngineTools;
-  // Set for a background job: the most rounds of model calls the reply may take.
-  limits?: { max_rounds?: number };
+  // Set for a background job or narrow harness step: caps rounds and/or reply tokens for this request.
+  limits?: { max_rounds?: number; max_tokens?: number };
 }
 
 // The rolling summary as the engine reads it, after the instructions; empty when there is none.

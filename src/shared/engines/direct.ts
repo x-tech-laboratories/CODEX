@@ -337,8 +337,9 @@ export async function* run_direct(model: ChatModel, request: EngineRequest, sign
   };
   const writing = new CallsBeingWritten(id_for);
   let said = "";
-  // A background job may allow fewer rounds than the engine's own limit.
+  // A background job or narrow harness step may allow fewer rounds or reply tokens than the engine's own limit.
   const max_rounds = Math.max(1, Math.min(options.max_rounds, request.limits?.max_rounds ?? options.max_rounds));
+  const reply_cap = Math.max(128, Math.min(options.max_tokens, request.limits?.max_tokens ?? options.max_tokens));
   try {
     for (let round = 0; round < max_rounds; round += 1) {
       if (signal.aborted) throw new Error(stopped_message);
@@ -349,7 +350,7 @@ export async function* run_direct(model: ChatModel, request: EngineRequest, sign
       let started = false;
       // A request the engine finds too large is fitted again once, with the estimate corrected.
       for (let attempt = 0; completion === undefined; attempt += 1) {
-        const fitted = fit_request(messages, offered, { window_size: options.window_size, max_tokens: options.max_tokens, chars_per_token: ratio });
+        const fitted = fit_request(messages, offered, { window_size: options.window_size, max_tokens: reply_cap, chars_per_token: ratio });
         if (!fitted.fits) throw new PlainFailure(too_small_message(options.window_size, fitted, could_use_core));
         fit = fitted;
         for (const [notice, text] of fit_notices(fitted)) {
