@@ -210,4 +210,59 @@ describe("unified toolbar controls, grouped views, and item detail", () => {
     await move_kanban_entry(item_entry, "context", work, home, store.list_tags(), store.list_tag_groups());
     expect(store.list_filed_items().find((i) => i.id === item_id)?.node_ids).toContain(home);
   });
+
+  it("exercises row/card/table/kanban quick actions, context menus, and tag removal", async () => {
+    const store = fake_page();
+    const work = store.add_context("Work", null);
+    const item_id = store.add_item(
+      [work],
+      "links",
+      { source_id: "https://act.example", kind: "link", title: "Action Link", uri: "https://act.example", snippet: "Snippet" },
+      "",
+    );
+    const group = store.add_tag_group("Area2", false, false);
+    const t1 = store.add_tag({ name: "Focus", group_id: group.id, color: "#22c55e" });
+    store.tag_target("item", item_id, t1.id);
+
+    go("#/all");
+    render(<App />);
+    const main = document.querySelector<HTMLElement>(".main-pane")!;
+
+    // Row tag button & context menu in List view.
+    fireEvent.click(await within(main).findByRole("button", { name: "Tag Action Link" }));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Tags" })).getByRole("button", { name: "Done" }));
+    fireEvent.contextMenu(within(main).getByText("Work"));
+    expect(await screen.findByRole("menuitem", { name: "Open details" })).toBeTruthy();
+    fireEvent.contextMenu(within(main).getByText("Action Link"));
+    expect(await screen.findByRole("menuitem", { name: "Open link" })).toBeTruthy();
+
+    // Table view: row tag button + sort toggle.
+    fireEvent.click(within(main).getByRole("radio", { name: "Table" }));
+    const table = await within(main).findByRole("table");
+    fireEvent.click(within(table).getByRole("button", { name: "Tag Action Link" }));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Tags" })).getByRole("button", { name: "Done" }));
+
+    // Cards view: card tag button.
+    fireEvent.click(within(main).getByRole("radio", { name: "Cards" }));
+    const cards = await within(main).findByRole("list", { name: "Cards" });
+    fireEvent.click(within(cards).getByRole("button", { name: "Tag Action Link" }));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Tags" })).getByRole("button", { name: "Done" }));
+
+    // Kanban view: card tag button.
+    fireEvent.click(within(main).getByRole("radio", { name: "Kanban" }));
+    const board = await within(main).findByLabelText("Kanban board");
+    fireEvent.click(within(board).getByRole("button", { name: "Tag Action Link" }));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Tags" })).getByRole("button", { name: "Done" }));
+
+    // ItemDetailPage: remove tag chip.
+    go(`#/item/${encodeURIComponent(item_id)}`);
+    fireEvent.click(await screen.findByRole("button", { name: "Remove Focus" }));
+    await waitFor(() => expect(store.list_tag_assignments("item", item_id)).toHaveLength(0));
+
+    // TagSidebar: delete custom group via context menu.
+    const sidebar_tree = screen.getByRole("tree", { name: "Tags" });
+    fireEvent.contextMenu(within(sidebar_tree).getByText("Area2"));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Delete group" }));
+    await waitFor(() => expect(store.list_tag_groups().some((g) => g.id === group.id)).toBe(false));
+  });
 });

@@ -11,7 +11,7 @@ import { add_conversation_record } from "../../../src/shared/conversations/recor
 import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
 import { empty_memory } from "../../../src/shared/conversations/working_memory.ts";
 import { use_host } from "../../../src/shared/host.ts";
-import { set_page_api } from "../../../src/web/api.ts";
+import { data_watch, set_page_api } from "../../../src/web/api.ts";
 import { MemoryPanel } from "../../../src/web/assistant/MemoryPanel.tsx";
 import { WorkingMemoryPage, working_memory_route, working_memory_summary } from "../../../src/web/assistant/WorkingMemoryPage.tsx";
 import { start_fixture, type Fixture } from "../../fixtures/assistant_fixture.ts";
@@ -41,7 +41,7 @@ function open_page(): { fixture: Fixture; changed: () => void } {
     },
     on_event: () => () => undefined,
   });
-  return { fixture, changed: () => listeners.forEach((listener) => listener(null)) };
+  return { fixture, changed: () => data_watch.bump() };
 }
 
 describe("the working memory page", () => {

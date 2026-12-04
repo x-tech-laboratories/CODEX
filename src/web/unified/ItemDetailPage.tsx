@@ -3,12 +3,13 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { useEffect } from "react";
+import { useCallback } from "react";
 import { Badge, Chip, Chips, ColorDot } from "@x-tech-laboratories/x-app/web/react/badges";
 import { Icon } from "@x-tech-laboratories/x-app/web/react/icons";
 import { PageHeading, Section } from "@x-tech-laboratories/x-app/web/react/layout";
 import { Empty, Loaded } from "@x-tech-laboratories/x-app/web/react/states";
-import { ArrowLeft, ExternalLink, Plus } from "lucide-react";
+import { BackArrowButton, use_escape_back } from "@x-tech-laboratories/x-app/web/react/view_controls";
+import { ExternalLink, Plus } from "lucide-react";
 
 import { calls, succeeds, use_data } from "../api.ts";
 import { context_href } from "../contexts/actions.tsx";
@@ -29,21 +30,11 @@ export function ItemDetailPage({ id }: { id: string }) {
     return { item, tag_groups, tags, assignments };
   }, [id]);
 
-  const go_back = () => {
+  const go_back = useCallback(() => {
     window.location.hash = return_list_hash().slice(1);
-  };
-
-  useEffect(() => {
-    const on_key = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      const target = event.target as HTMLElement | null;
-      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable)) return;
-      if (document.querySelector("dialog[open]")) return;
-      go_back();
-    };
-    window.addEventListener("keydown", on_key);
-    return () => window.removeEventListener("keydown", on_key);
   }, []);
+
+  use_escape_back(go_back);
 
   return (
     <div className="item-detail-page">
@@ -52,14 +43,7 @@ export function ItemDetailPage({ id }: { id: string }) {
           if (!item) {
             return (
               <>
-                <PageHeading
-                  title="Item"
-                  icon={
-                    <button type="button" className="icon" aria-label="Back" title="Back (Esc)" onClick={go_back}>
-                      <ArrowLeft size={16} />
-                    </button>
-                  }
-                />
+                <PageHeading title="Item" icon={<BackArrowButton on_back={go_back} />} />
                 <Empty title="This item was not found." />
               </>
             );
@@ -73,11 +57,7 @@ export function ItemDetailPage({ id }: { id: string }) {
             <>
               <PageHeading
                 title={item.title}
-                icon={
-                  <button type="button" className="icon" aria-label="Back" title="Back (Esc)" onClick={go_back}>
-                    <ArrowLeft size={16} />
-                  </button>
-                }
+                icon={<BackArrowButton on_back={go_back} />}
                 actions={
                   item.uri ? (
                     <a href={item.uri} target="_blank" rel="noreferrer" className="button">

@@ -12,6 +12,7 @@ import { open_context_menu } from "@x-tech-laboratories/x-app/web/react/menus";
 import { use_pref } from "@x-tech-laboratories/x-app/web/react/prefs";
 import { Empty, Loaded } from "@x-tech-laboratories/x-app/web/react/states";
 import { Tree } from "@x-tech-laboratories/x-app/web/react/tree";
+import { TreeFoldButtons } from "@x-tech-laboratories/x-app/web/react/view_controls";
 import { use_watch } from "@x-tech-laboratories/x-app/web/react/watch";
 import { ExternalLink, FolderPlus, Plus, Shapes, Tag as TagIcon } from "lucide-react";
 
@@ -364,14 +365,12 @@ export function UnifiedPage({ selected_tag_ids }: { selected_tag_ids: readonly s
               <Plus size={14} /> File item
             </button>
             {active_parent_ids.length > 0 && (
-              <div className="segmented" role="group" aria-label="Tree">
-                <button type="button" onClick={collapse_all} disabled={!has_expanded_parent} title="Collapse every branch">
-                  Collapse all
-                </button>
-                <button type="button" onClick={expand_all} disabled={!has_collapsed_parent} title="Expand every branch">
-                  Expand all
-                </button>
-              </div>
+              <TreeFoldButtons
+                has_expanded={has_expanded_parent}
+                has_collapsed={has_collapsed_parent}
+                on_collapse_all={collapse_all}
+                on_expand_all={expand_all}
+              />
             )}
             {active_layout.layout !== "graph" && (
               <Select<string>

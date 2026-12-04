@@ -3,6 +3,7 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
+import { create_return_memory } from "@x-tech-laboratories/x-app/web/react/view_controls";
 import { create_watch } from "@x-tech-laboratories/x-app/web/watch";
 
 import { global_context_id, type ContextSummary, type FiledItemEntry } from "../../shared/contexts/model.ts";
@@ -53,15 +54,18 @@ export interface UnifiedEntry {
 
 // ── Navigation memory ────────────────────────────────────────────────────────
 
-let last_list_hash = "#/all";
+const list_return_memory = create_return_memory(
+  (hash) => hash.startsWith("#/all") || hash.startsWith("#/tag/") || hash.startsWith("#/graph"),
+  "#/all",
+);
 
 // Remembers the last list/graph hash (#/all, #/tag/..., #/graph) so detail views can step back to it.
 export function remember_list_hash(hash: string): void {
-  if (hash.startsWith("#/all") || hash.startsWith("#/tag/") || hash.startsWith("#/graph")) last_list_hash = hash;
+  list_return_memory.remember(hash);
 }
 
 export function return_list_hash(): string {
-  return last_list_hash;
+  return list_return_memory.get();
 }
 
 export function tag_view_href(tag_ids: readonly string[]): string {

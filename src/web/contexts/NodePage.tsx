@@ -4,7 +4,7 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Badge, Chip, Chips, ColorDot } from "@x-tech-laboratories/x-app/web/react/badges";
 import { Segmented, Select } from "@x-tech-laboratories/x-app/web/react/controls";
 import { Dialog, open_dialog } from "@x-tech-laboratories/x-app/web/react/dialog";
@@ -16,7 +16,8 @@ import { RichText } from "@x-tech-laboratories/x-app/web/react/rich_text";
 import { Empty, Loaded } from "@x-tech-laboratories/x-app/web/react/states";
 import { toast } from "@x-tech-laboratories/x-app/web/react/toasts";
 import { Tree } from "@x-tech-laboratories/x-app/web/react/tree";
-import { ArrowLeft, Plus } from "lucide-react";
+import { BackArrowButton, use_escape_back } from "@x-tech-laboratories/x-app/web/react/view_controls";
+import { Plus } from "lucide-react";
 
 import { type ContextDetail, type ContextItem, type ContextSummary, type ContextView as ViewName } from "../../shared/contexts/model.ts";
 import { longest_entry_body, note_type, type EntryDetail } from "../../shared/entries/model.ts";
@@ -355,33 +356,21 @@ function Page({
   assignments: TagAssignment[];
 }) {
   const summary = all.find((each) => each.id === node.id) ?? { ...node };
-  const go_home = () => (window.location.hash = return_list_hash().slice(1));
+  const go_home = useCallback(() => {
+    window.location.hash = return_list_hash().slice(1);
+  }, []);
   const Widget = node_type_parts(node.type).widget;
   const clones = node.parents.filter((parent) => !parent.is_home);
   const current_tag_ids = assignments.map((row) => row.tag_id);
   const current_tags = current_tag_ids.map((tag_id) => tags.find((tag) => tag.id === tag_id)).filter((tag): tag is Tag => tag !== undefined);
 
-  useEffect(() => {
-    const on_key = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      const target = event.target as HTMLElement | null;
-      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable)) return;
-      if (document.querySelector("dialog[open]")) return;
-      go_home();
-    };
-    window.addEventListener("keydown", on_key);
-    return () => window.removeEventListener("keydown", on_key);
-  }, []);
+  use_escape_back(go_home);
 
   return (
     <>
       <PageHeading
         title={node.name}
-        icon={
-          <button type="button" className="icon" aria-label="Back" title="Back (Esc)" onClick={go_home}>
-            <ArrowLeft size={16} />
-          </button>
-        }
+        icon={<BackArrowButton on_back={go_home} />}
         actions={
           <>
             <Segmented<ViewName>

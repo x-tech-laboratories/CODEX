@@ -7,7 +7,7 @@
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Select, Switch } from "@x-tech-laboratories/x-app/web/react/controls";
 import { Dialog, open_dialog } from "@x-tech-laboratories/x-app/web/react/dialog";
-import { GraphView as GraphDrawing } from "@x-tech-laboratories/x-app/web/react/graph";
+import { GraphView as GraphDrawing, scope_graph } from "@x-tech-laboratories/x-app/web/react/graph";
 import { FormRow } from "@x-tech-laboratories/x-app/web/react/layout";
 import { Loaded } from "@x-tech-laboratories/x-app/web/react/states";
 
@@ -146,13 +146,7 @@ export function GraphPanel({ context_id, focus = null, with_search = false, filt
   );
 
   const body = (view: GraphViewData) => {
-    const scoped_view: GraphViewData = filter_ids
-      ? (() => {
-          const kept_nodes = view.nodes.filter((node) => filter_ids.has(node.id));
-          const kept_ids = new Set(kept_nodes.map((node) => node.id));
-          return { ...view, nodes: kept_nodes, links: view.links.filter((link) => kept_ids.has(link.from) && kept_ids.has(link.to)) };
-        })()
-      : view;
+    const scoped_view: GraphViewData = filter_ids ? { ...view, ...scope_graph(view.nodes, view.links, filter_ids) } : view;
     return (
       <GraphBody
         view={scoped_view}

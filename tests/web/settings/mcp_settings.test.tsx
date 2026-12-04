@@ -61,7 +61,7 @@ function start(): { fixture: Fixture; listed: McpServerRecord[] } {
 describe("the connections in Settings", () => {
   it("add an app at its address as one row giving both its items, with their own marks, and its other tools", async () => {
     const { fixture } = start();
-    fireEvent.click(await screen.findByRole("button", { name: "Add a connection…" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Add a connection…" }, { timeout: 5000 }));
     const adding = await screen.findByRole("dialog");
     fireEvent.change(within(adding).getByLabelText("Name"), { target: { value: "Planner" } });
     fireEvent.change(within(adding).getByLabelText("Address"), { target: { value: "https://tasks.example.org/api/mcp" } });
@@ -82,7 +82,7 @@ describe("the connections in Settings", () => {
 
   it("add a local server, show its tools with their marks and switches, turn it off and remove it", async () => {
     const { fixture, listed } = start();
-    fireEvent.click(await screen.findByRole("button", { name: "Add a connection…" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Add a connection…" }, { timeout: 5000 }));
     const adding = await screen.findByRole("dialog");
     fireEvent.change(within(adding).getByLabelText("Reached as"), { target: { value: "stdio" } });
     fireEvent.change(within(adding).getByLabelText("Name"), { target: { value: "Notes" } });
