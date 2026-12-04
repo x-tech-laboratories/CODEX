@@ -2,7 +2,19 @@ import { DatabaseSync } from "node:sqlite";
 
 import { describe, expect, it } from "vitest";
 
-import { default_view_layout, empty_tag_rule, preset_filters_group_id, preset_unfiled_tag_id, preset_untagged_tag_id } from "../../../src/shared/tags/model.ts";
+import {
+  default_view_layout,
+  empty_tag_rule,
+  preset_area_group_id,
+  preset_blueprints_tag_id,
+  preset_filters_group_id,
+  preset_guidance_tag_id,
+  preset_jobs_tag_id,
+  preset_notes_tag_id,
+  preset_types_group_id,
+  preset_unfiled_tag_id,
+  preset_untagged_tag_id,
+} from "../../../src/shared/tags/model.ts";
 import { bind_methods, open_store, sync_engine } from "../../fixtures/store.ts";
 
 function make_store() {
@@ -13,17 +25,26 @@ function make_store() {
 }
 
 describe("tags feature", () => {
-  it("seeds the preset Filters rule group with Untagged and Unfiled rule tags", () => {
+  it("seeds the preset Area, Types and Filters groups with their default tags", () => {
     const { api } = make_store();
     const groups = api.list_tag_groups();
     const tags = api.list_tags();
 
-    expect(groups).toHaveLength(1);
-    expect(groups[0]).toMatchObject({ id: preset_filters_group_id, name: "Filters", is_rule: true, is_single_choice: false });
-    expect(tags.map((tag) => ({ id: tag.id, name: tag.name, shows_on_rows: tag.shows_on_rows }))).toEqual([
-      { id: preset_untagged_tag_id, name: "Untagged", shows_on_rows: false },
-      { id: preset_unfiled_tag_id, name: "Unfiled", shows_on_rows: false },
+    expect(groups.map((g) => ({ id: g.id, name: g.name, is_rule: g.is_rule, is_single_choice: g.is_single_choice }))).toEqual([
+      { id: preset_area_group_id, name: "Area", is_rule: false, is_single_choice: true },
+      { id: preset_types_group_id, name: "Types", is_rule: true, is_single_choice: false },
+      { id: preset_filters_group_id, name: "Filters", is_rule: true, is_single_choice: false },
     ]);
+    const rule_tags = tags.filter((tag) => tag.rule !== null);
+    expect(rule_tags.map((tag) => ({ id: tag.id, name: tag.name, shows_on_rows: tag.shows_on_rows }))).toEqual([
+      { id: preset_untagged_tag_id, name: "Untagged", shows_on_rows: false },
+      { id: preset_notes_tag_id, name: "Notes", shows_on_rows: false },
+      { id: preset_unfiled_tag_id, name: "Unfiled", shows_on_rows: false },
+      { id: preset_blueprints_tag_id, name: "Blueprints", shows_on_rows: false },
+      { id: preset_guidance_tag_id, name: "Guidance", shows_on_rows: false },
+      { id: preset_jobs_tag_id, name: "Jobs", shows_on_rows: false },
+    ]);
+    expect(tags.filter((tag) => tag.group_id === preset_area_group_id)).toHaveLength(13);
   });
 
   it("manages tag groups, hierarchical tags, single-choice enforcement and rule-group conversion", () => {
@@ -65,7 +86,7 @@ describe("tags feature", () => {
     expect(api.list_tags().find((tag) => tag.id === work.id)?.rule).toBeNull();
 
     // Reordering and removing groups.
-    api.move_tag_group(area.id, 0);
+    api.move_tag_group(area.id, -1);
     expect(api.list_tag_groups()[0]!.id).toBe(area.id);
     api.remove_tag_group(area.id);
     expect(api.list_tag_groups().find((g) => g.id === area.id)).toBeUndefined();

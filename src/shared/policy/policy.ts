@@ -27,7 +27,7 @@ import { default_level, is_policy_level, policy_levels, type PolicyLevel } from 
 export const policy_setting = "action_policy";
 
 // Contexts calls left out: moving data in or out whole, and how a page lays its cards out.
-const not_offered = new Set(["export_contexts", "import_contexts", "set_context_view", "set_card_places"]);
+const not_offered = new Set(["export_contexts", "import_contexts", "set_context_view", "set_card_places", "list_filed_items"]);
 
 // The blueprints' and the interests' calls that only propose: what they make waits for the user, so they run without
 // approval and are not changes under the policy.

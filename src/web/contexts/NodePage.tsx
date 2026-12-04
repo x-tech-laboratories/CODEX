@@ -5,7 +5,7 @@
 // ── Imports ──────────────────────────────────────────────────────────────────
 
 import { useEffect, useState } from "react";
-import { Badge, Chip, Chips } from "@x-tech-laboratories/x-app/web/react/badges";
+import { Badge, Chip, Chips, ColorDot } from "@x-tech-laboratories/x-app/web/react/badges";
 import { Segmented, Select } from "@x-tech-laboratories/x-app/web/react/controls";
 import { Dialog, open_dialog } from "@x-tech-laboratories/x-app/web/react/dialog";
 import { AddIcon, HistoryIcon, Icon, MoreIcon, RefreshIcon } from "@x-tech-laboratories/x-app/web/react/icons";
@@ -16,14 +16,18 @@ import { RichText } from "@x-tech-laboratories/x-app/web/react/rich_text";
 import { Empty, Loaded } from "@x-tech-laboratories/x-app/web/react/states";
 import { toast } from "@x-tech-laboratories/x-app/web/react/toasts";
 import { Tree } from "@x-tech-laboratories/x-app/web/react/tree";
+import { ArrowLeft, Plus } from "lucide-react";
 
-import { global_context_id, type ContextDetail, type ContextItem, type ContextSummary, type ContextView as ViewName } from "../../shared/contexts/model.ts";
+import { type ContextDetail, type ContextItem, type ContextSummary, type ContextView as ViewName } from "../../shared/contexts/model.ts";
 import { longest_entry_body, note_type, type EntryDetail } from "../../shared/entries/model.ts";
+import type { Tag, TagAssignment, TagGroup } from "../../shared/tags/model.ts";
 import { attempt, calls, succeeds, use_data } from "../api.ts";
 import { GraphPanel } from "../graph/GraphPanel.tsx";
 import { type_text } from "../graph/look.ts";
 import { open_item_history } from "../history/HistoryView.tsx";
 import { ContextJobs } from "../jobs/JobsPage.tsx";
+import { open_tag_picker_dialog } from "../tags/TagDialogs.tsx";
+import { return_list_hash } from "../unified/model.ts";
 import { context_href, context_menu } from "./actions.tsx";
 import { add_item_dialog } from "./AddItemDialog.tsx";
 import { ItemCards, KindCards, group_by_kind } from "./ContextCards.tsx";
@@ -335,15 +339,49 @@ function Links({ detail }: { detail: EntryDetail }) {
 
 // ── Page ─────────────────────────────────────────────────────────────────────
 
-function Page({ node, all, detail }: { node: ContextDetail; all: ContextSummary[]; detail: EntryDetail }) {
+function Page({
+  node,
+  all,
+  detail,
+  tag_groups,
+  tags,
+  assignments,
+}: {
+  node: ContextDetail;
+  all: ContextSummary[];
+  detail: EntryDetail;
+  tag_groups: TagGroup[];
+  tags: Tag[];
+  assignments: TagAssignment[];
+}) {
   const summary = all.find((each) => each.id === node.id) ?? { ...node };
-  const go_home = () => (window.location.hash = context_href(global_context_id).slice(1));
+  const go_home = () => (window.location.hash = return_list_hash().slice(1));
   const Widget = node_type_parts(node.type).widget;
   const clones = node.parents.filter((parent) => !parent.is_home);
+  const current_tag_ids = assignments.map((row) => row.tag_id);
+  const current_tags = current_tag_ids.map((tag_id) => tags.find((tag) => tag.id === tag_id)).filter((tag): tag is Tag => tag !== undefined);
+
+  useEffect(() => {
+    const on_key = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      const target = event.target as HTMLElement | null;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable)) return;
+      if (document.querySelector("dialog[open]")) return;
+      go_home();
+    };
+    window.addEventListener("keydown", on_key);
+    return () => window.removeEventListener("keydown", on_key);
+  }, []);
+
   return (
     <>
       <PageHeading
         title={node.name}
+        icon={
+          <button type="button" className="icon" aria-label="Back" title="Back (Esc)" onClick={go_home}>
+            <ArrowLeft size={16} />
+          </button>
+        }
         actions={
           <>
             <Segmented<ViewName>
@@ -391,6 +429,37 @@ function Page({ node, all, detail }: { node: ContextDetail; all: ContextSummary[
               ))}
             </Chips>
           )}
+          <div className="detail-tags-bar">
+            <Chips inline>
+              {current_tags.map((tag) => (
+                <Chip
+                  key={tag.id}
+                  on_remove={() => void succeeds(() => calls().untag_target("node", node.id, tag.id))}
+                  remove_label={`Remove ${tag.name}`}
+                >
+                  {tag.color && <ColorDot color={tag.color} />}
+                  {tag.icon ? `${tag.icon} ` : ""}
+                  {tag.name}
+                </Chip>
+              ))}
+            </Chips>
+            <button
+              type="button"
+              className="detail-add-tag"
+              onClick={() =>
+                open_tag_picker_dialog({
+                  target_kind: "node",
+                  target_id: node.id,
+                  title: node.name,
+                  groups: tag_groups,
+                  tags,
+                  current_tag_ids,
+                })
+              }
+            >
+              <Plus size={12} /> Tag
+            </button>
+          </div>
         </div>
         {node.feeds.length > 0 && (
           <div className="context-feeds">
@@ -422,6 +491,25 @@ function Page({ node, all, detail }: { node: ContextDetail; all: ContextSummary[
 }
 
 export function NodePage({ id }: { id: string }) {
-  const detail = use_data(async (api) => ({ node: await api.get_context(id), all: await api.list_contexts(true), entry: await api.get_entry(id) }), [id]);
-  return <Loaded resource={detail}>{({ node, all, entry }) => <Page node={node} all={all} detail={entry} />}</Loaded>;
+  const detail = use_data(
+    async (api) => {
+      const [node, all, entry, tag_groups, tags, assignments] = await Promise.all([
+        api.get_context(id),
+        api.list_contexts(true),
+        api.get_entry(id),
+        api.list_tag_groups(),
+        api.list_tags(),
+        api.list_tag_assignments("node", id),
+      ]);
+      return { node, all, entry, tag_groups, tags, assignments };
+    },
+    [id],
+  );
+  return (
+    <Loaded resource={detail}>
+      {({ node, all, entry, tag_groups, tags, assignments }) => (
+        <Page node={node} all={all} detail={entry} tag_groups={tag_groups} tags={tags} assignments={assignments} />
+      )}
+    </Loaded>
+  );
 }

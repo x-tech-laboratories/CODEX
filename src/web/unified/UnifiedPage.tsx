@@ -1,0 +1,548 @@
+// Unified X-Tasks-style main view for #/all and #/tag/<ids>: one hierarchical list of all contexts and filed items
+// (without task checkboxes), tag chips, quick search, and a per-view layout switcher (List, Table, Kanban, Cards, Graph).
+
+// ── Imports ──────────────────────────────────────────────────────────────────
+
+import { useEffect, useMemo } from "react";
+import { Badge, Chip, Chips, ColorDot } from "@x-tech-laboratories/x-app/web/react/badges";
+import { Segmented, Select } from "@x-tech-laboratories/x-app/web/react/controls";
+import { Icon } from "@x-tech-laboratories/x-app/web/react/icons";
+import { PageHeading } from "@x-tech-laboratories/x-app/web/react/layout";
+import { open_context_menu } from "@x-tech-laboratories/x-app/web/react/menus";
+import { use_pref } from "@x-tech-laboratories/x-app/web/react/prefs";
+import { Empty, Loaded } from "@x-tech-laboratories/x-app/web/react/states";
+import { Tree } from "@x-tech-laboratories/x-app/web/react/tree";
+import { use_watch } from "@x-tech-laboratories/x-app/web/react/watch";
+import { ExternalLink, FolderPlus, Plus, Shapes, Tag as TagIcon } from "lucide-react";
+
+import { global_context_id, type ContextSummary } from "../../shared/contexts/model.ts";
+import { default_view_layout, type Tag, type TagGroup, type ViewLayout, type ViewLayoutMode } from "../../shared/tags/model.ts";
+import { calls, set_setting, succeeds, use_data, use_settings } from "../api.ts";
+import { context_href, context_menu, new_context } from "../contexts/actions.tsx";
+import { add_item_dialog } from "../contexts/AddItemDialog.tsx";
+import { look_of } from "../contexts/kinds.tsx";
+import { TypeDot } from "../contexts/NodeTree.tsx";
+import { GraphPanel, open_new_entity_dialog } from "../graph/GraphPanel.tsx";
+import { open_tag_picker_dialog } from "../tags/TagDialogs.tsx";
+import { CardsView } from "./CardsView.tsx";
+import { KanbanView } from "./KanbanView.tsx";
+import {
+  build_unified_entries,
+  context_path_names,
+  filter_unified_entries,
+  get_unified_query,
+  group_unified_entries,
+  grouping_options,
+  item_href,
+  remember_list_hash,
+  tag_view_href,
+  unified_query_watch,
+  visible_tags_for_entry,
+  type UnifiedEntry,
+} from "./model.ts";
+import { build_table_rows, TableView } from "./TableView.tsx";
+
+// ── Hierarchy rows ───────────────────────────────────────────────────────────
+
+interface UnifiedTreeRow {
+  id: string;
+  parent_id: string | null;
+  position: number;
+  entry: UnifiedEntry;
+  clone_under: string | null;
+}
+
+const collapsed_pref = "codex-unified-list-collapsed";
+const table_expanded_pref = "codex-unified-table-expanded";
+
+function is_string_list(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((entry) => typeof entry === "string");
+}
+
+// Builds a unified collapsible tree of all non-global context nodes and every filed item nested beneath its contexts.
+function build_hierarchy_rows(entries: readonly UnifiedEntry[]): UnifiedTreeRow[] {
+  const node_ids = new Set(entries.filter((entry) => entry.target_kind === "node").map((entry) => entry.id));
+  const rows: UnifiedTreeRow[] = [];
+
+  for (const entry of entries) {
+    if (entry.target_kind === "node" && entry.node) {
+      const home_parent = entry.node.parent_id && entry.node.parent_id !== global_context_id && node_ids.has(entry.node.parent_id) ? entry.node.parent_id : null;
+      rows.push({
+        id: entry.key,
+        parent_id: home_parent ? `node:${home_parent}` : null,
+        position: entry.node.position,
+        entry,
+        clone_under: null,
+      });
+      for (const extra_parent of entry.node.also_under) {
+        if (extra_parent !== global_context_id && node_ids.has(extra_parent)) {
+          rows.push({
+            id: `${entry.key}@${extra_parent}`,
+            parent_id: `node:${extra_parent}`,
+            position: Number.MAX_SAFE_INTEGER,
+            entry,
+            clone_under: extra_parent,
+          });
+        }
+      }
+      continue;
+    }
+
+    if (entry.target_kind === "item" && entry.item) {
+      const valid_parents = entry.item.node_ids.filter((id) => id !== global_context_id && node_ids.has(id));
+      if (valid_parents.length === 0) {
+        rows.push({ id: entry.key, parent_id: null, position: 100000, entry, clone_under: null });
+      } else {
+        valid_parents.forEach((parent_id, index) => {
+          rows.push({
+            id: index === 0 ? entry.key : `${entry.key}@${parent_id}`,
+            parent_id: `node:${parent_id}`,
+            position: 100000 + index,
+            entry,
+            clone_under: index === 0 ? null : parent_id,
+          });
+        });
+      }
+    }
+  }
+
+  return rows;
+}
+
+function open_entry_detail(entry: UnifiedEntry): void {
+  remember_list_hash(window.location.hash || "#/all");
+  window.location.hash = entry.target_kind === "node" ? context_href(entry.id).slice(1) : item_href(entry.id).slice(1);
+}
+
+// ── Row rendering ────────────────────────────────────────────────────────────
+
+function EntryRowContent({
+  entry,
+  tags,
+  groups,
+  contexts,
+  show_path,
+  is_clone,
+}: {
+  entry: UnifiedEntry;
+  tags: Tag[];
+  groups: TagGroup[];
+  contexts: ContextSummary[];
+  show_path: boolean;
+  is_clone: boolean;
+}) {
+  const row_tags = visible_tags_for_entry(entry, tags);
+  const path = show_path && entry.subject.parent_ids[0] ? context_path_names(entry.subject.parent_ids[0], contexts) : [];
+
+  return (
+    <div className={is_clone ? "unified-row is-clone" : "unified-row"}>
+      <span className="unified-row-main">
+        {entry.target_kind === "node" ? <TypeDot type={entry.kind} /> : <Icon icon={look_of(entry.kind).icon} />}
+        <span className="unified-row-title">{entry.title}</span>
+        {is_clone && <span className="muted small">also here</span>}
+        {entry.target_kind === "item" && <Badge>{look_of(entry.kind).singular}</Badge>}
+        {entry.collector && <span className="muted small">{entry.collector}</span>}
+        {path.length > 0 && <span className="muted small">{path.join(" / ")}</span>}
+      </span>
+      <span className="unified-row-meta">
+        {row_tags.length > 0 && (
+          <Chips inline>
+            {row_tags.map((tag) => (
+              <Chip key={tag.id}>
+                {tag.color && <ColorDot color={tag.color} />}
+                {tag.icon ? `${tag.icon} ` : ""}
+                {tag.name}
+              </Chip>
+            ))}
+          </Chips>
+        )}
+        {entry.uri && (
+          <a
+            href={entry.uri}
+            target="_blank"
+            rel="noreferrer"
+            className="icon unified-row-action"
+            title="Open link"
+            aria-label={`Open ${entry.title}`}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <ExternalLink size={13} />
+          </a>
+        )}
+        <button
+          type="button"
+          className="icon unified-row-action"
+          title="Tags"
+          aria-label={`Tag ${entry.title}`}
+          onClick={(event) => {
+            event.stopPropagation();
+            open_tag_picker_dialog({
+              target_kind: entry.target_kind,
+              target_id: entry.id,
+              title: entry.title,
+              groups,
+              tags,
+              current_tag_ids: entry.subject.tag_ids,
+            });
+          }}
+        >
+          <TagIcon size={13} />
+        </button>
+      </span>
+    </div>
+  );
+}
+
+// ── Page ─────────────────────────────────────────────────────────────────────
+
+const view_modes: { value: ViewLayoutMode; label: string }[] = [
+  { value: "list", label: "List" },
+  { value: "table", label: "Table" },
+  { value: "kanban", label: "Kanban" },
+  { value: "cards", label: "Cards" },
+  { value: "graph", label: "Graph" },
+];
+
+export function UnifiedPage({ selected_tag_ids }: { selected_tag_ids: readonly string[] }) {
+  const loaded = use_data(async (api) => {
+    const [tag_groups, tags, assignments, contexts, items] = await Promise.all([
+      api.list_tag_groups(),
+      api.list_tags(),
+      api.list_tag_assignments(),
+      api.list_contexts(false),
+      api.list_filed_items(),
+    ]);
+    return { tag_groups, tags, assignments, contexts, items };
+  });
+
+  const settings = use_settings();
+  use_watch(unified_query_watch);
+  const query = get_unified_query();
+  const [collapsed, set_collapsed] = use_pref<string[]>(collapsed_pref, [], is_string_list);
+  const [saved_table_expanded, set_saved_table_expanded] = use_pref<string[] | null>(
+    table_expanded_pref,
+    null,
+    (value): value is string[] | null => value === null || is_string_list(value),
+  );
+
+  const view_key = selected_tag_ids.length === 0 ? "all" : `tag:${[...selected_tag_ids].sort().join(",")}`;
+
+  useEffect(() => {
+    remember_list_hash(tag_view_href(selected_tag_ids));
+  }, [selected_tag_ids]);
+
+  const saved_layouts = (settings.data?.view_layouts as Record<string, ViewLayout> | undefined) ?? {};
+  const fallback_layout = (settings.data?.default_view_layout as ViewLayout | undefined) ?? default_view_layout;
+  const active_layout: ViewLayout = saved_layouts[view_key] ?? fallback_layout;
+
+  const save_layout = (next_layout: ViewLayout) => {
+    void succeeds(() => set_setting("view_layouts", { ...saved_layouts, [view_key]: next_layout }));
+  };
+
+  const set_mode = (mode: ViewLayoutMode) => {
+    save_layout({ ...active_layout, layout: mode });
+  };
+
+  const data = loaded.data;
+  const tag_groups = data?.tag_groups ?? [];
+  const tags = data?.tags ?? [];
+  const contexts = data?.contexts ?? [];
+
+  const all_entries = useMemo(() => (data ? build_unified_entries(data) : []), [data]);
+  const filtered_entries = useMemo(() => filter_unified_entries(all_entries, selected_tag_ids, tags, query), [all_entries, selected_tag_ids, tags, query]);
+  const active_tags = useMemo(() => selected_tag_ids.map((id) => tags.find((tag) => tag.id === id)).filter((tag): tag is Tag => tag !== undefined), [selected_tag_ids, tags]);
+
+  const is_filtered = selected_tag_ids.length > 0 || query.trim().length > 0;
+  const group_by = active_layout.group_by && active_layout.group_by !== "none" ? active_layout.group_by : null;
+  const tree_rows = useMemo(() => (is_filtered || group_by ? [] : build_hierarchy_rows(filtered_entries)), [filtered_entries, is_filtered, group_by]);
+  const list_groups = useMemo(
+    () => (group_by && active_layout.layout === "list" ? group_unified_entries(filtered_entries, group_by, tags, tag_groups, contexts, false) : []),
+    [filtered_entries, group_by, active_layout.layout, tags, tag_groups, contexts],
+  );
+  const table_tree = useMemo(
+    () => build_table_rows(filtered_entries, is_filtered, group_by, tags, tag_groups, contexts),
+    [filtered_entries, is_filtered, group_by, tags, tag_groups, contexts],
+  );
+
+  // Parent ids that can be collapsed/expanded in the current List or Table view.
+  const list_parent_ids = useMemo(() => {
+    const parents = new Set<string>();
+    for (const row of tree_rows) if (row.parent_id) parents.add(row.parent_id);
+    return [...parents];
+  }, [tree_rows]);
+
+  const collapsed_set = useMemo(() => new Set(collapsed), [collapsed]);
+  const table_expanded = saved_table_expanded === null ? table_tree.all_parent_ids : saved_table_expanded;
+  const table_expanded_set = useMemo(() => new Set(table_expanded), [table_expanded]);
+
+  const active_parent_ids =
+    active_layout.layout === "list" && !is_filtered && !group_by
+      ? list_parent_ids
+      : active_layout.layout === "table"
+        ? table_tree.all_parent_ids
+        : [];
+  const has_expanded_parent =
+    active_layout.layout === "table"
+      ? active_parent_ids.some((id) => table_expanded_set.has(id))
+      : active_parent_ids.some((id) => !collapsed_set.has(id));
+  const has_collapsed_parent =
+    active_layout.layout === "table"
+      ? active_parent_ids.some((id) => !table_expanded_set.has(id))
+      : active_parent_ids.some((id) => collapsed_set.has(id));
+
+  const collapse_all = () => {
+    if (active_layout.layout === "table") set_saved_table_expanded([]);
+    else set_collapsed([...new Set([...collapsed, ...active_parent_ids])]);
+  };
+
+  const expand_all = () => {
+    if (active_layout.layout === "table") set_saved_table_expanded([...table_tree.all_parent_ids]);
+    else {
+      const to_open = new Set(active_parent_ids);
+      set_collapsed(collapsed.filter((id) => !to_open.has(id)));
+    }
+  };
+
+  const is_kanban = active_layout.layout === "kanban";
+  const group_choices = useMemo(() => grouping_options(tag_groups, !is_kanban), [tag_groups, is_kanban]);
+  const default_kanban_group = tag_groups.find((group) => !group.is_rule) ? `group:${tag_groups.find((group) => !group.is_rule)!.id}` : "kind";
+  const current_group_value = is_kanban ? (group_by && group_choices.some(([val]) => val === group_by) ? group_by : default_kanban_group) : (group_by ?? "none");
+
+  const title = active_tags.length === 0 ? "All" : active_tags.map((tag) => (tag.icon ? `${tag.icon} ${tag.name}` : tag.name)).join(" + ");
+
+  const open_entry_menu = (event: React.MouseEvent<HTMLElement>, entry: UnifiedEntry) => {
+    if (entry.target_kind === "node" && entry.node) {
+      open_context_menu(event, [
+        { label: "Open details", run: () => open_entry_detail(entry) },
+        {
+          label: "Tags…",
+          run: () =>
+            open_tag_picker_dialog({
+              target_kind: "node",
+              target_id: entry.id,
+              title: entry.title,
+              groups: tag_groups,
+              tags,
+              current_tag_ids: entry.subject.tag_ids,
+            }),
+        },
+        ...context_menu(entry.node),
+      ]);
+      return;
+    }
+    open_context_menu(event, [
+      { label: "Open details", run: () => open_entry_detail(entry) },
+      ...(entry.uri ? [{ label: "Open link", run: () => window.open(entry.uri, "_blank", "noreferrer") }] : []),
+      {
+        label: "Tags…",
+        run: () =>
+          open_tag_picker_dialog({
+            target_kind: "item",
+            target_id: entry.id,
+            title: entry.title,
+            groups: tag_groups,
+            tags,
+            current_tag_ids: entry.subject.tag_ids,
+          }),
+      },
+    ]);
+  };
+
+  return (
+    <div className="unified-page">
+      <PageHeading
+        title={title}
+        actions={
+          <>
+            <button type="button" onClick={() => new_context(null)}>
+              <FolderPlus size={14} /> New node
+            </button>
+            <button type="button" onClick={() => open_new_entity_dialog()}>
+              <Shapes size={14} /> New entity
+            </button>
+            <button type="button" onClick={() => add_item_dialog(global_context_id, "Global")}>
+              <Plus size={14} /> File item
+            </button>
+            {active_parent_ids.length > 0 && (
+              <div className="segmented" role="group" aria-label="Tree">
+                <button type="button" onClick={collapse_all} disabled={!has_expanded_parent} title="Collapse every branch">
+                  Collapse all
+                </button>
+                <button type="button" onClick={expand_all} disabled={!has_collapsed_parent} title="Expand every branch">
+                  Expand all
+                </button>
+              </div>
+            )}
+            {active_layout.layout !== "graph" && (
+              <Select<string>
+                label="Group by"
+                options={group_choices}
+                value={current_group_value}
+                on_change={(next) => save_layout({ ...active_layout, group_by: next === "none" ? null : next })}
+              />
+            )}
+            <Segmented<ViewLayoutMode> label="View" choices={view_modes} value={active_layout.layout} on_change={set_mode} />
+          </>
+        }
+      >
+        <div className="unified-heading-meta">
+          <span className="muted small">
+            {filtered_entries.length} {filtered_entries.length === 1 ? "entry" : "entries"}
+          </span>
+          {active_tags.length > 0 && (
+            <Chips inline>
+              {active_tags.map((tag) => (
+                <Chip
+                  key={tag.id}
+                  on_remove={() => {
+                    const next = selected_tag_ids.filter((id) => id !== tag.id);
+                    window.location.hash = tag_view_href(next).slice(1);
+                  }}
+                  remove_label={`Remove ${tag.name} filter`}
+                >
+                  {tag.color && <ColorDot color={tag.color} />}
+                  {tag.icon ? `${tag.icon} ` : ""}
+                  {tag.name}
+                </Chip>
+              ))}
+            </Chips>
+          )}
+        </div>
+      </PageHeading>
+
+      <Loaded resource={loaded}>
+        {() => {
+          if (active_layout.layout === "graph") {
+            const filter_ids = is_filtered ? new Set(filtered_entries.map((entry) => entry.id)) : null;
+            return <GraphPanel context_id={null} filter_ids={filter_ids} label="Graph" />;
+          }
+
+          if (filtered_entries.length === 0) {
+            return <Empty title={is_filtered ? "Nothing matches this filter." : "No contexts or items yet."} hint={is_filtered ? undefined : "Add a node or file an item to get started."} />;
+          }
+
+          if (active_layout.layout === "cards") {
+            return (
+              <CardsView
+                view_key={view_key}
+                group_by={group_by}
+                entries={filtered_entries}
+                tags={tags}
+                groups={tag_groups}
+                contexts={contexts}
+                on_open={open_entry_detail}
+                on_menu={open_entry_menu}
+              />
+            );
+          }
+
+          if (active_layout.layout === "table") {
+            return (
+              <TableView
+                roots={table_tree.roots}
+                expanded={table_expanded}
+                on_expanded_change={set_saved_table_expanded}
+                has_tree={!is_filtered || Boolean(group_by)}
+                tags={tags}
+                groups={tag_groups}
+                contexts={contexts}
+                layout={active_layout}
+                on_layout_change={save_layout}
+                on_open={open_entry_detail}
+                on_menu={open_entry_menu}
+              />
+            );
+          }
+
+          if (active_layout.layout === "kanban") {
+            return (
+              <KanbanView
+                entries={filtered_entries}
+                tags={tags}
+                groups={tag_groups}
+                contexts={contexts}
+                group_by={group_by}
+                on_open={open_entry_detail}
+                on_menu={open_entry_menu}
+              />
+            );
+          }
+
+          // Grouped List view: collapsible sections per bucket, matching X-Tasks.
+          if (group_by) {
+            return (
+              <div className="unified-grouped-list">
+                {list_groups.map((bucket) => (
+                  <section key={bucket.id} className="unified-group">
+                    <header className="unified-group-header">
+                      {bucket.color && <ColorDot color={bucket.color} />}
+                      <span className="unified-group-title">{bucket.label}</span>
+                      <span className="muted small">{bucket.entries.length}</span>
+                    </header>
+                    <ul className="unified-flat-list">
+                      {bucket.entries.map((entry) => (
+                        <li
+                          key={`${bucket.id}:${entry.key}`}
+                          className="unified-flat-item"
+                          onClick={() => open_entry_detail(entry)}
+                          onContextMenu={(event) => open_entry_menu(event, entry)}
+                        >
+                          <EntryRowContent entry={entry} tags={tags} groups={tag_groups} contexts={contexts} show_path is_clone={false} />
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                ))}
+              </div>
+            );
+          }
+
+          // Default: List view (hierarchical tree when unfiltered, flat with context paths when filtered).
+          if (is_filtered) {
+            return (
+              <ul className="unified-flat-list">
+                {filtered_entries.map((entry) => (
+                  <li
+                    key={entry.key}
+                    className="unified-flat-item"
+                    onClick={() => open_entry_detail(entry)}
+                    onContextMenu={(event) => open_entry_menu(event, entry)}
+                  >
+                    <EntryRowContent entry={entry} tags={tags} groups={tag_groups} contexts={contexts} show_path is_clone={false} />
+                  </li>
+                ))}
+              </ul>
+            );
+          }
+
+          return (
+            <Tree<UnifiedTreeRow>
+              items={tree_rows}
+              label="All items"
+              render_item={(row) => (
+                <EntryRowContent entry={row.entry} tags={tags} groups={tag_groups} contexts={contexts} show_path={false} is_clone={row.clone_under !== null} />
+              )}
+              name_of={(row) => row.entry.title}
+              collapsed={new Set(collapsed)}
+              on_collapsed_change={(next) => set_collapsed([...next])}
+              selected_id={null}
+              on_select={(row) => open_entry_detail(row.entry)}
+              allow_inside
+              can_drop={(dragged, target) => {
+                if (dragged.entry.target_kind !== "node" || dragged.clone_under !== null) return false;
+                if (target.entry.target_kind !== "node" || target.clone_under !== null) return false;
+                return true;
+              }}
+              on_move={(row, move) => {
+                if (row.entry.target_kind !== "node") return;
+                const parent_id = move.parent_id?.startsWith("node:") ? move.parent_id.slice(5) : null;
+                void succeeds(() => calls().move_context(row.entry.id, parent_id, move.position));
+              }}
+              on_context_menu={(event, row) => open_entry_menu(event, row.entry)}
+            />
+          );
+        }}
+      </Loaded>
+    </div>
+  );
+}

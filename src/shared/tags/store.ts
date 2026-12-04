@@ -21,6 +21,7 @@ import {
   remove_tag,
   remove_tag_group,
   seed_preset_filters,
+  seed_preset_types,
   tag_target,
   untag_target,
   update_tag,
@@ -30,7 +31,7 @@ import { tag_tables } from "./schema.ts";
 
 // ── Feature ──────────────────────────────────────────────────────────────────
 
-const tags_steps: MigrationStep[] = [...migrations.map((migration) => migration.statements), seed_preset_filters];
+const tags_steps: MigrationStep[] = [...migrations.map((migration) => migration.statements), seed_preset_filters, seed_preset_types];
 
 const target_kind_schema = {
   type: "string",

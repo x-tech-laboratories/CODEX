@@ -52,7 +52,7 @@ afterEach(() => {
 });
 
 describe("the page", () => {
-  it("lists every node as a tree in the sidebar, opening on Global's page with what is beneath it", async () => {
+  it("opens on the unified All view with every node and clone in the hierarchy, and switches to Node detail with Back", async () => {
     const store = fake_page();
     const garden = store.add_context("Garden", null);
     store.add_context("Beds", garden);
@@ -60,34 +60,31 @@ describe("the page", () => {
     store.add_node_parent(seeds, store.add_context("Shopping", null));
     render(<App />);
 
-    const tree = await screen.findByRole("tree", { name: "Tree" });
+    expect(await screen.findByRole("heading", { level: 1, name: "All" })).toBeTruthy();
+    const tree = await screen.findByRole("tree", { name: "All items" });
     expect(await within(tree).findByText("Garden")).toBeTruthy();
     expect(within(tree).getByText("Beds")).toBeTruthy();
     // A node under a second parent shows there too, as an "also here" row.
     expect(within(tree).getAllByText("Seed orders")).toHaveLength(2);
     expect(within(tree).getByText("also here")).toBeTruthy();
-    expect(await screen.findByRole("heading", { level: 1, name: "Global" })).toBeTruthy();
-    const main = document.querySelector<HTMLElement>(".main-pane")!;
-    expect(within(main).getByRole("heading", { level: 2, name: "Beneath · 2" })).toBeTruthy();
 
     fireEvent.click(within(tree).getByText("Garden"));
     expect(window.location.hash).toBe(`#/context/${garden}`);
+    expect(await screen.findByRole("heading", { level: 1, name: "Garden" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(window.location.hash).toBe("#/all");
   });
 
-  it("puts Global at the top of the tree, selected while no other context is open, and offers it no delete", async () => {
+  it("opens Global's page directly via #/context/global with what is beneath it", async () => {
     const store = fake_page();
     store.add_context("Garden");
+    go("#/context/global");
     render(<App />);
-    const tree = await screen.findByRole("tree", { name: "Tree" });
-    await within(tree).findByText("Garden");
-    const rows = within(tree).getAllByRole("treeitem");
-    expect(rows[0]!.textContent).toContain("Global");
-    expect(rows[0]!.getAttribute("aria-selected")).toBe("true");
 
-    fireEvent.contextMenu(within(tree).getByText("Global"));
-    expect(await screen.findByRole("menuitem", { name: "Rename…" })).toBeTruthy();
-    expect(screen.queryByRole("menuitem", { name: "Delete…" })).toBeNull();
-    expect(screen.queryByRole("menuitem", { name: "Archive" })).toBeNull();
+    expect(await screen.findByRole("heading", { level: 1, name: "Global" })).toBeTruthy();
+    const main = document.querySelector<HTMLElement>(".main-pane")!;
+    expect(within(main).getByRole("heading", { level: 2, name: "Beneath · 1" })).toBeTruthy();
   });
 
   it("shows a node's page as an outline: its body, the items filed under it, each opening in its own app, and its links", async () => {
@@ -121,11 +118,11 @@ describe("the page", () => {
     await waitFor(() => expect(store.get_context(garden).items.map((item) => item.uri)).toEqual(["https://example.org/seeds"]));
   });
 
-  it("makes a new note from the tree and opens it", async () => {
+  it("makes a new node from the All view and opens it", async () => {
     const store = fake_page();
     render(<App />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "New" }));
+    fireEvent.click(await screen.findByRole("button", { name: "New node" }));
     fireEvent.change(await screen.findByLabelText("Title"), { target: { value: "Taxes" } });
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Add" }));
 
@@ -316,6 +313,7 @@ describe("contexts from a filter group", () => {
 
   it("shows tags, tasks and filter groups on tabs of their own, keeping what was ticked on each", async () => {
     const store = fake_page();
+    go("#/context/global");
     render(<App />);
 
     fireEvent.click(await screen.findByRole("button", { name: "More" }));
@@ -335,6 +333,7 @@ describe("contexts from a filter group", () => {
 
   it("makes the group's note from Global's page, then offers a tag added to the group later", async () => {
     const store = fake_page();
+    go("#/context/global");
     render(<App />);
 
     fireEvent.click(await screen.findByRole("button", { name: "More" }));

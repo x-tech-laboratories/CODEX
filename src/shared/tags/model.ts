@@ -9,10 +9,16 @@ export type TagTargetKind = (typeof tag_target_kinds)[number];
 
 // ── Tag groups and tags ──────────────────────────────────────────────────────
 
-// The preset rule group of filters, such as Untagged and Unfiled, seeded into a new database.
+// The preset groups seeded into a database: Area (manual single-choice), Types (rule), and Filters (rule).
+export const preset_area_group_id = "area";
 export const preset_filters_group_id = "filters";
 export const preset_untagged_tag_id = "filter_untagged";
 export const preset_unfiled_tag_id = "filter_unfiled";
+export const preset_types_group_id = "types";
+export const preset_notes_tag_id = "type_note";
+export const preset_blueprints_tag_id = "type_blueprint";
+export const preset_guidance_tag_id = "type_guidance";
+export const preset_jobs_tag_id = "type_job";
 
 // A named section of tags in the sidebar, such as Area, Status, or Filters.
 export interface TagGroup {
