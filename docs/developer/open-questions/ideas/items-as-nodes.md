@@ -36,6 +36,22 @@ The key boundary is keeping **CODEX-owned fields** separate from **collector-own
 - **Graph clarity:** `GraphPanel` gets a simple toggle (e.g. `Show external items`, off by default when a view has many feed items) so large followed feeds never drown out the curated knowledge graph, while still allowing any external node to be linked and inspected in the graph.
 - **Deletion / disappearance upstream:** if a collector reports an item as gone, its cached `external_status` becomes `"missing"` (and `found = 0`), while the user's CODEX `body`, tags, and links remain intact until retired/removed.
 
+## Interests as research-enabled nodes
+
+`src/shared/interests/` currently duplicates most of `entries` (`topic`, `reason`, `state`, `made_by`, `engine`, `model`, `sources`) and then creates a separate `context_id` node under *"The assistant's interests"* just to hold findings (which in turn use a synthetic `codex.findings` collector).
+
+Instead, **any node can opt into background research** via node attributes:
+
+- `research_enabled: boolean` — toggleable on any node's `NodePage` (paused = `false`, active = `true`).
+- `research_query?: string` — optional explicit search query (defaults to the node's `title`, preserving user consent over the exact text sent to a search engine).
+- `researched_at?: string` — timestamp of the last research run.
+
+Benefits:
+
+- **Turn any existing topic/project node into a researched interest** with one switch — findings land directly under *that* node instead of a separate hidden context.
+- **Unified Inbox & lifecycle:** assistant-proposed interests are just proposed nodes (`status: "proposed"`, `research_enabled: true`) in the same Inbox; pausing flips `research_enabled = false` without losing the node or its findings; dropping retires the node.
+- **No synthetic `codex.findings` collector:** findings become ordinary child nodes with source links.
+
 ## Phased migration plan
 
 1. **Phase 1 — Schema & dual-read migration (`src/shared/`):**
