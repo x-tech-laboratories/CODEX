@@ -35,7 +35,7 @@ import { set_page_api } from "../../../src/web/api.ts";
 import { NodePage } from "../../../src/web/contexts/NodePage.tsx";
 import { GraphPage, graph_href } from "../../../src/web/graph/GraphPage.tsx";
 import { drawn, kinds_of, maker_text, type_name } from "../../../src/web/graph/look.ts";
-import { open_node } from "../../../src/web/graph/NodePanel.tsx";
+import { NodePanel, open_node } from "../../../src/web/graph/NodePanel.tsx";
 import { start_fixture, type Fixture } from "../../fixtures/assistant_fixture.ts";
 import { use_host } from "../../../src/shared/host.ts";
 
@@ -97,31 +97,34 @@ function callback(name: string): (...args: unknown[]) => void {
 }
 
 describe("a context's Graph view", () => {
-  it("draws the context, the contexts in it, its entries and those linked to them, proposed ones dashed, with the proposals and their evidence", async () => {
+  it("draws accepted nodes and links by default, overlays proposed dashed links when toggled, and opens NodePage on node click", async () => {
     const fixture = open_page();
-    const { garden, about } = garden_of(fixture);
+    const { garden, seeds, about } = garden_of(fixture);
     render(<NodePage id={garden} />);
     await drawing_ready();
     expect(screen.getByRole("radio", { name: "Graph" }).getAttribute("aria-checked")).toBe("true");
-    const labels = drawn_data().nodes.map((node) => node.data.label).sort();
-    expect(labels).toEqual(["Ada", "Beds", "Garden", "Seed Co", "Seed orders", "Tools"]);
-    expect(drawn_data().links.find((link) => link.id === about)!.data.style).toBe("dashed");
+    // By default only accepted nodes/links are drawn (proposed "Seed Co" is hidden until "Show proposed" is switched on).
+    const accepted_labels = drawn_data().nodes.map((node) => node.data.label).sort();
+    expect(accepted_labels).toEqual(["Ada", "Beds", "Garden", "Seed orders", "Tools"]);
+    expect(accepted_labels).not.toContain("Order seeds");
     expect(screen.getByRole("img", { name: "Graph of Garden" })).toBeTruthy();
-    // The drawing has a section of its own, not one titled for the items it never draws.
     expect(screen.getByRole("heading", { level: 2, name: "Graph" })).toBeTruthy();
     expect(screen.queryByRole("heading", { level: 2, name: /^Items filed here/ })).toBeNull();
-    // Items are never drawn, and the page offers no Suggest links nor a count of links on an item.
-    expect(labels).not.toContain("Order seeds");
-    expect(screen.queryByRole("button", { name: "Suggest links" })).toBeNull();
+    expect(screen.queryByRole("list", { name: "Proposals" })).toBeNull();
 
-    const proposed = screen.getByRole("list", { name: "Proposals" });
-    expect(within(proposed).getAllByRole("listitem")).toHaveLength(3);
-    expect(proposed.textContent).toContain("By a program, through a token or MCP; from an item: “Seeds from Seed Co”");
+    // Toggling "Show proposed" overlays proposed nodes and dashed links.
+    fireEvent.click(screen.getByRole("switch", { name: "Show proposed" }));
+    await waitFor(() => expect(drawn_data().nodes.map((node) => node.data.label).sort()).toEqual(["Ada", "Beds", "Garden", "Seed Co", "Seed orders", "Tools"]));
+    expect(drawn_data().links.find((link) => link.id === about)!.data.style).toBe("dashed");
+
+    // Clicking a node navigates to its full NodePage.
+    act(() => callback("onNodeClick")({ id: seeds }, { detail: 1 }));
+    expect(window.location.hash).toBe(`#/context/${seeds}`);
   });
 
-  it("accepts a link from the graph and rejects one from the list, and accepts the rest after asking", async () => {
+  it("opens a LinkDialog when clicking a link and lets you accept it or jump to an endpoint", async () => {
     const fixture = open_page();
-    const { garden, seeds, about, related, company } = garden_of(fixture);
+    const { garden, beds, seeds, tools, related } = garden_of(fixture);
     render(
       <>
         <NodePage id={garden} />
@@ -129,30 +132,22 @@ describe("a context's Graph view", () => {
       </>,
     );
     await drawing_ready();
+    fireEvent.click(screen.getByRole("switch", { name: "Show proposed" }));
+    await waitFor(() => expect(drawn_data().links.some((link) => link.id === related)).toBe(true));
+
+    // A structure line opens nothing; a real link opens the LinkDialog.
+    act(() => callback("onLinkClick")({ id: `structure:${garden}>${beds}` }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+
     act(() => callback("onLinkClick")({ id: related }));
-    const chosen = await screen.findByRole("region", { name: "The link chosen" });
-    fireEvent.click(within(chosen).getByRole("button", { name: "Accept" }));
-    await waitFor(() => expect(fixture.calls.get_node_links(seeds).links.find((link) => link.id === related)!.status).toBe("accepted"));
-
-    const proposed = await screen.findByRole("list", { name: "Proposals" });
-    await waitFor(() => expect(within(proposed).getAllByRole("listitem")).toHaveLength(2));
-    const row = within(proposed).getAllByRole("listitem").find((each) => each.textContent!.includes("about"))!;
-    fireEvent.click(within(row).getByRole("button", { name: "Reject" }));
-    await waitFor(() => expect(fixture.calls.list_entry_proposals().links).toHaveLength(0));
-    expect(fixture.calls.get_node_links(company).links.find((link) => link.id === about)!.status).toBe("rejected");
-
-    await waitFor(() => expect(within(screen.getByRole("list", { name: "Proposals" })).getAllByRole("listitem")).toHaveLength(1));
-    fireEvent.click(screen.getByRole("checkbox", { name: "Choose Seed Co" }));
-    fireEvent.click(screen.getByRole("button", { name: "Accept all" }));
     const dialog = await screen.findByRole("dialog");
-    expect(dialog.textContent).toContain("Accept 1 proposal?");
     fireEvent.click(within(dialog).getByRole("button", { name: "Accept" }));
-    await waitFor(() => expect(fixture.calls.list_entry_proposals()).toEqual({ entries: [], links: [], left: 0 }));
-    expect(fixture.calls.list_entry_decision_counts()).toMatchObject([{ made_by: "program", accepted: 2, rejected: 1 }]);
-    await screen.findByText("Nothing is waiting for you.");
+    await waitFor(() => expect(fixture.calls.get_node_links(seeds).links.find((link) => link.id === related)!.status).toBe("accepted"));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Tools" }));
+    expect(window.location.hash).toBe(`#/context/${tools}`);
   });
 
-  it("filters by entry type, type and status of link, and shows everything when asked", async () => {
+  it("filters by entry type, link type, proposed status, and shows everything when asked", async () => {
     const fixture = open_page();
     const { garden } = garden_of(fixture);
     const kitchen = fixture.calls.add_context("Kitchen");
@@ -164,29 +159,25 @@ describe("a context's Graph view", () => {
     fireEvent.change(screen.getByLabelText("Entries"), { target: { value: "note" } });
     await waitFor(() => expect(drawn_data().nodes.map((node) => node.data.label).sort()).toEqual(["Beds", "Garden", "Seed orders", "Tools"]));
     fireEvent.change(screen.getByLabelText("Entries"), { target: { value: "all" } });
-    fireEvent.click(screen.getByRole("radio", { name: "Accepted" }));
-    await waitFor(() => expect(drawn_data().links.every((link) => link.data.style !== "dashed")).toBe(true));
-    expect(drawn_data().nodes.map((node) => node.data.label)).not.toContain("Seed Co");
     fireEvent.change(screen.getByLabelText("Links"), { target: { value: "about" } });
     fireEvent.click(screen.getByRole("switch", { name: "Show everything" }));
     await waitFor(() => expect(drawn_data().nodes.map((node) => node.data.label)).toContain("Tiles"));
   });
 
-  it("shows an entry in the workspace with its body and references, links it to another picked through search, and works an entity", async () => {
+  it("shows an entry in NodePanel with its body and references, links it to another picked through search, and works an entity", async () => {
     const fixture = open_page();
-    const { garden, seeds, ada } = garden_of(fixture);
+    const { seeds, ada } = garden_of(fixture);
     const bob = fixture.calls.add_entry("entity", "Bob", "", { kind: "person" });
     fixture.calls.link_entries(seeds, bob, "about");
     await index_now();
-    render(
+    const on_pick = vi.fn();
+    const on_close = vi.fn();
+    const { rerender } = render(
       <>
-        <NodePage id={garden} />
+        <NodePanel node_id={seeds} on_pick={on_pick} on_close={on_close} />
         <Dialogs />
       </>,
     );
-    await drawing_ready();
-    // Opening a note shows it beside the drawing, with the items it references opening in their apps.
-    act(() => callback("onNodeClick")({ id: seeds }, { detail: 2 }));
     const note = await screen.findByRole("region", { name: "About Seed orders" });
     expect(note.textContent).toContain("Note");
     expect(note.querySelector("strong")!.textContent).toBe("seed orders");
@@ -194,7 +185,12 @@ describe("a context's Graph view", () => {
     expect(within(references).getByRole("link", { name: "Order seeds" }).getAttribute("href")).toBe("x-tasks://task/t1");
     expect(references.textContent).toContain("the order");
 
-    act(() => callback("onNodeClick")({ id: ada }, { detail: 2 }));
+    rerender(
+      <>
+        <NodePanel node_id={ada} on_pick={on_pick} on_close={on_close} />
+        <Dialogs />
+      </>,
+    );
     const about = await screen.findByRole("region", { name: "About Ada" });
     expect(about.textContent).toContain("Person");
     expect(about.textContent).toContain("Seed orders");
@@ -231,12 +227,12 @@ describe("a context's Graph view", () => {
 });
 
 describe("working the graph by hand", () => {
-  it("adds an entity, accepts a proposed one from its panel, chooses a link's end, and rejects a ticked selection after asking", async () => {
+  it("adds an entity from the Graph page", async () => {
     const fixture = open_page();
-    const { garden, beds, company, related } = garden_of(fixture);
+    garden_of(fixture);
     render(
       <>
-        <NodePage id={garden} />
+        <GraphPage />
         <Dialogs />
       </>,
     );
@@ -246,52 +242,23 @@ describe("working the graph by hand", () => {
     fireEvent.change(within(dialog).getByLabelText("Kind"), { target: { value: "place" } });
     fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Allotment" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
-    expect(await screen.findByRole("region", { name: "About Allotment" })).toBeTruthy();
-    expect(fixture.calls.list_entries({ type: "entity" }).find((each) => each.title === "Allotment")!.attributes).toEqual({ kind: "place", other_names: [] });
-    fireEvent.click(within(screen.getByRole("region", { name: "About Allotment" })).getByRole("button", { name: "Close" }));
-    await screen.findByText("Choose an entry or a link to see what it is and what it is linked to.");
-
-    // A link's end, chosen from the link, shows that entry; a structure line chooses nothing.
-    act(() => callback("onLinkClick")({ id: `structure:${garden}>${beds}` }));
-    act(() => callback("onLinkClick")({ id: related }));
-    const chosen = await screen.findByRole("region", { name: "The link chosen" });
-    fireEvent.click(within(chosen).getByRole("button", { name: "Tools" }));
-    expect(await screen.findByRole("region", { name: "About Tools" })).toBeTruthy();
-    act(() => callback("onLinkClick")({ id: related }));
-    fireEvent.click(within(await screen.findByRole("region", { name: "The link chosen" })).getByRole("button", { name: "Close" }));
-
-    // A proposed entity is decided from its own panel.
-    act(() => callback("onNodeClick")({ id: company }, { detail: 1 }));
-    act(() => callback("onNodeClick")({ id: company }, { detail: 2 }));
-    const proposed = await screen.findByRole("region", { name: "About Seed Co" });
-    fireEvent.click(within(proposed).getAllByRole("button", { name: "Accept" })[0]!);
-    await waitFor(() => expect(fixture.calls.get_entry(company).entry.status).toBe("accepted"));
-
-    // Every proposal left ticked at once, then rejected together after asking.
-    await waitFor(() => expect(within(screen.getByRole("list", { name: "Proposals" })).getAllByRole("listitem")).toHaveLength(2));
-    fireEvent.click(screen.getAllByRole("checkbox", { name: /^Choose Seed orders/ })[0]!);
-    fireEvent.click(screen.getByRole("button", { name: /select all/i }));
-    fireEvent.click(screen.getByRole("button", { name: "Reject all" }));
-    const confirm = await screen.findByRole("dialog");
-    expect(confirm.textContent).toContain("Reject 2 proposals?");
-    fireEvent.click(within(confirm).getByRole("button", { name: "Reject" }));
-    await waitFor(() => expect(fixture.calls.list_entry_proposals()).toEqual({ entries: [], links: [], left: 0 }));
-    expect(fixture.calls.list_entry_decision_counts()).toMatchObject([{ accepted: 1, rejected: 2 }]);
+    await waitFor(() =>
+      expect(fixture.calls.list_entries({ type: "entity" }).find((each) => each.title === "Allotment")!.attributes).toEqual({ kind: "place", other_names: [] }),
+    );
   });
 });
 
 describe("the Graph page", () => {
-  it("draws every entry, finds one by name and shows it, opening on one asked for", async () => {
+  it("draws every entry, finds one by name and opens its NodePage", async () => {
     const fixture = open_page();
-    const { seeds } = garden_of(fixture);
+    const { seeds, ada } = garden_of(fixture);
     fixture.calls.add_context("Kitchen");
     render(<GraphPage focus={seeds} />);
     await drawing_ready();
     expect(drawn_data().nodes.map((node) => node.data.label)).toEqual(expect.arrayContaining(["Global", "Kitchen", "Seed orders"]));
-    expect(await screen.findByRole("region", { name: "About Seed orders" })).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Find an entry"), { target: { value: "seed c" } });
-    fireEvent.keyDown(screen.getByLabelText("Find an entry"), { key: "Enter" });
-    expect(await screen.findByRole("region", { name: "About Seed Co" })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Find an entry"), { target: { value: "ad" } });
+    fireEvent.click(screen.getByRole("button", { name: "Ada" }));
+    expect(window.location.hash).toBe(`#/context/${ada}`);
     fireEvent.change(screen.getByLabelText("Find an entry"), { target: { value: "nothing like it" } });
     expect(screen.getByText("No entry by that name is shown.")).toBeTruthy();
     expect(graph_href(seeds)).toBe(`#/graph/${seeds}`);

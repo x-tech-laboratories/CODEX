@@ -26,6 +26,7 @@ import {
   get_item,
   hand_global_moves_to_ensure_global,
   list_contexts,
+  list_filed_items,
   move_context,
   move_item,
   remove_context,
@@ -76,6 +77,7 @@ export const contexts_feature = define_feature({
   after_write: ensure_tree,
   methods: {
     list_contexts,
+    list_filed_items,
     get_context,
     search_kept_items,
     get_item,
@@ -122,6 +124,11 @@ export const contexts_feature = define_feature({
     merge_nodes,
   },
   api: {
+    list_filed_items: {
+      description: "Lists every kept or filed item across all contexts together with the context node ids and notes where it is filed.",
+      params: [],
+      page_only: true,
+    },
     list_nodes: {
       description: `Lists the nodes directly beneath one node, a page at a time: each with its id, name, type, how many nodes sit beneath it (children), how many items are filed under it (items) and, when it says something of the user's own, its first line. Gives the total and, when there is more, next_offset for the next page. Leave parent_id out for the top of the tree, beneath Global; call it again on a child to go one level down.`,
       params: [

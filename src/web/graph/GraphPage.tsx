@@ -5,7 +5,7 @@
 
 import { PageHeading } from "@x-tech-laboratories/x-app/web/react/layout";
 
-import { GraphPanel } from "./GraphPanel.tsx";
+import { GraphPanel, open_new_entity_dialog } from "./GraphPanel.tsx";
 
 // ── Page ─────────────────────────────────────────────────────────────────────
 
@@ -16,7 +16,15 @@ export function graph_href(entry_id: string): string {
 export function GraphPage({ focus = null }: { focus?: string | null }) {
   return (
     <>
-      <PageHeading title="Graph" subtitle="What CODEX remembers: its contexts, notes, people, places and topics, and how they link" />
+      <PageHeading
+        title="Graph"
+        subtitle="What CODEX remembers: its contexts, notes, people, places and topics, and how they link"
+        actions={
+          <button type="button" onClick={() => open_new_entity_dialog()}>
+            New entity…
+          </button>
+        }
+      />
       <GraphPanel context_id={null} focus={focus} with_search label="Every entry" />
     </>
   );

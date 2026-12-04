@@ -19,7 +19,7 @@ import { entries, entry_parents } from "../entries/schema.ts";
 import { node_attributes } from "../entries/types.ts";
 import { ensure_fixed_entry, guard_node_write, insert_entry, remove_node, set_entry_attributes, when_items_left, with_maker_sources } from "../entries/writing.ts";
 import { drizzle_of } from "../feature.ts";
-import { context_or_global, global_context_id, old_context_type, type CardPlace, type ContextDetail, type ContextItem, type ContextSummary, type ContextView, type FollowedFeed, type Item, type KeptItem, type NodeParent, type SeededFrom } from "./model.ts";
+import { context_or_global, global_context_id, old_context_type, type CardPlace, type ContextDetail, type ContextItem, type ContextSummary, type ContextView, type FiledItemEntry, type FollowedFeed, type Item, type KeptItem, type NodeParent, type SeededFrom } from "./model.ts";
 import { context_feeds, filed_items, items } from "./schema.ts";
 import { tree_nodes, type TreeNodeRow } from "./tree.ts";
 import { collector_of } from "./feeds.ts";
@@ -132,6 +132,28 @@ export function filed_under(database: SqlDatabase, id: string, feeds: FollowedFe
     found: filed.found === null ? null : filed.found === 1,
     restates: filed.restates,
   }));
+}
+
+// Every kept or filed item across all contexts, with the context ids and notes where each item is filed.
+export function list_filed_items(database: SqlDatabase): FiledItemEntry[] {
+  const kept = drizzle_of(database).select().from(items).orderBy(desc(items.created_at), asc(items.id)).all();
+  const filings = drizzle_of(database).select().from(filed_items).orderBy(desc(filed_items.added_at), asc(filed_items.item_id)).all();
+  const by_id = new Map<string, FiledItemEntry>();
+  for (const row of kept) {
+    const item = as_item(row);
+    by_id.set(item.id, { ...item, node_ids: [], notes_by_node: {}, added_at: item.created_at });
+  }
+  for (const filing of filings) {
+    let entry = by_id.get(filing.item_id);
+    if (!entry) {
+      entry = { ...pointer_item(filing.item_id, filing.added_at), node_ids: [], notes_by_node: {}, added_at: filing.added_at };
+      by_id.set(filing.item_id, entry);
+    }
+    if (!entry.node_ids.includes(filing.node_id)) entry.node_ids.push(filing.node_id);
+    if (filing.note) entry.notes_by_node[filing.node_id] = filing.note;
+    if (filing.added_at > entry.added_at) entry.added_at = filing.added_at;
+  }
+  return [...by_id.values()].sort((first, second) => second.added_at.localeCompare(first.added_at) || first.title.localeCompare(second.title));
 }
 
 export function get_context(database: SqlDatabase, id: string): ContextDetail {

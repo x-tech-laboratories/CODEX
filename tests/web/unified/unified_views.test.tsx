@@ -1,0 +1,319 @@
+// @vitest-environment jsdom
+import "@x-tech-laboratories/x-app/web/react/test_stubs";
+import { DatabaseSync } from "node:sqlite";
+
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import type { Client } from "@x-tech-laboratories/x-app/electron/bridge";
+
+import { links_plugin } from "../../../src/shared/collectors/bundled.ts";
+import { use_host } from "../../../src/shared/host.ts";
+import { set_page_api } from "../../../src/web/api.ts";
+import { App } from "../../../src/web/App.tsx";
+import { forget_page_plugins } from "../../../src/web/plugins/plugins.tsx";
+import { move_kanban_entry } from "../../../src/web/unified/KanbanView.tsx";
+import { build_table_rows } from "../../../src/web/unified/TableView.tsx";
+import {
+  build_unified_entries,
+  group_unified_entries,
+  grouping_options,
+  parse_tag_route,
+  remember_list_hash,
+  return_list_hash,
+} from "../../../src/web/unified/model.ts";
+import { bind_methods, open_store, type ContextMethods } from "../../fixtures/store.ts";
+
+function fake_page(database = new DatabaseSync(":memory:")): ContextMethods {
+  open_store(database);
+  const methods = bind_methods(() => database, () => undefined);
+  const calls = Object.fromEntries(Object.entries(methods).map(([name, call]) => [name, async (...args: unknown[]) => (call as (...args: unknown[]) => unknown)(...args)]));
+  set_page_api({ host: "desktop", calls: calls as unknown as Client<ContextMethods>, device: null, backups: null, on_change: () => () => undefined, on_event: () => () => undefined });
+  return methods;
+}
+
+function go(hash: string) {
+  act(() => {
+    window.location.hash = hash;
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+  });
+}
+
+beforeEach(() => {
+  window.localStorage.clear();
+  window.location.hash = "";
+  use_host({ plugins: [links_plugin] });
+  forget_page_plugins();
+});
+
+afterEach(() => {
+  cleanup();
+  use_host({ plugins: [] });
+});
+
+describe("unified model grouping and routing", () => {
+  it("groups entries by tag group, collector, context, and kind", () => {
+    const store = fake_page();
+    const work = store.add_context("Work", null);
+    const sub = store.add_context("Sub", work);
+    store.add_item([sub], "links", { source_id: "https://a.example", kind: "link", title: "Link A", uri: "https://a.example" });
+    const status = store.add_tag_group("Status", false, true);
+    const open = store.add_tag({ name: "Open", group_id: status.id });
+    store.tag_target("node", work, open.id);
+
+    const dataset = {
+      contexts: store.list_contexts(false),
+      items: store.list_filed_items(),
+      tag_groups: store.list_tag_groups(),
+      tags: store.list_tags(),
+      assignments: store.list_tag_assignments(),
+    };
+    const entries = build_unified_entries(dataset);
+
+    expect(grouping_options(dataset.tag_groups, true)[0]).toEqual(["none", "Ungrouped"]);
+    expect(grouping_options(dataset.tag_groups, false).some(([val]) => val === "none")).toBe(false);
+
+    const by_group = group_unified_entries(entries, `group:${status.id}`, dataset.tags, dataset.tag_groups, dataset.contexts, true);
+    expect(by_group.find((b) => b.id === open.id)?.entries.length).toBeGreaterThanOrEqual(2);
+
+    const by_collector = group_unified_entries(entries, "collector", dataset.tags, dataset.tag_groups, dataset.contexts);
+    expect(by_collector.map((b) => b.label)).toEqual(["links", "Nodes"]);
+
+    const by_context = group_unified_entries(entries, "context", dataset.tags, dataset.tag_groups, dataset.contexts);
+    expect(by_context.some((b) => b.label === "Work")).toBe(true);
+
+    const by_kind = group_unified_entries(entries, "kind", dataset.tags, dataset.tag_groups, dataset.contexts);
+    expect(by_kind.some((b) => b.id === "link")).toBe(true);
+
+    // Table tree building: hierarchical, filtered, and grouped.
+    store.add_context("Sub 2", work);
+    store.add_item(["global"], "links", { source_id: "https://unfiled.example", kind: "link", title: "Global Link", uri: "https://unfiled.example" });
+    store.add_item([sub], "links", { source_id: "https://b.example", kind: "link", title: "Link B", uri: "https://b.example" });
+    const all_entries = build_unified_entries({ ...dataset, contexts: store.list_contexts(false), items: store.list_filed_items() });
+    const tree = build_table_rows(all_entries, false, null, dataset.tags, dataset.tag_groups, store.list_contexts(false));
+    expect(tree.all_parent_ids.length).toBeGreaterThanOrEqual(2);
+    const filtered = build_table_rows(all_entries, true, null, dataset.tags, dataset.tag_groups, store.list_contexts(false));
+    expect(filtered.all_parent_ids).toEqual([]);
+    const grouped = build_table_rows(all_entries, false, "kind", dataset.tags, dataset.tag_groups, store.list_contexts(false));
+    expect(grouped.roots.some((r) => r.group !== null)).toBe(true);
+
+    expect(parse_tag_route(["a,b"])).toEqual(["a", "b"]);
+    expect(parse_tag_route([])).toEqual([]);
+    remember_list_hash("#/graph");
+    expect(return_list_hash()).toBe("#/graph");
+  });
+});
+
+describe("unified toolbar controls, grouped views, and item detail", () => {
+  it("supports Collapse all / Expand all, Group by across List, Table, Cards, Kanban, and Escape on ItemDetailPage", async () => {
+    const store = fake_page();
+    const work = store.add_context("Work", null);
+    const sub = store.add_context("Specs", work);
+    store.add_item(
+      [sub],
+      "links",
+      { source_id: "https://docs.example", kind: "link", title: "API Spec", uri: "https://docs.example", detail: { author: "Ada" } },
+      "Primary spec",
+    );
+
+    go("#/all");
+    render(<App />);
+    const main = document.querySelector<HTMLElement>(".main-pane")!;
+
+    // Collapse all / Expand all in List view.
+    const collapse = await within(main).findByRole("button", { name: "Collapse all" });
+    fireEvent.click(collapse);
+    const expand = within(main).getByRole("button", { name: "Expand all" });
+    expect(expand.hasAttribute("disabled")).toBe(false);
+    fireEvent.click(expand);
+
+    // Group by Kind in List view.
+    const group_select = within(main).getByLabelText("Group by");
+    fireEvent.change(group_select, { target: { value: "kind" } });
+    expect(await within(main).findByText("API Spec")).toBeTruthy();
+
+    // Grouped Table view + Collapse all / Expand all.
+    fireEvent.click(within(main).getByRole("radio", { name: "Table" }));
+    expect(await within(main).findByRole("table")).toBeTruthy();
+    fireEvent.click(within(main).getByRole("button", { name: "Collapse all" }));
+    fireEvent.click(within(main).getByRole("button", { name: "Expand all" }));
+
+    // Grouped Cards view (CardGrid with group cards).
+    fireEvent.click(within(main).getByRole("radio", { name: "Cards" }));
+    expect(await within(main).findByRole("list", { name: "Grouped cards" })).toBeTruthy();
+
+    // Kanban grouped by collector and context.
+    fireEvent.click(within(main).getByRole("radio", { name: "Kanban" }));
+    fireEvent.change(within(main).getByLabelText("Group by"), { target: { value: "collector" } });
+    expect(await within(main).findByText("Nodes")).toBeTruthy();
+    fireEvent.change(within(main).getByLabelText("Group by"), { target: { value: "context" } });
+    expect(await within(main).findByText("Work")).toBeTruthy();
+
+    // New entity button works from UnifiedPage.
+    fireEvent.click(within(main).getByRole("button", { name: "New entity" }));
+    const entity_dialog = await screen.findByRole("dialog", { name: "New entity" });
+    fireEvent.change(within(entity_dialog).getByLabelText("Name"), { target: { value: "Grace" } });
+    fireEvent.click(within(entity_dialog).getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(store.list_entries({ type: "entity" }).some((e) => e.title === "Grace")).toBe(true));
+
+    // ItemDetailPage shows detail attributes, lets you open the tag picker, and Escape returns to #/all.
+    go("#/item/links%3Ahttps%3A%2F%2Fdocs.example");
+    expect(await screen.findByRole("heading", { level: 1, name: "API Spec" })).toBeTruthy();
+    expect(screen.getByText("Ada")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Tag" }));
+    const item_picker = await screen.findByRole("dialog", { name: "Tags" });
+    fireEvent.click(within(item_picker).getByRole("button", { name: "Done" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(window.location.hash).toBe("#/all");
+  });
+
+  it("supports inline quick-add and Ctrl+click multi-select in TagSidebar", async () => {
+    const store = fake_page();
+    const group = store.add_tag_group("Tags", false, false);
+    const t1 = store.add_tag({ name: "One", group_id: group.id });
+    const t2 = store.add_tag({ name: "Two", group_id: group.id });
+
+    go("#/all");
+    render(<App />);
+    const sidebar_tree = await screen.findByRole("tree", { name: "Tags" });
+
+    // Inline quick-add tag under group.
+    fireEvent.click(within(sidebar_tree).getByRole("button", { name: "Add a tag to Tags" }));
+    const input = await within(sidebar_tree).findByLabelText("New tag");
+    fireEvent.change(input, { target: { value: "Three" } });
+    fireEvent.submit(input.closest("form")!);
+    await waitFor(() => expect(store.list_tags().some((t) => t.name === "Three")).toBe(true));
+
+    // Select t1 then Ctrl+click t2 for multi-select.
+    fireEvent.click(within(sidebar_tree).getByText("One"));
+    await waitFor(() => expect(window.location.hash).toBe(`#/tag/${t1.id}`));
+    fireEvent.click(within(sidebar_tree).getByText("Two"), { ctrlKey: true });
+    await waitFor(() => expect(window.location.hash).toBe(`#/tag/${t1.id},${t2.id}`));
+
+    // Double-click group and tag open edit dialogs; context menus offer Delete/Move.
+    fireEvent.doubleClick(within(sidebar_tree).getByText("Tags"));
+    const edit_group = await screen.findByRole("dialog", { name: "Edit tag group" });
+    fireEvent.click(within(edit_group).getByRole("button", { name: "Cancel" }));
+
+    fireEvent.doubleClick(within(sidebar_tree).getByText("One"));
+    const edit_tag = await screen.findByRole("dialog", { name: "Edit tag" });
+    fireEvent.click(within(edit_tag).getByRole("button", { name: "Cancel" }));
+
+    fireEvent.contextMenu(within(sidebar_tree).getByText("Two"));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Delete tag" }));
+    await waitFor(() => expect(store.list_tags().some((t) => t.id === t2.id)).toBe(false));
+
+    // Kanban move helper re-tags and moves contexts/items cleanly.
+    const work = store.add_context("Work", null);
+    const home = store.add_context("Home", null);
+    const item_id = store.add_item([work], "links", { source_id: "https://move.example", kind: "link", title: "Movable", uri: "https://move.example" });
+    const entries = build_unified_entries({
+      contexts: store.list_contexts(false),
+      items: store.list_filed_items(),
+      tag_groups: store.list_tag_groups(),
+      tags: store.list_tags(),
+      assignments: store.list_tag_assignments(),
+    });
+    const node_entry = entries.find((e) => e.id === work)!;
+    const item_entry = entries.find((e) => e.id === item_id)!;
+    await move_kanban_entry(node_entry, `group:${group.id}`, "__none__", "__none__", store.list_tags(), store.list_tag_groups());
+    await move_kanban_entry(node_entry, `group:${group.id}`, "__none__", t1.id, store.list_tags(), store.list_tag_groups());
+    expect(store.list_tag_assignments("node", work).map((a) => a.tag_id)).toContain(t1.id);
+    const t_extra = store.add_tag({ name: "Extra", group_id: group.id });
+    await move_kanban_entry(node_entry, `group:${group.id}`, t1.id, t_extra.id, store.list_tags(), store.list_tag_groups());
+    expect(store.list_tag_assignments("node", work).map((a) => a.tag_id)).toContain(t_extra.id);
+    await move_kanban_entry(node_entry, `group:${group.id}`, t_extra.id, "__none__", store.list_tags(), store.list_tag_groups());
+    await move_kanban_entry(node_entry, "context", "__unfiled__", home, store.list_tags(), store.list_tag_groups());
+    await move_kanban_entry(item_entry, "context", work, home, store.list_tags(), store.list_tag_groups());
+    await move_kanban_entry(item_entry, "context", "__unfiled__", work, store.list_tags(), store.list_tag_groups());
+    expect(store.list_filed_items().find((i) => i.id === item_id)?.node_ids).toContain(home);
+  });
+
+  it("exercises row/card/table/kanban quick actions, sorting, context menus, and tag removal", async () => {
+    const store = fake_page();
+    const work = store.add_context("Work", null);
+    const item_id = store.add_item(
+      [work],
+      "links",
+      {
+        source_id: "https://act.example",
+        kind: "link",
+        title: "Action Link",
+        uri: "https://act.example",
+        snippet: "Snippet",
+        detail: { cover: "https://img.example/cover.png", author: "Ada", year: "2026" },
+      },
+      "",
+    );
+    const group = store.add_tag_group("Area2", false, false);
+    const t1 = store.add_tag({ name: "Focus", group_id: group.id, color: "#22c55e", icon: "★" });
+    store.tag_target("item", item_id, t1.id);
+
+    go("#/all");
+    render(<App />);
+    const main = document.querySelector<HTMLElement>(".main-pane")!;
+
+    // Row tag button & context menu in List view.
+    fireEvent.click(await within(main).findByRole("button", { name: "Tag Action Link" }));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Tags" })).getByRole("button", { name: "Done" }));
+    fireEvent.contextMenu(within(main).getByText("Work"));
+    expect(await screen.findByRole("menuitem", { name: "Open details" })).toBeTruthy();
+    fireEvent.contextMenu(within(main).getByText("Action Link"));
+    expect(await screen.findByRole("menuitem", { name: "Open link" })).toBeTruthy();
+
+    // Table view: row tag button, column sorting, and row context menu.
+    fireEvent.click(within(main).getByRole("radio", { name: "Table" }));
+    const table = await within(main).findByRole("table");
+    fireEvent.click(within(table).getByRole("button", { name: "Tag Action Link" }));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Tags" })).getByRole("button", { name: "Done" }));
+    for (const heading of ["Title", "Kind", "Source", "Context", "Updated"]) {
+      const sort_btn = within(table).queryByRole("button", { name: heading });
+      if (sort_btn) {
+        fireEvent.click(sort_btn);
+        fireEvent.click(sort_btn);
+      }
+    }
+    fireEvent.contextMenu(within(table).getByText("Action Link"));
+    expect(await screen.findByRole("menuitem", { name: "Open details" })).toBeTruthy();
+    fireEvent.click(within(table).getByText("Action Link"));
+    expect(await screen.findByRole("heading", { level: 1, name: "Action Link" })).toBeTruthy();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(await within(main).findByRole("table")).toBeTruthy();
+
+    // Cards view: cover image, card tag button, card context menu, and grouped card click.
+    fireEvent.click(within(main).getByRole("radio", { name: "Cards" }));
+    const cards = await within(main).findByRole("list", { name: "Cards" });
+    expect(cards.querySelector("img")?.getAttribute("src")).toBe("https://img.example/cover.png");
+    fireEvent.click(within(cards).getByRole("button", { name: "Tag Action Link" }));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Tags" })).getByRole("button", { name: "Done" }));
+    fireEvent.contextMenu(within(cards).getByText("Action Link"));
+    expect(await screen.findByRole("menuitem", { name: "Open details" })).toBeTruthy();
+    fireEvent.change(within(main).getByLabelText("Group by"), { target: { value: "kind" } });
+    const grouped_cards = await within(main).findByRole("list", { name: "Grouped cards" });
+    fireEvent.contextMenu(await within(grouped_cards).findByText("Action Link"));
+    expect(await screen.findByRole("menuitem", { name: "Open details" })).toBeTruthy();
+
+    // Kanban view: card tag button and context menu.
+    fireEvent.click(within(main).getByRole("radio", { name: "Kanban" }));
+    const board = await within(main).findByLabelText("Kanban board");
+    fireEvent.click(within(board).getByRole("button", { name: "Tag Action Link" }));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Tags" })).getByRole("button", { name: "Done" }));
+    fireEvent.contextMenu(within(board).getByText("Action Link"));
+    expect(await screen.findByRole("menuitem", { name: "Open details" })).toBeTruthy();
+
+    // Clicking a card in Cards view opens ItemDetailPage; remove tag chip.
+    fireEvent.click(within(main).getByRole("radio", { name: "Cards" }));
+    const grouped_again = await within(main).findByRole("list", { name: "Grouped cards" });
+    fireEvent.click(await within(grouped_again).findByText("Action Link"));
+    expect(await screen.findByRole("heading", { level: 1, name: "Action Link" })).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Remove Focus" }));
+    await waitFor(() => expect(store.list_tag_assignments("item", item_id)).toHaveLength(0));
+
+    // TagSidebar: delete custom group via context menu.
+    const sidebar_tree = screen.getByRole("tree", { name: "Tags" });
+    fireEvent.contextMenu(within(sidebar_tree).getByText("Area2"));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Delete group" }));
+    await waitFor(() => expect(store.list_tag_groups().some((g) => g.id === group.id)).toBe(false));
+  });
+});

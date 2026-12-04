@@ -40,13 +40,13 @@ function host(kind: HostContext["kind"] = "server"): HostContext & { emitted: [s
     plugins_folder: null,
     declared_file: "",
     announce: vi.fn(),
-    emit: (event, data) => void emitted.push([event, data]),
+    emit: (event: string, data: unknown) => void emitted.push([event, data]),
     side_database: () => index,
     back_up: vi.fn(async () => undefined),
     window_in_front: () => false,
     icon_path: null,
     emitted,
-  };
+  } as unknown as HostContext & { emitted: [string, unknown][] };
 }
 
 const run = (fields: Partial<JobRun>): JobRun => ({ title: "Sort the mail", outcome: "done", note: "", proposed: [], ...fields }) as JobRun;

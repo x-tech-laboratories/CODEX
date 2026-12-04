@@ -127,6 +127,13 @@ export interface KeptItem extends Item {
   contexts: { id: string; name: string }[];
 }
 
+// An item together with every context node it is filed under and per-node notes, for the unified views.
+export interface FiledItemEntry extends Item {
+  node_ids: string[];
+  notes_by_node: Record<string, string>;
+  added_at: string;
+}
+
 // What a refresh did.
 export interface RefreshReport {
   checked: number;

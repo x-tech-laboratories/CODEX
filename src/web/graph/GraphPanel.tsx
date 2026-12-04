@@ -1,33 +1,35 @@
-// The graph in the workspace: a context's, or every entry, drawn with its filters, what the selected entry or link is
-// beside it, and the proposed entries and links waiting, accepted or rejected one by one or a selection at once.
+// Full-width graph view for a context or the active filtered slice: clicking a node opens its full NodePage (with Back
+// returning to the graph), clicking a link opens a compact link dialog, and proposed links are optionally overlaid
+// while proposals themselves are reviewed in Inbox.
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
 import { useMemo, useRef, useState, type ReactNode } from "react";
-import { Dialog, confirm_dialog, open_dialog } from "@x-tech-laboratories/x-app/web/react/dialog";
-import { Segmented, Select, Switch } from "@x-tech-laboratories/x-app/web/react/controls";
-import { GraphView as GraphDrawing } from "@x-tech-laboratories/x-app/web/react/graph";
-import { FormRow, Section, SelectionBar } from "@x-tech-laboratories/x-app/web/react/layout";
+import { Select, Switch } from "@x-tech-laboratories/x-app/web/react/controls";
+import { Dialog, open_dialog } from "@x-tech-laboratories/x-app/web/react/dialog";
+import { GraphView as GraphDrawing, scope_graph } from "@x-tech-laboratories/x-app/web/react/graph";
+import { FormRow } from "@x-tech-laboratories/x-app/web/react/layout";
 import { Loaded } from "@x-tech-laboratories/x-app/web/react/states";
 
 import { global_context_id } from "../../shared/contexts/model.ts";
-import { entry_link_types, type EntryLinkType, type EntryProposals, type EntryStatus } from "../../shared/entries/model.ts";
+import { entry_link_types, type EntryLinkType, type EntryStatus } from "../../shared/entries/model.ts";
 import { entity_kinds, entity_type, type EntityKind, type GraphFilter, type GraphLink, type GraphNode, type GraphView as GraphViewData } from "../../shared/graph/model.ts";
 import { calls, succeeds, use_data } from "../api.ts";
+import { context_href } from "../contexts/actions.tsx";
+import { remember_list_hash } from "../unified/model.ts";
 import { drawn, type_name, type_text } from "./look.ts";
-import { decide, LinkButtons, LinkFacts, NodePanel, status_badge } from "./NodePanel.tsx";
+import { LinkButtons, LinkFacts, status_badge } from "./NodePanel.tsx";
 
-// ── Filters ──────────────────────────────────────────────────────────────────
+// ── Navigation ───────────────────────────────────────────────────────────────
 
-type StatusChoice = "both" | "accepted" | "proposed";
-
-function statuses_of(choice: StatusChoice): EntryStatus[] {
-  return choice === "both" ? ["accepted", "proposed"] : [choice];
+function open_graph_node(node_id: string): void {
+  remember_list_hash(window.location.hash || "#/all");
+  window.location.hash = context_href(node_id).slice(1);
 }
 
-// ── A new entity ─────────────────────────────────────────────────────────────
+// ── Dialogs ──────────────────────────────────────────────────────────────────
 
-function NewEntityDialog({ on_close, on_made }: { on_close: () => void; on_made: (id: string) => void }) {
+function NewEntityDialog({ on_close, on_made }: { on_close: () => void; on_made?: (id: string) => void }) {
   const [kind, set_kind] = useState<EntityKind>("person");
   const [name, set_name] = useState("");
   return (
@@ -43,7 +45,7 @@ function NewEntityDialog({ on_close, on_made }: { on_close: () => void; on_made:
           void succeeds(async () => (made = await calls().add_entry(entity_type, name, "", { kind })), `Added ${name.trim()}.`).then((done) => {
             if (!done) return;
             on_close();
-            on_made(made);
+            on_made?.(made);
           });
         },
       }}
@@ -57,100 +59,40 @@ function NewEntityDialog({ on_close, on_made }: { on_close: () => void; on_made:
   );
 }
 
-// ── A selected link ──────────────────────────────────────────────────────────
+// Opens the shared dialog to create a person, organisation, topic, or place entity from any view.
+export function open_new_entity_dialog(on_made?: (id: string) => void): void {
+  open_dialog((close) => <NewEntityDialog on_close={close} on_made={on_made} />);
+}
 
-function LinkPanel({ link, nodes, on_pick, on_close }: { link: GraphLink; nodes: Map<string, GraphNode>; on_pick: (key: string) => void; on_close: () => void }) {
+function LinkDialog({ link, nodes, on_close }: { link: GraphLink; nodes: Map<string, GraphNode>; on_close: () => void }) {
+  const jump = (key: string) => {
+    on_close();
+    open_graph_node(key);
+  };
   const end = (key: string) => (
-    <button type="button" className="link" onClick={() => on_pick(key)}>
+    <button type="button" className="link" onClick={() => jump(key)}>
       {nodes.get(key)?.label ?? key}
     </button>
   );
   return (
-    <section className="graph-detail" aria-label="The link chosen">
+    <Dialog
+      title="Link"
+      on_close={on_close}
+      buttons={
+        <>
+          <LinkButtons link={link} />
+          <button type="button" onClick={on_close}>Close</button>
+        </>
+      }
+    >
       <div className="item-title">
-        <h3>
+        <span>
           {end(link.from)} <span className="muted">{link.label || type_text(link.type)}</span> {end(link.to)}
-        </h3>
+        </span>
         {status_badge(link)}
       </div>
       <LinkFacts link={link} />
-      <div className="toolbar">
-        <LinkButtons link={link} />
-        <button type="button" onClick={on_close}>Close</button>
-      </div>
-    </section>
-  );
-}
-
-// ── Proposals ────────────────────────────────────────────────────────────────
-
-// Every proposal waiting, with who proposed it and its evidence; ticked ones are accepted or rejected together.
-export function ProposedList({ proposals, on_pick }: { proposals: EntryProposals; on_pick?: (id: string) => void }) {
-  const [ticked, set_ticked] = useState<Set<string>>(() => new Set());
-  const all = [...proposals.entries.map((entry) => entry.id), ...proposals.links.map((link) => link.id)];
-  const chosen = all.filter((id) => ticked.has(id));
-  const tick = (id: string, on: boolean) => {
-    const next = new Set(ticked);
-    if (on) next.add(id);
-    else next.delete(id);
-    set_ticked(next);
-  };
-  const all_of = (decision: "accept" | "reject") =>
-    confirm_dialog({
-      title: `${decision === "accept" ? "Accept" : "Reject"} ${chosen.length} ${chosen.length === 1 ? "proposal" : "proposals"}?`,
-      message: decision === "accept" ? "They are kept as if you had made them." : "They are remembered, so none of them is proposed again.",
-      confirm_label: decision === "accept" ? "Accept" : "Reject",
-      danger: decision === "reject",
-      run: async () => {
-        if (await decide(chosen, decision)) set_ticked(new Set());
-      },
-    });
-  if (all.length === 0) return <p className="muted">Nothing is waiting for you.</p>;
-  const name = (id: string, label: string) => (on_pick ? <button type="button" className="link" onClick={() => on_pick(id)}>{label}</button> : <span>{label}</span>);
-  return (
-    <>
-      {chosen.length > 0 && (
-        <SelectionBar count={chosen.length} total={all.length} on_clear={() => set_ticked(new Set())} on_select_all={() => set_ticked(new Set(all))}>
-          <button type="button" onClick={() => all_of("accept")}>Accept all</button>
-          <button type="button" onClick={() => all_of("reject")}>Reject all</button>
-        </SelectionBar>
-      )}
-      <ul className="item-list" aria-label="Proposals">
-        {proposals.entries.map((entry) => (
-          <li key={entry.id} className="item-row">
-            <input type="checkbox" aria-label={`Choose ${entry.title}`} checked={ticked.has(entry.id)} onChange={(event) => tick(entry.id, event.target.checked)} />
-            <div className="item-text">
-              <div className="item-title">
-                {name(entry.id, entry.title)}
-                <span className="muted">a new {type_name({ type: entry.type, kind: String(entry.attributes.kind ?? "") }).toLowerCase()}</span>
-              </div>
-              <LinkFacts link={entry} />
-            </div>
-            <span className="row-actions">
-              <button type="button" className="small" onClick={() => void decide([entry.id], "accept")}>Accept</button>
-              <button type="button" className="small" onClick={() => void decide([entry.id], "reject")}>Reject</button>
-            </span>
-          </li>
-        ))}
-        {proposals.links.map((link) => (
-          <li key={link.id} className="item-row">
-            <input type="checkbox" aria-label={`Choose ${link.from_entry.title} ${type_text(link.type)} ${link.to_entry.title}`} checked={ticked.has(link.id)} onChange={(event) => tick(link.id, event.target.checked)} />
-            <div className="item-text">
-              <div className="item-title">
-                {name(link.from, link.from_entry.title)}
-                <span className="muted">{link.label || type_text(link.type)}</span>
-                {name(link.to, link.to_entry.title)}
-              </div>
-              <LinkFacts link={link} />
-            </div>
-            <span className="row-actions">
-              <button type="button" className="small" onClick={() => void decide([link.id], "accept")}>Accept</button>
-              <button type="button" className="small" onClick={() => void decide([link.id], "reject")}>Reject</button>
-            </span>
-          </li>
-        ))}
-      </ul>
-    </>
+    </Dialog>
   );
 }
 
@@ -159,36 +101,36 @@ export function ProposedList({ proposals, on_pick }: { proposals: EntryProposals
 export interface GraphPanelProps {
   // The context drawn, or null for the whole graph.
   context_id: string | null;
-  // The entry selected and centred at first, such as one a link to it opened.
+  // The entry centred at first, such as one a link to it opened.
   focus?: string | null;
   // Finds an entry by name and centres on it.
   with_search?: boolean;
+  // Optional set of node/item ids to scope the drawn graph to the current filtered slice.
+  filter_ids?: ReadonlySet<string> | null;
   label: string;
 }
 
-export function GraphPanel({ context_id, focus = null, with_search = false, label }: GraphPanelProps) {
+export function GraphPanel({ context_id, focus = null, with_search = false, filter_ids = null, label }: GraphPanelProps) {
   const [everything, set_everything] = useState(false);
   const [entry_type_choice, set_entry_type_choice] = useState<string>("all");
   const [link_type, set_link_type] = useState<EntryLinkType | "all">("all");
-  const [status, set_status] = useState<StatusChoice>("both");
-  const [selected, set_selected] = useState<string | null>(focus);
-  const [selected_link, set_selected_link] = useState<string | null>(null);
+  const [show_proposed, set_show_proposed] = useState(false);
   const [focus_id, set_focus_id] = useState<string | null>(focus);
   const [query, set_query] = useState("");
   const scope = everything ? null : context_id;
-  const filter: GraphFilter = { entry_types: entry_type_choice === "all" ? [] : [entry_type_choice], link_types: link_type === "all" ? [] : [link_type], statuses: statuses_of(status), limit: scope ? 500 : 2000 };
+  const statuses: EntryStatus[] = show_proposed ? ["accepted", "proposed"] : ["accepted"];
+  const filter: GraphFilter = {
+    entry_types: entry_type_choice === "all" ? [] : [entry_type_choice],
+    link_types: link_type === "all" ? [] : [link_type],
+    statuses,
+    limit: scope ? 500 : 2000,
+  };
   const graph = use_data((api) => api.get_graph(scope, filter), [scope, JSON.stringify(filter)]);
-  const proposals = use_data((api) => api.list_entry_proposals(), []);
   const types = use_data((api) => api.list_entry_types(), []);
   // The last graph loaded stays drawn while a new filter loads, so the drawing keeps its places and the filters stay.
   const shown = useRef(graph.data);
   if (graph.data) shown.current = graph.data;
 
-  const pick = (key: string) => {
-    set_selected(key);
-    set_selected_link(null);
-    set_focus_id(key);
-  };
   const tools = (
     <>
       {context_id !== null && context_id !== global_context_id && <Switch label="Show everything" show_label checked={everything} on_change={set_everything} />}
@@ -199,44 +141,25 @@ export function GraphPanel({ context_id, focus = null, with_search = false, labe
         on_change={set_entry_type_choice}
       />
       <Select<EntryLinkType | "all"> label="Links" options={[["all", "Every type"], ...entry_link_types.map((each): [EntryLinkType, string] => [each, type_text(each)])]} value={link_type} on_change={set_link_type} />
-      <button type="button" onClick={() => open_dialog((close) => <NewEntityDialog on_close={close} on_made={pick} />)}>
-        New entity…
-      </button>
-      <Segmented<StatusChoice>
-        label="Which links"
-        choices={[
-          { value: "both", label: "All" },
-          { value: "accepted", label: "Accepted" },
-          { value: "proposed", label: "Proposed" },
-        ]}
-        value={status}
-        on_change={set_status}
-      />
+      <Switch label="Show proposed" show_label checked={show_proposed} on_change={set_show_proposed} />
     </>
   );
 
-  const body = (view: GraphViewData) => (
-        <GraphBody
-          view={view}
-          label={label}
-          tools={tools}
-          selected={selected}
-          selected_link={selected_link}
-          focus_id={focus_id}
-          query={with_search ? query : null}
-          on_query={set_query}
-          on_pick={pick}
-          on_select={(key) => {
-            set_selected(key);
-            set_selected_link(null);
-          }}
-          on_link={(id) => {
-            set_selected_link(id);
-            set_selected(null);
-          }}
-          proposals={proposals.data ?? null}
-        />
-  );
+  const body = (view: GraphViewData) => {
+    const scoped_view: GraphViewData = filter_ids ? { ...view, ...scope_graph(view.nodes, view.links, filter_ids) } : view;
+    return (
+      <GraphBody
+        view={scoped_view}
+        label={label}
+        tools={tools}
+        show_proposed={show_proposed}
+        focus_id={focus_id}
+        query={with_search ? query : null}
+        on_query={set_query}
+        on_focus={set_focus_id}
+      />
+    );
+  };
   return shown.current ? body(shown.current) : <Loaded resource={graph}>{body}</Loaded>;
 }
 
@@ -244,22 +167,20 @@ interface BodyProps {
   view: GraphViewData;
   label: string;
   tools: ReactNode;
-  selected: string | null;
-  selected_link: string | null;
+  show_proposed: boolean;
   focus_id: string | null;
   query: string | null;
   on_query: (query: string) => void;
-  on_pick: (key: string) => void;
-  on_select: (key: string | null) => void;
-  on_link: (id: string | null) => void;
-  proposals: EntryProposals | null;
+  on_focus: (key: string) => void;
 }
 
-function GraphBody({ view, label, tools, selected, selected_link, focus_id, query, on_query, on_pick, on_select, on_link, proposals }: BodyProps) {
+function GraphBody({ view, label, tools, show_proposed, focus_id, query, on_query, on_focus }: BodyProps) {
   const drawing = useMemo(() => drawn(view), [view]);
   const nodes = useMemo(() => new Map(view.nodes.map((node) => [node.id, node])), [view]);
-  const link = selected_link ? view.links.find((each) => each.id === selected_link) : undefined;
-  const matches = query?.trim() ? view.nodes.filter((node) => [node.label, ...node.other_names].some((name) => name.toLowerCase().includes(query.trim().toLowerCase()))).slice(0, 8) : [];
+  const matches = query?.trim()
+    ? view.nodes.filter((node) => [node.label, ...node.other_names].some((name) => name.toLowerCase().includes(query.trim().toLowerCase()))).slice(0, 8)
+    : [];
+
   return (
     <>
       {query !== null && (
@@ -271,14 +192,14 @@ function GraphBody({ view, label, tools, selected, selected_link, focus_id, quer
             value={query}
             onChange={(event) => on_query(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key === "Enter" && matches[0]) on_pick(matches[0].id);
+              if (event.key === "Enter" && matches[0]) on_focus(matches[0].id);
             }}
           />
           {matches.length > 0 && (
             <ul className="found-list" aria-label="Nodes found">
               {matches.map((node) => (
                 <li key={node.id} className="found-row">
-                  <button type="button" className="link" onClick={() => on_pick(node.id)}>
+                  <button type="button" className="link" onClick={() => open_graph_node(node.id)}>
                     {node.label}
                   </button>
                   <span className="muted small">{type_name(node)}</span>
@@ -289,49 +210,44 @@ function GraphBody({ view, label, tools, selected, selected_link, focus_id, quer
           {query.trim() !== "" && matches.length === 0 && <p className="muted small">No entry by that name is shown.</p>}
         </div>
       )}
-      <div className="graph-layout">
-        <div className="graph-main">
-          <GraphDrawing
-            label={label}
-            nodes={drawing.nodes}
-            links={drawing.links}
-            kinds={drawing.kinds}
-            link_legend={[
-              { style: "solid", label: "Accepted" },
-              { style: "dashed", label: "Proposed" },
-            ]}
-            selected_id={selected}
-            focus_id={focus_id}
-            on_select={on_select}
-            on_link_select={(id) => (id.startsWith("structure:") ? undefined : on_link(id))}
-            on_activate={(key) => {
-              // A node is shown beside the drawing, with a button to open its page.
-              if (nodes.get(key)) on_pick(key);
-            }}
-            tools={tools}
-            empty_title="Nothing in the graph here yet."
-            empty_hint="What CODEX remembers shows here: notes, entities and the rest, as you or the assistant add and link them."
-            height={460}
-          />
-          {(view.hidden_nodes > 0 || view.hidden_links > 0) && (
-            <p className="muted small">
-              {view.hidden_nodes} more entries and {view.hidden_links} more links are not shown; narrow the filters to see them.
-            </p>
-          )}
-        </div>
-        <div className="graph-side">
-          {link ? (
-            <LinkPanel link={link} nodes={nodes} on_pick={on_pick} on_close={() => on_link(null)} />
-          ) : selected ? (
-            <NodePanel node_id={selected} on_pick={on_pick} on_close={() => on_select(null)} />
-          ) : (
-            <p className="muted">Choose an entry or a link to see what it is and what it is linked to.</p>
-          )}
-        </div>
+      <div className="graph-full">
+        <GraphDrawing
+          label={label}
+          nodes={drawing.nodes}
+          links={drawing.links}
+          kinds={drawing.kinds}
+          link_legend={
+            show_proposed
+              ? [
+                  { style: "solid", label: "Accepted" },
+                  { style: "dashed", label: "Proposed" },
+                ]
+              : [{ style: "solid", label: "Accepted" }]
+          }
+          selected_id={focus_id}
+          focus_id={focus_id}
+          on_select={(key) => {
+            if (key && nodes.get(key)) open_graph_node(key);
+          }}
+          on_link_select={(id) => {
+            if (id.startsWith("structure:")) return;
+            const found = view.links.find((each) => each.id === id);
+            if (found) open_dialog((close) => <LinkDialog link={found} nodes={nodes} on_close={close} />);
+          }}
+          on_activate={(key) => {
+            if (nodes.get(key)) open_graph_node(key);
+          }}
+          tools={tools}
+          empty_title="Nothing in the graph here yet."
+          empty_hint="What CODEX remembers shows here: notes, entities and the rest, as you or the assistant add and link them."
+          height={560}
+        />
+        {(view.hidden_nodes > 0 || view.hidden_links > 0) && (
+          <p className="muted small">
+            {view.hidden_nodes} more entries and {view.hidden_links} more links are not shown; narrow the filters to see them.
+          </p>
+        )}
       </div>
-      <Section title={`Proposals${proposals ? ` · ${proposals.entries.length + proposals.links.length}` : ""}`}>
-        {proposals ? <ProposedList proposals={proposals} on_pick={on_pick} /> : null}
-      </Section>
     </>
   );
 }

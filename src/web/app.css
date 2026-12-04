@@ -661,3 +661,371 @@
   align-items: center;
   gap: 0.25rem;
 }
+
+/* ── Unified X-Tasks-style sidebar, list, cards and detail switching ────────── */
+
+.header-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+}
+
+.header-search {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 8rem;
+}
+
+.header-ai-button {
+  flex: 0 0 auto;
+}
+
+.tag-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.tag-sidebar-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.sidebar-add-group {
+  margin-top: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: var(--border-width) solid var(--border-default);
+}
+
+.sidebar-add-group-button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  width: 100%;
+  justify-content: flex-start;
+  background: transparent;
+  border: 0;
+  color: var(--text-muted);
+}
+
+.sidebar-add-group-button:hover {
+  color: var(--text-body);
+}
+
+.unified-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.unified-heading-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.unified-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  width: 100%;
+  min-width: 0;
+}
+
+.unified-row.is-clone {
+  font-style: italic;
+}
+
+.unified-row-main {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  overflow: hidden;
+}
+
+.unified-row-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.unified-row-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-shrink: 0;
+}
+
+.unified-row-action {
+  opacity: 0.5;
+}
+
+.unified-row:hover .unified-row-action {
+  opacity: 1;
+}
+
+.unified-flat-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.unified-flat-item {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+
+.unified-flat-item:hover {
+  background: var(--surface-hover);
+}
+
+.unified-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  height: 100%;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.unified-card-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: 600;
+}
+
+.unified-card-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.unified-card-snippet {
+  margin: 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.unified-card-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: auto;
+}
+
+.detail-tags-bar {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.item-detail-badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.item-detail-dl {
+  margin: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.item-detail-pair {
+  display: grid;
+  grid-template-columns: minmax(7rem, 12rem) 1fr;
+  gap: var(--space-2);
+}
+
+.item-detail-pair dt,
+.item-detail-pair dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.tag-dialog-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+}
+
+.rule-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: var(--border-width) solid var(--border-default);
+}
+
+.rule-editor-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.rule-condition-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.tag-picker-groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.tag-picker-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-top: var(--space-1);
+}
+
+.check-row {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  cursor: pointer;
+}
+
+/* ── Phase 3: Grouped views, CardGrid cards, Kanban, and full-width Graph ──── */
+
+.kanban-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.kanban-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.kanban-card-actions {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.unified-grouped-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.unified-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.unified-group-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding-bottom: var(--space-1);
+  border-bottom: var(--border-width) solid var(--border-default);
+}
+
+.unified-group-title {
+  font-weight: 600;
+}
+
+.unified-group-label {
+  gap: var(--space-2);
+}
+
+.unified-group-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  height: 100%;
+  overflow: hidden;
+}
+
+.unified-group-card-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding-bottom: var(--space-1);
+  border-bottom: var(--border-width) solid var(--border-default);
+}
+
+.unified-group-card-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  overflow-y: auto;
+  flex: 1;
+}
+
+.unified-group-card-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+
+.unified-group-card-row:hover {
+  background: var(--surface-hover);
+}
+
+.unified-card-cover {
+  margin: calc(var(--space-2) * -1) calc(var(--space-2) * -1) 0;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-top-left-radius: var(--radius-control);
+  border-top-right-radius: var(--radius-control);
+  background: var(--surface-muted);
+}
+
+.unified-card-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.unified-card-path {
+  margin-top: calc(var(--space-1) * -1);
+}
+
+.unified-card-highlights {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.graph-full {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}

@@ -142,7 +142,12 @@ describe("server", () => {
     const tools = listed.tools as { name: string; annotations: { readOnlyHint: boolean } }[];
     // Approving a change and setting a level are the user's alone, so no MCP client is offered them.
     expect(tools.map((tool) => tool.name).sort()).toEqual(
-      method_names.filter((name) => !["resolve_proposal", "undo_change", "set_action_level", "set_source_mark", "accept_entry_proposals", "reject_entry_proposals", "accept_blueprint_proposals", "reject_blueprint_proposals", "restore_blueprint", "place_blueprint", "set_job_on", "run_job_now", "set_background_device", "set_maintenance_job", "set_tool_plugin_mark", "set_plugin_tool_offer", "set_plugin_tool_level", "set_plugin_guidance", "set_guidance", "set_context_notes", "add_mcp_server", "change_mcp_server", "refresh_mcp_server", "move_mcp_server_here", "remove_mcp_server", "set_mood_dates", "add_interest", "accept_interest", "set_interest_state", "set_max_interests", "get_declared_config", "refresh_declared_mcp_server", "set_engine_model", "import_contexts", "restore_item_version"].includes(name)).sort(),
+      [
+        ...method_names.filter((name) => !["resolve_proposal", "undo_change", "set_action_level", "set_source_mark", "accept_entry_proposals", "reject_entry_proposals", "accept_blueprint_proposals", "reject_blueprint_proposals", "restore_blueprint", "place_blueprint", "set_job_on", "run_job_now", "set_background_device", "set_maintenance_job", "set_tool_plugin_mark", "set_plugin_tool_offer", "set_plugin_tool_level", "set_plugin_guidance", "set_guidance", "set_context_notes", "add_mcp_server", "change_mcp_server", "refresh_mcp_server", "move_mcp_server_here", "remove_mcp_server", "set_mood_dates", "add_interest", "accept_interest", "set_interest_state", "set_max_interests", "get_declared_config", "refresh_declared_mcp_server", "set_engine_model", "import_contexts", "list_filed_items", "restore_item_version"].includes(name)),
+        "list_backups",
+        "create_backup",
+        "get_backup_schedule",
+      ].sort(),
     );
     expect(tools.some((tool) => tool.name === "get_action_policy" || tool.name === "list_proposals")).toBe(true);
     expect(tools.find((tool) => tool.name === "list_contexts")!.annotations.readOnlyHint).toBe(true);
@@ -216,9 +221,9 @@ describe("server", () => {
     expect((await as_page({ method: "POST", url: "/api/backups/remove_backup", payload: [taken.name] })).statusCode).toBe(204);
     expect((await as_page({ method: "POST", url: "/api/backups/set_backup_schedule", payload: [{ automatic: true, to_keep: 7 }] })).statusCode).toBe(204);
 
-    // No MCP client is offered a backup call at all.
+    // MCP offers only safe backup listing/creation, never restore, delete, or reschedule.
     const tools = ((await mcp("tools/list")).tools as { name: string }[]).map((tool) => tool.name);
-    expect(tools.filter((name) => name.includes("backup"))).toEqual([]);
+    expect(tools.filter((name) => name.includes("backup")).sort()).toEqual(["create_backup", "get_backup_schedule", "list_backups"]);
   });
 
   it("streams a reply to the pages over the event stream as it is written, and keeps it", async () => {

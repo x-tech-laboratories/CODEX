@@ -7,7 +7,13 @@ import { in_transaction, type SqlDatabase } from "@x-tech-laboratories/x-app/sql
 import { new_id } from "../feature.ts";
 import {
   empty_tag_rule,
+  preset_area_group_id,
+  preset_blueprints_tag_id,
   preset_filters_group_id,
+  preset_guidance_tag_id,
+  preset_jobs_tag_id,
+  preset_notes_tag_id,
+  preset_types_group_id,
   preset_unfiled_tag_id,
   preset_untagged_tag_id,
   tag_target_kinds,
@@ -130,6 +136,44 @@ export function seed_preset_filters(database: SqlDatabase): void {
   database
     .prepare("INSERT OR IGNORE INTO tags (id, name, created_at, group_id, parent_id, position, rule, color, icon, shows_on_rows) VALUES (?, ?, ?, ?, NULL, ?, ?, NULL, NULL, 0)")
     .run(preset_unfiled_tag_id, "Unfiled", created_at, preset_filters_group_id, 2, JSON.stringify(unfiled_rule));
+}
+
+// Seeds the default Area single-choice group (matching X-Tasks) and Types rule group (Notes, Blueprints, Guidance, Jobs).
+export function seed_preset_types(database: SqlDatabase): void {
+  const created_at = now_iso();
+  database
+    .prepare("INSERT OR IGNORE INTO tag_groups (id, name, created_at, position, is_single_choice, is_rule) VALUES (?, ?, ?, ?, 1, 0)")
+    .run(preset_area_group_id, "Area", created_at, 0);
+  const areas = ["Career", "Finances", "Home", "Car", "Tech", "Fitness", "Grooming", "Sexual", "Social", "Health", "Mental", "Productivity", "Fun"];
+  const area_stmt = database.prepare(
+    "INSERT OR IGNORE INTO tags (id, name, created_at, group_id, parent_id, position, rule, color, icon, shows_on_rows) VALUES (?, ?, ?, ?, NULL, ?, NULL, NULL, NULL, 1)",
+  );
+  areas.forEach((name, index) => {
+    area_stmt.run(`area_${name.toLowerCase()}`, name, created_at, preset_area_group_id, index + 1);
+  });
+
+  database
+    .prepare("INSERT OR IGNORE INTO tag_groups (id, name, created_at, position, is_single_choice, is_rule) VALUES (?, ?, ?, ?, 0, 1)")
+    .run(preset_types_group_id, "Types", created_at, 0.5);
+  const presets: [string, string, number, string][] = [
+    [preset_notes_tag_id, "Notes", 1, "note"],
+    [preset_blueprints_tag_id, "Blueprints", 2, "blueprint"],
+    [preset_guidance_tag_id, "Guidance", 3, "guidance"],
+    [preset_jobs_tag_id, "Jobs", 4, "job"],
+  ];
+  const stmt = database.prepare(
+    "INSERT OR IGNORE INTO tags (id, name, created_at, group_id, parent_id, position, rule, color, icon, shows_on_rows) VALUES (?, ?, ?, ?, NULL, ?, ?, NULL, NULL, 0)",
+  );
+  for (const [id, name, position, kind] of presets) {
+    const rule: TagRule = {
+      match: "all",
+      conditions: [
+        { kind: "target", target_kind: "node" },
+        { kind: "kind", value: kind, matches: true },
+      ],
+    };
+    stmt.run(id, name, created_at, preset_types_group_id, position, JSON.stringify(rule));
+  }
 }
 
 // ── Tag groups ───────────────────────────────────────────────────────────────
