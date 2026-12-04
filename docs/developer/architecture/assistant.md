@@ -15,7 +15,6 @@ Built 2026-11-26 from the [merge plan](../done/merge-with-x-context.md).
 ## Its parts
 
 - [Engines](engines.md)
-- [The SmartHarness engine](the-smartharness-engine.md)
 - [Modes and the loop](modes.md)
 - [Conversations and runs](conversations-and-runs.md)
 - [Rolling compaction](rolling-compaction.md)

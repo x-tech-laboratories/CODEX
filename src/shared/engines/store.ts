@@ -67,7 +67,7 @@ async function set_engine_model(database: SqlDatabase, plugin_id: string, model:
 
 // ── Feature ──────────────────────────────────────────────────────────────────
 
-const plugin_param = { name: "plugin_id", schema: { ...id_of("engine plugin"), description: "The engine plugin's id: codex.anthropic, codex.openai or codex.smartharness." } };
+const plugin_param = { name: "plugin_id", schema: { ...id_of("engine plugin"), description: "The engine plugin's id: codex.anthropic or codex.openai." } };
 
 export const engines_feature = define_feature({
   id: "engines",

@@ -13,10 +13,8 @@
   sync_example = "https://codex.example.org/api/";
   # Opens codex://<page> links, such as a reminder's, in the desktop app.
   link_scheme = "codex";
-  # The lock names RoboBuddy (which the page bundles) and SmartHarness by ssh, which needs a key; the same commits come
-  # over https.
+  # The lock names RoboBuddy (which the page bundles) by ssh, which needs a key; the same commit comes over https.
   git_dependencies = {
     "node_modules/@x-tech-laboratories/robobuddy" = "https://github.com/x-tech-laboratories/RoboBuddy.git";
-    "node_modules/@x-tech-laboratories/smartharness" = "https://github.com/x-tech-laboratories/SmartHarness.git";
   };
 }

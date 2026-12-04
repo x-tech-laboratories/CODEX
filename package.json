@@ -37,11 +37,9 @@
     "@modelcontextprotocol/client": "^2.4.0",
     "@modelcontextprotocol/server": "^2.4.0",
     "@x-tech-laboratories/halon": "^0.35.0",
-    "@x-tech-laboratories/smartharness": "github:x-tech-laboratories/SmartHarness#a4f380b605d1f631409dde29548a009846b47a7b",
     "@x-tech-laboratories/x-app": "^0.120.0",
     "fastify": "^5.12.8",
     "lucide-react": "^1.82.0",
-    "node-llama-cpp": "file:./stubs/node-llama-cpp",
     "openai": "^7.65.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -66,8 +64,5 @@
     "typescript": "^7.0.2",
     "vite": "^8.4.0",
     "vitest": "^5.1.0"
-  },
-  "overrides": {
-    "node-llama-cpp": "$node-llama-cpp"
   }
 }

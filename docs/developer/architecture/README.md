@@ -63,7 +63,6 @@ and the rules for changing code in [`CLAUDE.md`](../../../CLAUDE.md).
 
 - [The assistant](assistant.md)
 - [Engines](engines.md)
-- [The SmartHarness engine](the-smartharness-engine.md)
 - [Conversations and runs](conversations-and-runs.md)
 - [Rolling compaction](rolling-compaction.md)
 - [Sources: privacy and trust](sources-privacy-and-trust.md)
