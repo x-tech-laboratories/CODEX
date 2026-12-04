@@ -3,18 +3,18 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Badge, Chip, Chips, ColorDot } from "@x-tech-laboratories/x-app/web/react/badges";
-import { Segmented, Select } from "@x-tech-laboratories/x-app/web/react/controls";
+import { Segmented } from "@x-tech-laboratories/x-app/web/react/controls";
 import { Icon } from "@x-tech-laboratories/x-app/web/react/icons";
 import { PageHeading } from "@x-tech-laboratories/x-app/web/react/layout";
-import { open_context_menu } from "@x-tech-laboratories/x-app/web/react/menus";
+import { MenuList, open_context_menu, Popover } from "@x-tech-laboratories/x-app/web/react/menus";
 import { use_pref } from "@x-tech-laboratories/x-app/web/react/prefs";
 import { Empty, Loaded } from "@x-tech-laboratories/x-app/web/react/states";
 import { Tree } from "@x-tech-laboratories/x-app/web/react/tree";
 import { TreeFoldButtons } from "@x-tech-laboratories/x-app/web/react/view_controls";
 import { use_watch } from "@x-tech-laboratories/x-app/web/react/watch";
-import { ExternalLink, FolderPlus, Plus, Shapes, Tag as TagIcon } from "lucide-react";
+import { ChevronDown, ExternalLink, Plus, Tag as TagIcon } from "lucide-react";
 
 import { global_context_id, type ContextSummary } from "../../shared/contexts/model.ts";
 import { default_view_layout, type Tag, type TagGroup, type ViewLayout, type ViewLayoutMode } from "../../shared/tags/model.ts";
@@ -349,21 +349,42 @@ export function UnifiedPage({ selected_tag_ids }: { selected_tag_ids: readonly s
     ]);
   };
 
+  const [new_menu_open, set_new_menu_open] = useState(false);
+  const new_button_ref = useRef<HTMLButtonElement>(null);
+
   return (
     <div className="unified-page">
       <PageHeading
+        class_name="inline"
         title={title}
+        subtitle={
+          <span className="unified-count">
+            {filtered_entries.length} {filtered_entries.length === 1 ? "entry" : "entries"}
+          </span>
+        }
         actions={
           <>
-            <button type="button" onClick={() => new_context(null)}>
-              <FolderPlus size={14} /> New node
+            <button
+              ref={new_button_ref}
+              type="button"
+              aria-haspopup="menu"
+              aria-expanded={new_menu_open}
+              onClick={() => set_new_menu_open((open) => !open)}
+            >
+              <Plus size={14} /> New <ChevronDown size={13} />
             </button>
-            <button type="button" onClick={() => open_new_entity_dialog()}>
-              <Shapes size={14} /> New entity
-            </button>
-            <button type="button" onClick={() => add_item_dialog(global_context_id, "Global")}>
-              <Plus size={14} /> File item
-            </button>
+            {new_menu_open && (
+              <Popover anchor={new_button_ref.current} label="New" on_close={() => set_new_menu_open(false)}>
+                <MenuList
+                  items={[
+                    { label: "New node", run: () => new_context(null) },
+                    { label: "New entity", run: () => open_new_entity_dialog() },
+                    { label: "File item", run: () => add_item_dialog(global_context_id, "Global") },
+                  ]}
+                  on_close={() => set_new_menu_open(false)}
+                />
+              </Popover>
+            )}
             {active_parent_ids.length > 0 && (
               <TreeFoldButtons
                 has_expanded={has_expanded_parent}
@@ -373,22 +394,28 @@ export function UnifiedPage({ selected_tag_ids }: { selected_tag_ids: readonly s
               />
             )}
             {active_layout.layout !== "graph" && (
-              <Select<string>
-                label="Group by"
-                options={group_choices}
+              <select
+                className={group_by ? "active" : undefined}
+                aria-label="Group by"
                 value={current_group_value}
-                on_change={(next) => save_layout({ ...active_layout, group_by: next === "none" ? null : next })}
-              />
+                onChange={(event) => {
+                  const next = event.currentTarget.value;
+                  save_layout({ ...active_layout, group_by: next === "none" ? null : next });
+                }}
+              >
+                {group_choices.map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
             )}
             <Segmented<ViewLayoutMode> label="View" choices={view_modes} value={active_layout.layout} on_change={set_mode} />
           </>
         }
       >
-        <div className="unified-heading-meta">
-          <span className="muted small">
-            {filtered_entries.length} {filtered_entries.length === 1 ? "entry" : "entries"}
-          </span>
-          {active_tags.length > 0 && (
+        {active_tags.length > 0 && (
+          <div className="unified-heading-meta">
             <Chips inline>
               {active_tags.map((tag) => (
                 <Chip
@@ -405,8 +432,8 @@ export function UnifiedPage({ selected_tag_ids }: { selected_tag_ids: readonly s
                 </Chip>
               ))}
             </Chips>
-          )}
-        </div>
+          </div>
+        )}
       </PageHeading>
 
       <Loaded resource={loaded}>
@@ -515,30 +542,32 @@ export function UnifiedPage({ selected_tag_ids }: { selected_tag_ids: readonly s
           }
 
           return (
-            <Tree<UnifiedTreeRow>
-              items={tree_rows}
-              label="All items"
-              render_item={(row) => (
-                <EntryRowContent entry={row.entry} tags={tags} groups={tag_groups} contexts={contexts} show_path={false} is_clone={row.clone_under !== null} />
-              )}
-              name_of={(row) => row.entry.title}
-              collapsed={new Set(collapsed)}
-              on_collapsed_change={(next) => set_collapsed([...next])}
-              selected_id={null}
-              on_select={(row) => open_entry_detail(row.entry)}
-              allow_inside
-              can_drop={(dragged, target) => {
-                if (dragged.entry.target_kind !== "node" || dragged.clone_under !== null) return false;
-                if (target.entry.target_kind !== "node" || target.clone_under !== null) return false;
-                return true;
-              }}
-              on_move={(row, move) => {
-                if (row.entry.target_kind !== "node") return;
-                const parent_id = move.parent_id?.startsWith("node:") ? move.parent_id.slice(5) : null;
-                void succeeds(() => calls().move_context(row.entry.id, parent_id, move.position));
-              }}
-              on_context_menu={(event, row) => open_entry_menu(event, row.entry)}
-            />
+            <div className="unified-list-card">
+              <Tree<UnifiedTreeRow>
+                items={tree_rows}
+                label="All items"
+                render_item={(row) => (
+                  <EntryRowContent entry={row.entry} tags={tags} groups={tag_groups} contexts={contexts} show_path={false} is_clone={row.clone_under !== null} />
+                )}
+                name_of={(row) => row.entry.title}
+                collapsed={new Set(collapsed)}
+                on_collapsed_change={(next) => set_collapsed([...next])}
+                selected_id={null}
+                on_select={(row) => open_entry_detail(row.entry)}
+                allow_inside
+                can_drop={(dragged, target) => {
+                  if (dragged.entry.target_kind !== "node" || dragged.clone_under !== null) return false;
+                  if (target.entry.target_kind !== "node" || target.clone_under !== null) return false;
+                  return true;
+                }}
+                on_move={(row, move) => {
+                  if (row.entry.target_kind !== "node") return;
+                  const parent_id = move.parent_id?.startsWith("node:") ? move.parent_id.slice(5) : null;
+                  void succeeds(() => calls().move_context(row.entry.id, parent_id, move.position));
+                }}
+                on_context_menu={(event, row) => open_entry_menu(event, row.entry)}
+              />
+            </div>
           );
         }}
       </Loaded>

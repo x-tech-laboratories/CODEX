@@ -106,17 +106,15 @@ function use_chrome(parts: readonly string[]): AppChrome {
     sidebar: <TagSidebar selected_tag_ids={selected_tag_ids} />,
     tools: (
       <div className="header-tools">
-        <div className="header-search">
-          <SearchBox
-            label="Search"
-            value={query}
-            on_input={set_unified_query}
-            on_submit={(next) => {
-              set_unified_query(next);
-              if (section !== "all" && section !== "tag") window.location.hash = "/all";
-            }}
-          />
-        </div>
+        <SearchBox
+          label="Search"
+          value={query}
+          on_input={set_unified_query}
+          on_submit={(next) => {
+            set_unified_query(next);
+            if (section !== "all" && section !== "tag") window.location.hash = "/all";
+          }}
+        />
         <button
           type="button"
           className="icon header-ai-button"

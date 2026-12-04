@@ -149,8 +149,9 @@ describe("unified toolbar controls, grouped views, and item detail", () => {
     fireEvent.change(within(main).getByLabelText("Group by"), { target: { value: "context" } });
     expect(await within(main).findByText("Work")).toBeTruthy();
 
-    // New entity button works from UnifiedPage.
-    fireEvent.click(within(main).getByRole("button", { name: "New entity" }));
+    // New menu works from UnifiedPage (New entity).
+    fireEvent.click(within(main).getByRole("button", { name: "New" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "New entity" }));
     const entity_dialog = await screen.findByRole("dialog", { name: "New entity" });
     fireEvent.change(within(entity_dialog).getByLabelText("Name"), { target: { value: "Grace" } });
     fireEvent.click(within(entity_dialog).getByRole("button", { name: "Add" }));
