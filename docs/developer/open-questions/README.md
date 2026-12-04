@@ -26,6 +26,7 @@ Each is a note or a proposal, not a plan. One is taken up by moving it to the ro
 | Idea                                                                        | From                                             |
 | --------------------------------------------------------------------------- | ------------------------------------------------ |
 | [Modes](ideas/modes.md)                                                     | the owner's note; decided 2026-11-30, not built — see [Modes and the loop](../architecture/modes.md) |
+| [Dreaming state](ideas/dreaming-state.md)                                   | overnight/idle deep maintenance on a larger local model; not built |
 | [The agentic loop](ideas/agentic-loop.md)                                   | the owner's note; decided 2026-11-30, not built — see [Modes and the loop](../architecture/modes.md) |
 | [A behaviour tree as the top-level selector](ideas/behaviour-tree.md)       | the owner's sketch; not built                    |
 | [Autonomy that learns from approvals](ideas/learned-autonomy.md)            | the pre-merge reactive assistant                 |
