@@ -106,6 +106,14 @@ describe("TagDialogs", () => {
     const kind_selects = within(rule_dialog).getAllByLabelText("Condition kind");
     for (const kind of ["target", "collector", "unfiled", "status", "uri", "detail", "has_children", "tag", "group", "tagged", "context"]) {
       fireEvent.change(kind_selects[0]!, { target: { value: kind } });
+      const row = kind_selects[0]!.closest(".rule-condition-row")!;
+      for (const select of Array.from(row.querySelectorAll("select")).slice(1)) {
+        const alt = Array.from(select.options).find((opt) => opt.value !== select.value);
+        if (alt) fireEvent.change(select, { target: { value: alt.value } });
+      }
+      for (const input of Array.from(row.querySelectorAll("input"))) {
+        fireEvent.change(input, { target: { value: "sample" } });
+      }
     }
     fireEvent.change(kind_selects[1]!, { target: { value: "title" } });
     fireEvent.click(within(rule_dialog).getAllByRole("button", { name: "Remove condition" })[1]!);
@@ -141,6 +149,8 @@ describe("TagDialogs", () => {
     const picker = await screen.findByRole("dialog", { name: "Tags" });
     fireEvent.click(within(picker).getByLabelText("Done"));
     await waitFor(() => expect(store.list_tag_assignments("node", work).map((row) => row.tag_id)).toEqual([done.id]));
+    fireEvent.click(within(picker).getByLabelText("Done"));
+    await waitFor(() => expect(store.list_tag_assignments("node", work)).toHaveLength(0));
 
     fireEvent.click(within(picker).getByRole("button", { name: "Done" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

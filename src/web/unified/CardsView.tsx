@@ -236,6 +236,7 @@ export function CardsView({
   if (is_grouped) {
     return (
       <CardGrid<EntryGroup>
+        key={pref_key}
         items={buckets}
         id_of={(bucket) => `group:${bucket.id}`}
         name_of={(bucket) => bucket.label}
@@ -251,6 +252,7 @@ export function CardsView({
 
   return (
     <CardGrid<UnifiedEntry>
+      key={pref_key}
       items={[...entries]}
       id_of={(entry) => entry.key}
       name_of={(entry) => entry.title}
