@@ -122,7 +122,8 @@ describe("the page", () => {
     const store = fake_page();
     render(<App />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "New node" }));
+    fireEvent.click(await screen.findByRole("button", { name: "New" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "New node" }));
     fireEvent.change(await screen.findByLabelText("Title"), { target: { value: "Taxes" } });
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Add" }));
 
