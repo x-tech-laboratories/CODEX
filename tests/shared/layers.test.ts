@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 const layers = [
   ["prompts"],
   ["contexts", "declared", "collectors", "embedders", "engines", "entries"],
-  ["privacy", "search", "blueprints", "interests", "mcp", "sources", "guidance"],
+  ["privacy", "search", "blueprints", "interests", "mcp", "sources", "guidance", "tags"],
   ["history", "mood"],
   ["policy", "conversations", "jobs"],
   ["tools", "graph", "inbox", "items"],
