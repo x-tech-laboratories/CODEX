@@ -7,12 +7,10 @@ import { add_message, list_messages } from "../../../src/shared/conversations/me
 import { add_thinking, keep_thinking_setting, reply_parts, type ThinkingPiece, type ToolCallRecord } from "../../../src/shared/conversations/model.ts";
 import { add_conversation_record } from "../../../src/shared/conversations/records.ts";
 import { keeps_thinking, thinking_placed_in, turns_of, wait_for_runs } from "../../../src/shared/conversations/run.ts";
-import type { ChatCompletion, ChatModel, ChatRequest } from "../../../src/shared/engines/direct.ts";
 import type { EngineEvent, EngineRequest } from "../../../src/shared/engines/engine.ts";
 import { AnthropicModel } from "../../../src/server/engines/anthropic.ts";
 import { direct_engine } from "../../../src/server/engines/index.ts";
 import { OpenAiModel } from "../../../src/server/engines/openai.ts";
-import { harness_engine } from "../../../src/server/engines/smartharness.ts";
 import { start_fixture, type Fixture } from "../../fixtures/assistant_fixture.ts";
 import { use_host } from "../../../src/shared/host.ts";
 
@@ -229,35 +227,6 @@ describe("the conversation an engine is sent", () => {
     expect((await collect(engine.run({ ...request, tools: no_tools }, new AbortController().signal))).at(-1)).toEqual({ type: "done", text: "Fine." });
 
     const sent = JSON.stringify(create.mock.calls[0]![0]);
-    expect(sent).toContain("First answer.");
-    expect(sent).not.toContain("SECRET-THOUGHT");
-  });
-
-  it("leaves it out of what the SmartHarness engine sends", async () => {
-    const request = await after_thinking();
-    const requests: ChatRequest[] = [];
-    const model: ChatModel = {
-      async complete(chat: ChatRequest): Promise<ChatCompletion> {
-        requests.push(chat);
-        const properties = (chat.json_schema?.properties ?? {}) as Record<string, unknown>;
-        const content =
-          "approach" in properties
-            ? JSON.stringify({ reason: "Simple.", facts_to_check: [], approach: "act", search_queries: [], subtasks: [], ...("clarification" in properties ? { clarification: "" } : {}) })
-            : "verdict" in properties
-              ? JSON.stringify({ verdict: "met", problem: "" })
-              : "Fine.";
-        chat.on_text?.(content);
-        return { content, tool_calls: [], finish_reason: "stop", usage: { input_tokens: 1, output_tokens: 1 } };
-      },
-    };
-    const settings = { endpoint: "http://127.0.0.1:9/v1", model: "small-model", window_size: 16384, max_task_depth: 0, max_task_nodes: 1, tool_set: "all" };
-    const engine = harness_engine(() => settings, { make: () => model, read: async () => "" });
-
-    const events = await collect(engine.run({ ...request, tools: no_tools }, new AbortController().signal));
-
-    expect(events.at(-1)!.type).toBe("done");
-    const sent = JSON.stringify(requests.map((each) => each.messages));
-    expect(requests.length).toBeGreaterThan(0);
     expect(sent).toContain("First answer.");
     expect(sent).not.toContain("SECRET-THOUGHT");
   });

@@ -187,7 +187,7 @@ describe("reading the declarations", () => {
     ]);
     expect(config.problems).toEqual([
       "The configuration has no part colour; it takes engines, engine, embedder, sources, web, mcp_servers.",
-      "engines has no plugin codex.nope; it takes codex.anthropic, codex.openai, codex.smartharness.",
+      "engines has no plugin codex.nope; it takes codex.anthropic, codex.openai.",
       'engine names "anthropic", which is not a declared engine; it takes openai.',
       "MCP server 1 needs an id of lowercase letters, digits and single hyphens, such as x-budget.",
       "MCP server both gives both an address and a command; give one.",

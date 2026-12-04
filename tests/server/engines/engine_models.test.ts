@@ -5,7 +5,6 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { read_secret_from } from "../../../src/server/declared.ts";
 import { make_openai, openai_plugin, type ModelLister } from "../../../src/server/engines/index.ts";
-import { smartharness_plugin } from "../../../src/server/engines/smartharness.ts";
 import { open_plugin_host } from "../../../src/shared/collectors/host.ts";
 
 import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
@@ -38,8 +37,8 @@ const listed: ModelLister = async (settings) => ({
 const no_key = async () => "";
 
 describe("choosing an engine's model", () => {
-  it("lists the endpoint's models for the OpenAI-compatible and SmartHarness engines, and none for an engine that is off", async () => {
-    const fixture = start_fixture({ plugins: [openai_plugin(make_openai, no_key, listed), smartharness_plugin({ read: no_key, list: listed })] });
+  it("lists the endpoint's models for the OpenAI-compatible engine, and none for an engine that is off", async () => {
+    const fixture = start_fixture({ plugins: [openai_plugin(make_openai, no_key, listed)] });
     await (await open_plugin_host(fixture.database)).set_settings("codex.openai", { endpoint: "http://127.0.0.1:1/v1", model: "qwen3.6-35b-a3b" });
     expect(await fixture.calls.list_engine_models("codex.openai")).toEqual({
       plugin_id: "codex.openai",
@@ -51,9 +50,7 @@ describe("choosing an engine's model", () => {
       ],
       problem: "",
     });
-    expect((await fixture.calls.list_engine_models("codex.smartharness")).problem).toContain("The engine is off");
-    await (await open_plugin_host(fixture.database)).enable("codex.smartharness");
-    expect((await fixture.calls.list_engine_models("codex.smartharness")).models).toHaveLength(2);
+    expect((await fixture.calls.list_engine_models("codex.anthropic")).problem).toContain("The engine is off");
     await expect(fixture.calls.list_engine_models("codex.nope")).rejects.toThrow("There is no engine plugin codex.nope");
   });
 

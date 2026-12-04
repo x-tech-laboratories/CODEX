@@ -9,7 +9,7 @@ import { fits, type PluginManifest, type SettingValues } from "@x-tech-laborator
 
 import { trilium_manifest, x_tasks_manifest } from "../collectors/manifests.ts";
 import { embedder_manifests, openai_embedder_id } from "../embedders/manifests.ts";
-import { anthropic_engine_id, engine_manifests, openai_engine_id, smartharness_engine_id, with_renamed_settings } from "../engines/manifests.ts";
+import { anthropic_engine_id, engine_manifests, openai_engine_id, with_renamed_settings } from "../engines/manifests.ts";
 import { tool_manifests, web_manifest } from "../tools/manifests.ts";
 
 // ── Shapes ───────────────────────────────────────────────────────────────────
@@ -103,7 +103,6 @@ export interface DeclaredServerSummary {
 const engine_ids: Record<string, string> = {
   "codex.anthropic": anthropic_engine_id,
   "codex.openai": openai_engine_id,
-  "codex.smartharness": smartharness_engine_id,
 };
 
 const source_manifests = [x_tasks_manifest, trilium_manifest];

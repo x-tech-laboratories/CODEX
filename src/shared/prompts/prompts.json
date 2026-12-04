@@ -274,13 +274,6 @@
     ],
     "earlier_findings": "Findings saved before on this topic, by title; find something else:\n{titles}"
   },
-  "smartharness": {
-    "history_heading": "The conversation so far, oldest first, for what the user's new message refers to:",
-    "user_turn": "The user: {text}",
-    "assistant_turn": "You (the assistant): {text}",
-    "no_builtin_tool": "Tool error: SmartHarness's own tools are off in CODEX; only CODEX's tools, named mcp__codex__…, can be used.",
-    "shortened": "[… {count} characters left out …]"
-  },
   "mcp": {
     "instructions": [
       "CODEX keeps one person's subjects as a tree of nodes under Global, ever more specific beneath broader ones, with pointers to tasks, notes, files, emails and links that other apps keep filed under them.",
