@@ -28,7 +28,8 @@ Each is a note or a proposal, not a plan. One is taken up by moving it to the ro
 | [Modes](ideas/modes.md)                                                     | the owner's note; decided 2026-11-30, not built — see [Modes and the loop](../architecture/modes.md) |
 | [Dreaming state](ideas/dreaming-state.md)                                   | overnight/idle deep maintenance on a larger local model; not built |
 | [Modular core and swappable organizer plugins](ideas/plugin-organizers.md)  | pure contextual link manager core with swappable Rules / AI plugins; not built |
-| [Unified X-Tasks-style UI](ideas/unified-ui.md)                             | hierarchical list, custom tags/rule tags, 5 views, and main-panel detail switching; not built |
+| [Unified X-Tasks-style UI](ideas/unified-ui.md)                             | hierarchical list, custom tags/rule tags, 5 views, and main-panel detail switching; built in #170/#171/#173 |
+| [External items as nodes](ideas/items-as-nodes.md)                          | unify external items into `entries` with an `external` collector attribute; next step |
 | [The agentic loop](ideas/agentic-loop.md)                                   | the owner's note; decided 2026-11-30, not built — see [Modes and the loop](../architecture/modes.md) |
 | [A behaviour tree as the top-level selector](ideas/behaviour-tree.md)       | the owner's sketch; not built                    |
 | [Autonomy that learns from approvals](ideas/learned-autonomy.md)            | the pre-merge reactive assistant                 |
