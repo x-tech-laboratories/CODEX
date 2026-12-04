@@ -180,9 +180,9 @@ Where it goes:
 | `on`             | always                                                                                                                                                                                                                                |
 | `off`            | never                                                                                                                                                                                                                                 |
 
-- A small local model reads every prompt slowly (about 10 tokens a second on Odin), so it always gets the shorter
+- A small local model reads every prompt slowly (about 10 tokens a second on a laptop), so it always gets the shorter
   request. A large hosted one keeps CODEX's calls unless the plugins crowd it.
-- **Measured.** On the Odin-like setup in `tests/orchestrator_size.test.ts` (32,768 tokens, core set, three servers of
+- **Measured.** On the laptop-like setup in `tests/orchestrator_size.test.ts` (32,768 tokens, core set, three servers of
   23 to 130 tools, X-Tasks, Trilium and Web), the instructions and tool definitions come to about 3,900 tokens, against
   7,000 when CODEX's calls went to the model directly.
 - **On a 12,288-token window.** `tests/shared/conversations/small_window.test.ts` asks to tidy the messy tree of
