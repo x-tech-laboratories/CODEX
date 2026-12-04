@@ -247,7 +247,7 @@ describe("unified toolbar controls, grouped views, and item detail", () => {
       "",
     );
     const group = store.add_tag_group("Area2", false, false);
-    const t1 = store.add_tag({ name: "Focus", group_id: group.id, color: "#22c55e" });
+    const t1 = store.add_tag({ name: "Focus", group_id: group.id, color: "#22c55e", icon: "★" });
     store.tag_target("item", item_id, t1.id);
 
     go("#/all");
@@ -269,10 +269,17 @@ describe("unified toolbar controls, grouped views, and item detail", () => {
     fireEvent.click(within(await screen.findByRole("dialog", { name: "Tags" })).getByRole("button", { name: "Done" }));
     for (const heading of ["Title", "Kind", "Source", "Context", "Updated"]) {
       const sort_btn = within(table).queryByRole("button", { name: heading });
-      if (sort_btn) fireEvent.click(sort_btn);
+      if (sort_btn) {
+        fireEvent.click(sort_btn);
+        fireEvent.click(sort_btn);
+      }
     }
     fireEvent.contextMenu(within(table).getByText("Action Link"));
     expect(await screen.findByRole("menuitem", { name: "Open details" })).toBeTruthy();
+    fireEvent.click(within(table).getByText("Action Link"));
+    expect(await screen.findByRole("heading", { level: 1, name: "Action Link" })).toBeTruthy();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(await within(main).findByRole("table")).toBeTruthy();
 
     // Cards view: cover image, card tag button, card context menu, and grouped card click.
     fireEvent.click(within(main).getByRole("radio", { name: "Cards" }));
