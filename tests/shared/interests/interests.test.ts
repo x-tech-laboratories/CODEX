@@ -289,7 +289,7 @@ describe("a research run", () => {
 
   it("does nothing, saying why, without an accepted interest, the Web plugin's search, or a local engine", async () => {
     const setup = set_up();
-    expect(await run_maintenance_job(setup.host, "research")).toMatchObject({ ran: false, reason: "No interest is accepted; accept one under Settings → Assistant → Interests." });
+    expect(await run_maintenance_job(setup.host, "research")).toMatchObject({ ran: false, reason: "No interest is accepted; accept one under Settings → Assistant → Interests or enable Research on a node." });
     setup.calls.add_interest("Growing tomatoes in a cold greenhouse");
     setup.calls.set_setting("plugins", { "codex.web": { enabled: true, settings: { search_endpoint: "" } } });
     expect(await run_maintenance_job(setup.host, "research")).toMatchObject({ ran: false, reason: "Research needs the Web plugin turned on with a search endpoint, under Settings → Plugins." });
@@ -300,6 +300,43 @@ describe("a research run", () => {
     setup.calls.set_tool_plugin_mark("codex.web/web", "send_to_hosted", false);
     expect(await run_maintenance_job(setup.host, "research")).toMatchObject({ ran: false, reason: expect.stringContaining("not marked “May be sent to a hosted engine”") });
     expect(setup.requests).toEqual([]);
+  });
+
+  it("researches any regular node with research_enabled and files findings directly under that node", async () => {
+    const setup = set_up();
+    const garden = setup.calls.add_context("Greenhouse");
+    expect(setup.calls.get_context(garden).research).toBeNull();
+    expect(() => setup.calls.set_node_research("global", true, "Everything")).toThrow("Global cannot be researched");
+
+    // Enabling research stores the confirmed query and respects max_accepted.
+    setup.calls.set_max_interests(1);
+    setup.calls.set_node_research(garden, true, "Growing tomatoes in a cold greenhouse");
+    expect(setup.calls.get_context(garden).research).toEqual({
+      enabled: true,
+      query: "Growing tomatoes in a cold greenhouse",
+      researched_at: "",
+    });
+    expect(setup.calls.list_research_nodes()).toMatchObject([{ id: garden, name: "Greenhouse", query: "Growing tomatoes in a cold greenhouse", findings: 0 }]);
+    expect(() => setup.calls.add_interest("Another topic")).toThrow("1 interests are accepted already");
+
+    // Running the research job saves findings directly under Greenhouse (without creating "The assistant's interests").
+    researching(setup, [{ title: "Early varieties" }]);
+    const outcome = await run_maintenance_job(setup.host, "research");
+    expect(outcome).toMatchObject({ ran: true, done: { applied: ["Growing tomatoes in a cold greenhouse: found “Early varieties”."] } });
+    expect(setup.calls.list_contexts(true).some((c) => c.name === "The assistant's interests")).toBe(false);
+    expect(setup.calls.get_context(garden).items.map((item) => item.title)).toEqual(["Early varieties"]);
+    expect(setup.calls.get_context(garden).research?.researched_at).toBe(new Date(setup.clock.now).toISOString());
+    expect(setup.calls.list_research_nodes()[0]!.findings).toBe(1);
+
+    // Pausing research preserves the query, researched_at, and findings, and frees a slot.
+    setup.calls.set_node_research(garden, false);
+    expect(setup.calls.get_context(garden).research).toEqual({
+      enabled: false,
+      query: "Growing tomatoes in a cold greenhouse",
+      researched_at: new Date(setup.clock.now).toISOString(),
+    });
+    expect(setup.calls.list_research_nodes()).toEqual([]);
+    expect(setup.calls.add_interest("Another topic")).toBeTruthy();
   });
 });
 

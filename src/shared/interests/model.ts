@@ -37,6 +37,17 @@ export interface Interest {
 export const longest_topic = 120;
 export const longest_reason = 300;
 
+// A regular tree node with background web research enabled.
+export interface ResearchNode {
+  id: string;
+  name: string;
+  type: string;
+  query: string;
+  findings: number;
+  researched_at: string;
+  created_at: string;
+}
+
 // ── Settings ─────────────────────────────────────────────────────────────────
 
 // The most interests accepted at once, set by the user alone, and the context of the assistant's own that holds the

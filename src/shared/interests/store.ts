@@ -10,17 +10,25 @@ import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { id_of, text } from "../api_schemas.ts";
 import { current_caller } from "../caller.ts";
+import { global_context_id } from "../contexts/model.ts";
+import { context_row } from "../contexts/records.ts";
+import { entry_row, parse_attributes } from "../entries/records.ts";
+import { set_entry_attributes } from "../entries/writing.ts";
 import { define_feature } from "../feature.ts";
 import { write_setting } from "../settings.ts";
 import { migrations } from "./migrations/index.ts";
-import { interest_defaults, interest_settings, max_accepted_bounds, type Interest, type InterestState } from "./model.ts";
-import { checked_reason, checked_topic, insert_interest, interest_row, list_interest_rows, max_accepted, update_interest } from "./records.ts";
+import { interest_defaults, interest_settings, max_accepted_bounds, type Interest, type InterestState, type ResearchNode } from "./model.ts";
+import { checked_reason, checked_topic, insert_interest, interest_row, list_interest_rows, list_research_nodes as read_research_nodes, max_accepted, update_interest } from "./records.ts";
 import { interest_tables } from "./schema.ts";
 
 // ── Reading ──────────────────────────────────────────────────────────────────
 
 function list_interests(database: SqlDatabase): Interest[] {
   return list_interest_rows(database);
+}
+
+function list_research_nodes(database: SqlDatabase): ResearchNode[] {
+  return read_research_nodes(database);
 }
 
 // ── Checking ─────────────────────────────────────────────────────────────────
@@ -31,11 +39,12 @@ function same_topic(database: SqlDatabase, topic: string, except = ""): Interest
   return list_interest_rows(database).find((each) => each.id !== except && each.topic.toLowerCase() === plain);
 }
 
-// Refuses to accept one more than the most allowed at once.
+// Refuses to accept one more than the most allowed at once (counting both accepted interests and research-enabled nodes).
 function check_room(database: SqlDatabase, except = ""): void {
   const most = max_accepted(database);
   const accepted = list_interest_rows(database).filter((each) => each.state === "accepted" && each.id !== except).length;
-  if (accepted >= most) throw new Error(`${most} interests are accepted already, the most allowed at once; pause or drop one first, or allow more under Settings → Assistant → Interests.`);
+  const nodes = read_research_nodes(database).filter((each) => each.id !== except).length;
+  if (accepted + nodes >= most) throw new Error(`${most} interests are accepted already, the most allowed at once; pause or drop one first, or allow more under Settings → Assistant → Interests.`);
 }
 
 // ── Writing ──────────────────────────────────────────────────────────────────
@@ -104,6 +113,21 @@ function set_max_interests(database: SqlDatabase, most: number): void {
   write_setting(database, interest_settings.max_accepted, most);
 }
 
+// Turns background web research on or off for any tree node, storing the exact user-confirmed search query.
+function set_node_research(database: SqlDatabase, id: string, enabled: boolean, query?: string): void {
+  const row = context_row(database, id);
+  if (row.id === global_context_id) throw new Error("Global cannot be researched; enable research on a specific topic or project node instead.");
+  if (!enabled) {
+    set_entry_attributes(database, row.id, { research_enabled: false });
+    return;
+  }
+  const existing = parse_attributes(entry_row(database, row.id).attributes);
+  const raw_query = query !== undefined ? query : typeof existing.research_query === "string" && existing.research_query.trim() ? existing.research_query : row.name;
+  const checked = checked_topic(raw_query);
+  check_room(database, row.id);
+  set_entry_attributes(database, row.id, { research_enabled: true, research_query: checked });
+}
+
 // ── Feature ──────────────────────────────────────────────────────────────────
 
 const topic_schema = text("The topic, a short phrase a search engine is sent as it is, such as growing tomatoes in a cold greenhouse. Never put anything personal in it: no names, places, numbers or what a note says.");
@@ -112,11 +136,15 @@ export const interests_feature = define_feature({
   id: "interests",
   migrations: migrations.map((migration) => migration.statements),
   tables: synced_tables(interest_tables),
-  methods: { list_interests, propose_interest, add_interest, accept_interest, set_interest_state, set_max_interests },
+  methods: { list_interests, list_research_nodes, propose_interest, add_interest, accept_interest, set_interest_state, set_max_interests, set_node_research },
   api: {
     list_interests: {
       description:
         "Lists the assistant's interests, topics it may research on the public web for its own knowledge: each topic, why, whether it is proposed, accepted, paused or dropped, who made it, the conversation it came from, how many findings it has, the context they are kept in, and when it was last researched.",
+      params: [],
+    },
+    list_research_nodes: {
+      description: "Lists tree nodes with background web research enabled, their search query, finding count, and last researched timestamp.",
       params: [],
     },
     propose_interest: {
@@ -156,6 +184,15 @@ export const interests_feature = define_feature({
       page_only: true,
       description: `Sets the most interests accepted at once, from ${max_accepted_bounds[0]} to ${max_accepted_bounds[1]}. Only the user at CODEX's own page can call this; tokens and MCP clients are refused.`,
       params: [{ name: "most", schema: { type: "integer", description: "The most accepted at once." } }],
+    },
+    set_node_research: {
+      page_only: true,
+      description: "Turns background web research on or off for a tree node, with the exact search query confirmed by the user. Only the user at CODEX's own page can call this; tokens and MCP clients are refused.",
+      params: [
+        { name: "id", schema: id_of("node") },
+        { name: "enabled", schema: { type: "boolean", description: "Whether background web research is enabled on this node." } },
+        { name: "query", schema: topic_schema, optional: true },
+      ],
     },
   },
   settings: settings_of(interest_defaults, { user_only: true }),

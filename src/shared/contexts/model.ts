@@ -64,6 +64,14 @@ export interface ContextDetail extends ContextSummary {
   seeded_from: SeededFrom | null;
   // Collector snapshot when this node represents or is linked to an external item; null for native nodes.
   external: Item | null;
+  // Background web research settings for this node; null when research has never been configured on it.
+  research: NodeResearch | null;
+}
+
+export interface NodeResearch {
+  enabled: boolean;
+  query: string;
+  researched_at: string;
 }
 
 export interface SeededFrom {

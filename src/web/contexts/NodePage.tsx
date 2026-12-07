@@ -6,7 +6,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Badge, Chip, Chips, ColorDot } from "@x-tech-laboratories/x-app/web/react/badges";
-import { Segmented, Select } from "@x-tech-laboratories/x-app/web/react/controls";
+import { Segmented, Select, Switch } from "@x-tech-laboratories/x-app/web/react/controls";
 import { Dialog, open_dialog } from "@x-tech-laboratories/x-app/web/react/dialog";
 import { AddIcon, HistoryIcon, Icon, MoreIcon, RefreshIcon } from "@x-tech-laboratories/x-app/web/react/icons";
 import { Crumbs, FormRow, PageHeading, Section } from "@x-tech-laboratories/x-app/web/react/layout";
@@ -19,13 +19,14 @@ import { Tree } from "@x-tech-laboratories/x-app/web/react/tree";
 import { BackArrowButton, use_escape_back } from "@x-tech-laboratories/x-app/web/react/view_controls";
 import { ExternalLink, Plus } from "lucide-react";
 
-import { type ContextDetail, type ContextItem, type ContextSummary, type ContextView as ViewName } from "../../shared/contexts/model.ts";
+import { global_context_id, type ContextDetail, type ContextItem, type ContextSummary, type ContextView as ViewName } from "../../shared/contexts/model.ts";
 import { item_type, longest_entry_body, note_type, type EntryDetail } from "../../shared/entries/model.ts";
 import type { Tag, TagAssignment, TagGroup } from "../../shared/tags/model.ts";
 import { attempt, calls, succeeds, use_data } from "../api.ts";
 import { GraphPanel } from "../graph/GraphPanel.tsx";
 import { type_text } from "../graph/look.ts";
 import { open_item_history } from "../history/HistoryView.tsx";
+import { open_node_research_dialog } from "../interests/InterestSettings.tsx";
 import { ContextJobs } from "../jobs/JobsPage.tsx";
 import { open_tag_picker_dialog } from "../tags/TagDialogs.tsx";
 import { return_list_hash } from "../unified/model.ts";
@@ -440,6 +441,22 @@ function Page({
           )}
           {node.status === "proposed" && <Badge tone="info">Waiting for you</Badge>}
           {node.is_archived && <Badge>Archived</Badge>}
+          {!is_external_item && node.id !== global_context_id && (
+            <Switch
+              label="Research"
+              show_label
+              checked={node.research?.enabled === true}
+              on_change={(enabled) => {
+                if (enabled) open_node_research_dialog(node);
+                else void succeeds(() => calls().set_node_research(node.id, false), "Research paused.");
+              }}
+            />
+          )}
+          {node.research?.enabled && (
+            <Chip title="Click to edit the web search query" on_click={() => open_node_research_dialog(node)}>
+              Query: {node.research.query || node.name}
+            </Chip>
+          )}
           {clones.length > 0 && (
             <Chips inline>
               {clones.map((parent) => (
