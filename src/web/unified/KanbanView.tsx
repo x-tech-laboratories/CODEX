@@ -61,14 +61,14 @@ export async function move_kanban_entry(
     if (to_id === "__none__") {
       const group_tag_ids = new Set(tags.filter((tag) => tag.group_id === group_id).map((tag) => tag.id));
       for (const tag_id of entry.subject.tag_ids) {
-        if (group_tag_ids.has(tag_id)) await succeeds(() => calls().untag_target(entry.target_kind, entry.id, tag_id));
+        if (group_tag_ids.has(tag_id)) await succeeds(() => calls().untag_target(entry.id, tag_id));
       }
       return;
     }
     if (from_id !== "__none__" && !group?.is_single_choice) {
-      await succeeds(() => calls().untag_target(entry.target_kind, entry.id, from_id));
+      await succeeds(() => calls().untag_target(entry.id, from_id));
     }
-    await succeeds(() => calls().tag_target(entry.target_kind, entry.id, to_id));
+    await succeeds(() => calls().tag_target(entry.id, to_id));
     return;
   }
 
@@ -160,7 +160,6 @@ export function KanbanView({
                       aria-label={`Tag ${entry.title}`}
                       onClick={() =>
                         open_tag_picker_dialog({
-                          target_kind: entry.target_kind,
                           target_id: entry.id,
                           title: entry.title,
                           groups,

@@ -58,28 +58,28 @@ describe("tags feature", () => {
     const personal = api.add_tag({ name: "Personal", group_id: area.id });
 
     // Single-choice group replaces previous tag on the same target.
-    api.tag_target("node", "node-1", work.id);
-    api.tag_target("node", "node-1", personal.id);
-    expect(api.list_tag_assignments("node", "node-1").map((row) => row.tag_id)).toEqual([personal.id]);
+    api.tag_target("node-1", work.id);
+    api.tag_target("node-1", personal.id);
+    expect(api.list_tag_assignments("node-1").map((row) => row.tag_id)).toEqual([personal.id]);
 
-    // Tagging an item works independently from nodes.
-    api.tag_target("item", "email:42", xtech.id);
-    expect(api.list_tag_assignments("item").map((row) => ({ target_id: row.target_id, tag_id: row.tag_id }))).toEqual([{ target_id: "email:42", tag_id: xtech.id }]);
+    // Tagging an external item uses the same unified target_id.
+    api.tag_target("email:42", xtech.id);
+    expect(api.list_tag_assignments("email:42")).toEqual([{ target_id: "email:42", tag_id: xtech.id }]);
     expect(api.list_tag_assignments()).toHaveLength(2);
 
     // Untagging removes the assignment.
-    api.untag_target("item", "email:42", xtech.id);
-    expect(api.list_tag_assignments("item", "email:42")).toEqual([]);
+    api.untag_target("email:42", xtech.id);
+    expect(api.list_tag_assignments("email:42")).toEqual([]);
 
     // Converting a plain group to a rule group assigns empty rules and clears manual assignments.
     api.update_tag_group(area.id, "Smart Areas", true, true);
     const updated_group = api.list_tag_groups().find((g) => g.id === area.id)!;
     expect(updated_group).toMatchObject({ name: "Smart Areas", is_rule: true, is_single_choice: false });
-    expect(api.list_tag_assignments("node", "node-1")).toEqual([]);
+    expect(api.list_tag_assignments("node-1")).toEqual([]);
     expect(api.list_tags().find((tag) => tag.id === work.id)?.rule).toEqual(empty_tag_rule);
 
     // Manual assignment of a rule tag is refused.
-    expect(() => api.tag_target("node", "node-1", work.id)).toThrow(/rule tags/i);
+    expect(() => api.tag_target("node-1", work.id)).toThrow(/rule tags/i);
 
     // Converting back to plain clears rules.
     api.update_tag_group(area.id, "Area", false, false);
@@ -119,19 +119,19 @@ describe("tags feature", () => {
     expect(api.list_tags().find((t) => t.id === parent.id)?.parent_id).toBe(sibling.id);
 
     // Updating a tag with a rule clears its manual assignments.
-    api.tag_target("node", "n1", grand.id);
+    api.tag_target("n1", grand.id);
     api.update_tag(grand.id, { name: "NixOS Rule", rule: { match: "all", conditions: [{ kind: "title", text: "nix", matches: true }] }, shows_on_rows: false });
-    expect(api.list_tag_assignments("node", "n1")).toEqual([]);
+    expect(api.list_tag_assignments("n1")).toEqual([]);
     expect(api.list_tags().find((t) => t.id === grand.id)).toMatchObject({ name: "NixOS Rule", shows_on_rows: false });
 
     // Deleting a tag deletes its descendants and assignments.
-    api.tag_target("node", "n2", child.id);
+    api.tag_target("n2", child.id);
     api.remove_tag(parent.id);
     const remaining_ids = api.list_tags().map((t) => t.id);
     expect(remaining_ids).not.toContain(parent.id);
     expect(remaining_ids).not.toContain(child.id);
     expect(remaining_ids).not.toContain(grand.id);
-    expect(api.list_tag_assignments("node", "n2")).toEqual([]);
+    expect(api.list_tag_assignments("n2")).toEqual([]);
   });
 
   it("validates error cases cleanly", () => {
@@ -150,9 +150,8 @@ describe("tags feature", () => {
     expect(() => api.move_tag("missing", null, 1)).toThrow(/not found/i);
     expect(() => api.move_tag(t1.id, "missing", 1)).toThrow(/not found/i);
     expect(() => api.move_tag(t1.id, null, 1, "missing")).toThrow(/not found/i);
-    expect(() => api.tag_target("node", "   ", t1.id)).toThrow(/empty/i);
-    expect(() => api.tag_target("node", "n1", "missing")).toThrow(/not found/i);
-    expect(() => api.tag_target("bogus" as "node", "n1", t1.id)).toThrow(/invalid/i);
+    expect(() => api.tag_target("   ", t1.id)).toThrow(/empty/i);
+    expect(() => api.tag_target("n1", "missing")).toThrow(/not found/i);
   });
 
   it("exposes default_view_layout and view_layouts settings and syncs tags across devices", () => {
@@ -167,13 +166,13 @@ describe("tags feature", () => {
 
     const group = laptop.api.add_tag_group("Media", false, false);
     const movies = laptop.api.add_tag({ name: "Movies", group_id: group.id, icon: "🎬" });
-    laptop.api.tag_target("item", "tmdb:123", movies.id);
+    laptop.api.tag_target("tmdb:123", movies.id);
 
     const outgoing = sync_engine.collect_changes_since(laptop.database, 0, "");
     sync_engine.apply_changes(server.database, outgoing.changes);
 
     expect(server.api.list_tag_groups().some((g) => g.id === group.id && g.name === "Media")).toBe(true);
     expect(server.api.list_tags().some((t) => t.id === movies.id && t.icon === "🎬")).toBe(true);
-    expect(server.api.list_tag_assignments("item", "tmdb:123")).toEqual([{ target_kind: "item", target_id: "tmdb:123", tag_id: movies.id }]);
+    expect(server.api.list_tag_assignments("tmdb:123")).toEqual([{ target_id: "tmdb:123", tag_id: movies.id }]);
   });
 });

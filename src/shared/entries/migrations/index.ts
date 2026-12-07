@@ -57,5 +57,12 @@ export const migrations: DrizzleMigration[] = [
       "DROP TABLE `entry_references`;",
       "-- The tree as callers read it: each node with its home parent and place, Global at the root with none, and any node\n-- whose home row is missing, as one not yet synced, under Global; a retired node reads as archived.\nCREATE VIEW `node_tree` AS\n  SELECT\n    `entry`.`id` AS `id`,\n    CASE WHEN `entry`.`id` = 'global' THEN NULL\n      ELSE COALESCE((SELECT `parent_id` FROM `entry_parents` WHERE `child_id` = `entry`.`id` AND `is_home` = 1 ORDER BY `parent_id` LIMIT 1), 'global') END AS `parent_id`,\n    `entry`.`title` AS `name`,\n    CAST(COALESCE((SELECT `position` FROM `entry_parents` WHERE `child_id` = `entry`.`id` AND `is_home` = 1 ORDER BY `parent_id` LIMIT 1), 0) AS REAL) AS `position`,\n    CASE WHEN `entry`.`id` = 'global' THEN 0\n      WHEN `entry`.`retired_at` <> '' OR COALESCE(json_extract(`entry`.`attributes`, '$.archived'), 0) THEN 1 ELSE 0 END AS `is_archived`,\n    `entry`.`type` AS `type`,\n    `entry`.`status` AS `status`,\n    `entry`.`created_at` AS `created_at`\n  FROM `entries` AS `entry`\n  WHERE `entry`.`status` <> 'rejected';"
     ]
+  },
+  {
+    "name": "20261207191451_volatile_wild_child",
+    "statements": [
+      "ALTER TABLE `entry_parents` ADD `note` text DEFAULT '' NOT NULL;",
+      "ALTER TABLE `entry_parents` ADD `via` text DEFAULT '' NOT NULL;"
+    ]
   }
 ];

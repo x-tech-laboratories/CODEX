@@ -365,19 +365,10 @@ function Page({
   const is_external_item = node.type === item_type;
   const kind_look = external ? look_of(external.kind) : null;
   const detail_entries = external ? Object.entries(external.detail).filter(([, value]) => value.trim().length > 0) : [];
-  const assignments_by_tag = new Map<string, TagAssignment[]>();
-  for (const row of assignments) {
-    const existing = assignments_by_tag.get(row.tag_id);
-    if (existing) existing.push(row);
-    else assignments_by_tag.set(row.tag_id, [row]);
-  }
-  const current_tag_ids = [...assignments_by_tag.keys()];
+  const current_tag_ids = assignments.map((row) => row.tag_id);
   const current_tags = current_tag_ids.map((tag_id) => tags.find((tag) => tag.id === tag_id)).filter((tag): tag is Tag => tag !== undefined);
   const remove_tag = (tag_id: string) => {
-    const rows = assignments_by_tag.get(tag_id) ?? [];
-    void succeeds(async () => {
-      for (const row of rows) await calls().untag_target(row.target_kind, node.id, tag_id);
-    });
+    void succeeds(() => calls().untag_target(node.id, tag_id));
   };
 
   return (
@@ -485,7 +476,6 @@ function Page({
               className="detail-add-tag"
               onClick={() =>
                 open_tag_picker_dialog({
-                  target_kind: "node",
                   target_id: node.id,
                   title: node.name,
                   groups: tag_groups,
@@ -551,16 +541,15 @@ export function NodePage({ id }: { id: string }) {
   use_escape_back(go_home);
   const detail = use_data(
     async (api) => {
-      const [node, all, entry, tag_groups, tags, node_assignments, item_assignments] = await Promise.all([
+      const [node, all, entry, tag_groups, tags, assignments] = await Promise.all([
         api.get_context(id),
         api.list_contexts(true),
         api.get_entry(id),
         api.list_tag_groups(),
         api.list_tags(),
-        api.list_tag_assignments("node", id),
-        api.list_tag_assignments("item", id),
+        api.list_tag_assignments(id),
       ]);
-      return { node, all, entry, tag_groups, tags, assignments: [...node_assignments, ...item_assignments] };
+      return { node, all, entry, tag_groups, tags, assignments };
     },
     [id],
   );

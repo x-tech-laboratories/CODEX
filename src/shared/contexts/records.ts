@@ -429,21 +429,26 @@ function ensure_item_entry(database: SqlDatabase, collector: string, found: Pick
 }
 
 // Mirrors a filed_items link into entry_parents: first filing sets home (replacing an implicit Global home), extras add clones.
-export function sync_item_parent(database: SqlDatabase, item_id: string, node_id: string): void {
+export function sync_item_parent(database: SqlDatabase, item_id: string, node_id: string, note = "", via = ""): void {
   const db = drizzle_of(database);
   if (!db.select({ id: entries.id }).from(entries).where(eq(entries.id, item_id)).get()) return;
   const current = parents_of(database, item_id);
-  if (current.some((row) => row.parent_id === node_id)) return;
-  const home = current.find((row) => row.is_home === 1);
-  if (!home) {
-    set_home(database, item_id, node_id);
-    return;
+  const existing = current.find((row) => row.parent_id === node_id);
+  if (!existing) {
+    const home = current.find((row) => row.is_home === 1);
+    if (!home) {
+      set_home(database, item_id, node_id);
+    } else if (
+      home.parent_id === global_context_id &&
+      node_id !== global_context_id &&
+      !db.select({ node_id: filed_items.node_id }).from(filed_items).where(and(eq(filed_items.node_id, global_context_id), eq(filed_items.item_id, item_id))).get()
+    ) {
+      set_home(database, item_id, node_id);
+    } else {
+      add_clone(database, item_id, node_id);
+    }
   }
-  if (home.parent_id === global_context_id && node_id !== global_context_id && !db.select({ node_id: filed_items.node_id }).from(filed_items).where(and(eq(filed_items.node_id, global_context_id), eq(filed_items.item_id, item_id))).get()) {
-    set_home(database, item_id, node_id);
-    return;
-  }
-  add_clone(database, item_id, node_id);
+  db.update(entry_parents).set({ note, via }).where(and(eq(entry_parents.child_id, item_id), eq(entry_parents.parent_id, node_id))).run();
 }
 
 // Removes a mirrored entry_parents row when an item is unfiled from a node, promoting a remaining parent or falling back to Global.
@@ -495,7 +500,7 @@ export function add_item(database: SqlDatabase, context_ids: string[], collector
     for (const node_id of context_ids) {
       // Filing by hand an item a feed brought keeps it there when the feed lets it go.
       drizzle_of(database).insert(filed_items).values({ node_id, item_id, note, added_at: now() }).onConflictDoUpdate({ target: [filed_items.node_id, filed_items.item_id], set: { via: "" } }).run();
-      sync_item_parent(database, item_id, node_id);
+      sync_item_parent(database, item_id, node_id, note, "");
     }
     return item_id;
   });
@@ -509,10 +514,16 @@ export async function add_manual_item(database: SqlDatabase, context_ids: string
 
 // A note makes the item the user's own, so a feed that lets it go leaves it.
 export function set_item_note(database: SqlDatabase, context_id: string, item_id: string, note: string): void {
+  const patch = note.trim() ? { note, via: "" } : { note };
   drizzle_of(database)
     .update(filed_items)
-    .set(note.trim() ? { note, via: "" } : { note })
+    .set(patch)
     .where(and(eq(filed_items.node_id, context_id), eq(filed_items.item_id, item_id)))
+    .run();
+  drizzle_of(database)
+    .update(entry_parents)
+    .set(patch)
+    .where(and(eq(entry_parents.child_id, item_id), eq(entry_parents.parent_id, context_id)))
     .run();
 }
 
@@ -547,7 +558,7 @@ export function add_item_to_contexts(database: SqlDatabase, item_id: string, con
   in_transaction(database, () => {
     for (const node_id of context_ids) {
       drizzle_of(database).insert(filed_items).values({ node_id, item_id, note, added_at: now() }).onConflictDoNothing().run();
-      sync_item_parent(database, item_id, node_id);
+      sync_item_parent(database, item_id, node_id, note, "");
     }
   });
 }
@@ -564,7 +575,7 @@ export function move_item(database: SqlDatabase, context_id: string, item_id: st
   in_transaction(database, () => {
     db.insert(filed_items).values({ node_id: to_context_id, item_id, note: filed.note, added_at: now(), found: filed.found, checked_at: filed.checked_at, restates: filed.restates }).onConflictDoNothing().run();
     db.delete(filed_items).where(and(eq(filed_items.node_id, context_id), eq(filed_items.item_id, item_id))).run();
-    sync_item_parent(database, item_id, to_context_id);
+    sync_item_parent(database, item_id, to_context_id, filed.note, "");
     unsync_item_parent(database, item_id, context_id);
   });
 }
@@ -623,7 +634,7 @@ function tidy_parents(database: SqlDatabase): void {
     set_home(database, id, parent_id, position);
     const prev = rows.find((each) => each.child_id === id && each.parent_id === parent_id);
     rows = rows.filter((each) => !(each.child_id === id && (each.is_home === 1 || each.parent_id === parent_id)));
-    rows.push({ child_id: id, parent_id, position: position ?? prev?.position ?? 0, is_home: 1, added_at: prev?.added_at ?? now() });
+    rows.push({ child_id: id, parent_id, position: position ?? prev?.position ?? 0, is_home: 1, added_at: prev?.added_at ?? now(), note: prev?.note ?? "", via: prev?.via ?? "" });
   };
   const initial = rows;
   for (const row of initial) if (row.child_id === global_context_id || !ids.has(row.parent_id) || row.child_id === row.parent_id) drop_row(row);
@@ -668,8 +679,8 @@ function sync_item_entries(database: SqlDatabase): void {
     .prepare("SELECT i.id, i.collector, i.source_id, i.kind, i.title, i.uri, i.created_at FROM items AS i LEFT JOIN entries AS e ON e.id = i.id WHERE e.id IS NULL AND i.collector NOT IN (?, ?)")
     .all(conversation_collector, blueprint_collector) as { id: string; collector: string; source_id: string; kind: string; title: string; uri: string; created_at: string }[];
   const missing_parents = database
-    .prepare("SELECT f.item_id, f.node_id FROM filed_items AS f INNER JOIN items AS i ON i.id = f.item_id INNER JOIN entries AS p ON p.id = f.node_id LEFT JOIN entry_parents AS ep ON ep.child_id = f.item_id AND ep.parent_id = f.node_id WHERE ep.child_id IS NULL AND i.collector NOT IN (?, ?) ORDER BY f.added_at ASC, f.node_id ASC")
-    .all(conversation_collector, blueprint_collector) as { item_id: string; node_id: string }[];
+    .prepare("SELECT f.item_id, f.node_id, f.note, f.via FROM filed_items AS f INNER JOIN items AS i ON i.id = f.item_id INNER JOIN entries AS p ON p.id = f.node_id LEFT JOIN entry_parents AS ep ON ep.child_id = f.item_id AND ep.parent_id = f.node_id WHERE ep.child_id IS NULL AND i.collector NOT IN (?, ?) ORDER BY f.added_at ASC, f.node_id ASC")
+    .all(conversation_collector, blueprint_collector) as { item_id: string; node_id: string; note: string; via: string }[];
   if (missing_entries.length === 0 && missing_parents.length === 0) return;
   in_transaction(database, () => {
     const at = now();
@@ -685,10 +696,10 @@ function sync_item_entries(database: SqlDatabase): void {
     const has_home = new Set(
       (database.prepare("SELECT child_id FROM entry_parents WHERE is_home = 1").all() as { child_id: string }[]).map((row) => row.child_id),
     );
-    const insert_parent = database.prepare("INSERT OR IGNORE INTO entry_parents (child_id, parent_id, position, is_home, added_at) VALUES (?, ?, 0, ?, ?)");
+    const insert_parent = database.prepare("INSERT OR IGNORE INTO entry_parents (child_id, parent_id, position, is_home, added_at, note, via) VALUES (?, ?, 0, ?, ?, ?, ?)");
     for (const row of missing_parents) {
       const is_home = has_home.has(row.item_id) ? 0 : 1;
-      insert_parent.run(row.item_id, row.node_id, is_home, at);
+      insert_parent.run(row.item_id, row.node_id, is_home, at, row.note, row.via);
       if (is_home === 1) has_home.add(row.item_id);
     }
   });
