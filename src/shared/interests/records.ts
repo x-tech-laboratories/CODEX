@@ -1,17 +1,17 @@
-// Reading and writing the interests and their findings: each interest a row, each finding an item of CODEX's own in the
-// interest's context, inside the context of the assistant's own that holds them all, made when the first is saved.
+// Reading and writing the interests and their findings: each finding is saved as an ordinary child note entry under
+// its researched node (or legacy interest context).
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
 import { and, asc, eq, ne, sql } from "@x-tech-laboratories/x-app/drizzle";
 import { in_transaction, type SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
-import { item_id_of } from "../collectors/collector.ts";
 import { global_context_id } from "../contexts/model.ts";
-import { filed_items, items } from "../contexts/schema.ts";
 import { tree_nodes } from "../contexts/tree.ts";
 import { add_context, context_row } from "../contexts/records.ts";
-import { parse_attributes } from "../entries/records.ts";
+import { note_type } from "../entries/model.ts";
+import { set_home } from "../entries/parents.ts";
+import { attributes_json, parse_attributes } from "../entries/records.ts";
 import { entries } from "../entries/schema.ts";
 import { set_entry_attributes } from "../entries/writing.ts";
 import { drizzle_of, new_id } from "../feature.ts";
@@ -20,8 +20,6 @@ import { read_setting, write_setting } from "../settings.ts";
 import { tool_source_of } from "../tools/model.ts";
 import { web_manifest, web_tools_id } from "../tools/manifests.ts";
 import {
-  finding_collector,
-  finding_kind,
   interest_defaults,
   interest_settings,
   interests_context_name,
@@ -128,25 +126,18 @@ export function mark_researched(database: SqlDatabase, target: Pick<ResearchTarg
   update_interest(database, target.id, { researched_at: at });
 }
 
-// The findings kept for each interest, by interest id, leaving out those taken out of every context.
-function finding_rows(database: SqlDatabase): { item_id: string; title: string; interest_id: string; found_at: string }[] {
-  const db = drizzle_of(database);
-  const held = new Set(db.select({ item_id: filed_items.item_id }).from(filed_items).innerJoin(items, eq(items.id, filed_items.item_id)).where(eq(items.collector, finding_collector)).all().map((row) => row.item_id));
-  return db
-    .select()
-    .from(items)
-    .where(and(eq(items.collector, finding_collector), ne(items.status, "missing")))
-    .all()
-    .filter((row) => held.has(row.id))
-    .map((row) => {
-      let detail: Record<string, string> = {};
-      try {
-        detail = JSON.parse(row.detail) as Record<string, string>;
-      } catch {
-        // A detail that cannot be read names no interest.
-      }
-      return { item_id: row.id, title: row.title, interest_id: detail.interest_id ?? "", found_at: detail.found_at ?? "" };
-    });
+// The findings kept for each interest or researched node, leaving out retired entries.
+function finding_rows(database: SqlDatabase): { id: string; title: string; interest_id: string; found_at: string }[] {
+  const rows = drizzle_of(database)
+    .select({ id: entries.id, title: entries.title, attributes: entries.attributes, created_at: entries.created_at })
+    .from(entries)
+    .where(and(eq(entries.status, "accepted"), eq(entries.retired_at, ""), sql`json_extract(${entries.attributes}, '$.finding.target_id') IS NOT NULL`))
+    .all();
+  return rows.map((row) => {
+    const attrs = parse_attributes(row.attributes);
+    const finding = attrs.finding && typeof attrs.finding === "object" ? (attrs.finding as { target_id?: string; found_at?: string }) : {};
+    return { id: row.id, title: row.title, interest_id: finding.target_id ?? "", found_at: finding.found_at ?? row.created_at };
+  });
 }
 
 // The titles of an interest's findings still kept, oldest first.
@@ -265,19 +256,31 @@ export function checked_finding(given: Record<string, unknown>): FindingFields {
   return { title, text, addresses: [...new Set(addresses)].slice(0, most_addresses) };
 }
 
-// Keeps a finding as an item in its target's node (or interest's context), recorded as coming from the web; gives back its item id.
+// Saves a finding as an ordinary child note entry under its target node (or interest context), recorded as coming from the web.
 export function save_finding(database: SqlDatabase, target: Pick<ResearchTarget, "id" | "topic" | "node_id">, fields: FindingFields, run_id: string, now: number): string {
   return in_transaction(database, () => {
-    const context_id = target.node_id ? context_row(database, target.node_id).id : findings_context(database, interest_row(database, target.id));
-    const source_id = new_id();
-    const id = item_id_of(finding_collector, source_id);
+    const parent_id = target.node_id ? context_row(database, target.node_id).id : findings_context(database, interest_row(database, target.id));
+    const id = new_id();
     const at = new Date(now).toISOString();
-    const detail = { interest_id: target.id, topic: target.topic, addresses: fields.addresses.join("\n"), found_at: at, run_id, sources: JSON.stringify([finding_source]) };
-    const db = drizzle_of(database);
-    db.insert(items)
-      .values({ id, collector: finding_collector, source_id, kind: finding_kind, title: fields.title, snippet: fields.text, uri: fields.addresses[0]!, status: "", detail: JSON.stringify(detail), created_at: at, seen_at: at })
+    const source_lines = fields.addresses.map((address) => `- ${address}`).join("\n");
+    const body = `${fields.text}\n\nSources:\n${source_lines}`;
+    const attributes = attributes_json({ finding: { target_id: target.id, topic: target.topic, addresses: fields.addresses, found_at: at, run_id } });
+    drizzle_of(database)
+      .insert(entries)
+      .values({
+        id,
+        type: note_type,
+        title: fields.title,
+        body,
+        attributes,
+        status: "accepted",
+        made_by: "engine",
+        sources: JSON.stringify([finding_source]),
+        created_at: at,
+        changed_at: at,
+      })
       .run();
-    db.insert(filed_items).values({ node_id: context_id, item_id: id, note: "", added_at: at }).run();
+    set_home(database, id, parent_id);
     return id;
   });
 }

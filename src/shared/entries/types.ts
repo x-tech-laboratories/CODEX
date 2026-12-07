@@ -87,6 +87,15 @@ export const node_attributes = z.strictObject({
   research_enabled: z.boolean().optional(),
   research_query: z.string().optional(),
   researched_at: z.string().optional(),
+  finding: z
+    .strictObject({
+      target_id: z.string(),
+      topic: z.string(),
+      addresses: z.array(z.string()),
+      found_at: z.string(),
+      run_id: z.string(),
+    })
+    .optional(),
   notes: z.string().optional(),
 });
 
