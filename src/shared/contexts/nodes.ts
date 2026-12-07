@@ -3,10 +3,10 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { and, eq, inArray } from "@x-tech-laboratories/x-app/drizzle";
+import { and, eq, inArray, ne } from "@x-tech-laboratories/x-app/drizzle";
 import { in_transaction, type SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
-import { symmetric_entry_link_types, type EntryLinkType } from "../entries/model.ts";
+import { item_type, symmetric_entry_link_types, type EntryLinkType } from "../entries/model.ts";
 import { add_clone, all_parent_rows, parents_of, remove_parent_row, set_home } from "../entries/parents.ts";
 import { checked_body, is_open, links_touching, parse_sources, sources_json } from "../entries/records.ts";
 import { entries, entry_links } from "../entries/schema.ts";
@@ -65,7 +65,7 @@ export function list_nodes(database: SqlDatabase, parent_id: string | null = nul
   const parent = context_row(database, context_or_global(parent_id));
   const page = page_of(offset, limit);
   const rows = all_parent_rows(database);
-  const live = new Map(drizzle_of(database).select().from(tree_nodes).where(eq(tree_nodes.is_archived, 0)).all().map((row) => [row.id, row]));
+  const live = new Map(drizzle_of(database).select().from(tree_nodes).where(and(eq(tree_nodes.is_archived, 0), ne(tree_nodes.type, item_type))).all().map((row) => [row.id, row]));
   const beneath = rows.filter((row) => row.parent_id === parent.id && live.has(row.child_id)).sort((first, second) => first.position - second.position || live.get(first.child_id)!.name.localeCompare(live.get(second.child_id)!.name));
   const shown = beneath.slice(page.offset, page.offset + page.limit);
   const ids = shown.map((row) => row.child_id);

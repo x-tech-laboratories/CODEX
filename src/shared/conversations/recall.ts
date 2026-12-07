@@ -8,7 +8,7 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { and, eq, inArray } from "@x-tech-laboratories/x-app/drizzle";
+import { and, eq, inArray, ne } from "@x-tech-laboratories/x-app/drizzle";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 import { fuse_ranks } from "@x-tech-laboratories/x-app/text_index";
 import { untrusted_block } from "@x-tech-laboratories/x-app/untrusted_text";
@@ -19,7 +19,7 @@ import { filed_items, items } from "../contexts/schema.ts";
 import { all_parent_rows, with_beneath } from "../entries/parents.ts";
 import { as_entries } from "../entries/records.ts";
 import { entries } from "../entries/schema.ts";
-import type { Entry } from "../entries/model.ts";
+import { item_type, type Entry } from "../entries/model.ts";
 import { drizzle_of } from "../feature.ts";
 import { applying_guidance_ids } from "../guidance/store.ts";
 import { fill, fill_each, prompts } from "../prompts/prompts.ts";
@@ -48,7 +48,7 @@ function in_context(database: SqlDatabase, context_id: string): Entry[] {
     drizzle_of(database)
       .select()
       .from(entries)
-      .where(and(eq(entries.status, "accepted"), eq(entries.retired_at, "")))
+      .where(and(eq(entries.status, "accepted"), eq(entries.retired_at, ""), ne(entries.type, item_type)))
       .all(),
   );
   if (context_id === global_context_id) return all;

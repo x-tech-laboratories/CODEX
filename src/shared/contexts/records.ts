@@ -12,7 +12,7 @@ import { blueprint_collector } from "../blueprints/model.ts";
 import { conversation_collector } from "../conversations/model.ts";
 import { finding_collector } from "../interests/model.ts";
 import { current_caller } from "../caller.ts";
-import { note_type, type EntryMakerInput } from "../entries/model.ts";
+import { item_type, longest_entry_title, note_type, type EntryMakerInput, type ExternalRef } from "../entries/model.ts";
 import { add_clone, all_parent_rows, children_by_parent, parents_of, remove_parent_row, set_home, with_beneath, type ParentRow } from "../entries/parents.ts";
 import { attributes_of, attributes_json, checked_title, now as entry_now, parse_attributes } from "../entries/records.ts";
 import { entries, entry_parents } from "../entries/schema.ts";
@@ -56,8 +56,8 @@ function clones_by_node(rows: ParentRow[]): Map<string, string[]> {
 }
 
 // Every node of the tree, Global first among its own, each with its home parent, its place, the parents it is cloned
-// under, and how many items are filed under it; archived and retired ones only when asked.
-export function list_contexts(database: SqlDatabase, include_archived = false): ContextSummary[] {
+// under, and how many items are filed under it; archived ones and external item nodes only when asked.
+export function list_contexts(database: SqlDatabase, include_archived = false, include_items = false): ContextSummary[] {
   const db = drizzle_of(database);
   const counts = new Map(
     db
@@ -68,10 +68,11 @@ export function list_contexts(database: SqlDatabase, include_archived = false): 
       .map((row) => [row.node_id, row.total]),
   );
   const clones = clones_by_node(all_parent_rows(database));
+  const conditions = [...(include_archived ? [] : [eq(tree_nodes.is_archived, 0)]), ...(include_items ? [] : [ne(tree_nodes.type, item_type)])];
   return db
     .select()
     .from(tree_nodes)
-    .where(include_archived ? undefined : eq(tree_nodes.is_archived, 0))
+    .where(conditions.length > 0 ? and(...conditions) : undefined)
     .orderBy(asc(tree_nodes.position), asc(tree_nodes.name))
     .all()
     .map((row) => ({
@@ -156,6 +157,26 @@ export function list_filed_items(database: SqlDatabase): FiledItemEntry[] {
   return [...by_id.values()].sort((first, second) => second.added_at.localeCompare(first.added_at) || first.title.localeCompare(second.title));
 }
 
+function external_of(database: SqlDatabase, row: TreeNodeRow, entry: typeof entries.$inferSelect): Item | null {
+  const item_row = drizzle_of(database).select().from(items).where(eq(items.id, row.id)).get();
+  if (item_row) return as_item(item_row);
+  const ext = parse_attributes(entry.attributes).external as Partial<ExternalRef> | undefined;
+  if (!ext || typeof ext !== "object" || !ext.collector || !ext.source_id) return null;
+  return {
+    id: row.id,
+    collector: String(ext.collector),
+    source_id: String(ext.source_id),
+    kind: String(ext.kind ?? "item"),
+    title: row.name,
+    snippet: "",
+    uri: String(ext.uri ?? ""),
+    status: "",
+    detail: {},
+    seen_at: entry.changed_at,
+    created_at: entry.created_at,
+  };
+}
+
 export function get_context(database: SqlDatabase, id: string): ContextDetail {
   const row = context_row(database, id);
   const entry = drizzle_of(database).select().from(entries).where(eq(entries.id, row.id)).get()!;
@@ -181,6 +202,7 @@ export function get_context(database: SqlDatabase, id: string): ContextDetail {
     also_under: parents.filter((parent) => !parent.is_home).map((parent) => parent.id),
     ...view_of(database, id),
     seeded_from: seed_of(database, id),
+    external: external_of(database, row, entry),
   };
 }
 
@@ -357,6 +379,76 @@ export function remove_context(database: SqlDatabase, id: string): void {
   remove_node(database, id);
 }
 
+// Caps an external item's title to the entry title limit so collector imports never fail on long titles.
+function item_title(title: string): string {
+  const trimmed = String(title ?? "").replace(/\s+/g, " ").trim();
+  return trimmed.length > longest_entry_title ? `${trimmed.slice(0, longest_entry_title - 1)}…` : trimmed;
+}
+
+// Internal CODEX collectors whose rows already have their own dedicated tables, routes and lifecycles.
+const internal_item_collectors = new Set<string>([conversation_collector, blueprint_collector]);
+
+// Mirrors a kept external item into `entries` with `type: "item"` and `attributes.external`, leaving user-owned fields untouched.
+function ensure_item_entry(database: SqlDatabase, collector: string, found: Pick<FoundItem, "source_id" | "kind" | "title" | "uri">, created_at?: string): string {
+  const id = item_id_of(collector, found.source_id);
+  if (internal_item_collectors.has(collector)) return id;
+  const title = item_title(found.title) || id;
+  const external: ExternalRef = { collector, source_id: found.source_id, kind: found.kind, ...(found.uri ? { uri: found.uri } : {}) };
+  const db = drizzle_of(database);
+  const existing = db.select().from(entries).where(eq(entries.id, id)).get();
+  if (!existing) {
+    insert_entry(database, {
+      id,
+      type: item_type,
+      title,
+      body: "",
+      attributes: { external },
+      status: "accepted",
+      made_by: "user",
+      engine: "",
+      model: "",
+      sources: [collector],
+      ...(created_at ? { created_at } : {}),
+    });
+    return id;
+  }
+  set_entry_attributes(database, id, { external });
+  if (existing.type === item_type && existing.title !== title) touch(database, id, { title });
+  return id;
+}
+
+// Mirrors a filed_items link into entry_parents: first filing sets home (replacing an implicit Global home), extras add clones.
+export function sync_item_parent(database: SqlDatabase, item_id: string, node_id: string): void {
+  const db = drizzle_of(database);
+  if (!db.select({ id: entries.id }).from(entries).where(eq(entries.id, item_id)).get()) return;
+  const current = parents_of(database, item_id);
+  if (current.some((row) => row.parent_id === node_id)) return;
+  const home = current.find((row) => row.is_home === 1);
+  if (!home) {
+    set_home(database, item_id, node_id);
+    return;
+  }
+  if (home.parent_id === global_context_id && node_id !== global_context_id && !db.select({ node_id: filed_items.node_id }).from(filed_items).where(and(eq(filed_items.node_id, global_context_id), eq(filed_items.item_id, item_id))).get()) {
+    set_home(database, item_id, node_id);
+    return;
+  }
+  add_clone(database, item_id, node_id);
+}
+
+// Removes a mirrored entry_parents row when an item is unfiled from a node, promoting a remaining parent or falling back to Global.
+export function unsync_item_parent(database: SqlDatabase, item_id: string, node_id: string): void {
+  const current = parents_of(database, item_id);
+  const target = current.find((row) => row.parent_id === node_id);
+  if (!target) return;
+  if (target.is_home === 0) {
+    remove_parent_row(database, item_id, node_id);
+    return;
+  }
+  const other = current.find((row) => row.parent_id !== node_id);
+  if (other) set_home(database, item_id, other.parent_id, other.position);
+  else if (node_id !== global_context_id) set_home(database, item_id, global_context_id);
+}
+
 // Keeps what the collector said of the item, adding it the first time; the note and nodes stay as they are.
 export function keep_item(database: SqlDatabase, collector: string, found: FoundItem): string {
   if (!found.source_id) throw new Error("The item has no id in its own app.");
@@ -376,6 +468,7 @@ export function keep_item(database: SqlDatabase, collector: string, found: Found
     .values({ id, collector, source_id: found.source_id, created_at: now(), ...values })
     .onConflictDoUpdate({ target: items.id, set: values })
     .run();
+  ensure_item_entry(database, collector, found);
   return id;
 }
 
@@ -391,6 +484,7 @@ export function add_item(database: SqlDatabase, context_ids: string[], collector
     for (const node_id of context_ids) {
       // Filing by hand an item a feed brought keeps it there when the feed lets it go.
       drizzle_of(database).insert(filed_items).values({ node_id, item_id, note, added_at: now() }).onConflictDoUpdate({ target: [filed_items.node_id, filed_items.item_id], set: { via: "" } }).run();
+      sync_item_parent(database, item_id, node_id);
     }
     return item_id;
   });
@@ -423,6 +517,7 @@ export function remove_item(database: SqlDatabase, context_id: string, item_id: 
   db.delete(filed_items)
     .where(and(eq(filed_items.node_id, context_id), eq(filed_items.item_id, item_id)))
     .run();
+  unsync_item_parent(database, item_id, context_id);
 }
 
 function kept_item_row(database: SqlDatabase, item_id: string) {
@@ -439,7 +534,10 @@ export function add_item_to_contexts(database: SqlDatabase, item_id: string, con
   kept_item_row(database, item_id);
   for (const context_id of context_ids) context_row(database, context_id);
   in_transaction(database, () => {
-    for (const node_id of context_ids) drizzle_of(database).insert(filed_items).values({ node_id, item_id, note, added_at: now() }).onConflictDoNothing().run();
+    for (const node_id of context_ids) {
+      drizzle_of(database).insert(filed_items).values({ node_id, item_id, note, added_at: now() }).onConflictDoNothing().run();
+      sync_item_parent(database, item_id, node_id);
+    }
   });
 }
 
@@ -455,6 +553,8 @@ export function move_item(database: SqlDatabase, context_id: string, item_id: st
   in_transaction(database, () => {
     db.insert(filed_items).values({ node_id: to_context_id, item_id, note: filed.note, added_at: now(), found: filed.found, checked_at: filed.checked_at, restates: filed.restates }).onConflictDoNothing().run();
     db.delete(filed_items).where(and(eq(filed_items.node_id, context_id), eq(filed_items.item_id, item_id))).run();
+    sync_item_parent(database, item_id, to_context_id);
+    unsync_item_parent(database, item_id, context_id);
   });
 }
 
@@ -551,6 +651,38 @@ function tidy_parents(database: SqlDatabase): void {
   }
 }
 
+// Ensures every kept external item has a matching `item` entry and mirrors its filed_items rows into entry_parents.
+function sync_item_entries(database: SqlDatabase): void {
+  const missing_entries = database
+    .prepare("SELECT i.id, i.collector, i.source_id, i.kind, i.title, i.uri, i.created_at FROM items AS i LEFT JOIN entries AS e ON e.id = i.id WHERE e.id IS NULL AND i.collector NOT IN (?, ?)")
+    .all(conversation_collector, blueprint_collector) as { id: string; collector: string; source_id: string; kind: string; title: string; uri: string; created_at: string }[];
+  const missing_parents = database
+    .prepare("SELECT f.item_id, f.node_id FROM filed_items AS f INNER JOIN items AS i ON i.id = f.item_id INNER JOIN entries AS p ON p.id = f.node_id LEFT JOIN entry_parents AS ep ON ep.child_id = f.item_id AND ep.parent_id = f.node_id WHERE ep.child_id IS NULL AND i.collector NOT IN (?, ?) ORDER BY f.added_at ASC, f.node_id ASC")
+    .all(conversation_collector, blueprint_collector) as { item_id: string; node_id: string }[];
+  if (missing_entries.length === 0 && missing_parents.length === 0) return;
+  in_transaction(database, () => {
+    const at = now();
+    const insert_item_entry = database.prepare(
+      "INSERT OR IGNORE INTO entries (id, type, title, body, attributes, status, made_by, engine, model, sources, created_at, changed_at, retired_at, is_fixed) VALUES (?, ?, ?, '', ?, 'accepted', 'user', '', '', ?, ?, ?, '', 0)",
+    );
+    for (const row of missing_entries) {
+      const title = item_title(row.title) || row.id;
+      const external: ExternalRef = { collector: row.collector, source_id: row.source_id, kind: row.kind, ...(row.uri ? { uri: row.uri } : {}) };
+      const created = row.created_at || at;
+      insert_item_entry.run(row.id, item_type, title, attributes_json({ external }), JSON.stringify([row.collector]), created, created);
+    }
+    const has_home = new Set(
+      (database.prepare("SELECT child_id FROM entry_parents WHERE is_home = 1").all() as { child_id: string }[]).map((row) => row.child_id),
+    );
+    const insert_parent = database.prepare("INSERT OR IGNORE INTO entry_parents (child_id, parent_id, position, is_home, added_at) VALUES (?, ?, 0, ?, ?)");
+    for (const row of missing_parents) {
+      const is_home = has_home.has(row.item_id) ? 0 : 1;
+      insert_parent.run(row.item_id, row.node_id, is_home, at);
+      if (is_home === 1) has_home.add(row.item_id);
+    }
+  });
+}
+
 // Makes and keeps Global the root of one tree, after the migrations so sync sends it and History keeps it: the fixed
 // note `global`, accepted, never retired or archived, under nothing; every other node with exactly one home and no
 // cycle; and CODEX's own conversations and blueprints filed under no node filed under Global. Sync can bring any of
@@ -565,6 +697,7 @@ export function ensure_tree(database: SqlDatabase): void {
     db.update(entries).set({ status: "accepted", retired_at: "", is_fixed: 1 }).where(eq(entries.id, global_context_id)).run();
   }
   if (parse_attributes(global.attributes).archived === true) set_entry_attributes(database, global_context_id, { archived: null });
+  sync_item_entries(database);
   tidy_parents(database);
   const held = db.selectDistinct({ item_id: filed_items.item_id }).from(filed_items);
   const loose = db

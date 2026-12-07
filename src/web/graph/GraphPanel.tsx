@@ -115,6 +115,7 @@ export function GraphPanel({ context_id, focus = null, with_search = false, filt
   const [entry_type_choice, set_entry_type_choice] = useState<string>("all");
   const [link_type, set_link_type] = useState<EntryLinkType | "all">("all");
   const [show_proposed, set_show_proposed] = useState(false);
+  const [show_items, set_show_items] = useState(false);
   const [focus_id, set_focus_id] = useState<string | null>(focus);
   const [query, set_query] = useState("");
   const scope = everything ? null : context_id;
@@ -123,6 +124,7 @@ export function GraphPanel({ context_id, focus = null, with_search = false, filt
     entry_types: entry_type_choice === "all" ? [] : [entry_type_choice],
     link_types: link_type === "all" ? [] : [link_type],
     statuses,
+    include_items: show_items,
     limit: scope ? 500 : 2000,
   };
   const graph = use_data((api) => api.get_graph(scope, filter), [scope, JSON.stringify(filter)]);
@@ -142,6 +144,7 @@ export function GraphPanel({ context_id, focus = null, with_search = false, filt
       />
       <Select<EntryLinkType | "all"> label="Links" options={[["all", "Every type"], ...entry_link_types.map((each): [EntryLinkType, string] => [each, type_text(each)])]} value={link_type} on_change={set_link_type} />
       <Switch label="Show proposed" show_label checked={show_proposed} on_change={set_show_proposed} />
+      <Switch label="Show external items" show_label checked={show_items} on_change={set_show_items} />
     </>
   );
 

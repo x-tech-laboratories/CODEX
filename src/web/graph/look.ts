@@ -22,6 +22,7 @@ const tones: Record<string, GraphTone> = {
   guidance: "series-6",
   blueprint: "series-1",
   interest: "series-4",
+  item: "accent",
   job: "series-5",
   summary: "neutral",
 };

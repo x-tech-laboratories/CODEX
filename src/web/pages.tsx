@@ -32,7 +32,6 @@ import { JobsPage } from "./jobs/JobsPage.tsx";
 import { NotesPage } from "./notes/NotesPage.tsx";
 import { general_settings, settings_categories } from "./settings/settings.tsx";
 import { TagSidebar } from "./tags/TagSidebar.tsx";
-import { ItemDetailPage } from "./unified/ItemDetailPage.tsx";
 import { get_unified_query, parse_tag_route, set_unified_query, unified_query_watch } from "./unified/model.ts";
 import { UnifiedPage } from "./unified/UnifiedPage.tsx";
 
@@ -55,9 +54,9 @@ export const pages: readonly AppPage[] = [
   { id: "history", label: "History", icon: HistoryIcon, view: () => <HistoryView /> },
   // Tag and rule-tag filtered unified views.
   { id: "tag", label: "Tag", in_sidebar: false, view: (parts) => <UnifiedPage selected_tag_ids={parse_tag_route(parts)} /> },
-  // Main-panel detail views (switched to when clicking a node or item; Back returns to the list).
+  // Main-panel detail views (switched to when clicking a node or external item; Back returns to the list).
   { id: "context", label: "Node", in_sidebar: false, view: (parts) => (parts[0] ? <NodePage id={decodeURIComponent(parts[0])} /> : global_page()) },
-  { id: "item", label: "Item", in_sidebar: false, view: (parts) => (parts[0] ? <ItemDetailPage id={decodeURIComponent(parts[0])} /> : all_page()) },
+  { id: "item", label: "Item", in_sidebar: false, view: (parts) => (parts[0] ? <NodePage id={decodeURIComponent(parts[0])} /> : all_page()) },
   // Secondary and AI pages: reachable via URL, deep links and the collapsible "Tools & AI" section.
   { id: "search", label: "Search", icon: Search, in_sidebar: false, view: () => <SearchPage /> },
   { id: "notes", label: "Notes", icon: StickyNote, in_sidebar: false, view: (parts) => <NotesPage focus={focus_of(parts)} /> },
