@@ -112,6 +112,9 @@ describe("contexts and references carried into the tree of nodes", () => {
       { child_id: "loose", parent_id: "global", position: 0, is_home: 1 },
       { child_id: "qualifications", parent_id: "career", position: 2, is_home: 1 },
       { child_id: "semester", parent_id: "qualifications", position: 1, is_home: 1 },
+      { child_id: "x-tasks:t1", parent_id: "qualifications", position: 0, is_home: 1 },
+      { child_id: "x-tasks:t2", parent_id: "cleaning", position: 0, is_home: 1 },
+      { child_id: "x-tasks:t2", parent_id: "home", position: 0, is_home: 0 },
     ]);
     expect(calls.get_entry("semester").entry).toMatchObject({ type: "note", body: "What Semester 4 is for.", attributes: { archived: true, notes: "Old notes", seeded_from: { collector: "x-tasks", group_id: "g1", label: "Uni", added_at: at } } });
     expect(calls.get_context("qualifications")).toMatchObject({ parent_id: "career", type: "note", view: "cards", card_places: [{ id: "x-tasks:t1", x: 0, y: 0, w: 3, h: 2 }], feeds: [{ collector: "x-tasks", feed_id: "tag:uni", label: "Uni" }] });

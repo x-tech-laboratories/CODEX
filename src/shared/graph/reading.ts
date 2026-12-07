@@ -8,7 +8,7 @@ import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { scope_of as context_scope } from "../contexts/model.ts";
 import { tree_nodes } from "../contexts/tree.ts";
-import { symmetric_entry_link_types, type EntryStatus } from "../entries/model.ts";
+import { item_type, symmetric_entry_link_types, type EntryStatus } from "../entries/model.ts";
 import { entry_row, is_open, links_touching, type EntryLinkRow } from "../entries/records.ts";
 import { filed_items } from "../contexts/schema.ts";
 import { entries } from "../entries/schema.ts";
@@ -37,6 +37,7 @@ function passes(row: EntryLinkRow, filter: GraphFilter, at: string): boolean {
 // An accepted entry always shows, so the ends of what is proposed do; others only in a status asked for.
 function node_passes(node: GraphNode, filter: GraphFilter): boolean {
   if (node.status !== "accepted" && !statuses_of(filter).includes(node.status)) return false;
+  if (node.type === item_type && filter.include_items !== true && !filter.entry_types?.includes(item_type)) return false;
   return !filter.entry_types?.length || filter.entry_types.includes(node.type);
 }
 

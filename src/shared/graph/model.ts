@@ -77,6 +77,8 @@ export interface GraphFilter {
   statuses?: EntryStatus[];
   // Links that stopped being true too.
   include_closed?: boolean;
+  // External item nodes too; excluded by default so the graph stays focused on notes and entities.
+  include_items?: boolean;
   // The most nodes shown; 300 unless given, at most 5000.
   limit?: number;
 }

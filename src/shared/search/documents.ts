@@ -18,6 +18,7 @@ import { filed_items, items } from "../contexts/schema.ts";
 import { tree_nodes } from "../contexts/tree.ts";
 import { conversation_collector, conversation_item_id } from "../conversations/model.ts";
 import { drizzle_of } from "../feature.ts";
+import { item_type } from "../entries/model.ts";
 import { with_beneath } from "../entries/parents.ts";
 import { entries, entry_parents } from "../entries/schema.ts";
 import { finding_collector } from "../interests/model.ts";
@@ -131,7 +132,7 @@ function entry_documents(database: SqlDatabase): SourceDocument[] {
   const rows = db
     .select()
     .from(entries)
-    .where(and(ne(entries.status, "rejected"), eq(entries.retired_at, "")))
+    .where(and(ne(entries.status, "rejected"), eq(entries.retired_at, ""), ne(entries.type, item_type)))
     .all();
   if (rows.length === 0) return [];
   const places = new Map<string, Set<string>>();

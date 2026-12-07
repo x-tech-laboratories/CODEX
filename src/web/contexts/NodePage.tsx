@@ -17,10 +17,10 @@ import { Empty, Loaded } from "@x-tech-laboratories/x-app/web/react/states";
 import { toast } from "@x-tech-laboratories/x-app/web/react/toasts";
 import { Tree } from "@x-tech-laboratories/x-app/web/react/tree";
 import { BackArrowButton, use_escape_back } from "@x-tech-laboratories/x-app/web/react/view_controls";
-import { Plus } from "lucide-react";
+import { ExternalLink, Plus } from "lucide-react";
 
 import { type ContextDetail, type ContextItem, type ContextSummary, type ContextView as ViewName } from "../../shared/contexts/model.ts";
-import { longest_entry_body, note_type, type EntryDetail } from "../../shared/entries/model.ts";
+import { item_type, longest_entry_body, note_type, type EntryDetail } from "../../shared/entries/model.ts";
 import type { Tag, TagAssignment, TagGroup } from "../../shared/tags/model.ts";
 import { attempt, calls, succeeds, use_data } from "../api.ts";
 import { GraphPanel } from "../graph/GraphPanel.tsx";
@@ -347,6 +347,7 @@ function Page({
   tag_groups,
   tags,
   assignments,
+  go_home,
 }: {
   node: ContextDetail;
   all: ContextSummary[];
@@ -354,17 +355,29 @@ function Page({
   tag_groups: TagGroup[];
   tags: Tag[];
   assignments: TagAssignment[];
+  go_home: () => void;
 }) {
   const summary = all.find((each) => each.id === node.id) ?? { ...node };
-  const go_home = useCallback(() => {
-    window.location.hash = return_list_hash().slice(1);
-  }, []);
   const Widget = node_type_parts(node.type).widget;
   const clones = node.parents.filter((parent) => !parent.is_home);
-  const current_tag_ids = assignments.map((row) => row.tag_id);
+  const external = node.external;
+  const is_external_item = node.type === item_type;
+  const kind_look = external ? look_of(external.kind) : null;
+  const detail_entries = external ? Object.entries(external.detail).filter(([, value]) => value.trim().length > 0) : [];
+  const assignments_by_tag = new Map<string, TagAssignment[]>();
+  for (const row of assignments) {
+    const existing = assignments_by_tag.get(row.tag_id);
+    if (existing) existing.push(row);
+    else assignments_by_tag.set(row.tag_id, [row]);
+  }
+  const current_tag_ids = [...assignments_by_tag.keys()];
   const current_tags = current_tag_ids.map((tag_id) => tags.find((tag) => tag.id === tag_id)).filter((tag): tag is Tag => tag !== undefined);
-
-  use_escape_back(go_home);
+  const remove_tag = (tag_id: string) => {
+    const rows = assignments_by_tag.get(tag_id) ?? [];
+    void succeeds(async () => {
+      for (const row of rows) await calls().untag_target(row.target_kind, node.id, tag_id);
+    });
+  };
 
   return (
     <>
@@ -373,26 +386,35 @@ function Page({
         icon={<BackArrowButton on_back={go_home} />}
         actions={
           <>
-            <Segmented<ViewName>
-              label="Show items as"
-              choices={[
-                { value: "list", label: "List" },
-                { value: "cards", label: "Cards" },
-                { value: "grouped", label: "Grouped" },
-                { value: "graph", label: "Graph" },
-              ]}
-              value={node.view}
-              on_change={(view) => void succeeds(() => calls().set_context_view(node.id, view))}
-            />
-            <button type="button" className="accent solid" onClick={() => add_beneath(node)}>
-              <Icon icon={AddIcon} /> Add beneath
-            </button>
-            <button type="button" onClick={() => add_item_dialog(node.id, node.name)} title="File a task, note, file, email or link here">
-              File an item
-            </button>
-            <button type="button" className="icon" aria-label="Refresh" onClick={() => void refresh(node.id)} title="Ask each app what became of these items">
-              <Icon icon={RefreshIcon} />
-            </button>
+            {external?.uri && (
+              <a href={external.uri} target="_blank" rel="noreferrer" className="button">
+                <ExternalLink size={14} /> Open
+              </a>
+            )}
+            {!is_external_item && (
+              <>
+                <Segmented<ViewName>
+                  label="Show items as"
+                  choices={[
+                    { value: "list", label: "List" },
+                    { value: "cards", label: "Cards" },
+                    { value: "grouped", label: "Grouped" },
+                    { value: "graph", label: "Graph" },
+                  ]}
+                  value={node.view}
+                  on_change={(view) => void succeeds(() => calls().set_context_view(node.id, view))}
+                />
+                <button type="button" className="accent solid" onClick={() => add_beneath(node)}>
+                  <Icon icon={AddIcon} /> Add beneath
+                </button>
+                <button type="button" onClick={() => add_item_dialog(node.id, node.name)} title="File a task, note, file, email or link here">
+                  File an item
+                </button>
+                <button type="button" className="icon" aria-label="Refresh" onClick={() => void refresh(node.id)} title="Ask each app what became of these items">
+                  <Icon icon={RefreshIcon} />
+                </button>
+              </>
+            )}
             <button type="button" className="icon" aria-label="History" title="History" onClick={() => open_item_history("entry", node.id, node.name)}>
               <Icon icon={HistoryIcon} />
             </button>
@@ -404,9 +426,18 @@ function Page({
       >
         {node.parent_id && <Crumbs items={[...path_of(node, all), [node.name, null]]} />}
         <div className="node-facts">
-          <span className="node-type">
-            <TypeDot type={node.type} /> {node.type}
-          </span>
+          {external && kind_look ? (
+            <span className="item-detail-badges">
+              <Icon icon={kind_look.icon} />
+              <Badge>{kind_look.singular}</Badge>
+              {external.collector && <Badge>{external.collector}</Badge>}
+              {external.status && <Badge>{external.status}</Badge>}
+            </span>
+          ) : (
+            <span className="node-type">
+              <TypeDot type={node.type} /> {node.type}
+            </span>
+          )}
           {node.status === "proposed" && <Badge tone="info">Waiting for you</Badge>}
           {node.is_archived && <Badge>Archived</Badge>}
           {clones.length > 0 && (
@@ -423,7 +454,7 @@ function Page({
               {current_tags.map((tag) => (
                 <Chip
                   key={tag.id}
-                  on_remove={() => void succeeds(() => calls().untag_target("node", node.id, tag.id))}
+                  on_remove={() => remove_tag(tag.id)}
                   remove_label={`Remove ${tag.name}`}
                 >
                   {tag.color && <ColorDot color={tag.color} />}
@@ -469,35 +500,57 @@ function Page({
         )}
         {node.seeded_from && <GroupNews key={node.id} node={node} />}
       </PageHeading>
+      {external?.snippet && (
+        <Section title="Preview">
+          <p>{external.snippet}</p>
+        </Section>
+      )}
+      {detail_entries.length > 0 && (
+        <Section title="Details">
+          <dl className="item-detail-dl">
+            {detail_entries.map(([key, value]) => (
+              <div key={key} className="item-detail-pair">
+                <dt className="muted">{key}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </Section>
+      )}
       <Body key={node.id} node={node} />
       {Widget && <Widget entry={detail.entry} />}
       <Beneath key={`beneath-${node.id}`} node={node} all={all} />
-      <Items node={node} />
-      <ContextJobs context_id={node.id} />
+      {(!is_external_item || node.items.length > 0) && <Items node={node} />}
+      {!is_external_item && <ContextJobs context_id={node.id} />}
       <Links detail={detail} />
     </>
   );
 }
 
 export function NodePage({ id }: { id: string }) {
+  const go_home = useCallback(() => {
+    window.location.hash = return_list_hash().slice(1);
+  }, []);
+  use_escape_back(go_home);
   const detail = use_data(
     async (api) => {
-      const [node, all, entry, tag_groups, tags, assignments] = await Promise.all([
+      const [node, all, entry, tag_groups, tags, node_assignments, item_assignments] = await Promise.all([
         api.get_context(id),
         api.list_contexts(true),
         api.get_entry(id),
         api.list_tag_groups(),
         api.list_tags(),
         api.list_tag_assignments("node", id),
+        api.list_tag_assignments("item", id),
       ]);
-      return { node, all, entry, tag_groups, tags, assignments };
+      return { node, all, entry, tag_groups, tags, assignments: [...node_assignments, ...item_assignments] };
     },
     [id],
   );
   return (
     <Loaded resource={detail}>
       {({ node, all, entry, tag_groups, tags, assignments }) => (
-        <Page node={node} all={all} detail={entry} tag_groups={tag_groups} tags={tags} assignments={assignments} />
+        <Page node={node} all={all} detail={entry} tag_groups={tag_groups} tags={tags} assignments={assignments} go_home={go_home} />
       )}
     </Loaded>
   );

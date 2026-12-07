@@ -5,8 +5,10 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
+import { ne } from "@x-tech-laboratories/x-app/drizzle";
 import { in_transaction, type SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
+import { item_type } from "../entries/model.ts";
 import { attributes_of } from "../entries/records.ts";
 import { drizzle_of } from "../feature.ts";
 import type { CardPlace, ContextView, SeededFrom } from "./model.ts";
@@ -45,6 +47,7 @@ export function export_contexts(database: SqlDatabase): ContextsExport {
   const rows = db
     .select({ id: tree_nodes.id, parent_id: tree_nodes.parent_id, name: tree_nodes.name, position: tree_nodes.position, is_archived: tree_nodes.is_archived, created_at: tree_nodes.created_at })
     .from(tree_nodes)
+    .where(ne(tree_nodes.type, item_type))
     .all();
   const attributes = attributes_of(database, rows.map((row) => row.id));
   const context_views: Record<string, unknown>[] = [];

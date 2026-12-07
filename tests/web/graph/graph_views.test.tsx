@@ -117,6 +117,12 @@ describe("a context's Graph view", () => {
     await waitFor(() => expect(drawn_data().nodes.map((node) => node.data.label).sort()).toEqual(["Ada", "Beds", "Garden", "Seed Co", "Seed orders", "Tools"]));
     expect(drawn_data().links.find((link) => link.id === about)!.data.style).toBe("dashed");
 
+    // Toggling "Show external items" includes external item nodes such as "Order seeds".
+    fireEvent.click(screen.getByRole("switch", { name: "Show external items" }));
+    await waitFor(() => expect(drawn_data().nodes.map((node) => node.data.label)).toContain("Order seeds"));
+    fireEvent.click(screen.getByRole("switch", { name: "Show external items" }));
+    await waitFor(() => expect(drawn_data().nodes.map((node) => node.data.label)).not.toContain("Order seeds"));
+
     // Clicking a node navigates to its full NodePage.
     act(() => callback("onNodeClick")({ id: seeds }, { detail: 1 }));
     expect(window.location.hash).toBe(`#/context/${seeds}`);

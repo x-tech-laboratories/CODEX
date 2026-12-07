@@ -11,7 +11,7 @@ import { open_plugin_host } from "../collectors/host.ts";
 import { drizzle_of } from "../feature.ts";
 import { scope_of, type RefreshReport } from "./model.ts";
 import { context_feeds, filed_items, items } from "./schema.ts";
-import { add_context, context_row, feeds_of, holders_of, keep_item, now, seed_of, set_seed, subtree_of } from "./records.ts";
+import { add_context, context_row, feeds_of, holders_of, keep_item, now, seed_of, set_seed, subtree_of, sync_item_parent, unsync_item_parent } from "./records.ts";
 
 // ── Collectors ───────────────────────────────────────────────────────────────
 
@@ -109,12 +109,14 @@ async function sync_feeds(database: SqlDatabase, context_id: string, collectors:
       keep_item(database, collector, item);
       if (held.has(id)) continue;
       db.insert(filed_items).values({ node_id: context_id, item_id: id, note: "", added_at: now(), via }).run();
+      sync_item_parent(database, id, context_id);
       report.joined++;
     }
     // A feed that could not answer keeps what it brought until it can.
     for (const row of held.values()) {
       if (!row.via || !answered.has(row.via) || wanted.has(row.item_id)) continue;
       db.delete(filed_items).where(and(eq(filed_items.node_id, context_id), eq(filed_items.item_id, row.item_id))).run();
+      unsync_item_parent(database, row.item_id, context_id);
       report.left++;
     }
   });
@@ -143,8 +145,11 @@ export async function follow_feed(database: SqlDatabase, context_id: string, col
 export function unfollow_feed(database: SqlDatabase, context_id: string, collector: string, feed_id: string): void {
   in_transaction(database, () => {
     const db = drizzle_of(database);
+    const via = feed_key(collector, feed_id);
+    const leaving = db.select({ item_id: filed_items.item_id }).from(filed_items).where(and(eq(filed_items.node_id, context_id), eq(filed_items.via, via))).all();
     db.delete(context_feeds).where(and(eq(context_feeds.context_id, context_id), eq(context_feeds.collector, collector), eq(context_feeds.feed_id, feed_id))).run();
-    db.delete(filed_items).where(and(eq(filed_items.node_id, context_id), eq(filed_items.via, feed_key(collector, feed_id)))).run();
+    db.delete(filed_items).where(and(eq(filed_items.node_id, context_id), eq(filed_items.via, via))).run();
+    for (const row of leaving) unsync_item_parent(database, row.item_id, context_id);
   });
 }
 

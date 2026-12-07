@@ -74,10 +74,12 @@ describe("unified X-Tasks-style UI", () => {
     expect(within(main).getByText("X-Tech Repo")).toBeTruthy();
     expect(within(main).queryByText("Home")).toBeNull();
 
-    // Clicking X-Tech Repo opens the main-panel Item Detail view, and Back returns to #/tag/<alpha>.
+    // Clicking X-Tech Repo opens the unified NodePage for the external item, and Back returns to #/tag/<alpha>.
     fireEvent.click(within(main).getByText("X-Tech Repo"));
-    expect(window.location.hash).toBe("#/item/links%3Ahttps%3A%2F%2Fgithub.com%2Fx-tech");
+    expect(window.location.hash).toBe("#/context/links%3Ahttps%3A%2F%2Fgithub.com%2Fx-tech");
     expect(await screen.findByRole("heading", { level: 1, name: "X-Tech Repo" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Open" }).getAttribute("href")).toBe("https://github.com/x-tech");
+    expect(screen.getByRole("heading", { level: 2, name: "Body" })).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
     expect(window.location.hash).toBe(`#/tag/${alpha.id}`);

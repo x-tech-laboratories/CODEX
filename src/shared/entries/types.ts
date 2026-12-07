@@ -6,7 +6,7 @@
 
 import { z } from "zod";
 
-import { current_type_name, entry_calls_kept_by_type, note_type, type EntryTypeInfo } from "./model.ts";
+import { current_type_name, entry_calls_kept_by_type, item_type, note_type, type EntryTypeInfo } from "./model.ts";
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -67,15 +67,23 @@ export function entry_type(name: unknown): EntryType {
 const node_views = ["list", "cards", "grouped", "graph"] as const;
 const cells = (least: number) => z.number().int().min(least).max(1000);
 
+export const external_ref_schema = z.strictObject({
+  collector: z.string(),
+  source_id: z.string(),
+  kind: z.string(),
+  uri: z.string().optional(),
+});
+
 // What every node may carry whatever its type, written by the tree's calls: whether it is archived, how its page shows
-// the items filed under it, and the group in another app its children were made from. `notes` is what contexts kept
-// as their guidance before it became guidance nodes, left unused where kept. Every one may be missing and reads as its
-// default.
+// the items filed under it, the group in another app its children were made from, and an optional external source pointer.
+// `notes` is what contexts kept as their guidance before it became guidance nodes, left unused where kept. Every one may
+// be missing and reads as its default.
 export const node_attributes = z.strictObject({
   archived: z.boolean().optional(),
   view: z.enum(node_views).optional(),
   card_places: z.array(z.strictObject({ id: z.string(), x: cells(0), y: cells(0), w: cells(1), h: cells(1) })).optional(),
   seeded_from: z.strictObject({ collector: z.string(), group_id: z.string(), label: z.string(), added_at: z.string() }).optional(),
+  external: external_ref_schema.optional(),
   notes: z.string().optional(),
 });
 
@@ -111,5 +119,12 @@ export function type_info(type: EntryType): EntryTypeInfo {
 register_entry_type({
   name: note_type,
   description: "What CODEX knows about a group of items: what they are for, where each is found, how they relate and what to do about them; never what an item says or whether a task is done.",
+  attributes: z.strictObject({}),
+});
+
+// An external item from another app, represented as a unified node with an external source pointer.
+register_entry_type({
+  name: item_type,
+  description: "An external item from another app (task, email, file, bookmark, etc.), linked by its collector and source id, with optional CODEX notes, tags, and graph links.",
   attributes: z.strictObject({}),
 });

@@ -83,7 +83,7 @@ export function parse_tag_route(parts: readonly string[]): string[] {
 }
 
 export function item_href(item_id: string): string {
-  return `#/item/${encodeURIComponent(item_id)}`;
+  return `#/context/${encodeURIComponent(item_id)}`;
 }
 
 // ── Subject builder ──────────────────────────────────────────────────────────
@@ -176,7 +176,7 @@ export function build_unified_entries(data: UnifiedDataset): UnifiedEntry[] {
       for (const ancestor_id of ancestors_of(parent_id, by_id)) ancestor_set.add(ancestor_id);
     }
     const ancestor_ids = [...ancestor_set];
-    const own_tags = item_tags.get(item.id) ?? [];
+    const own_tags = [...new Set([...(item_tags.get(item.id) ?? []), ...(node_tags.get(item.id) ?? [])])];
     const inherited = [...new Set(ancestor_ids.flatMap((ancestor_id) => node_tags.get(ancestor_id) ?? []))];
     const subject: RuleSubject = {
       target_kind: "item",

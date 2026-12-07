@@ -62,6 +62,8 @@ export interface ContextDetail extends ContextSummary {
   card_places: CardPlace[];
   // The group in another app its children were made from, such as an X-Tasks filter group; null for none.
   seeded_from: SeededFrom | null;
+  // Collector snapshot when this node represents or is linked to an external item; null for native nodes.
+  external: Item | null;
 }
 
 export interface SeededFrom {

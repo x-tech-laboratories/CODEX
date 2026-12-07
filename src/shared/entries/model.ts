@@ -23,6 +23,17 @@ export const symmetric_entry_link_types: ReadonlySet<EntryLinkType> = new Set(["
 // The type of an entry saying what a group of items is for, with no attributes beyond the common ones.
 export const note_type = "note";
 
+// The type of an entry representing an external item from another app (carrying attributes.external).
+export const item_type = "item";
+
+// Pointer to an external item's source app and identity, stored in node attributes.
+export interface ExternalRef {
+  collector: string;
+  source_id: string;
+  kind: string;
+  uri?: string;
+}
+
 // The types renamed since a release, by their old name, so an entry, a call or a level that still names one reaches
 // the type it became, such as one synced in from a device not yet updated.
 export const renamed_entry_types: Readonly<Record<string, string>> = { memory: note_type };

@@ -112,6 +112,14 @@ function build_hierarchy_rows(entries: readonly UnifiedEntry[]): UnifiedTreeRow[
 
 function open_entry_detail(entry: UnifiedEntry): void {
   remember_list_hash(window.location.hash || "#/all");
+  if (entry.collector === "conversation" && entry.item?.source_id) {
+    window.location.hash = `/conversation/${encodeURIComponent(entry.item.source_id)}`;
+    return;
+  }
+  if (entry.collector === "blueprint" && entry.item?.source_id) {
+    window.location.hash = `/blueprint/${encodeURIComponent(entry.item.source_id)}`;
+    return;
+  }
   window.location.hash = entry.target_kind === "node" ? context_href(entry.id).slice(1) : item_href(entry.id).slice(1);
 }
 
