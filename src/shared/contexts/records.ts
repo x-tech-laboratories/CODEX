@@ -19,7 +19,7 @@ import { entries, entry_parents } from "../entries/schema.ts";
 import { node_attributes } from "../entries/types.ts";
 import { ensure_fixed_entry, guard_node_write, insert_entry, remove_node, set_entry_attributes, when_items_left, with_maker_sources } from "../entries/writing.ts";
 import { drizzle_of } from "../feature.ts";
-import { context_or_global, global_context_id, old_context_type, type CardPlace, type ContextDetail, type ContextItem, type ContextSummary, type ContextView, type FiledItemEntry, type FollowedFeed, type Item, type KeptItem, type NodeParent, type SeededFrom } from "./model.ts";
+import { context_or_global, global_context_id, old_context_type, type CardPlace, type ContextDetail, type ContextItem, type ContextSummary, type ContextView, type FiledItemEntry, type FollowedFeed, type Item, type KeptItem, type NodeParent, type NodeResearch, type SeededFrom } from "./model.ts";
 import { context_feeds, filed_items, items } from "./schema.ts";
 import { tree_nodes, type TreeNodeRow } from "./tree.ts";
 import { collector_of } from "./feeds.ts";
@@ -177,6 +177,16 @@ function external_of(database: SqlDatabase, row: TreeNodeRow, entry: typeof entr
   };
 }
 
+function research_of(entry: typeof entries.$inferSelect): NodeResearch | null {
+  const attrs = parse_attributes(entry.attributes);
+  if (attrs.research_enabled === undefined && attrs.research_query === undefined && attrs.researched_at === undefined) return null;
+  return {
+    enabled: attrs.research_enabled === true,
+    query: typeof attrs.research_query === "string" ? attrs.research_query : "",
+    researched_at: typeof attrs.researched_at === "string" ? attrs.researched_at : "",
+  };
+}
+
 export function get_context(database: SqlDatabase, id: string): ContextDetail {
   const row = context_row(database, id);
   const entry = drizzle_of(database).select().from(entries).where(eq(entries.id, row.id)).get()!;
@@ -203,6 +213,7 @@ export function get_context(database: SqlDatabase, id: string): ContextDetail {
     ...view_of(database, id),
     seeded_from: seed_of(database, id),
     external: external_of(database, row, entry),
+    research: research_of(entry),
   };
 }
 

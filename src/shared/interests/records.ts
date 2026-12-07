@@ -3,13 +3,17 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { and, asc, eq, ne } from "@x-tech-laboratories/x-app/drizzle";
+import { and, asc, eq, ne, sql } from "@x-tech-laboratories/x-app/drizzle";
 import { in_transaction, type SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { item_id_of } from "../collectors/collector.ts";
+import { global_context_id } from "../contexts/model.ts";
 import { filed_items, items } from "../contexts/schema.ts";
 import { tree_nodes } from "../contexts/tree.ts";
-import { add_context } from "../contexts/records.ts";
+import { add_context, context_row } from "../contexts/records.ts";
+import { parse_attributes } from "../entries/records.ts";
+import { entries } from "../entries/schema.ts";
+import { set_entry_attributes } from "../entries/writing.ts";
 import { drizzle_of, new_id } from "../feature.ts";
 import { parse_sources } from "../privacy/sources.ts";
 import { read_setting, write_setting } from "../settings.ts";
@@ -30,6 +34,7 @@ import {
   type Interest,
   type InterestMaker,
   type InterestState,
+  type ResearchNode,
 } from "./model.ts";
 import { interests } from "./schema.ts";
 
@@ -70,8 +75,57 @@ export function interest_row(database: SqlDatabase, id: string): InterestRow {
   return row;
 }
 
+export interface ResearchTarget {
+  id: string;
+  topic: string;
+  researched_at: string;
+  created_at: string;
+  // Set when researching a regular tree node directly; findings land under this node instead of a separate context.
+  node_id?: string;
+}
+
 export function accepted_rows(database: SqlDatabase): InterestRow[] {
   return drizzle_of(database).select().from(interests).where(eq(interests.state, "accepted")).orderBy(asc(interests.researched_at), asc(interests.created_at)).all();
+}
+
+// Regular tree nodes opted into background web research via `attributes.research_enabled = true`.
+export function list_research_nodes(database: SqlDatabase): ResearchNode[] {
+  const rows = drizzle_of(database)
+    .select()
+    .from(entries)
+    .where(and(eq(entries.status, "accepted"), eq(entries.retired_at, ""), ne(entries.id, global_context_id), sql`json_extract(${entries.attributes}, '$.research_enabled') = 1`))
+    .orderBy(asc(entries.created_at))
+    .all();
+  if (rows.length === 0) return [];
+  const counts = new Map<string, number>();
+  for (const finding of finding_rows(database)) counts.set(finding.interest_id, (counts.get(finding.interest_id) ?? 0) + 1);
+  return rows
+    .map((row): ResearchNode => {
+      const attrs = parse_attributes(row.attributes);
+      const query = typeof attrs.research_query === "string" && attrs.research_query.trim() ? attrs.research_query.trim() : row.title;
+      const researched_at = typeof attrs.researched_at === "string" ? attrs.researched_at : "";
+      return { id: row.id, name: row.title, type: row.type, query, findings: counts.get(row.id) ?? 0, researched_at, created_at: row.created_at };
+    })
+    .sort((first, second) => first.researched_at.localeCompare(second.researched_at) || first.created_at.localeCompare(second.created_at));
+}
+
+// Every accepted interest and every research-enabled node, least recently researched first.
+export function accepted_targets(database: SqlDatabase): ResearchTarget[] {
+  const legacy = accepted_rows(database);
+  const covered_contexts = new Set(legacy.map((row) => row.context_id).filter(Boolean));
+  const nodes = list_research_nodes(database)
+    .filter((node) => !covered_contexts.has(node.id))
+    .map((node): ResearchTarget => ({ id: node.id, topic: node.query, researched_at: node.researched_at, created_at: node.created_at, node_id: node.id }));
+  const from_interests = legacy.map((row): ResearchTarget => ({ id: row.id, topic: row.topic, researched_at: row.researched_at, created_at: row.created_at }));
+  return [...from_interests, ...nodes].sort((first, second) => first.researched_at.localeCompare(second.researched_at) || first.created_at.localeCompare(second.created_at));
+}
+
+export function mark_researched(database: SqlDatabase, target: Pick<ResearchTarget, "id" | "node_id">, at: string): void {
+  if (target.node_id) {
+    set_entry_attributes(database, target.node_id, { researched_at: at });
+    return;
+  }
+  update_interest(database, target.id, { researched_at: at });
 }
 
 // The findings kept for each interest, by interest id, leaving out those taken out of every context.
@@ -211,14 +265,14 @@ export function checked_finding(given: Record<string, unknown>): FindingFields {
   return { title, text, addresses: [...new Set(addresses)].slice(0, most_addresses) };
 }
 
-// Keeps a finding as an item in its interest's context, recorded as coming from the web; gives back its item id.
-export function save_finding(database: SqlDatabase, interest: InterestRow, fields: FindingFields, run_id: string, now: number): string {
+// Keeps a finding as an item in its target's node (or interest's context), recorded as coming from the web; gives back its item id.
+export function save_finding(database: SqlDatabase, target: Pick<ResearchTarget, "id" | "topic" | "node_id">, fields: FindingFields, run_id: string, now: number): string {
   return in_transaction(database, () => {
-    const context_id = findings_context(database, interest);
+    const context_id = target.node_id ? context_row(database, target.node_id).id : findings_context(database, interest_row(database, target.id));
     const source_id = new_id();
     const id = item_id_of(finding_collector, source_id);
     const at = new Date(now).toISOString();
-    const detail = { interest_id: interest.id, topic: interest.topic, addresses: fields.addresses.join("\n"), found_at: at, run_id, sources: JSON.stringify([finding_source]) };
+    const detail = { interest_id: target.id, topic: target.topic, addresses: fields.addresses.join("\n"), found_at: at, run_id, sources: JSON.stringify([finding_source]) };
     const db = drizzle_of(database);
     db.insert(items)
       .values({ id, collector: finding_collector, source_id, kind: finding_kind, title: fields.title, snippet: fields.text, uri: fields.addresses[0]!, status: "", detail: JSON.stringify(detail), created_at: at, seen_at: at })

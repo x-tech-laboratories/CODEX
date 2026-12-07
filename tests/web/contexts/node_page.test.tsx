@@ -95,6 +95,33 @@ describe("a node's page", () => {
     await waitFor(() => expect(fixture.calls.get_entry(guidance!.id).entry.attributes.kind).toBe("convention"));
     expect(node_type_parts("guidance").columns![0]!.value(fixture.calls.get_entry(guidance!.id).entry)).toBe("Convention");
   });
+
+  it("enables and pauses background research on any node through the confirmation dialog", async () => {
+    const fixture = open_page();
+    const greenhouse = fixture.calls.add_context("Greenhouse");
+    render(
+      <>
+        <NodePage id={greenhouse} />
+        <Dialogs />
+      </>,
+    );
+    const toggle = (await screen.findByRole("switch", { name: "Research" })) as HTMLInputElement;
+    expect(toggle.checked).toBe(false);
+
+    fireEvent.click(toggle);
+    const dialog = await screen.findByRole("dialog", { name: "Enable research on this node?" });
+    const input = within(dialog).getByLabelText("Topic sent to the search engine") as HTMLInputElement;
+    expect(input.value).toBe("Greenhouse");
+    fireEvent.change(input, { target: { value: "Cold greenhouse tomatoes" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Enable" }));
+
+    await waitFor(() => expect(fixture.calls.get_context(greenhouse).research).toMatchObject({ enabled: true, query: "Cold greenhouse tomatoes" }));
+    expect(await screen.findByText("Query: Cold greenhouse tomatoes")).toBeTruthy();
+
+    // Turning the switch off pauses research while keeping the query.
+    fireEvent.click(screen.getByRole("switch", { name: "Research" }));
+    await waitFor(() => expect(fixture.calls.get_context(greenhouse).research).toMatchObject({ enabled: false, query: "Cold greenhouse tomatoes" }));
+  });
 });
 
 describe("the sidebar's tree", () => {

@@ -135,3 +135,23 @@ describe("a proposed interest in the Inbox", () => {
     await waitFor(() => expect(fixture.calls.get_inbox_count()).toBe(0));
   });
 });
+
+describe("research-enabled nodes in InterestSettings", () => {
+  it("lists research-enabled nodes and lets the user edit their query or pause them", async () => {
+    const fixture = open_page("settings", (seeded) => {
+      const garden = seeded.calls.add_context("Garden");
+      seeded.calls.set_node_research(garden, true, "Growing basil indoors");
+    });
+    expect(await screen.findByRole("link", { name: "Garden" })).toBeTruthy();
+    expect(screen.getByText(/Query: “Growing basil indoors”/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Query…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Research query" });
+    fireEvent.change(within(dialog).getByLabelText("Topic sent to the search engine"), { target: { value: "Indoor herb gardening" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(fixture.calls.list_research_nodes()[0]!.query).toBe("Indoor herb gardening"));
+
+    fireEvent.click(screen.getByRole("button", { name: "Pause" }));
+    await waitFor(() => expect(fixture.calls.list_research_nodes()).toEqual([]));
+  });
+});

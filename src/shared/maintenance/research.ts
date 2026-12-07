@@ -13,7 +13,7 @@ import { find_engine, start_run, stop_run_of, type RunEnd } from "../conversatio
 import type { RunTool } from "../conversations/tools.ts";
 import { is_hosted } from "../engines/engine.ts";
 import { findings_per_run, longest_finding_text, longest_finding_title, longest_topic } from "../interests/model.ts";
-import { accepted_rows, checked_finding, finding_source, finding_titles, interest_row, save_finding, update_interest, type InterestRow } from "../interests/records.ts";
+import { accepted_targets, checked_finding, finding_source, finding_titles, mark_researched, save_finding, type ResearchTarget } from "../interests/records.ts";
 import { interests_feature } from "../interests/store.ts";
 import { note_source, type Screen, type Screened } from "../privacy/screen.ts";
 import { fill, fill_each, prompts } from "../prompts/prompts.ts";
@@ -42,8 +42,8 @@ interface SaveState {
   proposed: string[];
 }
 
-// save_finding for one interest: keeps up to so many findings, and proposes at most one next topic.
-function save_finding_tool(database: SqlDatabase, interest_id: string, state: SaveState, maker: { engine: string; model: string }): RunTool {
+// save_finding for one research target: keeps up to so many findings, and proposes at most one next topic.
+function save_finding_tool(database: SqlDatabase, target: ResearchTarget, state: SaveState, maker: { engine: string; model: string }): RunTool {
   return {
     name: save_finding_name,
     description: `Saves one thing you learned about the topic as a finding the assistant keeps: a short title, a few plain sentences in your own words, and the addresses of the pages you read for it. At most ${findings_per_run} in this run. You may name one closely related topic worth researching later in next_topic, once; it is only proposed, for the user to decide.`,
@@ -67,7 +67,7 @@ function save_finding_tool(database: SqlDatabase, interest_id: string, state: Sa
       } catch (error) {
         return { text: `Not saved: ${(error as Error).message}.`, is_error: true };
       }
-      save_finding(database, interest_row(database, interest_id), fields, run.run_id, Date.now());
+      save_finding(database, target, fields, run.run_id, Date.now());
       state.saved.push(fields.title);
       const lines = [`Saved the finding “${fields.title}”.`];
       if (typeof given.next_topic === "string" && given.next_topic.trim()) {
@@ -91,7 +91,7 @@ function save_finding_tool(database: SqlDatabase, interest_id: string, state: Sa
 
 // What a research run is told: how to work, the topic, and the titles of what it found before, fenced since the web
 // wrote them. Nothing else from the store.
-export function research_instructions(interest: Pick<InterestRow, "topic">, titles: string[], screen: Screen): Screened<string> {
+export function research_instructions(interest: Pick<ResearchTarget, "topic">, titles: string[], screen: Screen): Screened<string> {
   const sources = new Set<string>();
   const lines = fill_each(prompts.research.instructions, { search_tool: web_search_tool, fetch_tool: web_fetch_tool, save_tool: save_finding_name, most: findings_per_run, topic: interest.topic });
   if (titles.length > 0) {
@@ -117,8 +117,8 @@ export async function research_problem(database: SqlDatabase): Promise<string> {
 
 // ── Running ──────────────────────────────────────────────────────────────────
 
-// The conversation a research run on an interest is kept in, in Global, made the first time.
-export function research_conversation(database: SqlDatabase, interest: InterestRow): string {
+// The conversation a research run on an interest or research-enabled node is kept in, in Global, made the first time.
+export function research_conversation(database: SqlDatabase, interest: Pick<ResearchTarget, "id" | "topic">): string {
   const id = `research-${interest.id}`;
   if (!has_conversation(database, id)) {
     add_conversation_record(database, null, id);
@@ -127,12 +127,12 @@ export function research_conversation(database: SqlDatabase, interest: InterestR
   return id;
 }
 
-// One research run on an interest, within the limits given; settles with how it ended and what it saved.
-export async function research_on(database: SqlDatabase, interest: InterestRow, limits: { max_rounds: number; max_tokens: number }, web_requests: number, signal: AbortSignal): Promise<{ end: RunEnd; state: SaveState }> {
+// One research run on an interest or research-enabled node, within the limits given; settles with how it ended and what it saved.
+export async function research_on(database: SqlDatabase, interest: ResearchTarget, limits: { max_rounds: number; max_tokens: number }, web_requests: number, signal: AbortSignal): Promise<{ end: RunEnd; state: SaveState }> {
   const found = await find_engine(database);
   const conversation_id = research_conversation(database, interest);
   const state: SaveState = { saved: [], proposed: [] };
-  const tool = save_finding_tool(database, interest.id, state, { engine: found.engine?.id ?? "", model: found.engine?.model ?? "" });
+  const tool = save_finding_tool(database, interest, state, { engine: found.engine?.id ?? "", model: found.engine?.model ?? "" });
   const titles = finding_titles(database, interest.id);
   const end = await new Promise<RunEnd>((resolve, reject) => {
     start_run(database, null, research_message, conversation_id, {
@@ -155,18 +155,19 @@ export async function research_on(database: SqlDatabase, interest: InterestRow, 
 
 export const research_job: MaintenanceJob = {
   async check({ database }) {
-    if (accepted_rows(database).length === 0) return { count: 0, reason: "No interest is accepted; accept one under Settings → Assistant → Interests." };
+    const targets = accepted_targets(database);
+    if (targets.length === 0) return { count: 0, reason: "No interest is accepted; accept one under Settings → Assistant → Interests or enable Research on a node." };
     const problem = await research_problem(database);
     if (problem) return { count: 0, reason: problem };
-    return { count: accepted_rows(database).length };
+    return { count: targets.length };
   },
   async run({ database, budget, used, signal, now }) {
     const result: Done = { items: 0, applied: [], proposed: [], note: "", rounds: 0, input_tokens: 0, output_tokens: 0 };
-    for (const interest of accepted_rows(database).slice(0, budget.items_per_run)) {
+    for (const target of accepted_targets(database).slice(0, budget.items_per_run)) {
       const calls_left = budget.model_calls_per_day - used.model_calls - result.rounds!;
       const tokens_left = budget.tokens_per_day - used.tokens - result.input_tokens! - result.output_tokens!;
       if (calls_left <= 0 || tokens_left <= 0 || signal.aborted) break;
-      const { end, state } = await research_on(database, interest, { max_rounds: Math.min(research_rounds, calls_left), max_tokens: tokens_left }, budget.web_requests_per_run, signal);
+      const { end, state } = await research_on(database, target, { max_rounds: Math.min(research_rounds, calls_left), max_tokens: tokens_left }, budget.web_requests_per_run, signal);
       result.rounds! += end.rounds;
       result.input_tokens! += end.input_tokens;
       result.output_tokens! += end.output_tokens;
@@ -174,14 +175,14 @@ export const research_job: MaintenanceJob = {
       result.model = end.model;
       result.conversation_id = end.conversation_id;
       result.run_id = end.run_id;
-      result.applied.push(...state.saved.map((title) => `${interest.topic}: found “${title}”.`));
+      result.applied.push(...state.saved.map((title) => `${target.topic}: found “${title}”.`));
       result.proposed.push(...state.proposed.map((topic) => `Proposed the interest “${topic}”.`));
       if (end.stopped_by === "gave_way" || (signal.aborted && end.rounds === 0)) {
         result.gave_way = true;
         break;
       }
       result.items += 1;
-      update_interest(database, interest.id, { researched_at: new Date(now).toISOString() });
+      mark_researched(database, target, new Date(now).toISOString());
       if (end.error && !end.stopped_by) {
         result.error = end.error;
         break;

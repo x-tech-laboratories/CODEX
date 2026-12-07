@@ -11,7 +11,8 @@ import { Dialog, open_dialog } from "@x-tech-laboratories/x-app/web/react/dialog
 import { FormRow, SettingRow, type SettingsSection } from "@x-tech-laboratories/x-app/web/react/layout";
 import { Loaded } from "@x-tech-laboratories/x-app/web/react/states";
 
-import { interest_settings, longest_topic, max_accepted_bounds, type Interest, type InterestState } from "../../shared/interests/model.ts";
+import type { NodeResearch } from "../../shared/contexts/model.ts";
+import { interest_settings, longest_topic, max_accepted_bounds, type Interest, type InterestState, type ResearchNode } from "../../shared/interests/model.ts";
 import { calls, data_watch, succeeds, use_data } from "../api.ts";
 
 // ── Words ────────────────────────────────────────────────────────────────────
@@ -75,6 +76,37 @@ export function open_topic_dialog(interest: Interest | null): void {
   open_dialog((close) => <TopicDialog interest={interest} on_close={close} />);
 }
 
+function NodeResearchDialog({ node, on_close }: { node: { id: string; name: string; research: NodeResearch | null }; on_close: () => void }) {
+  const [query, set_query] = useState((node.research?.query || node.name).slice(0, longest_topic));
+  const [busy, set_busy] = useState(false);
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    set_busy(true);
+    const done = await succeeds(() => calls().set_node_research(node.id, true, query), "Research enabled.");
+    set_busy(false);
+    if (done) {
+      data_watch.bump();
+      on_close();
+    }
+  };
+  return (
+    <Dialog
+      title={node.research?.enabled ? "Research query" : "Enable research on this node?"}
+      subtitle={sent_words}
+      on_close={on_close}
+      form={{ on_submit: (event) => void submit(event), submit_label: node.research?.enabled ? "Save" : "Enable", submit_disabled: busy || !query.trim() }}
+    >
+      <FormRow label="Topic sent to the search engine" id="node-research-query" hint={`At most ${longest_topic} characters.`}>
+        <input id="node-research-query" value={query} maxLength={longest_topic} autoFocus onChange={(event) => set_query(event.target.value)} />
+      </FormRow>
+    </Dialog>
+  );
+}
+
+export function open_node_research_dialog(node: { id: string; name: string; research: NodeResearch | null }): void {
+  open_dialog((close) => <NodeResearchDialog node={node} on_close={close} />);
+}
+
 // ── Rows ─────────────────────────────────────────────────────────────────────
 
 function set_state(interest: Interest, state: "paused" | "dropped" | "proposed"): void {
@@ -102,13 +134,60 @@ function InterestRow({ interest }: { interest: Interest }) {
   );
 }
 
+function ResearchNodeRow({ node }: { node: ResearchNode }) {
+  const findings = node.findings === 0 ? "" : ` · ${node.findings} ${node.findings === 1 ? "finding" : "findings"}`;
+  return (
+    <SettingRow
+      label={
+        <span className="policy-label">
+          <a href={`#/context/${encodeURIComponent(node.id)}`}>{node.name}</a>
+          <span className="badge tone-good">Node</span>
+        </span>
+      }
+      hint={`Query: “${node.query}”${findings}`}
+    >
+      <span className="interest-actions">
+        <a href={`#/context/${encodeURIComponent(node.id)}`}>Open</a>
+        <button
+          type="button"
+          onClick={() => open_node_research_dialog({ id: node.id, name: node.name, research: { enabled: true, query: node.query, researched_at: node.researched_at } })}
+        >
+          Query…
+        </button>
+        <button
+          type="button"
+          onClick={() => void succeeds(() => calls().set_node_research(node.id, false), "Research paused.").then(() => data_watch.bump())}
+        >
+          Pause
+        </button>
+      </span>
+    </SettingRow>
+  );
+}
+
 function InterestRows({ settings }: { settings: Record<string, unknown> }) {
-  const listed = use_data((api) => api.list_interests());
+  const listed = use_data(async (api) => {
+    const [interests, nodes] = await Promise.all([api.list_interests(), api.list_research_nodes()]);
+    return { interests, nodes };
+  });
   const most = Number(settings[interest_settings.max_accepted] ?? 5);
   return (
     <>
       <Loaded resource={listed} lines={2}>
-        {(interests) => (interests.length === 0 ? <p className="muted small">None yet. The assistant proposes one when a conversation shows a topic you care about.</p> : interests.map((interest) => <InterestRow key={interest.id} interest={interest} />))}
+        {({ interests, nodes }) =>
+          interests.length === 0 && nodes.length === 0 ? (
+            <p className="muted small">None yet. Enable Research on any node, or accept a topic the assistant proposes.</p>
+          ) : (
+            <>
+              {nodes.map((node) => (
+                <ResearchNodeRow key={node.id} node={node} />
+              ))}
+              {interests.map((interest) => (
+                <InterestRow key={interest.id} interest={interest} />
+              ))}
+            </>
+          )
+        }
       </Loaded>
       <SettingRow label="Add an interest" hint="A topic of your own for the assistant to research; you see the exact text first.">
         <button type="button" onClick={() => open_topic_dialog(null)}>Add an interest…</button>

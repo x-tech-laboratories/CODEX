@@ -84,6 +84,9 @@ export const node_attributes = z.strictObject({
   card_places: z.array(z.strictObject({ id: z.string(), x: cells(0), y: cells(0), w: cells(1), h: cells(1) })).optional(),
   seeded_from: z.strictObject({ collector: z.string(), group_id: z.string(), label: z.string(), added_at: z.string() }).optional(),
   external: external_ref_schema.optional(),
+  research_enabled: z.boolean().optional(),
+  research_query: z.string().optional(),
+  researched_at: z.string().optional(),
   notes: z.string().optional(),
 });
 
