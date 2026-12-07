@@ -25,7 +25,6 @@ import { as_entries } from "../entries/records.ts";
 import { entries, entry_parents } from "../entries/schema.ts";
 import { add_entry, change_entry, remove_entry } from "../entries/writing.ts";
 import { define_feature, drizzle_of } from "../feature.ts";
-import { finding_collector } from "../interests/model.ts";
 import { fill, prompts } from "../prompts/prompts.ts";
 import { screen_sourced, type Screen } from "../privacy/screen.ts";
 import { tool_source_of, tool_source_prefix } from "../tools/model.ts";
@@ -252,7 +251,7 @@ function contexts_in_tree(database: SqlDatabase): { id: string; parent_id: strin
 }
 
 // CODEX's own collectors, which are not source apps and take no guidance.
-const own_collectors: ReadonlySet<string> = new Set([conversation_collector, blueprint_collector, finding_collector]);
+const own_collectors: ReadonlySet<string> = new Set([conversation_collector, blueprint_collector]);
 
 // Every source app that can be read and every tool plugin running, by the source their guidance is given under, then
 // any source no longer running that still has guidance; each with its label and whether it is a tool plugin.

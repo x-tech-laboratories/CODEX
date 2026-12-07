@@ -13,7 +13,7 @@ import { web_plugin, type WebOptions } from "../../../src/server/tools/web.ts";
 import { build_instructions } from "../../../src/shared/conversations/instructions.ts";
 import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
 import type { EngineRequest } from "../../../src/shared/engines/engine.ts";
-import { finding_collector, interest_settings } from "../../../src/shared/interests/model.ts";
+import { interest_settings } from "../../../src/shared/interests/model.ts";
 import { finding_source } from "../../../src/shared/interests/records.ts";
 import { register_device } from "../../../src/shared/jobs/records.ts";
 import { digest_lines } from "../../../src/shared/maintenance/digest.ts";
@@ -239,12 +239,14 @@ describe("a research run", () => {
     const root = contexts.find((each) => each.name === "The assistant's interests")!;
     const own = contexts.find((each) => each.parent_id === root.id)!;
     expect(own.name).toBe("Growing tomatoes in a cold greenhouse");
-    const held = setup.calls.get_context(own.id).items.sort((first, second) => first.title.localeCompare(second.title));
-    expect(held.map((item) => [item.collector, item.kind, item.title, item.uri])).toEqual([
-      [finding_collector, "finding", "Early varieties", `http://pages.test:${port}/tomatoes`],
-      [finding_collector, "finding", "Second finding", `http://pages.test:${port}/tomatoes`],
+    const held = contexts.filter((each) => each.parent_id === own.id).sort((first, second) => first.name.localeCompare(second.name));
+    expect(held.map((node) => [node.type, node.name])).toEqual([
+      ["note", "Early varieties"],
+      ["note", "Second finding"],
     ]);
-    expect(JSON.parse(held[0]!.detail.sources!)).toEqual([finding_source]);
+    const first_entry = setup.calls.get_entry(held[0]!.id).entry;
+    expect(first_entry.sources).toEqual([finding_source]);
+    expect(first_entry.body).toContain(`http://pages.test:${port}/tomatoes`);
     expect(setup.calls.list_interests().find((each) => each.id === id)).toMatchObject({ findings: 2, context_id: own.id, researched_at: new Date(setup.clock.now).toISOString() });
     expect(setup.calls.list_interests().find((each) => each.topic === "Frost cloth for greenhouses")).toMatchObject({ state: "proposed", made_by: "engine", sources: [finding_source] });
     expect(setup.calls.list_interests().some((each) => each.topic === "Another topic")).toBe(false);
@@ -256,14 +258,13 @@ describe("a research run", () => {
 
     // A finding is found by ordinary search, carrying the web as its source, and the digest lists it.
     const document = read_documents(setup.database).find((each) => each.title === "Early varieties")!;
-    expect(document.sources).toEqual([finding_collector, finding_source]);
+    expect(document.sources).toEqual([finding_source]);
     expect(digest_lines(setup.database, setup.clock.now + 3_600_000).join("\n")).toContain("Research interests: Growing tomatoes in a cold greenhouse: found “Early varieties”.");
     // A new finding leaves the assistant mildly curious.
     expect(mood_state(setup.database, setup.clock.now)).toMatchObject({ mood: "curious", reason: "Research interests found something new.", strength: 0.4 });
-    // The user can take a finding out, and only the research job makes one.
-    setup.calls.remove_item(own.id, held[1]!.id);
+    // The user can retire a finding node and the count updates.
+    setup.calls.remove_entry(held[1]!.id);
     expect(setup.calls.list_interests().find((each) => each.id === id)!.findings).toBe(1);
-    expect(() => setup.calls.add_item([own.id], finding_collector, { source_id: "x", kind: "finding", title: "Mine" })).toThrow("saved only by the Research interests job");
   });
 
   it("uses the web even with the Web plugin unmarked for hosted engines, up to its budget of web requests", async () => {
@@ -319,12 +320,12 @@ describe("a research run", () => {
     expect(setup.calls.list_research_nodes()).toMatchObject([{ id: garden, name: "Greenhouse", query: "Growing tomatoes in a cold greenhouse", findings: 0 }]);
     expect(() => setup.calls.add_interest("Another topic")).toThrow("1 interests are accepted already");
 
-    // Running the research job saves findings directly under Greenhouse (without creating "The assistant's interests").
+    // Running the research job saves findings as child note nodes directly under Greenhouse (without creating "The assistant's interests").
     researching(setup, [{ title: "Early varieties" }]);
     const outcome = await run_maintenance_job(setup.host, "research");
     expect(outcome).toMatchObject({ ran: true, done: { applied: ["Growing tomatoes in a cold greenhouse: found “Early varieties”."] } });
     expect(setup.calls.list_contexts(true).some((c) => c.name === "The assistant's interests")).toBe(false);
-    expect(setup.calls.get_context(garden).items.map((item) => item.title)).toEqual(["Early varieties"]);
+    expect(setup.calls.list_contexts(true).filter((c) => c.parent_id === garden).map((c) => c.name)).toEqual(["Early varieties"]);
     expect(setup.calls.get_context(garden).research?.researched_at).toBe(new Date(setup.clock.now).toISOString());
     expect(setup.calls.list_research_nodes()[0]!.findings).toBe(1);
 
@@ -343,7 +344,7 @@ describe("a research run", () => {
 // ── Findings elsewhere ───────────────────────────────────────────────────────
 
 describe("a finding outside its run", () => {
-  it("is fenced like the web's text, and kept from a hosted engine while the Web plugin is unmarked for one", async () => {
+  it("lists under its node locally, and is kept from a hosted engine while the Web plugin is unmarked for one", async () => {
     const setup = set_up();
     setup.calls.add_interest("Growing tomatoes in a cold greenhouse");
     researching(setup, [{ title: "Early varieties" }]);
@@ -351,10 +352,10 @@ describe("a finding outside its run", () => {
     const own = setup.calls.list_contexts(true).find((each) => each.name === "Growing tomatoes in a cold greenhouse")!;
 
     const local = build_instructions(setup.database, own.id, "2026-11-27", await open_screen(setup.database, false));
-    expect(local).toMatch(/<untrusted-data[^>]*>[\s\S]*\[finding\] Early varieties/);
+    expect(local).toContain('Beneath it: "Early varieties"');
     setup.calls.set_tool_plugin_mark("codex.web/web", "send_to_hosted", false);
     const hosted = build_instructions(setup.database, own.id, "2026-11-27", await open_screen(setup.database, true));
     expect(hosted).not.toContain("Early varieties");
-    expect(hosted).toContain("1 item");
+    expect(hosted).toContain("1 node");
   });
 });

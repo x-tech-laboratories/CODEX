@@ -68,14 +68,6 @@ export const interests_context_name = "The assistant's interests";
 
 // ── Findings ─────────────────────────────────────────────────────────────────
 
-// The internal collector answering for findings: items CODEX owns, each holding what a research run saved.
-export const finding_collector = "codex.findings";
-export const finding_kind = "finding";
-
-export function finding_item_id(id: string): string {
-  return `${finding_collector}:${id}`;
-}
-
 // The most findings one research run may save, and the longest a finding's parts may be.
 export const findings_per_run = 3;
 export const longest_finding_title = 120;

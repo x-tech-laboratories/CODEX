@@ -21,8 +21,6 @@ import { drizzle_of } from "../feature.ts";
 import { item_type } from "../entries/model.ts";
 import { with_beneath } from "../entries/parents.ts";
 import { entries, entry_parents } from "../entries/schema.ts";
-import { finding_collector } from "../interests/model.ts";
-import { item_sources } from "../privacy/screen.ts";
 import { parse_sources } from "../privacy/sources.ts";
 import { item_source_stamps } from "../sources/schema.ts";
 import type { HitKind } from "./model.ts";
@@ -110,7 +108,7 @@ export function read_documents(database: SqlDatabase): SourceDocument[] {
       title: item.title,
       body: [item.snippet, ...entry.notes].filter((part) => part.trim()).join("\n"),
       context_ids: entry.context_ids.sort(),
-      sources: item.collector === finding_collector ? item_sources({ collector: item.collector, detail: detail_of(item.detail) }) : [item.collector],
+      sources: [item.collector],
       source_hash: text_hash(JSON.stringify([item.collector, item.title, item.snippet, item.uri, item.status, item.detail, ...(stamps.has(item.id) ? [stamps.get(item.id)] : [])])),
     });
   }
@@ -174,16 +172,6 @@ function blueprint_documents(database: SqlDatabase, held: Map<string, { context_
         source_hash: "",
       };
     });
-}
-
-// An item's detail as stored, empty when it cannot be read.
-function detail_of(json: string): Record<string, string> {
-  try {
-    const value: unknown = JSON.parse(json);
-    return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, string>) : {};
-  } catch {
-    return {};
-  }
 }
 
 // An entity's other names, kept among its attributes; none for any other entry.

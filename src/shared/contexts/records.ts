@@ -10,7 +10,6 @@ import { in_transaction, type SqlDatabase } from "@x-tech-laboratories/x-app/sql
 import { feed_key, item_id_of, type FoundItem } from "../collectors/collector.ts";
 import { blueprint_collector } from "../blueprints/model.ts";
 import { conversation_collector } from "../conversations/model.ts";
-import { finding_collector } from "../interests/model.ts";
 import { current_caller } from "../caller.ts";
 import { item_type, longest_entry_title, note_type, type EntryMakerInput, type ExternalRef } from "../entries/model.ts";
 import { add_clone, all_parent_rows, children_by_parent, parents_of, remove_parent_row, set_home, with_beneath, type ParentRow } from "../entries/parents.ts";
@@ -493,7 +492,6 @@ export function add_item(database: SqlDatabase, context_ids: string[], collector
   if (context_ids.length === 0) throw new Error("Pick at least one node to file it under.");
   if (collector === conversation_collector) throw new Error("A conversation is started in the Assistant pane; add_item_to_contexts files one under more nodes.");
   if (collector === blueprint_collector) throw new Error("A blueprint is written with add_blueprint; add_item_to_contexts makes one apply under more nodes.");
-  if (collector === finding_collector) throw new Error("A finding is saved only by the Research interests job; add_item_to_contexts files one under more nodes.");
   for (const context_id of context_ids) context_row(database, context_id);
   return in_transaction(database, () => {
     const item_id = keep_item(database, collector, found);
