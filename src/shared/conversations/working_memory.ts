@@ -33,6 +33,8 @@ export interface WorkingTask {
   note: string;
   // Optional harness expectation for deterministic post-step verification; omitted when unspecified.
   expect?: TaskExpectation;
+  // Optional specialist label owning this task's subtree space; omitted for main-model tasks.
+  owner?: string;
 }
 
 export interface StoredDataset {
@@ -78,6 +80,7 @@ export interface TaskChanges {
   status?: TaskStatus;
   note?: string;
   expect?: TaskExpectation;
+  owner?: string;
 }
 
 export const most_tasks = 80;
@@ -125,10 +128,28 @@ function note_in(memory: WorkingMemory, id: unknown): WorkingNote {
 }
 
 // The task's ids and every one beneath it, the task's own first.
-function subtree_ids(memory: WorkingMemory, id: string): string[] {
+export function subtree_ids(memory: WorkingMemory, id: string): string[] {
   const ids = [id];
   for (let at = 0; at < ids.length; at++) ids.push(...memory.tasks.filter((each) => each.parent === ids[at]).map((each) => each.id));
   return ids;
+}
+
+// Every ancestor id above a task, from the top down, excluding the task itself.
+export function ancestors_of(memory: WorkingMemory, id: string): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>([id]);
+  let parent = memory.tasks.find((each) => each.id === id)?.parent ?? null;
+  while (parent !== null && !seen.has(parent)) {
+    seen.add(parent);
+    out.unshift(parent);
+    parent = memory.tasks.find((each) => each.id === parent)?.parent ?? null;
+  }
+  return out;
+}
+
+// Whether task_id is root_id or sits beneath it in the tree.
+export function is_in_scope(memory: WorkingMemory, root_id: string, task_id: string): boolean {
+  return subtree_ids(memory, root_id).includes(task_id);
 }
 
 // How many levels down a task sits: 1 at the top.
@@ -209,6 +230,11 @@ export function change_task(memory: WorkingMemory, id: unknown, changes: TaskCha
   if (changes.expect !== undefined) {
     const exp = expectation_of(changes.expect);
     if (exp) next.expect = exp;
+  }
+  if (changes.owner !== undefined) {
+    const owner = flat(changes.owner, 60);
+    if (owner) next.owner = owner;
+    else delete next.owner;
   }
   let tasks = memory.tasks;
   if (changes.parent !== undefined) {
@@ -313,11 +339,37 @@ export function is_open(task: WorkingTask): boolean {
 }
 
 // The task to work on now: the first one being done or waiting with nothing open beneath it, or else the first to do
-// with nothing open beneath it; null when every task is closed.
-export function current_task(memory: WorkingMemory): WorkingTask | null {
-  const open = memory.tasks.filter(is_open);
+// with nothing open beneath it; null when every task is closed. When scope is given, stays within that subtree.
+export function current_task(memory: WorkingMemory, scope?: string): WorkingTask | null {
+  const pool = scope && memory.tasks.some((each) => each.id === scope) ? (() => {
+    const allowed = new Set(subtree_ids(memory, scope));
+    return memory.tasks.filter((each) => allowed.has(each.id));
+  })() : memory.tasks;
+  const open = pool.filter(is_open);
   const leaves = open.filter((each) => !open.some((other) => other.parent === each.id));
   return leaves.find((each) => each.status !== "todo") ?? leaves[0] ?? null;
+}
+
+// Enforces that a specialist scoped to scope_id only adds beneath it, changes within it, or removes beneath it.
+export function check_task_scope(memory: WorkingMemory, scope_id: string, given: Record<string, unknown>): Record<string, unknown> {
+  const id = typeof given.id === "string" ? given.id.trim() : "";
+  if (!id) {
+    const parent = typeof given.parent === "string" ? given.parent.trim() : "";
+    if (!parent) return { ...given, parent: scope_id };
+    if (!is_in_scope(memory, scope_id, parent)) throw new Error(`You may add tasks only beneath your assigned step ${scope_id}.`);
+    return given;
+  }
+  if (given.remove === true) {
+    if (id === scope_id || !is_in_scope(memory, scope_id, id)) throw new Error(`You may remove only tasks beneath your assigned step ${scope_id}.`);
+    return given;
+  }
+  if (!is_in_scope(memory, scope_id, id)) throw new Error(`You may change only your assigned step ${scope_id} and tasks beneath it.`);
+  if (given.parent !== undefined) {
+    const parent = typeof given.parent === "string" ? given.parent.trim() : "";
+    if (id === scope_id) throw new Error(`Your assigned step ${scope_id} cannot be moved out of its place.`);
+    if (!parent || !is_in_scope(memory, scope_id, parent)) throw new Error(`You may move tasks only within your assigned step ${scope_id}.`);
+  }
+  return given;
 }
 
 // ── Reading back ─────────────────────────────────────────────────────────────
@@ -342,7 +394,8 @@ export function parse_working_memory(stored: string): WorkingMemory {
     const status = (task_statuses as readonly unknown[]).includes(entry.status) ? (entry.status as TaskStatus) : null;
     if (typeof entry.id !== "string" || !text || !status) return [];
     const expect = expectation_of(entry.expect);
-    return [{ id: entry.id, parent: typeof entry.parent === "string" ? entry.parent : null, text, status, note: flat(entry.note, longest_task_note), ...(expect ? { expect } : {}) }];
+    const owner = flat(entry.owner, 60);
+    return [{ id: entry.id, parent: typeof entry.parent === "string" ? entry.parent : null, text, status, note: flat(entry.note, longest_task_note), ...(expect ? { expect } : {}), ...(owner ? { owner } : {}) }];
   });
   // A task whose parent is gone moves to the top, so nothing kept is lost from the walk.
   const ids = new Set(tasks.map((each) => each.id));
@@ -386,12 +439,56 @@ export function parse_working_memory(stored: string): WorkingMemory {
 
 // ── Words ────────────────────────────────────────────────────────────────────
 
+export interface WorkingMemoryTextOptions {
+  // When set, renders only the ancestor chain above scope, scope itself, and its descendants.
+  scope?: string;
+  // When true, collapses specialist-owned subtrees into one summary line each (unless listed in expanded).
+  collapse_owned?: boolean;
+  expanded?: ReadonlySet<string>;
+}
+
+function space_summary_suffix(memory: WorkingMemory, root: WorkingTask): string {
+  const descendants = subtree_ids(memory, root.id).slice(1).map((id) => memory.tasks.find((each) => each.id === id)!).filter(Boolean);
+  if (descendants.length === 0) return "";
+  const closed = descendants.filter((each) => !is_open(each)).length;
+  const active = current_task(memory, root.id);
+  const now_part = active && active.id !== root.id ? fill(prompts.working_memory.space_summary_now, { id: active.id, text: active.text }) : "";
+  return fill(prompts.working_memory.space_summary, { owner: root.owner ?? "specialist", closed, total: descendants.length, now: now_part, id: root.id });
+}
+
+// Renders one task's full subtree space for the main model when it asks to inspect it whole.
+export function inspect_task_space(memory: WorkingMemory, id: string): string {
+  const root = task_in(memory, id);
+  const allowed = new Set(subtree_ids(memory, root.id));
+  const base_depth = depth_of(memory, root.id);
+  const words = prompts.working_memory;
+  const lines = memory.tasks
+    .filter((each) => allowed.has(each.id))
+    .map((each) => `${"  ".repeat(depth_of(memory, each.id) - base_depth)}${fill(words.task_line, { id: each.id, status: each.status, text: each.text })}${each.note ? fill(words.task_note, { note: each.note }) : ""}`);
+  return fill(words.space_inspected, { id: root.id, owner: root.owner ?? "task", tree: lines.join("\n") });
+}
+
 // The state as the model reads it: the task tree indented by level, each task with its id, status and note, then the
 // notes and decisions with their ids; a part with nothing in it is left out.
-export function working_memory_text(memory: WorkingMemory): string {
+export function working_memory_text(memory: WorkingMemory, options?: WorkingMemoryTextOptions): string {
   if (memory.tasks.length === 0 && memory.notes.length === 0) return prompts.working_memory.empty;
   const words = prompts.working_memory;
-  const tasks = memory.tasks.map((each) => `${"  ".repeat(depth_of(memory, each.id) - 1)}${fill(words.task_line, { id: each.id, status: each.status, text: each.text })}${each.note ? fill(words.task_note, { note: each.note }) : ""}`);
+  const scope = options?.scope && memory.tasks.some((each) => each.id === options.scope) ? options.scope : undefined;
+  const visible_ids = scope ? new Set([...ancestors_of(memory, scope), ...subtree_ids(memory, scope)]) : null;
+  const hidden_children = new Set<string>();
+  const summaries = new Map<string, string>();
+  if (options?.collapse_owned && !scope) {
+    for (const task of memory.tasks) {
+      if (!task.owner || options.expanded?.has(task.id) || hidden_children.has(task.id)) continue;
+      const kids = subtree_ids(memory, task.id).slice(1);
+      if (kids.length === 0) continue;
+      for (const kid of kids) hidden_children.add(kid);
+      summaries.set(task.id, space_summary_suffix(memory, task));
+    }
+  }
+  const tasks = memory.tasks
+    .filter((each) => (!visible_ids || visible_ids.has(each.id)) && !hidden_children.has(each.id))
+    .map((each) => `${"  ".repeat(depth_of(memory, each.id) - 1)}${fill(words.task_line, { id: each.id, status: each.status, text: each.text })}${each.note ? fill(words.task_note, { note: each.note }) : ""}${summaries.get(each.id) ?? ""}`);
   const notes = memory.notes.map((each) => fill(each.kind === "decision" ? words.decision_line : words.note_line, { id: each.id, text: each.text }));
   return [...(tasks.length > 0 ? [words.tasks_heading, ...tasks] : []), ...(notes.length > 0 ? [words.notes_heading, ...notes] : [])].join("\n");
 }

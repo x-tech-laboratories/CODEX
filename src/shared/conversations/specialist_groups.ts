@@ -296,7 +296,10 @@ function collector_description(group: SpecialistGroup, own: string, adder: strin
 // What every ask_ tool takes; the run's instructions say once that a specialist sees nothing else of the conversation.
 const ask_parameters: ToolDefinition["parameters"] = {
   type: "object",
-  properties: { request: { type: "string", description: "In plain words, what to find or do, with every name, id and date it needs." } },
+  properties: {
+    request: { type: "string", description: "In plain words, what to find or do, with every name, id and date it needs." },
+    task_id: { type: "string" },
+  },
   required: ["request"],
 };
 

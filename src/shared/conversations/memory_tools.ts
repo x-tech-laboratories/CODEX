@@ -7,33 +7,46 @@
 import type { JsonSchema } from "@x-tech-laboratories/x-app/api_spec";
 
 import { fill, prompts } from "../prompts/prompts.ts";
-import { current_task, is_open, note_kinds, task_statuses, working_memory_text, type WorkingMemory } from "./working_memory.ts";
+import { current_task, is_open, note_kinds, subtree_ids, task_statuses, working_memory_text, type WorkingMemory } from "./working_memory.ts";
 
 // ── Words ────────────────────────────────────────────────────────────────────
 
 // The block a run is given with the user's message: the state as the model reads it, and, while a task is open, to
-// carry on from it.
-export function memory_part(memory: WorkingMemory): string {
+// carry on from it. Specialists scoped to a step see only its ancestors, the step, and its descendants.
+export function memory_part(memory: WorkingMemory, scope?: string): string {
   const words = prompts.working_memory;
-  return [words.heading, working_memory_text(memory), memory.tasks.some(is_open) ? words.carry_on : ""].filter(Boolean).join("\n");
+  const scoped = scope && memory.tasks.some((each) => each.id === scope) ? scope : undefined;
+  const heading = scoped ? fill(words.space_heading, { id: scoped }) : words.heading;
+  const text = working_memory_text(memory, scoped ? { scope: scoped } : { collapse_owned: true });
+  const has_open = scoped
+    ? subtree_ids(memory, scoped).some((id) => {
+        const task = memory.tasks.find((each) => each.id === id);
+        return task ? is_open(task) : false;
+      })
+    : memory.tasks.some(is_open);
+  return [heading, text, has_open ? words.carry_on : ""].filter(Boolean).join("\n");
 }
 
 // The short line after each call while a task is open, so the run keeps its place and its tasks current.
-export function memory_reminder(memory: WorkingMemory): string {
-  const now = current_task(memory);
+export function memory_reminder(memory: WorkingMemory, scope?: string): string {
+  const scoped = scope && memory.tasks.some((each) => each.id === scope) ? scope : undefined;
+  const now = current_task(memory, scoped);
   if (!now) return "";
-  const closed = memory.tasks.filter((each) => !is_open(each)).length;
-  return fill(prompts.working_memory.reminder, { closed, total: memory.tasks.length, id: now.id, text: now.text });
+  const pool = scoped ? memory.tasks.filter((each) => subtree_ids(memory, scoped).includes(each.id)) : memory.tasks;
+  const closed = pool.filter((each) => !is_open(each)).length;
+  return fill(prompts.working_memory.reminder, { closed, total: pool.length, id: now.id, text: now.text });
 }
 
 // How many calls a run makes before it is nudged to add tasks.
 export const calls_before_nudge = 3;
 
 // The answer to a call that changed it: the state as kept and what to do next.
-export function memory_answer(memory: WorkingMemory): string {
-  const now = current_task(memory);
-  const next = now ? fill(prompts.working_memory.next_task, { id: now.id, text: now.text }) : memory.tasks.length > 0 ? prompts.working_memory.all_closed : "";
-  return [working_memory_text(memory), next].filter(Boolean).join("\n");
+export function memory_answer(memory: WorkingMemory, scope?: string): string {
+  const scoped = scope && memory.tasks.some((each) => each.id === scope) ? scope : undefined;
+  const now = current_task(memory, scoped);
+  const pool_size = scoped ? subtree_ids(memory, scoped).length : memory.tasks.length;
+  const next = now ? fill(prompts.working_memory.next_task, { id: now.id, text: now.text }) : pool_size > 0 ? prompts.working_memory.all_closed : "";
+  return [working_memory_text(memory, scoped ? { scope: scoped } : { collapse_owned: true }), next].filter(Boolean).join("\n");
 }
 
 // ── Tools ────────────────────────────────────────────────────────────────────
@@ -73,6 +86,7 @@ export const memory_tools: readonly MemoryTool[] = [
         note: { type: "string" },
         parent: { type: "string" },
         remove: { type: "boolean" },
+        inspect: { type: "boolean" },
       },
       additionalProperties: false,
     },
