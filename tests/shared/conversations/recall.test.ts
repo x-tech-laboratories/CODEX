@@ -129,4 +129,41 @@ describe("recall from long term memory", () => {
     expect(recalled_entries_part(recalled).length).toBeLessThan(entry_recall_caps.chars + 1500);
     expect(recalled.at(-1)!.body).toContain(prompts.memory.cut_short);
   });
+
+  it("walks up to ancestors, inherits branch words walking down, ranks closer nodes first, and renders paths", async () => {
+    const fixture = start_fixture();
+    const career = fixture.calls.add_context("Career");
+    const degree = fixture.calls.add_entry("note", "University degree", "Grading syllabus and exam retake rules are on the portal.");
+    fixture.calls.move_context(degree, career);
+    const js = fixture.calls.add_context("JavaScript class", degree);
+    const test_node = fixture.calls.add_entry("note", "Test on Monday", "Covers closures and promises.");
+    fixture.calls.move_context(test_node, js);
+    const unrelated = fixture.calls.add_entry("note", "Garden tools", "Trowel and shears in the shed.");
+    fixture.calls.move_context(unrelated, career);
+
+    // Walking up from a deep leaf recalls a matching ancestor, without pulling unrelated cousins.
+    const up = await recall_entries(fixture.database, test_node, "What are the grading syllabus retake rules?", local_screen());
+    expect(up.recalled.map((each) => each.entry.id)).toEqual([degree]);
+    expect(up.recalled[0]!.walk).toBe("up");
+    expect(up.recalled[0]!.distance).toBe(2);
+    expect(up.recalled[0]!.path).toEqual(["Career"]);
+
+    // Walking down combines ancestor titles along the branch with the leaf's own words, and renders the path.
+    const down = await recall_entries(fixture.database, null, "JavaScript class test on Monday", local_screen());
+    expect(down.recalled[0]!.entry.id).toBe(test_node);
+    expect(down.recalled[0]!.walk).toBe("down");
+    expect(down.recalled[0]!.path).toEqual(["Career", "University degree", "JavaScript class"]);
+    expect(recalled_entries_part(down.recalled)).toContain("In: Career › University degree › JavaScript class");
+
+    // Proximity tie-breaker: a direct child ranks ahead of a deeper descendant with equal word overlap.
+    const near = fixture.calls.add_entry("note", "Budget review", "Quarterly budget review notes.");
+    fixture.calls.move_context(near, career);
+    const deep_folder = fixture.calls.add_context("Archive", career);
+    const far = fixture.calls.add_entry("note", "Budget review", "Quarterly budget review notes.");
+    fixture.calls.move_context(far, deep_folder);
+    const prox = await recall_entries(fixture.database, career, "quarterly budget review", local_screen());
+    expect(prox.recalled.map((each) => each.entry.id)).toEqual([near, far]);
+    expect(prox.recalled[0]!.distance).toBe(1);
+    expect(prox.recalled[1]!.distance).toBe(2);
+  });
 });
