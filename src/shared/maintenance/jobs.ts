@@ -15,6 +15,7 @@ import { research_job } from "./research.ts";
 import type { MaintenanceKey } from "./model.ts";
 import { type MaintenanceJob, count_words, done } from "./work.ts";
 import { tidy_job } from "./tidy_job.ts";
+import { file_job } from "./tree_pass.ts";
 import { digest_job } from "./digest.ts";
 import { reference_job, restatement_job } from "./memory_checks.ts";
 
@@ -73,6 +74,7 @@ export const job_work: Record<MaintenanceKey, MaintenanceJob> = {
   references: reference_job,
   restatements: restatement_job,
   tidy: tidy_job,
+  file: file_job,
   research: research_job,
   digest: digest_job,
 };

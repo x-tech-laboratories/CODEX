@@ -15,5 +15,11 @@ export const migrations: DrizzleMigration[] = [
     "statements": [
       "DROP TABLE `maintenance_contexts`;"
     ]
+  },
+  {
+    "name": "20261208183257_square_jackal",
+    "statements": [
+      "CREATE TABLE `pass_changes` (\n\t`id` text PRIMARY KEY,\n\t`run_id` text DEFAULT '' NOT NULL,\n\t`kind` text NOT NULL,\n\t`title` text NOT NULL,\n\t`node_id` text NOT NULL,\n\t`before_branch` text NOT NULL,\n\t`after_branch` text NOT NULL,\n\t`undo_data` text NOT NULL,\n\t`applied_at` text NOT NULL,\n\t`undone_at` text DEFAULT '' NOT NULL\n);"
+    ]
   }
 ];

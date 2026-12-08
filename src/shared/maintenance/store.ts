@@ -18,6 +18,7 @@ import { migrations } from "./migrations/index.ts";
 import { is_maintenance_key, maintenance_jobs, maintenance_keys, maintenance_setting, type MaintenanceJobEntry, type MaintenanceJobSetting, type MaintenanceKey } from "./model.ts";
 import { budget_of, check_of, checked_budget, day_of, job_on, last_run_of, stored_job_settings, use_today } from "./records.ts";
 import { maintenance_tables } from "./schema.ts";
+import { list_background_pass, undo_pass_change } from "./tree_pass.ts";
 
 // ── Reading ──────────────────────────────────────────────────────────────────
 
@@ -98,7 +99,7 @@ export const maintenance_feature = define_feature({
   id: "maintenance",
   migrations: migrations.map((migration) => migration.statements),
   tables: synced_tables(maintenance_tables),
-  methods: { list_maintenance_jobs, set_maintenance_job },
+  methods: { list_maintenance_jobs, set_maintenance_job, list_background_pass, undo_pass_change },
   api: {
     list_maintenance_jobs: {
       description:
@@ -115,6 +116,16 @@ export const maintenance_feature = define_feature({
           schema: { type: "object", properties: { on: { type: "boolean", description: "true to turn it on." }, budget: budget_schema }, description: "What changes; what is left out stays." },
         },
       ],
+    },
+    list_background_pass: {
+      page_only: true,
+      description: "Lists what recent background tree passes made (with undo) and what waits for approval, each tree change with its before and after branch.",
+      params: [],
+    },
+    undo_pass_change: {
+      page_only: true,
+      description: "Undoes one autonomous change made by a background tree pass while its node's history keeps it.",
+      params: [{ name: "id", schema: { type: "string", description: "The pass change's id." } }],
     },
   },
   settings: settings_of({ [maintenance_setting]: {} }, { user_only: true }),
