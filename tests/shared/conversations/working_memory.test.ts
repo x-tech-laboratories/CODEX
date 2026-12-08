@@ -6,11 +6,16 @@ import { add_conversation_record } from "../../../src/shared/conversations/recor
 import {
   add_note,
   add_task,
+  ancestors_of,
   change_note,
   change_task,
+  check_task_scope,
   clear_memory,
+  current_task,
   deepest,
   empty_memory,
+  inspect_task_space,
+  is_in_scope,
   most_notes,
   most_tasks,
   parse_working_memory,
@@ -165,5 +170,52 @@ describe("store calls", () => {
     expect(() => fixture.calls.set_working_task_status(id, "t1", "done")).toThrow("There is no task t1");
     expect(fixture.calls.clear_working_memory(id)).toEqual({ tasks: [], notes: [], next_task: 4, next_note: 3 });
     expect(() => fixture.calls.get_working_memory("nowhere")).toThrow("There is no conversation nowhere.");
+  });
+});
+
+describe("specialist task spaces", () => {
+  it("scopes views to ancestors + subtree, enforces scope boundaries, collapses owned spaces to one line, and inspects them whole", () => {
+    let memory = empty_memory();
+    memory = add_task(memory, { text: "Reorganise workspace" }); // t1
+    memory = add_task(memory, { text: "Tidy memory entries", parent: "t1", status: "doing" }); // t2
+    memory = add_task(memory, { text: "Review unrelated emails", parent: "t1" }); // t3
+    memory = change_task(memory, "t2", { owner: "Memory" });
+    memory = add_task(memory, { text: "Check Ada", parent: "t2", status: "done", note: "linked" }); // t4
+    memory = add_task(memory, { text: "Check Bob", parent: "t2", status: "doing" }); // t5
+
+    expect(ancestors_of(memory, "t2")).toEqual(["t1"]);
+    expect(is_in_scope(memory, "t2", "t2")).toBe(true);
+    expect(is_in_scope(memory, "t2", "t5")).toBe(true);
+    expect(is_in_scope(memory, "t2", "t3")).toBe(false);
+    expect(current_task(memory, "t2")?.id).toBe("t5");
+
+    // Specialist view shows ancestor t1, assigned step t2, and its subtasks, hiding unrelated sibling t3.
+    const scoped = working_memory_text(memory, { scope: "t2" });
+    expect(scoped).toContain("t1 [todo] Reorganise workspace");
+    expect(scoped).toContain("  t2 [doing] Tidy memory entries");
+    expect(scoped).toContain("    t4 [done] Check Ada — linked");
+    expect(scoped).toContain("    t5 [doing] Check Bob");
+    expect(scoped).not.toContain("t3");
+
+    // Main-model view collapses t2's owned subtree into one summary line, and inspect_task_space expands it whole.
+    const collapsed = working_memory_text(memory, { collapse_owned: true });
+    expect(collapsed).toContain("t2 [doing] Tidy memory entries (Memory: 1/2 subtasks closed; now t5: “Check Bob”; pass inspect true to write_task with id t2 to see all)");
+    expect(collapsed).toContain("t3 [todo] Review unrelated emails");
+    expect(collapsed).not.toContain("t4 [done]");
+
+    const inspected = inspect_task_space(memory, "t2");
+    expect(inspected).toContain("Space t2 (Memory):");
+    expect(inspected).toContain("  t4 [done] Check Ada — linked");
+    expect(inspected).toContain("  t5 [doing] Check Bob");
+
+    // Scope enforcement: defaults parent to t2 on add, allows changes within t2, refuses outside writes or removing/moving t2.
+    expect(check_task_scope(memory, "t2", { text: "Check Cara" })).toEqual({ text: "Check Cara", parent: "t2" });
+    expect(check_task_scope(memory, "t2", { id: "t5", status: "done" })).toEqual({ id: "t5", status: "done" });
+    expect(check_task_scope(memory, "t2", { id: "t5", remove: true })).toEqual({ id: "t5", remove: true });
+    expect(() => check_task_scope(memory, "t2", { text: "Sneak", parent: "t3" })).toThrow("only beneath your assigned step t2");
+    expect(() => check_task_scope(memory, "t2", { id: "t3", status: "done" })).toThrow("only your assigned step t2");
+    expect(() => check_task_scope(memory, "t2", { id: "t2", remove: true })).toThrow("only tasks beneath your assigned step t2");
+    expect(() => check_task_scope(memory, "t2", { id: "t2", parent: "t3" })).toThrow("cannot be moved out of its place");
+    expect(() => check_task_scope(memory, "t2", { id: "t5", parent: "t1" })).toThrow("move tasks only within your assigned step t2");
   });
 });

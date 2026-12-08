@@ -71,9 +71,9 @@ describe("the orchestrator's request", () => {
 
     // About two thirds of before, with the working memory calls and the rule to work one step at a time. The line was 65%
     // until 2026-12-01 (write_task/write_note, +100 tokens), 67% until ask_memory split entries/links out of ask_tree,
-    // and 70% until open_page was added (+~60 tokens); a guard against sliding back.
+    // 70% until open_page was added (+~60 tokens), and 71% until specialist task_id and write_task inspect were added (+~125 tokens).
     const tokens = Math.ceil((chosen.instructions.length + tools_chars(offered)) / default_chars_per_token);
-    expect(tokens).toBeLessThan(tokens_before * 0.71);
+    expect(tokens).toBeLessThan(tokens_before * 0.74);
   });
 
   it("goes to specialists on a small context even with no plugin, and keeps CODEX's calls for a large one", async () => {

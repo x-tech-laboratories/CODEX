@@ -31,7 +31,7 @@ import { fill, prompts } from "../prompts/prompts.ts";
 import { read_kept, read_result_name, result_id, shown_result, type KeptResult, type KeptResults } from "./results.ts";
 import { earlier_name, read_earlier } from "./replay.ts";
 import { calls_before_nudge, memory_answer, memory_part, memory_reminder, memory_tool, memory_tool_names } from "./memory_tools.ts";
-import { read_working_memory, type WorkingMemory } from "./working_memory.ts";
+import { check_task_scope, current_task, inspect_task_space, read_working_memory, type WorkingMemory } from "./working_memory.ts";
 import type { ToolContext } from "./tools.ts";
 import { engine_tools, read_sources } from "./tools.ts";
 import { clipped, plugin_tool_summary, plugin_tools_part, type ToolOffer } from "./tool_offer.ts";
@@ -254,10 +254,22 @@ async function ask_specialist(state: ToolRun, id: string, group: SpecialistGroup
   if (!request) return decided(state, name, { outcome: "failed" }, { result: fill(prompts.tool_results.missing_argument, { names: "request" }), is_error: true }, engine_call_id);
   const nest: Nest = host.nest?.(name, group.label, engine_call_id) ?? { calls: [], thought: () => undefined, wrote: () => undefined, changed: () => undefined };
   const child = specialist_context(context, group, nest, plan_step);
+  // Scope the specialist to its assigned working-memory step (or the current open step when the tree already has tasks).
+  let memory = child.task_list ? read_working_memory(context.database(), context.conversation_id) : null;
+  if (child.task_list && memory) {
+    const requested_task = given && typeof given === "object" && typeof given.task_id === "string" ? given.task_id.trim() : "";
+    const target_task = (requested_task ? memory.tasks.find((each) => each.id === requested_task) : undefined) ?? current_task(memory);
+    if (target_task) {
+      child.task_scope = target_task.id;
+      if (target_task.owner !== group.label) {
+        memory = (await context.call("change_working_task", [context.conversation_id, target_task.id, { owner: group.label }], "engine")) as WorkingMemory;
+      }
+    }
+  }
   const tools = engine_tools(child);
   const signal = context.signal ?? new AbortController().signal;
-  // A specialist doing the job keeps the conversation's working memory too, told what it holds so far.
-  const list_part = child.task_list ? [work_line, memory_part(read_working_memory(context.database(), context.conversation_id))].join("\n\n") : "";
+  // A specialist doing the job keeps its own space in the conversation's working memory, seeing its step, ancestors and descendants.
+  const list_part = child.task_list && memory ? [work_line, memory_part(memory, child.task_scope)].join("\n\n") : "";
   const answer = await run_specialist(host, specialist_request(group, host, request, tools, group.tools.length > 0 ? plugin_tools_part(group.tools) : "", list_part, plan_step), signal, nest);
   // What the specialist read lowers this run as it lowered the specialist's, and a plugin's or app's answer counts as
   // that plugin's or app's; CODEX's own specialists' state.reads are already noted by their sources.
@@ -344,9 +356,15 @@ async function call_tool(state: ToolRun, id: string, name: string, given: Record
   const memory_call = context.task_list ? memory_tool(name) : undefined;
   if (memory_call) {
     try {
-      const { call, args } = memory_call.route(given && typeof given === "object" && !Array.isArray(given) ? given : {});
+      const raw = given && typeof given === "object" && !Array.isArray(given) ? given : {};
+      if (name === "write_task" && raw.inspect === true && typeof raw.id === "string" && raw.id.trim()) {
+        const current = read_working_memory(context.database(), context.conversation_id);
+        return decided(state, name, { outcome: "ran" }, { result: inspect_task_space(current, raw.id.trim()), is_error: false }, engine_call_id);
+      }
+      const checked = name === "write_task" && context.task_scope ? check_task_scope(read_working_memory(context.database(), context.conversation_id), context.task_scope, raw) : raw;
+      const { call, args } = memory_call.route(checked);
       const kept = (await context.call(call, [context.conversation_id, ...args], "engine")) as WorkingMemory;
-      return decided(state, name, { outcome: "ran" }, { result: memory_answer(kept), is_error: false }, engine_call_id);
+      return decided(state, name, { outcome: "ran" }, { result: memory_answer(kept, context.task_scope), is_error: false }, engine_call_id);
     } catch (error) {
       return decided(state, name, { outcome: "failed" }, { result: fill(prompts.tool_results.error_as_said, { message: (error as Error).message }), is_error: true }, engine_call_id);
     }
@@ -432,7 +450,7 @@ function with_reminder(state: ToolRun, name: string, outcome: ToolOutcome): Tool
   const changed = !outcome.is_error && state.offered(name) && !is_read_only(name) && !state.told_to_list_changes;
   if (changed && memory.tasks.length === 0) state.told_to_list_changes = true;
   const words = prompts.working_memory;
-  const line = memory.tasks.length > 0 ? memory_reminder(memory) : changed ? words.changes_reminder : state.calls_made === calls_before_nudge ? words.no_tasks_reminder : "";
+  const line = memory.tasks.length > 0 ? memory_reminder(memory, context.task_scope) : changed ? words.changes_reminder : state.calls_made === calls_before_nudge ? words.no_tasks_reminder : "";
   return line ? { ...outcome, result: `${outcome.result}\n${line}` } : outcome;
 }
 

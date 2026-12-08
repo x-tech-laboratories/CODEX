@@ -67,6 +67,10 @@
   },
   "working_memory": {
     "heading": "Your working memory in this conversation, kept between replies; change it with write_task and write_note:",
+    "space_heading": "Your space in working memory is {id} (shown with the steps above it and what is beneath); you may add, change or remove tasks only inside {id}:",
+    "space_summary": " ({owner}: {closed}/{total} subtasks closed{now}; pass inspect true to write_task with id {id} to see all)",
+    "space_summary_now": "; now {id}: “{text}”",
+    "space_inspected": "Space {id} ({owner}):\n{tree}",
     "carry_on": "Carry on from the task being worked on unless the user now asks for something else; then close or remove what no longer applies.",
     "reminder": "[Working memory: {closed} of {total} tasks closed; now {id}: “{text}”. When it is done, set it done with write_task and a note of what you decided, then go on to the next.]",
     "no_tasks_reminder": "[If this job has several steps or several things to go through, add each as a task with write_task first, then take them one at a time.]",

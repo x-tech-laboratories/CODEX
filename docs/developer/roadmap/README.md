@@ -18,7 +18,7 @@ templates) are built ([Plans](../architecture/plans.md#step-at-a-time-working-me
 | ---- | ---- | ------ |
 | 1 | Step-at-a-time loop over working memory with atomic `next_action`, typed expectations, and deterministic verification | built (2026-12-03) |
 | 2 | Narrow read-only `tree_read` with auto-grounding, phased templates, and loop guards (early/open-task `finish` nudge, repeat-failure breaker) | built (2026-12-03) |
-| 3 | A specialist's own space in the tree: it sees the step it was given, the steps above it and what is beneath, and changes only that | open |
+| 3 | A specialist's own space in the tree: it sees the step it was given, the steps above it and what is beneath, and changes only that | built (2026-12-07) |
 | 4 | Splitting: a failed or large step is broken into child tasks beneath `parent_id` | built (2026-12-03) |
 | 5 | Code-driven list mapping (`map_items`) with persisted resume cursors and 2-tool direct-tool micro-calls | built (2026-12-03) |
 | 6 | Deterministic top-level selector (`fast_route` + `choose_route`) with lookup/multi-specialist safety promotions | built (2026-12-03) |

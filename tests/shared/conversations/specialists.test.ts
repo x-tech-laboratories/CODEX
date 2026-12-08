@@ -862,6 +862,52 @@ describe("CODEX's own specialists", () => {
       { id: "t2", parent: null, text: "Look at Bob", status: "todo", note: "" },
     ]);
   });
+
+  it("gives a specialist its own scoped space in the tree, collapses it to one line for the main model, and lets the main model inspect it whole", async () => {
+    const { fixture } = two_plugins();
+    const seen_outer: string[] = [];
+    const seen_inner: string[] = [];
+    fixture.set_script(async function* (request) {
+      if (is_specialist(request)) {
+        // Specialist defaults new subtasks beneath its assigned space t2 and cannot touch sibling t3.
+        yield* call_tool(request, "s1", "write_task", { text: "Check Ada", status: "done", note: "ok" }, seen_inner);
+        yield* call_tool(request, "s2", "write_task", { text: "Check Bob", status: "doing" }, seen_inner);
+        yield* call_tool(request, "s3", "write_task", { id: "t3", status: "done" }, seen_inner);
+        yield { type: "done", text: "Checked Ada; working on Bob." };
+        return;
+      }
+      yield* call_tool(request, "o1", "write_task", { text: "Tidy workspace" }, seen_outer);
+      yield* call_tool(request, "o2", "write_task", { text: "Review memory", parent: "t1", status: "doing" }, seen_outer);
+      yield* call_tool(request, "o3", "write_task", { text: "Unrelated sibling", parent: "t1" }, seen_outer);
+      yield* call_tool(request, "o4", "ask_memory", { request: "Check memory items", task_id: "t2" }, seen_outer);
+      yield* call_tool(request, "o5", "write_task", { id: "t3", note: "next" }, seen_outer);
+      yield* call_tool(request, "o6", "write_task", { id: "t2", inspect: true }, seen_outer);
+      yield { type: "done", text: "All set." };
+    });
+
+    const { conversation_id } = await fixture.calls.send_message(null, "Tidy up");
+    await wait_for_runs();
+
+    const inner = fixture.requests.find(is_specialist)!;
+    // Specialist sees its assigned step t2 and ancestor t1, never unrelated sibling t3.
+    expect(inner.instructions).toContain("Your space in working memory is t2");
+    expect(inner.instructions).toContain("t1 [todo] Tidy workspace");
+    expect(inner.instructions).toContain("  t2 [doing] Review memory");
+    expect(inner.instructions).not.toContain("Unrelated sibling");
+    // Specialist's out-of-scope write to t3 was refused.
+    expect(seen_inner[2]).toContain("You may change only your assigned step t2");
+    // Main model sees t2 collapsed to one summary line, and inspect: true shows its full subtree.
+    expect(seen_outer[4]).toContain("t2 [doing] Review memory (memory: 1/2 subtasks closed; now t5: “Check Bob”; pass inspect true to write_task with id t2 to see all)");
+    expect(seen_outer[4]).not.toContain("t4 [done]");
+    expect(seen_outer[5]).toContain("Space t2 (memory):");
+    expect(seen_outer[5]).toContain("  t4 [done] Check Ada — ok");
+    expect(seen_outer[5]).toContain("  t5 [doing] Check Bob");
+    // Stored tasks preserve owner and parent structure.
+    const tasks = fixture.calls.get_conversation(conversation_id).working_memory.tasks;
+    expect(tasks.find((each) => each.id === "t2")?.owner).toBe("memory");
+    expect(tasks.find((each) => each.id === "t4")?.parent).toBe("t2");
+    expect(tasks.find((each) => each.id === "t5")?.parent).toBe("t2");
+  });
 });
 
 describe("paging a specialist's results", () => {

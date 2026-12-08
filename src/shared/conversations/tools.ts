@@ -89,6 +89,8 @@ export interface ToolContext {
   // Set for a run that keeps the conversation's working memory, offered the calls that change it and reminded of it
   // after each call; a specialist's leaves it out.
   task_list?: boolean;
+  // Optional working-memory task id scoping a specialist to its assigned step and subtree.
+  task_scope?: string;
   // Set for a run whose conversation's oldest messages were folded into the summary it reads: the last message folded,
   // which list_earlier_messages reads up to, through the run's screen; a specialist's leaves it out.
   earlier?: Boundary;
