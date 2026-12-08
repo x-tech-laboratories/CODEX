@@ -35,7 +35,7 @@ Steps 1 to 6 are built ([Long term memory](../architecture/long-term-memory.md))
 
 | Step | What                                                                                                                         | Status                |
 | ---- | ---------------------------------------------------------------------------------------------------------------------------- | --------------------- |
-| 7    | The tree at work: recall that walks the tree in code and walk calls for the model; an unfiled tray; checks on the tree's shape; background work that files and narrows by itself, with an undo; a background pass reviewed as one list; one table of nodes in place of the per-type pages | not started           |
+| 7    | The tree at work: recall that walks the tree in code and walk calls for the model; an unfiled tray; checks on the tree's shape; background work that files and narrows by itself, with an undo; a background pass reviewed as one list; one table of nodes in place of the per-type pages | built (2026-12-08)    |
 | 8    | `blueprint` as entries, no longer items                                                                                    | not started           |
 | 9    | `interest` as entries (research-enabled tree nodes built in #178; findings saved as child note entries without `codex.findings`) | in progress           |
 | 10   | `job` as entries, then event triggers                                                                                      | not started           |

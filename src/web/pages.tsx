@@ -10,7 +10,7 @@ import { SearchBox } from "@x-tech-laboratories/x-app/web/react/controls";
 import { HistoryIcon } from "@x-tech-laboratories/x-app/web/react/icons";
 import { use_side_pane } from "@x-tech-laboratories/x-app/web/react/shell";
 import { use_watch } from "@x-tech-laboratories/x-app/web/react/watch";
-import { Bot, Brain, CalendarClock, Compass, Inbox, Layers, ScrollText, Search, StickyNote, Waypoints } from "lucide-react";
+import { Bot, Brain, CalendarClock, Compass, Inbox, Layers, ScrollText, Search, StickyNote, Table2, Waypoints } from "lucide-react";
 
 import { app } from "../app.ts";
 import { global_context_id } from "../shared/contexts/model.ts";
@@ -21,6 +21,7 @@ import { open_conversation, wanted_watch } from "./assistant/selection.ts";
 import { BlueprintsPage } from "./blueprints/BlueprintsPage.tsx";
 import { BlueprintView } from "./blueprints/BlueprintView.tsx";
 import { NodePage } from "./contexts/NodePage.tsx";
+import { NodesTablePage } from "./contexts/NodesTablePage.tsx";
 import "./graph/node_widget.tsx";
 import "./guidance/node_widget.tsx";
 import { SearchPage } from "./search/SearchPage.tsx";
@@ -59,6 +60,7 @@ export const pages: readonly AppPage[] = [
   { id: "item", label: "Item", in_sidebar: false, view: (parts) => (parts[0] ? <NodePage id={decodeURIComponent(parts[0])} /> : all_page()) },
   // Secondary and AI pages: reachable via URL, deep links and the collapsible "Tools & AI" section.
   { id: "search", label: "Search", icon: Search, in_sidebar: false, view: () => <SearchPage /> },
+  { id: "nodes", label: "Nodes", icon: Table2, in_sidebar: false, view: (parts) => <NodesTablePage focus={focus_of(parts)} /> },
   { id: "notes", label: "Notes", icon: StickyNote, in_sidebar: false, view: (parts) => <NotesPage focus={focus_of(parts)} /> },
   { id: "graph", label: "Graph", icon: Waypoints, in_sidebar: false, view: (parts) => <GraphPage focus={focus_of(parts)} /> },
   { id: "blueprints", label: "Blueprints", icon: ScrollText, in_sidebar: false, view: () => <BlueprintsPage /> },
