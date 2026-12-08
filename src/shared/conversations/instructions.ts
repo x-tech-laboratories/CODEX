@@ -19,7 +19,6 @@ import { entries as entries_table } from "../entries/schema.ts";
 import { drizzle_of } from "../feature.ts";
 import { general_guidance_in, guidance_said } from "../guidance/store.ts";
 import { notes_target } from "../guidance/model.ts";
-import { finding_collector } from "../interests/model.ts";
 import { fill, fill_each, prompts } from "../prompts/prompts.ts";
 import { item_sources, local_screen, may_send, merge_withheld, screen_sourced, withheld_line, type Screen, type Screened } from "../privacy/screen.ts";
 import { conversation_collector, conversation_of_item } from "./model.ts";
@@ -81,7 +80,7 @@ function identity_of(with_specialists: boolean): string {
 }
 
 // CODEX's own collectors, which are not source apps.
-export const own_collectors: ReadonlySet<string> = new Set([conversation_collector, blueprint_collector, finding_collector]);
+export const own_collectors: ReadonlySet<string> = new Set([conversation_collector, blueprint_collector]);
 
 // The source apps CODEX can read now, by the collector id each call takes, and how to read them.
 export function sources_part(all: CollectorSummary[], with_specialists = false): string {

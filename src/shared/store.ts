@@ -11,7 +11,6 @@ import { blueprints_plugin } from "./blueprints/collector.ts";
 import { blueprints_feature } from "./blueprints/store.ts";
 import { add_store_plugins } from "./collectors/host.ts";
 import { conversations_plugin } from "./conversations/collector.ts";
-import { findings_plugin } from "./interests/collector.ts";
 import { mcp_plugin } from "./mcp/plugin.ts";
 import { item_sources_plugin } from "./sources/collector.ts";
 import { contexts_feature } from "./contexts/store.ts";
@@ -74,9 +73,9 @@ export const app = define_app({
   features: [contexts_feature, entries_feature, tags_feature, history_feature, conversations_feature, policy_feature, privacy_feature, search_feature, graph_feature, items_feature, sources_feature, blueprints_feature, jobs_feature, maintenance_feature, inbox_feature, tools_feature, mcp_feature, mood_feature, interests_feature, declared_feature, guidance_feature, engines_feature],
 });
 
-// The apps read through the item calls, the MCP servers' tools and the conversations', blueprints' and findings' own
+// The apps read through the item calls, the MCP servers' tools and the conversations' and blueprints' own
 // collectors, last in every plugin host, answering from its database.
-add_store_plugins(item_sources_plugin, mcp_plugin, conversations_plugin, blueprints_plugin, findings_plugin);
+add_store_plugins(item_sources_plugin, mcp_plugin, conversations_plugin, blueprints_plugin);
 
 // ── Store ────────────────────────────────────────────────────────────────────
 
