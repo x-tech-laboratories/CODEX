@@ -4,7 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 
 import { global_context_id } from "../../../src/shared/contexts/model.ts";
-import { file_job, list_background_pass, proposal_branches, run_tree_pass, undo_pass_change } from "../../../src/shared/maintenance/tree_pass.ts";
+import { branch_label, file_job, list_background_pass, proposal_branches, run_tree_pass, undo_pass_change } from "../../../src/shared/maintenance/tree_pass.ts";
 import { add_proposal } from "../../../src/shared/policy/proposals.ts";
 import { maintenance_conversation_id } from "../../../src/shared/jobs/model.ts";
 import { bind_methods, open_store } from "../../fixtures/store.ts";
@@ -122,7 +122,16 @@ describe("background tree pass", () => {
     const other_prop = add_proposal(database, { conversation_id: maintenance_conversation_id, method: "set_guidance", arguments: { target: "global", guidance: "Short" }, summary: "Set guidance", reason: "level", sources: [] });
     expect(proposal_branches(database, other_prop)).toEqual({ before_branch: "", after_branch: "" });
 
-    // Restricted policy skips all actions; ties are never auto-filed.
+    // Missing node falls back to id; tie between two targets is skipped; restricted policy skips all actions.
+    expect(branch_label(database, "missing-node-id")).toBe("missing-node-id");
+    const t_a = calls.add_context("Solar panel array", a);
+    const t_b = calls.add_context("Solar panel inverter", a);
+    calls.add_item([global_context_id], "x-tasks", { source_id: "tie1", kind: "task", title: "Solar panel quote" });
+    calls.set_action_level("move_item", "background");
+    expect(run_tree_pass(database).applied).toEqual([]);
+    expect(calls.get_context(t_a).items).toEqual([]);
+    expect(calls.get_context(t_b).items).toEqual([]);
+
     calls.set_action_level("move_item", "restricted");
     calls.set_action_level("move_context", "restricted");
     calls.set_action_level("remove_node_parent", "restricted");

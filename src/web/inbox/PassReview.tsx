@@ -17,7 +17,7 @@ function BranchDiff({ before, after }: { before: string; after: string }) {
   if (!before && !after) return null;
   return (
     <span className="muted small">
-      {before || "—"} → {after || "—"}
+      {before} → {after}
     </span>
   );
 }
@@ -35,9 +35,7 @@ export function PassReview() {
 
   const decide_waiting = async (item: PassWaitingItem, decision: "approve" | "reject") => {
     const verb = decision === "approve" ? "Approved" : "Rejected";
-    if (await succeeds(() => calls().resolve_proposal(item.id, decision), `${verb}: ${item.summary}.`)) {
-      void pass.reload(true);
-    }
+    if (await succeeds(() => calls().resolve_proposal(item.id, decision), `${verb}: ${item.summary}.`)) void pass.reload(true);
   };
 
   return (
