@@ -51,7 +51,7 @@ describe("unified X-Tasks-style UI", () => {
 
     const custom = store.add_tag_group("Projects", false, true);
     const alpha = store.add_tag({ name: "Alpha", group_id: custom.id, icon: "💻" });
-    store.tag_target("node", work, alpha.id);
+    store.tag_target(work, alpha.id);
 
     render(<App />);
 
@@ -128,7 +128,7 @@ describe("unified X-Tasks-style UI", () => {
     const status_group = store.add_tag_group("Status", false, true);
     const todo = store.add_tag({ name: "Todo", group_id: status_group.id });
     store.add_tag({ name: "Doing", group_id: status_group.id });
-    store.tag_target("node", work, todo.id);
+    store.tag_target(work, todo.id);
 
     go("#/all");
     render(<App />);

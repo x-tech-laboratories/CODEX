@@ -370,7 +370,6 @@ function TagDialog({
 // ── Tag picker dialog (for tagging any node or item) ─────────────────────────
 
 export function open_tag_picker_dialog(options: {
-  target_kind: TagTargetKind;
   target_id: string;
   title: string;
   groups: TagGroup[];
@@ -381,7 +380,6 @@ export function open_tag_picker_dialog(options: {
 }
 
 function TagPickerDialog({
-  target_kind,
   target_id,
   title,
   groups,
@@ -389,7 +387,6 @@ function TagPickerDialog({
   current_tag_ids,
   on_close,
 }: {
-  target_kind: TagTargetKind;
   target_id: string;
   title: string;
   groups: TagGroup[];
@@ -403,7 +400,7 @@ function TagPickerDialog({
   const toggle = async (tag: Tag, group: TagGroup) => {
     const has = selected.has(tag.id);
     if (has) {
-      const ok = await succeeds(() => calls().untag_target(target_kind, target_id, tag.id));
+      const ok = await succeeds(() => calls().untag_target(target_id, tag.id));
       if (ok) {
         set_selected((prev) => {
           const next = new Set(prev);
@@ -413,7 +410,7 @@ function TagPickerDialog({
       }
       return;
     }
-    const ok = await succeeds(() => calls().tag_target(target_kind, target_id, tag.id));
+    const ok = await succeeds(() => calls().tag_target(target_id, tag.id));
     if (ok) {
       set_selected((prev) => {
         const next = new Set(prev);

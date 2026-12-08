@@ -109,7 +109,7 @@ async function sync_feeds(database: SqlDatabase, context_id: string, collectors:
       keep_item(database, collector, item);
       if (held.has(id)) continue;
       db.insert(filed_items).values({ node_id: context_id, item_id: id, note: "", added_at: now(), via }).run();
-      sync_item_parent(database, id, context_id);
+      sync_item_parent(database, id, context_id, "", via);
       report.joined++;
     }
     // A feed that could not answer keeps what it brought until it can.

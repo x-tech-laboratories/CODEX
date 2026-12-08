@@ -101,7 +101,6 @@ function EntryCard({
             aria-label={`Tag ${entry.title}`}
             onClick={() =>
               open_tag_picker_dialog({
-                target_kind: entry.target_kind,
                 target_id: entry.id,
                 title: entry.title,
                 groups,

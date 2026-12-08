@@ -186,7 +186,6 @@ function EntryRowContent({
           onClick={(event) => {
             event.stopPropagation();
             open_tag_picker_dialog({
-              target_kind: entry.target_kind,
               target_id: entry.id,
               title: entry.title,
               groups,
@@ -327,7 +326,6 @@ export function UnifiedPage({ selected_tag_ids }: { selected_tag_ids: readonly s
           label: "Tags…",
           run: () =>
             open_tag_picker_dialog({
-              target_kind: "node",
               target_id: entry.id,
               title: entry.title,
               groups: tag_groups,
@@ -346,7 +344,6 @@ export function UnifiedPage({ selected_tag_ids }: { selected_tag_ids: readonly s
         label: "Tags…",
         run: () =>
           open_tag_picker_dialog({
-            target_kind: "item",
             target_id: entry.id,
             title: entry.title,
             groups: tag_groups,

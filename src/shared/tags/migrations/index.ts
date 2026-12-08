@@ -14,5 +14,18 @@ export const migrations: DrizzleMigration[] = [
       "CREATE INDEX `tags_by_group` ON `tags` (`group_id`);",
       "CREATE INDEX `tags_by_parent` ON `tags` (`parent_id`);"
     ]
+  },
+  {
+    "name": "20261207191458_sudden_wind_dancer",
+    "statements": [
+      "PRAGMA foreign_keys=OFF;",
+      "CREATE TABLE `__new_tag_assignments` (\n\t`target_id` text NOT NULL,\n\t`tag_id` text NOT NULL,\n\tCONSTRAINT `tag_assignments_pk` PRIMARY KEY(`target_id`, `tag_id`),\n\tCONSTRAINT `fk_tag_assignments_tag_id_tags_id_fk` FOREIGN KEY (`tag_id`) REFERENCES `tags`(`id`) ON DELETE CASCADE\n);",
+      "INSERT OR IGNORE INTO `__new_tag_assignments`(`target_id`, `tag_id`) SELECT `target_id`, `tag_id` FROM `tag_assignments`;",
+      "DROP TABLE `tag_assignments`;",
+      "ALTER TABLE `__new_tag_assignments` RENAME TO `tag_assignments`;",
+      "PRAGMA foreign_keys=ON;",
+      "CREATE INDEX `tag_assignments_by_tag` ON `tag_assignments` (`tag_id`);",
+      "CREATE INDEX `tag_assignments_by_target` ON `tag_assignments` (`target_id`);"
+    ]
   }
 ];

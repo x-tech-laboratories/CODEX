@@ -40,21 +40,19 @@ export const tags = sqliteTable(
   (table) => [index("tags_by_group").on(table.group_id), index("tags_by_parent").on(table.parent_id)],
 );
 
-// Manual tag assignments on nodes (contexts/entries) and items.
+// Manual tag assignments on nodes (contexts/entries, including external items).
 export const tag_assignments = sqliteTable(
   "tag_assignments",
   {
-    // "node" or "item".
-    target_kind: text().notNull(),
     target_id: text().notNull(),
     tag_id: text()
       .notNull()
       .references(() => tags.id, { onDelete: "cascade" }),
   },
   (table) => [
-    primaryKey({ columns: [table.target_kind, table.target_id, table.tag_id] }),
+    primaryKey({ columns: [table.target_id, table.tag_id] }),
     index("tag_assignments_by_tag").on(table.tag_id),
-    index("tag_assignments_by_target").on(table.target_kind, table.target_id),
+    index("tag_assignments_by_target").on(table.target_id),
   ],
 );
 

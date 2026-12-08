@@ -59,7 +59,7 @@ describe("unified model grouping and routing", () => {
     store.add_item([sub], "links", { source_id: "https://a.example", kind: "link", title: "Link A", uri: "https://a.example" });
     const status = store.add_tag_group("Status", false, true);
     const open = store.add_tag({ name: "Open", group_id: status.id });
-    store.tag_target("node", work, open.id);
+    store.tag_target(work, open.id);
 
     const dataset = {
       contexts: store.list_contexts(false),
@@ -220,10 +220,10 @@ describe("unified toolbar controls, grouped views, and item detail", () => {
     const item_entry = entries.find((e) => e.id === item_id)!;
     await move_kanban_entry(node_entry, `group:${group.id}`, "__none__", "__none__", store.list_tags(), store.list_tag_groups());
     await move_kanban_entry(node_entry, `group:${group.id}`, "__none__", t1.id, store.list_tags(), store.list_tag_groups());
-    expect(store.list_tag_assignments("node", work).map((a) => a.tag_id)).toContain(t1.id);
+    expect(store.list_tag_assignments(work).map((a) => a.tag_id)).toContain(t1.id);
     const t_extra = store.add_tag({ name: "Extra", group_id: group.id });
     await move_kanban_entry(node_entry, `group:${group.id}`, t1.id, t_extra.id, store.list_tags(), store.list_tag_groups());
-    expect(store.list_tag_assignments("node", work).map((a) => a.tag_id)).toContain(t_extra.id);
+    expect(store.list_tag_assignments(work).map((a) => a.tag_id)).toContain(t_extra.id);
     await move_kanban_entry(node_entry, `group:${group.id}`, t_extra.id, "__none__", store.list_tags(), store.list_tag_groups());
     await move_kanban_entry(node_entry, "context", "__unfiled__", home, store.list_tags(), store.list_tag_groups());
     await move_kanban_entry(item_entry, "context", work, home, store.list_tags(), store.list_tag_groups());
@@ -249,7 +249,7 @@ describe("unified toolbar controls, grouped views, and item detail", () => {
     );
     const group = store.add_tag_group("Area2", false, false);
     const t1 = store.add_tag({ name: "Focus", group_id: group.id, color: "#22c55e", icon: "★" });
-    store.tag_target("item", item_id, t1.id);
+    store.tag_target(item_id, t1.id);
 
     go("#/all");
     render(<App />);
@@ -309,7 +309,7 @@ describe("unified toolbar controls, grouped views, and item detail", () => {
     fireEvent.click(await within(grouped_again).findByText("Action Link"));
     expect(await screen.findByRole("heading", { level: 1, name: "Action Link" })).toBeTruthy();
     fireEvent.click(await screen.findByRole("button", { name: "Remove Focus" }));
-    await waitFor(() => expect(store.list_tag_assignments("item", item_id)).toHaveLength(0));
+    await waitFor(() => expect(store.list_tag_assignments(item_id)).toHaveLength(0));
 
     // TagSidebar: delete custom group via context menu.
     const sidebar_tree = screen.getByRole("tree", { name: "Tags" });

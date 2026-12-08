@@ -9,7 +9,7 @@ import type { MigrationStep } from "@x-tech-laboratories/x-app/sql";
 import { id_of, text } from "../api_schemas.ts";
 import { define_feature } from "../feature.ts";
 import { migrations } from "./migrations/index.ts";
-import { default_view_layout, tag_target_kinds, type ViewLayout } from "./model.ts";
+import { default_view_layout, type ViewLayout } from "./model.ts";
 import {
   add_tag,
   add_tag_group,
@@ -32,12 +32,6 @@ import { tag_tables } from "./schema.ts";
 // ── Feature ──────────────────────────────────────────────────────────────────
 
 const tags_steps: MigrationStep[] = [...migrations.map((migration) => migration.statements), seed_preset_filters, seed_preset_types];
-
-const target_kind_schema = {
-  type: "string",
-  enum: [...tag_target_kinds],
-  description: 'What is being tagged: "node" for a context/entry in the tree, or "item" for a pointer item.',
-} as const;
 
 const rule_schema = {
   type: ["object", "null"],
@@ -163,25 +157,20 @@ export const tags_feature = define_feature({
       params: [{ name: "id", schema: id_of("tag") }],
     },
     list_tag_assignments: {
-      description: "Lists manual tag assignments, optionally filtered to a target kind and/or target id.",
-      params: [
-        { name: "target_kind", schema: target_kind_schema, optional: true },
-        { name: "target_id", schema: text("The node or item id."), optional: true },
-      ],
+      description: "Lists manual tag assignments, optionally filtered to a target id.",
+      params: [{ name: "target_id", schema: text("The node or external item id."), optional: true }],
     },
     tag_target: {
-      description: "Applies a manual tag to a node or item; replaces any previous tag from the same single-choice group.",
+      description: "Applies a manual tag to a node or external item; replaces any previous tag from the same single-choice group.",
       params: [
-        { name: "target_kind", schema: target_kind_schema },
-        { name: "target_id", schema: text("The node or item id.") },
+        { name: "target_id", schema: text("The node or external item id.") },
         { name: "tag_id", schema: id_of("tag") },
       ],
     },
     untag_target: {
-      description: "Removes a manual tag from a node or item.",
+      description: "Removes a manual tag from a node or external item.",
       params: [
-        { name: "target_kind", schema: target_kind_schema },
-        { name: "target_id", schema: text("The node or item id.") },
+        { name: "target_id", schema: text("The node or external item id.") },
         { name: "tag_id", schema: id_of("tag") },
       ],
     },

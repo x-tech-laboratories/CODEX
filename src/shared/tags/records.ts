@@ -16,13 +16,11 @@ import {
   preset_types_group_id,
   preset_unfiled_tag_id,
   preset_untagged_tag_id,
-  tag_target_kinds,
   type AddTagInput,
   type Tag,
   type TagAssignment,
   type TagGroup,
   type TagRule,
-  type TagTargetKind,
   type UpdateTagInput,
 } from "./model.ts";
 import { tag_subtree_ids, validate_tag_rule } from "./rules.ts";
@@ -52,7 +50,6 @@ interface TagRow {
 }
 
 interface TagAssignmentRow {
-  target_kind: string;
   target_id: string;
   tag_id: string;
 }
@@ -78,11 +75,6 @@ function clean_optional_text(raw: string | null | undefined): string | null {
   if (raw === undefined || raw === null) return null;
   const trimmed = raw.trim();
   return trimmed.length > 0 ? trimmed : null;
-}
-
-function check_target_kind(raw: string): TagTargetKind {
-  if ((tag_target_kinds as readonly string[]).includes(raw)) return raw as TagTargetKind;
-  throw new Error(`Invalid tag target kind "${raw}".`);
 }
 
 function parse_rule(raw: string | null): TagRule | null {
@@ -340,28 +332,19 @@ export function remove_tag(database: SqlDatabase, id: string): void {
 
 // ── Tag assignments ──────────────────────────────────────────────────────────
 
-export function list_tag_assignments(database: SqlDatabase, target_kind?: TagTargetKind, target_id?: string): TagAssignment[] {
-  if (target_kind !== undefined && target_id !== undefined) {
-    const kind = check_target_kind(target_kind);
+export function list_tag_assignments(database: SqlDatabase, target_id?: string): TagAssignment[] {
+  if (target_id !== undefined) {
     const rows = database
-      .prepare("SELECT target_kind, target_id, tag_id FROM tag_assignments WHERE target_kind = ? AND target_id = ? ORDER BY tag_id")
-      .all(kind, target_id) as unknown as TagAssignmentRow[];
-    return rows.map((row) => ({ target_kind: row.target_kind as TagTargetKind, target_id: row.target_id, tag_id: row.tag_id }));
+      .prepare("SELECT target_id, tag_id FROM tag_assignments WHERE target_id = ? ORDER BY tag_id")
+      .all(target_id) as unknown as TagAssignmentRow[];
+    return rows.map((row) => ({ target_id: row.target_id, tag_id: row.tag_id }));
   }
-  if (target_kind !== undefined) {
-    const kind = check_target_kind(target_kind);
-    const rows = database
-      .prepare("SELECT target_kind, target_id, tag_id FROM tag_assignments WHERE target_kind = ? ORDER BY target_id, tag_id")
-      .all(kind) as unknown as TagAssignmentRow[];
-    return rows.map((row) => ({ target_kind: row.target_kind as TagTargetKind, target_id: row.target_id, tag_id: row.tag_id }));
-  }
-  const rows = database.prepare("SELECT target_kind, target_id, tag_id FROM tag_assignments ORDER BY target_kind, target_id, tag_id").all() as unknown as TagAssignmentRow[];
-  return rows.map((row) => ({ target_kind: row.target_kind as TagTargetKind, target_id: row.target_id, tag_id: row.tag_id }));
+  const rows = database.prepare("SELECT target_id, tag_id FROM tag_assignments ORDER BY target_id, tag_id").all() as unknown as TagAssignmentRow[];
+  return rows.map((row) => ({ target_id: row.target_id, tag_id: row.tag_id }));
 }
 
-// Applies a manual tag to a node or item; in a single-choice group it replaces any other tag from that group.
-export function tag_target(database: SqlDatabase, target_kind: TagTargetKind, target_id: string, tag_id: string): void {
-  const kind = check_target_kind(target_kind);
+// Applies a manual tag to a node or external item; in a single-choice group it replaces any other tag from that group.
+export function tag_target(database: SqlDatabase, target_id: string, tag_id: string): void {
   const clean_target = target_id.trim();
   if (!clean_target) throw new Error("Target id cannot be empty.");
   const tag = database
@@ -372,14 +355,13 @@ export function tag_target(database: SqlDatabase, target_kind: TagTargetKind, ta
   in_transaction(database, () => {
     if (tag.is_single_choice === 1) {
       database
-        .prepare("DELETE FROM tag_assignments WHERE target_kind = ? AND target_id = ? AND tag_id IN (SELECT id FROM tags WHERE group_id = ?)")
-        .run(kind, clean_target, tag.group_id);
+        .prepare("DELETE FROM tag_assignments WHERE target_id = ? AND tag_id IN (SELECT id FROM tags WHERE group_id = ?)")
+        .run(clean_target, tag.group_id);
     }
-    database.prepare("INSERT OR IGNORE INTO tag_assignments (target_kind, target_id, tag_id) VALUES (?, ?, ?)").run(kind, clean_target, tag_id);
+    database.prepare("INSERT OR IGNORE INTO tag_assignments (target_id, tag_id) VALUES (?, ?)").run(clean_target, tag_id);
   });
 }
 
-export function untag_target(database: SqlDatabase, target_kind: TagTargetKind, target_id: string, tag_id: string): void {
-  const kind = check_target_kind(target_kind);
-  database.prepare("DELETE FROM tag_assignments WHERE target_kind = ? AND target_id = ? AND tag_id = ?").run(kind, target_id, tag_id);
+export function untag_target(database: SqlDatabase, target_id: string, tag_id: string): void {
+  database.prepare("DELETE FROM tag_assignments WHERE target_id = ? AND tag_id = ?").run(target_id, tag_id);
 }

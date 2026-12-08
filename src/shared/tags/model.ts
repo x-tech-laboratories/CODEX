@@ -50,9 +50,8 @@ export interface Tag {
   shows_on_rows: boolean;
 }
 
-// A manual tag assignment on a node or item.
+// A manual tag assignment on a node or external item.
 export interface TagAssignment {
-  target_kind: TagTargetKind;
   target_id: string;
   tag_id: string;
 }

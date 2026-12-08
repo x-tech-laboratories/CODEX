@@ -84,6 +84,10 @@ export const entry_parents = sqliteTable(
     // 1 for the home parent, 0 for a clone.
     is_home: integer().notNull().default(0),
     added_at: text().notNull(),
+    // Optional words on what this child is to this parent.
+    note: text().notNull().default(""),
+    // Optional feed id (such as "x-tasks:tag:<id>") when placed by a followed feed; empty when placed by hand.
+    via: text().notNull().default(""),
   },
   (table) => [primaryKey({ columns: [table.child_id, table.parent_id] }), index("entry_parents_by_parent").on(table.parent_id)],
 );

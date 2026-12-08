@@ -132,12 +132,11 @@ describe("TagDialogs", () => {
     const group = store.add_tag_group("Stage", false, true);
     const draft = store.add_tag({ name: "Draft", group_id: group.id });
     const done = store.add_tag({ name: "Done", group_id: group.id });
-    store.tag_target("node", work, draft.id);
+    store.tag_target(work, draft.id);
     render(<Dialogs />);
 
     act(() =>
       open_tag_picker_dialog({
-        target_kind: "node",
         target_id: work,
         title: "Work",
         groups: store.list_tag_groups(),
@@ -148,9 +147,9 @@ describe("TagDialogs", () => {
 
     const picker = await screen.findByRole("dialog", { name: "Tags" });
     fireEvent.click(within(picker).getByLabelText("Done"));
-    await waitFor(() => expect(store.list_tag_assignments("node", work).map((row) => row.tag_id)).toEqual([done.id]));
+    await waitFor(() => expect(store.list_tag_assignments(work).map((row) => row.tag_id)).toEqual([done.id]));
     fireEvent.click(within(picker).getByLabelText("Done"));
-    await waitFor(() => expect(store.list_tag_assignments("node", work)).toHaveLength(0));
+    await waitFor(() => expect(store.list_tag_assignments(work)).toHaveLength(0));
 
     fireEvent.click(within(picker).getByRole("button", { name: "Done" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

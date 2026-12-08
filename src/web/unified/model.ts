@@ -113,13 +113,11 @@ function ancestors_of(node_id: string, by_id: Map<string, ContextSummary>): stri
 // Normalizes every non-global context node and every filed item into UnifiedEntry records with inherited tags.
 export function build_unified_entries(data: UnifiedDataset): UnifiedEntry[] {
   const by_id = new Map(data.contexts.map((context) => [context.id, context]));
-  const node_tags = new Map<string, string[]>();
-  const item_tags = new Map<string, string[]>();
+  const tags_by_target = new Map<string, string[]>();
   for (const assignment of data.assignments) {
-    const map = assignment.target_kind === "node" ? node_tags : item_tags;
-    const list = map.get(assignment.target_id);
+    const list = tags_by_target.get(assignment.target_id);
     if (list) list.push(assignment.tag_id);
-    else map.set(assignment.target_id, [assignment.tag_id]);
+    else tags_by_target.set(assignment.target_id, [assignment.tag_id]);
   }
 
   const child_node_counts = new Map<string, number>();
@@ -134,8 +132,8 @@ export function build_unified_entries(data: UnifiedDataset): UnifiedEntry[] {
     if (context.id === global_context_id) continue;
     const parent_ids = [...new Set([...(context.parent_id ? [context.parent_id] : []), ...context.also_under])];
     const ancestor_ids = ancestors_of(context.id, by_id);
-    const own_tags = node_tags.get(context.id) ?? [];
-    const inherited = [...new Set(ancestor_ids.flatMap((ancestor_id) => node_tags.get(ancestor_id) ?? []))];
+    const own_tags = tags_by_target.get(context.id) ?? [];
+    const inherited = [...new Set(ancestor_ids.flatMap((ancestor_id) => tags_by_target.get(ancestor_id) ?? []))];
     const has_children = (child_node_counts.get(context.id) ?? 0) > 0 || context.item_count > 0;
     const subject: RuleSubject = {
       target_kind: "node",
@@ -176,8 +174,8 @@ export function build_unified_entries(data: UnifiedDataset): UnifiedEntry[] {
       for (const ancestor_id of ancestors_of(parent_id, by_id)) ancestor_set.add(ancestor_id);
     }
     const ancestor_ids = [...ancestor_set];
-    const own_tags = [...new Set([...(item_tags.get(item.id) ?? []), ...(node_tags.get(item.id) ?? [])])];
-    const inherited = [...new Set(ancestor_ids.flatMap((ancestor_id) => node_tags.get(ancestor_id) ?? []))];
+    const own_tags = tags_by_target.get(item.id) ?? [];
+    const inherited = [...new Set(ancestor_ids.flatMap((ancestor_id) => tags_by_target.get(ancestor_id) ?? []))];
     const subject: RuleSubject = {
       target_kind: "item",
       id: item.id,

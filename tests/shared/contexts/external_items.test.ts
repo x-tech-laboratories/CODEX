@@ -146,4 +146,17 @@ describe("external items as unified nodes", () => {
       uri: "trilium://n42",
     });
   });
+
+  it("mirrors per-parent note and feed via onto entry_parents", () => {
+    const { database, calls } = new_store();
+    const project = calls.add_context("Project");
+    const item_id = calls.add_item([project], "links", { source_id: "https://example.org/doc", kind: "link", title: "Doc" }, "Primary spec");
+
+    const row = database.prepare("SELECT note, via FROM entry_parents WHERE child_id = ? AND parent_id = ?").get(item_id, project) as { note: string; via: string };
+    expect(row).toEqual({ note: "Primary spec", via: "" });
+
+    calls.set_item_note(project, item_id, "Updated spec");
+    const updated = database.prepare("SELECT note, via FROM entry_parents WHERE child_id = ? AND parent_id = ?").get(item_id, project) as { note: string; via: string };
+    expect(updated).toEqual({ note: "Updated spec", via: "" });
+  });
 });
