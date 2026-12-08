@@ -10,7 +10,7 @@ import { and, eq, inArray, like, or, sql } from "@x-tech-laboratories/x-app/driz
 import { item_calls, history_item_changes, type DeletedItem, type HistoryItemKind, type ItemFields, type ItemMethods, type ItemTextFields, type ItemTextMethods } from "@x-tech-laboratories/x-app/items";
 import { in_transaction, type SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
-import { blueprints } from "../blueprints/schema.ts";
+import { blueprint_type } from "../blueprints/model.ts";
 import { filed_items, items } from "../contexts/schema.ts";
 import { tree_nodes } from "../contexts/tree.ts";
 import { conversation_collector, conversation_item_id, conversation_kind } from "../conversations/model.ts";
@@ -141,20 +141,22 @@ function entities_as_items(database: SqlDatabase, rows: EntityRow[]): ItemFields
 
 // ── Blueprints ───────────────────────────────────────────────────────────────
 
-type BlueprintRow = typeof blueprints.$inferSelect;
+type BlueprintRow = typeof entries.$inferSelect;
 
 function blueprint_fields(row: Record<string, unknown>): Omit<ItemFields, "id" | "kind" | "changed_at"> {
+  const attrs = parse_attributes(String(row.attributes ?? "{}"));
+  const status = String(row.status ?? "") === "proposed" ? "proposed" : String(row.retired_at ?? "") ? "retired" : "active";
   return {
     title: String(row.title ?? ""),
-    snippet: String(row.applies_when ?? ""),
+    snippet: typeof attrs.applies_when === "string" ? attrs.applies_when : String(row.body ?? ""),
     link: link_of("blueprint", String(row.id)),
-    status: String(row.status ?? ""),
+    status,
     detail: { made_by: String(row.made_by ?? "") },
   };
 }
 
 function blueprints_as_items(database: SqlDatabase, rows: BlueprintRow[]): ItemFields[] {
-  return rows.map((row) => ({ id: own_item_id("blueprint", row.id), kind: "blueprint", changed_at: latest_version_at(database, "blueprint", row.id, row.updated_at), ...blueprint_fields(row) }));
+  return rows.map((row) => ({ id: own_item_id("blueprint", row.id), kind: "blueprint", changed_at: latest_version_at(database, "entry", row.id, row.changed_at), ...blueprint_fields(row) }));
 }
 
 // ── Conversations ────────────────────────────────────────────────────────────
@@ -275,7 +277,11 @@ function search(database: SqlDatabase, query: string, limit: number): ItemFields
   const matching_conversations = summaries_of(database, conversation_ids)
     .filter((summary) => contains_all(words, `${summary.title} ${notes.get(conversation_item_id(summary.id)) ?? ""}`))
     .map((summary) => summary.id);
-  const found_blueprints = db.select().from(blueprints).where(text_holds([blueprints.title, blueprints.applies_when, blueprints.body])).all();
+  const found_blueprints = db
+    .select()
+    .from(entries)
+    .where(and(eq(entries.type, blueprint_type), text_holds([entries.title, entries.body, entries.attributes])))
+    .all();
   const found = [...contexts_as_items(database, found_contexts), ...conversations_as_items(database, matching_conversations), ...entities_as_items(database, found_entities), ...blueprints_as_items(database, found_blueprints)];
   return found
     .map((item, order) => ({ item, order, score: score_of(query, item.title) }))
@@ -297,7 +303,7 @@ function get(database: SqlDatabase, item_ids: string[]): ItemFields[] {
     ...contexts_as_items(database, wanted.context.length ? note_rows(database, wanted.context) : []),
     ...conversations_as_items(database, wanted.conversation),
     ...entities_as_items(database, wanted.entity.length ? db.select().from(entries).where(and(eq(entries.type, entity_type), inArray(entries.id, wanted.entity))).all() : []),
-    ...blueprints_as_items(database, wanted.blueprint.length ? db.select().from(blueprints).where(inArray(blueprints.id, wanted.blueprint)).all() : []),
+    ...blueprints_as_items(database, wanted.blueprint.length ? db.select().from(entries).where(and(eq(entries.type, blueprint_type), inArray(entries.id, wanted.blueprint))).all() : []),
   ];
   const by_id = new Map(found.map((item) => [item.id, item]));
   return item_ids.flatMap((id) => (by_id.has(id) ? [by_id.get(id)!] : []));
@@ -314,10 +320,13 @@ function texts(database: SqlDatabase, item_ids: string[]): ItemTextFields[] {
   }
   const db = drizzle_of(database);
   const found_contexts = wanted.context.length ? note_rows(database, wanted.context) : [];
-  const found_blueprints = wanted.blueprint.length ? db.select().from(blueprints).where(inArray(blueprints.id, wanted.blueprint)).all() : [];
+  const found_blueprints = wanted.blueprint.length ? db.select().from(entries).where(and(eq(entries.type, blueprint_type), inArray(entries.id, wanted.blueprint))).all() : [];
   return [
     ...found_contexts.map((row) => ({ id: own_item_id("context", row.id), text: guidance_of_context(database, row.id), format: "markdown" as const, changed_at: latest_version_at(database, "entry", row.id, row.created_at) })),
-    ...found_blueprints.map((row) => ({ id: own_item_id("blueprint", row.id), text: row.body, format: "markdown" as const, changed_at: latest_version_at(database, "blueprint", row.id, row.updated_at) })),
+    ...found_blueprints.map((row) => {
+      const attrs = parse_attributes(row.attributes);
+      return { id: own_item_id("blueprint", row.id), text: typeof attrs.steps === "string" ? attrs.steps : "", format: "markdown" as const, changed_at: latest_version_at(database, "entry", row.id, row.changed_at) };
+    }),
   ].filter((each) => each.text.trim() !== "");
 }
 
@@ -341,6 +350,11 @@ function note_snapshot_row(snapshot: Snapshot): Record<string, unknown> {
   return { id: entry.id, name: entry.title, parent_id: home?.parent_id ?? null, is_archived: archived ? 1 : 0 };
 }
 
+// The entries' versions that are of a blueprint.
+const blueprint_versions: HistoryItemKind<Snapshot>["history"] = {
+  read_changed_since: (database, since, limit) => history_of("entry").read_changed_since(database, since, limit).filter((version) => version.snapshot.entries?.[0]?.type === blueprint_type),
+};
+
 // Notes told as contexts, entities and blueprints from their versions in History; a note's version counts what is filed under it.
 const history_changes = (database: SqlDatabase) =>
   history_item_changes<Snapshot>(
@@ -359,9 +373,9 @@ const history_changes = (database: SqlDatabase) =>
       },
       {
         kind: "blueprint",
-        history: history_of("blueprint"),
+        history: blueprint_versions,
         id: (id) => own_item_id("blueprint", id),
-        item: (snapshot) => blueprint_fields(snapshot.blueprints?.[0] ?? {}),
+        item: (snapshot) => blueprint_fields(snapshot.entries?.[0] ?? {}),
       },
     ],
     () => database,

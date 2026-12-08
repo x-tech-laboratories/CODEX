@@ -12,7 +12,6 @@ import { Empty, Loaded, Skeleton } from "@x-tech-laboratories/x-app/web/react/st
 import { describe_error } from "@x-tech-laboratories/x-app/web/errors";
 
 import type { CollectorSummary, FoundItem } from "../../shared/collectors/collector.ts";
-import { blueprint_collector } from "../../shared/blueprints/model.ts";
 import { conversation_collector } from "../../shared/conversations/model.ts";
 import { attempt, calls, use_data } from "../api.ts";
 import { look_of } from "./kinds.tsx";
@@ -126,8 +125,8 @@ function Pane({ collector, context_id, on_done }: { collector: CollectorSummary;
 }
 
 function AddItemDialog({ context_id, context_name, on_close }: { context_id: string; context_name: string; on_close: () => void }) {
-  // Conversations are started in the Assistant pane and blueprints written on their page, not added here.
-  const collectors = use_data(async (api) => (await api.list_collectors()).filter((each) => each.id !== conversation_collector && each.id !== blueprint_collector));
+  // Conversations are started in the Assistant pane, not added here.
+  const collectors = use_data(async (api) => (await api.list_collectors()).filter((each) => each.id !== conversation_collector));
   const [picked, set_picked] = useState<string | null>(null);
 
   return (

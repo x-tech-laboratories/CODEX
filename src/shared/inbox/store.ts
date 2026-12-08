@@ -8,7 +8,7 @@
 import { and, desc, eq, inArray, ne } from "@x-tech-laboratories/x-app/drizzle";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
-import { blueprint_route } from "../blueprints/model.ts";
+import { blueprint_route, blueprint_type } from "../blueprints/model.ts";
 import { blueprints_feature } from "../blueprints/store.ts";
 import { conversation_route } from "../conversations/model.ts";
 import { summaries_of } from "../conversations/records.ts";
@@ -79,6 +79,7 @@ function list_inbox(database: SqlDatabase): InboxEntry[] {
     entries.push({ key: `link:${link.id}`, kind: "link", id: link.id, title: `Link: ${words}`, detail: link.evidence.excerpt ? `“${link.evidence.excerpt}”` : "", made_by: maker(link), created_at: link.recorded_at, conversation_id: "", conversation_title: "", job_title: "", route: `#/graph/${encodeURIComponent(link.from)}`, link });
   }
   for (const entry of waiting.entries) {
+    if (entry.type === blueprint_type) continue;
     const what = typeof entry.attributes.kind === "string" ? entry.attributes.kind : entry.type;
     entries.push({ key: `entry:${entry.id}`, kind: "entry", id: entry.id, title: `New ${what}: ${entry.title}`, detail: entry.evidence.excerpt ? `“${entry.evidence.excerpt}”` : "", made_by: maker(entry), created_at: entry.created_at, conversation_id: "", conversation_title: "", job_title: "", route: `#/graph/${encodeURIComponent(entry.id)}`, entry });
   }

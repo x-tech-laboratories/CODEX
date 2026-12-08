@@ -6,7 +6,6 @@ import { define_plugin } from "@x-tech-laboratories/x-app/plugins";
 import { text_hash } from "@x-tech-laboratories/x-app/text_index";
 
 import { content_words, matches_by_words, recall_blueprints, recall_caps, recalled_part, shared_words } from "../../../src/shared/blueprints/recall.ts";
-import { blueprint_item_id } from "../../../src/shared/blueprints/model.ts";
 import { save_as_blueprint_message } from "../../../src/shared/blueprints/store.ts";
 import type { ContextPluginApi } from "../../../src/shared/collectors/host.ts";
 
@@ -56,7 +55,7 @@ async function tools_of(fixture: Fixture, hosted = false, conversation_id = "tal
 // ── The user's own ───────────────────────────────────────────────────────────
 
 describe("blueprints the user writes", () => {
-  it("are active at once, items of their context, listed where they apply, and edited, retired, placed and removed", () => {
+  it("are active at once, entries in their node's tree, listed where they apply, and edited, retired, placed and removed", () => {
     const fixture = start_fixture();
     const home = fixture.calls.add_context("Home");
     const kitchen = fixture.calls.add_context("Kitchen", home);
@@ -66,7 +65,8 @@ describe("blueprints the user writes", () => {
     const in_garden = fixture.calls.add_blueprint("Plant out", "When planting seedlings out.", "1. Harden them off.", garden);
 
     expect(fixture.calls.get_blueprint(in_home)).toMatchObject({ status: "active", made_by: "user", contexts: [{ id: home, name: "Home" }], sources: [], link: `codex://blueprint/${in_home}` });
-    expect(fixture.calls.get_context(home).items).toMatchObject([{ id: blueprint_item_id(in_home), kind: "blueprint", title: "Sort the mail", snippet: sorting.applies_when, status: "", uri: `codex://blueprint/${in_home}` }]);
+    expect(fixture.calls.get_context(home).items).toEqual([]);
+    expect(fixture.calls.get_entry(in_home).entry).toMatchObject({ id: in_home, type: "blueprint", title: "Sort the mail", body: sorting.applies_when, status: "accepted", retired_at: "" });
     expect(fixture.calls.list_blueprints(kitchen).map((each) => each.id).sort()).toEqual([in_home, everywhere].sort());
     expect(fixture.calls.list_blueprints(null).map((each) => each.id)).toEqual([everywhere]);
     expect(fixture.calls.list_blueprints().map((each) => each.title)).toEqual(["Plant out", "Sort the mail", "Weekly review"]);
@@ -80,7 +80,7 @@ describe("blueprints the user writes", () => {
     expect(() => fixture.calls.add_blueprint("A", "b", "c", "nowhere")).toThrow("There is no node nowhere in the tree");
 
     fixture.calls.retire_blueprint(in_garden);
-    expect(fixture.calls.get_context(garden).items[0]).toMatchObject({ status: "retired" });
+    expect(fixture.calls.get_entry(in_garden).entry.retired_at).not.toBe("");
     expect(() => fixture.calls.restore_blueprint(in_home)).toThrow("Only a retired blueprint");
     fixture.calls.restore_blueprint(in_garden);
     expect(fixture.calls.get_blueprint(in_garden).status).toBe("active");
@@ -90,42 +90,37 @@ describe("blueprints the user writes", () => {
     fixture.calls.place_blueprint(in_garden, kitchen);
     expect(fixture.calls.get_blueprint(in_garden).contexts).toEqual([{ id: kitchen, name: "Kitchen" }]);
 
-    // Leaving it in no context would make it apply everywhere, which only place_blueprint does.
-    expect(() => fixture.calls.remove_item(kitchen, blueprint_item_id(in_garden))).toThrow("last node holding that blueprint");
-    expect(() => fixture.calls.add_item([kitchen], "blueprint", { source_id: "x", kind: "blueprint", title: "x" })).toThrow("written with add_blueprint");
-    fixture.calls.move_item(kitchen, blueprint_item_id(in_garden), garden);
+    // Generic entry write calls and move_context refuse blueprints so their proposal/approval and placement rules cannot be bypassed.
+    expect(() => fixture.calls.change_entry(in_garden, { title: "Bypass" })).toThrow("written only with");
+    expect(() => fixture.calls.move_context(in_garden, garden)).toThrow("written only with");
+    fixture.calls.place_blueprint(in_garden, garden);
     expect(fixture.calls.get_blueprint(in_garden).contexts).toEqual([{ id: garden, name: "Garden" }]);
 
     fixture.calls.remove_blueprint(in_garden);
     expect(() => fixture.calls.get_blueprint(in_garden)).toThrow("There is no blueprint");
-    expect(fixture.calls.get_item(blueprint_item_id(in_garden)).status).toBe("missing");
-    expect(() => fixture.calls.add_item_to_contexts(blueprint_item_id(in_garden), [kitchen])).toThrow("That blueprint was deleted.");
   });
 
-  it("go with a removed context rather than come to apply everywhere, and History brings one back where it was", () => {
+  it("are versioned in History as entries, and History brings a deleted blueprint back where it was", () => {
     const fixture = start_fixture();
     const home = fixture.calls.add_context("Home");
     const kitchen = fixture.calls.add_context("Kitchen");
     const id = fixture.calls.add_blueprint(sorting.title, sorting.applies_when, sorting.body, kitchen);
     fixture.calls.change_blueprint(id, { title: "Sort the post" });
-    const versions = fixture.calls.list_item_history("blueprint", id);
+    const versions = fixture.calls.list_item_history("entry", id);
     expect(versions.map((version) => [version.change, version.item_name])).toEqual([
       ["edited", "Sort the post"],
       ["created", "Sort the mail"],
     ]);
-    expect(versions[1]!.summary).toBe("active, under 1 node");
 
-    fixture.calls.restore_item_version("blueprint", versions[1]!.id);
+    fixture.calls.restore_item_version("entry", versions[1]!.id);
     expect(fixture.calls.get_blueprint(id).title).toBe("Sort the mail");
 
-    fixture.calls.remove_context(kitchen);
+    fixture.calls.remove_blueprint(id);
     expect(fixture.calls.list_blueprints()).toEqual([]);
-    const deleted = fixture.calls.list_item_history("blueprint", id)[0]!;
+    const deleted = fixture.calls.list_item_history("entry", id)[0]!;
     expect(deleted.change).toBe("deleted");
-    fixture.calls.restore_item_version("entry", fixture.calls.list_item_history("entry", kitchen)[0]!.id);
-    fixture.calls.restore_item_version("blueprint", fixture.calls.list_item_history("blueprint", id)[1]!.id);
+    fixture.calls.restore_item_version("entry", fixture.calls.list_item_history("entry", id)[1]!.id);
     expect(fixture.calls.get_blueprint(id)).toMatchObject({ title: "Sort the mail", contexts: [{ id: kitchen, name: "Kitchen" }] });
-    expect(fixture.calls.get_context(kitchen).items.map((item) => item.status)).toEqual([""]);
     expect(home).toBeTruthy();
   });
 
@@ -150,7 +145,7 @@ describe("blueprints an engine or a program writes", () => {
     const [proposed] = fixture.calls.list_blueprint_proposals("talk");
     expect(proposed).toMatchObject({ kind: "new", title: "Sort the mail", body: sorting.body, before: null, made_by: "engine", engine: "fake", model: "fake-model", conversation_id: "talk" });
     expect(fixture.calls.get_blueprint(proposed!.id).status).toBe("proposed");
-    expect(fixture.calls.get_context(kitchen).items[0]).toMatchObject({ status: "proposed" });
+    expect(fixture.calls.get_entry(proposed!.id).entry).toMatchObject({ type: "blueprint", status: "proposed" });
     expect(fixture.calls.list_blueprint_proposals("elsewhere")).toEqual([]);
 
     expect(fixture.calls.accept_blueprint_proposals([proposed!.id])).toEqual({ decided: [proposed!.id], skipped: [] });
@@ -342,7 +337,7 @@ describe("recall", () => {
     const recalled = await recall_blueprints(fixture.database, null, "tidy correspondence letters");
     expect(recalled.map((each) => [each.row.id, each.matched_by])).toEqual([[sort, ["meaning"]]]);
     expect((await search(fixture.database, index, "landlord")).length).toBe(0);
-    expect((await search(fixture.database, index, "Mail")).map((hit) => hit.id)).toContain(blueprint_item_id(sort));
+    expect((await search(fixture.database, index, "Mail")).map((hit) => hit.id)).toContain(sort);
   });
 });
 

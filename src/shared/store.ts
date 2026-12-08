@@ -7,7 +7,6 @@ import { define_app, type AppMethodsOf } from "@x-tech-laboratories/x-app/app/de
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import manifest from "../../package.json" with { type: "json" };
-import { blueprints_plugin } from "./blueprints/collector.ts";
 import { blueprints_feature } from "./blueprints/store.ts";
 import { add_store_plugins } from "./collectors/host.ts";
 import { conversations_plugin } from "./conversations/collector.ts";
@@ -73,9 +72,9 @@ export const app = define_app({
   features: [contexts_feature, entries_feature, tags_feature, history_feature, conversations_feature, policy_feature, privacy_feature, search_feature, graph_feature, items_feature, sources_feature, blueprints_feature, jobs_feature, maintenance_feature, inbox_feature, tools_feature, mcp_feature, mood_feature, interests_feature, declared_feature, guidance_feature, engines_feature],
 });
 
-// The apps read through the item calls, the MCP servers' tools and the conversations' and blueprints' own
-// collectors, last in every plugin host, answering from its database.
-add_store_plugins(item_sources_plugin, mcp_plugin, conversations_plugin, blueprints_plugin);
+// The apps read through the item calls, the MCP servers' tools and the conversations' own collector, last in every
+// plugin host, answering from its database.
+add_store_plugins(item_sources_plugin, mcp_plugin, conversations_plugin);
 
 // ── Store ────────────────────────────────────────────────────────────────────
 

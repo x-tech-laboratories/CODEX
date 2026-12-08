@@ -12,7 +12,6 @@ import { fuse_ranks } from "@x-tech-laboratories/x-app/text_index";
 import { fill, prompts } from "../prompts/prompts.ts";
 import { index_host } from "../search/index_tables.ts";
 import { meaning_matches } from "../search/search.ts";
-import { blueprint_item_id } from "./model.ts";
 import { blueprint_ids_applying, rows_of, type BlueprintRow } from "./records.ts";
 
 // ── Caps ─────────────────────────────────────────────────────────────────────
@@ -83,20 +82,20 @@ export async function recall_blueprints(database: SqlDatabase, context_id: strin
     .map((row) => ({ row, shared: shared_words(asked, content_words(`${row.title} ${row.applies_when}`)), words: content_words(`${row.title} ${row.applies_when}`) }))
     .filter((entry) => matches_by_words(asked, entry.words))
     .sort((first, second) => second.shared - first.shared)
-    .map((entry) => blueprint_item_id(entry.row.id));
+    .map((entry) => entry.row.id);
   let by_meaning: string[] = [];
   try {
-    const keys = new Map(rows.map((row) => [`item:${blueprint_item_id(row.id)}`, blueprint_item_id(row.id)]));
+    const keys = new Map(rows.map((row) => [`entry:${row.id}`, row.id]));
     by_meaning = (await meaning_matches(database, index_host().index(), message, new Set(keys.keys()))).map((match) => keys.get(match.key)!);
   } catch {
     // No index here, or the embedder could not read the message: words alone answer.
   }
   const fused = [...fuse_ranks([by_words, by_meaning])].sort((first, second) => second[1] - first[1]).map(([key]) => key);
-  const by_item = new Map(rows.map((row) => [blueprint_item_id(row.id), row]));
+  const by_id = new Map(rows.map((row) => [row.id, row]));
   const recalled: Recalled[] = [];
   let room = recall_caps.chars;
   for (const key of fused.slice(0, recall_caps.most)) {
-    const row = by_item.get(key)!;
+    const row = by_id.get(key)!;
     const fixed = row.title.length + row.applies_when.length + 120;
     if (room - fixed < 200 && recalled.length > 0) break;
     const fits = Math.max(200, room - fixed);

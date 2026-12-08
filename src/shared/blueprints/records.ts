@@ -1,23 +1,22 @@
-// The blueprints themselves and the items that stand for them: each is an item of kind "blueprint" in the contexts it
-// applies in, Global when it applies everywhere, kept up to date here so every view, search, History and "also in"
-// treat it like any other item.
+// The blueprints themselves, kept as entries of type "blueprint" in the tree: their place in entry_parents says where
+// they apply (under a node and everything beneath it, or directly under Global to apply everywhere).
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { and, asc, desc, eq, inArray, sql } from "@x-tech-laboratories/x-app/drizzle";
+import { and, asc, desc, eq, inArray, ne, or, sql } from "@x-tech-laboratories/x-app/drizzle";
 import { in_transaction, type SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { context_or_global, global_context_id } from "../contexts/model.ts";
-import { filed_items, items } from "../contexts/schema.ts";
+import { filed_items } from "../contexts/schema.ts";
 import { tree_nodes } from "../contexts/tree.ts";
 import { above } from "../entries/parents.ts";
+import { attributes_json, parse_attributes } from "../entries/records.ts";
+import { entries, entry_links, entry_parents } from "../entries/schema.ts";
 import { drizzle_of, new_id } from "../feature.ts";
 import { parse_sources } from "../privacy/sources.ts";
 import {
-  blueprint_collector,
-  blueprint_item_id,
-  blueprint_kind,
   blueprint_link,
+  blueprint_type,
   type Blueprint,
   type BlueprintChange,
   type BlueprintMaker,
@@ -25,7 +24,7 @@ import {
   type BlueprintSummary,
   type ChangeStatus,
 } from "./model.ts";
-import { blueprint_changes, blueprint_uses, blueprints } from "./schema.ts";
+import { blueprint_changes, blueprint_uses } from "./schema.ts";
 
 // ── Limits ───────────────────────────────────────────────────────────────────
 
@@ -55,32 +54,73 @@ export function now(): string {
 
 // ── Reading ──────────────────────────────────────────────────────────────────
 
-export type BlueprintRow = typeof blueprints.$inferSelect;
+export interface BlueprintRow {
+  id: string;
+  title: string;
+  applies_when: string;
+  body: string;
+  status: BlueprintStatus;
+  made_by: string;
+  engine: string;
+  model: string;
+  sources: string;
+  conversation_id: string;
+  created_at: string;
+  updated_at: string;
+}
+
+function from_entry(row: typeof entries.$inferSelect): BlueprintRow {
+  const attrs = parse_attributes(row.attributes);
+  const status: BlueprintStatus = row.status === "proposed" ? "proposed" : row.retired_at ? "retired" : "active";
+  return {
+    id: row.id,
+    title: row.title,
+    applies_when: typeof attrs.applies_when === "string" ? attrs.applies_when : row.body,
+    body: typeof attrs.steps === "string" ? attrs.steps : "",
+    status,
+    made_by: row.made_by,
+    engine: row.engine,
+    model: row.model,
+    sources: row.sources,
+    conversation_id: typeof attrs.conversation_id === "string" ? attrs.conversation_id : "",
+    created_at: row.created_at,
+    updated_at: row.changed_at,
+  };
+}
 
 export function blueprint_row(database: SqlDatabase, id: string): BlueprintRow {
-  const row = drizzle_of(database).select().from(blueprints).where(eq(blueprints.id, id)).get();
+  const row = drizzle_of(database)
+    .select()
+    .from(entries)
+    .where(and(eq(entries.id, id), eq(entries.type, blueprint_type), ne(entries.status, "rejected")))
+    .get();
   if (!row) throw new Error(`There is no blueprint ${id}.`);
-  return row;
+  return from_entry(row);
 }
 
 export function has_blueprint(database: SqlDatabase, id: string): boolean {
-  return drizzle_of(database).select({ id: blueprints.id }).from(blueprints).where(eq(blueprints.id, id)).get() !== undefined;
+  return (
+    drizzle_of(database)
+      .select({ id: entries.id })
+      .from(entries)
+      .where(and(eq(entries.id, id), eq(entries.type, blueprint_type), ne(entries.status, "rejected")))
+      .get() !== undefined
+  );
 }
 
-// The contexts holding each blueprint, by blueprint id, by name.
+// The parent nodes holding each blueprint, by blueprint id, by name.
 function holders_of(database: SqlDatabase, ids: string[]): Map<string, { id: string; name: string }[]> {
   const holders = new Map<string, { id: string; name: string }[]>();
   if (ids.length === 0) return holders;
   const rows = drizzle_of(database)
-    .select({ item_id: filed_items.item_id, id: tree_nodes.id, name: tree_nodes.name })
-    .from(filed_items)
-    .innerJoin(tree_nodes, eq(tree_nodes.id, filed_items.node_id))
-    .where(inArray(filed_items.item_id, ids.map(blueprint_item_id)))
+    .select({ child_id: entry_parents.child_id, id: tree_nodes.id, name: tree_nodes.name })
+    .from(entry_parents)
+    .innerJoin(tree_nodes, eq(tree_nodes.id, entry_parents.parent_id))
+    .where(inArray(entry_parents.child_id, ids))
     .orderBy(asc(tree_nodes.name))
     .all();
   for (const row of rows) {
-    const id = row.item_id.slice(blueprint_collector.length + 1);
-    holders.set(id, [...(holders.get(id) ?? []), { id: row.id, name: row.name }]);
+    holders.set(row.child_id, [...(holders.get(row.child_id) ?? []), { id: row.id, name: row.name }]);
   }
   return holders;
 }
@@ -118,7 +158,7 @@ export function summaries_of(database: SqlDatabase, rows: BlueprintRow[]): Bluep
     id: row.id,
     title: row.title,
     applies_when: row.applies_when,
-    status: row.status as BlueprintStatus,
+    status: row.status,
     made_by: row.made_by as BlueprintMaker,
     engine: row.engine,
     model: row.model,
@@ -147,14 +187,15 @@ export function blueprint_of(database: SqlDatabase, id: string): Blueprint {
   return { ...summaries_of(database, [row])[0]!, body: row.body, changes: changes_of(database, id) };
 }
 
-// The ids of the blueprints a context holds, Global's for null: those apply everywhere.
+// The ids of the blueprints directly under a node, Global's for null: those apply everywhere.
 export function blueprint_ids_in(database: SqlDatabase, context_id: string | null): string[] {
-  const held = drizzle_of(database)
-    .select({ item_id: filed_items.item_id })
-    .from(filed_items)
-    .where(and(eq(filed_items.node_id, context_or_global(context_id)), sql`${filed_items.item_id} LIKE ${`${blueprint_collector}:%`}`))
+  const rows = drizzle_of(database)
+    .select({ id: entries.id })
+    .from(entry_parents)
+    .innerJoin(entries, eq(entries.id, entry_parents.child_id))
+    .where(and(eq(entry_parents.parent_id, context_or_global(context_id)), eq(entries.type, blueprint_type), ne(entries.status, "rejected")))
     .all();
-  return held.map((row) => row.item_id.slice(blueprint_collector.length + 1));
+  return rows.map((row) => row.id);
 }
 
 // The node and every node above it through home rows and clones alike, nearest first, Global last; one whose home row
@@ -174,48 +215,9 @@ export function blueprint_ids_applying(database: SqlDatabase, context_id: string
 
 export function rows_of(database: SqlDatabase, ids: string[] | null, status?: BlueprintStatus): BlueprintRow[] {
   if (ids !== null && ids.length === 0) return [];
-  const where = and(ids === null ? undefined : inArray(blueprints.id, ids), status ? eq(blueprints.status, status) : undefined);
-  return drizzle_of(database).select().from(blueprints).where(where).orderBy(asc(blueprints.title), asc(blueprints.id)).all();
-}
-
-// ── Items ────────────────────────────────────────────────────────────────────
-
-// Each blueprint as its item: its title, when it applies, where it opens, its status when not active, and the sources
-// a proposed one carries, so screening can hold it back from a hosted engine.
-export function found_blueprint_items(database: SqlDatabase, ids: string[]) {
-  const rows = rows_of(database, ids);
-  const uses = uses_of(database, ids);
-  return Object.fromEntries(
-    rows.map((row) => {
-      const sources = parse_sources(row.sources);
-      const detail: Record<string, string> = { uses: String(uses.get(row.id)?.count ?? 0), ...(uses.get(row.id)?.last ? { last_used_at: uses.get(row.id)!.last } : {}), ...(sources.length ? { sources: JSON.stringify(sources) } : {}) };
-      return [row.id, { source_id: row.id, kind: blueprint_kind, title: row.title, snippet: row.applies_when, uri: blueprint_link(row.id), status: row.status === "active" ? "" : row.status, detail }];
-    }),
-  );
-}
-
-// Writes each blueprint's item as it is now; one that no longer exists keeps its item, marked missing, so History can
-// still put a context back with it.
-export function refresh_blueprint_items(database: SqlDatabase, ids: string[]): void {
-  if (ids.length === 0) return;
-  const found = found_blueprint_items(database, ids);
-  const at = now();
-  const db = drizzle_of(database);
-  for (const id of ids) {
-    const item = found[id];
-    const item_id = blueprint_item_id(id);
-    if (!item) {
-      db.update(items).set({ status: "missing", snippet: "Deleted.", seen_at: at }).where(eq(items.id, item_id)).run();
-      continue;
-    }
-    const values = { kind: item.kind, title: item.title, snippet: item.snippet, uri: item.uri, status: item.status, detail: JSON.stringify(item.detail) };
-    const kept = db.select({ title: items.title, snippet: items.snippet, status: items.status, detail: items.detail, uri: items.uri }).from(items).where(eq(items.id, item_id)).get();
-    if (kept && kept.title === values.title && kept.snippet === values.snippet && kept.status === values.status && kept.detail === values.detail && kept.uri === values.uri) continue;
-    db.insert(items)
-      .values({ id: item_id, collector: blueprint_collector, source_id: id, created_at: at, seen_at: at, ...values })
-      .onConflictDoUpdate({ target: items.id, set: { ...values, seen_at: at } })
-      .run();
-  }
+  const where = and(eq(entries.type, blueprint_type), ne(entries.status, "rejected"), ids === null ? undefined : inArray(entries.id, ids));
+  const found = drizzle_of(database).select().from(entries).where(where).orderBy(asc(entries.title), asc(entries.id)).all().map(from_entry);
+  return status ? found.filter((row) => row.status === status) : found;
 }
 
 // ── Writing ──────────────────────────────────────────────────────────────────
@@ -232,47 +234,95 @@ export interface NewBlueprint {
   conversation_id?: string;
 }
 
-// Makes a blueprint in the context given, Global for null, and gives back its id.
+// Makes a blueprint entry under the node given, Global for null, and gives back its id.
 export function insert_blueprint(database: SqlDatabase, values: NewBlueprint, context_id: string | null): string {
   const id = new_id();
   const at = now();
+  const parent_id = context_or_global(context_id);
+  const entry_status = values.status === "proposed" ? "proposed" : "accepted";
+  const retired_at = values.status === "retired" ? at : "";
+  const attributes = attributes_json({ applies_when: values.applies_when, steps: values.body, conversation_id: values.conversation_id ?? "" });
   in_transaction(database, () => {
     drizzle_of(database)
-      .insert(blueprints)
-      .values({ id, ...values, engine: values.engine ?? "", model: values.model ?? "", sources: JSON.stringify([...new Set(values.sources ?? [])].sort()), conversation_id: values.conversation_id ?? "", created_at: at, updated_at: at })
+      .insert(entries)
+      .values({
+        id,
+        type: blueprint_type,
+        title: values.title,
+        body: values.applies_when,
+        attributes,
+        status: entry_status,
+        made_by: values.made_by,
+        engine: values.engine ?? "",
+        model: values.model ?? "",
+        sources: JSON.stringify([...new Set(values.sources ?? [])].sort()),
+        created_at: at,
+        changed_at: at,
+        retired_at,
+      })
       .run();
-    refresh_blueprint_items(database, [id]);
-    drizzle_of(database).insert(filed_items).values({ node_id: context_or_global(context_id), item_id: blueprint_item_id(id), note: "", added_at: at }).onConflictDoNothing().run();
+    drizzle_of(database).insert(entry_parents).values({ child_id: id, parent_id, position: 0, is_home: 1, added_at: at }).onConflictDoNothing().run();
   });
   return id;
 }
 
 export function update_blueprint(database: SqlDatabase, id: string, set: Partial<Omit<BlueprintRow, "id" | "created_at">>): void {
-  drizzle_of(database).update(blueprints).set({ ...set, updated_at: now() }).where(eq(blueprints.id, id)).run();
-  refresh_blueprint_items(database, [id]);
+  const db = drizzle_of(database);
+  const current = db.select().from(entries).where(and(eq(entries.id, id), eq(entries.type, blueprint_type))).get();
+  if (!current) throw new Error(`There is no blueprint ${id}.`);
+  const at = now();
+  const attrs = parse_attributes(current.attributes);
+  const next_applies_when = set.applies_when ?? (typeof attrs.applies_when === "string" ? attrs.applies_when : current.body);
+  const next_steps = set.body ?? (typeof attrs.steps === "string" ? attrs.steps : "");
+  const next_conversation = set.conversation_id ?? (typeof attrs.conversation_id === "string" ? attrs.conversation_id : "");
+  const next_attrs = attributes_json({ ...attrs, applies_when: next_applies_when, steps: next_steps, conversation_id: next_conversation });
+  let next_status = current.status;
+  let next_retired = current.retired_at;
+  if (set.status === "proposed") {
+    next_status = "proposed";
+    next_retired = "";
+  } else if (set.status === "active") {
+    next_status = "accepted";
+    next_retired = "";
+  } else if (set.status === "retired") {
+    next_status = "accepted";
+    next_retired = current.retired_at || at;
+  }
+  db.update(entries)
+    .set({
+      ...(set.title !== undefined ? { title: set.title } : {}),
+      body: next_applies_when,
+      attributes: next_attrs,
+      status: next_status,
+      retired_at: next_retired,
+      ...(set.sources !== undefined ? { sources: set.sources } : {}),
+      changed_at: at,
+    })
+    .where(eq(entries.id, id))
+    .run();
 }
 
-// Puts the blueprint in the one context given, or in Global for null so it applies everywhere.
+// Puts the blueprint under the one node given, or under Global for null so it applies everywhere.
 export function place_blueprint_record(database: SqlDatabase, id: string, given_context: string | null): void {
   blueprint_row(database, id);
-  const context_id = context_or_global(given_context);
+  const parent_id = context_or_global(given_context);
   in_transaction(database, () => {
     const db = drizzle_of(database);
-    const item_id = blueprint_item_id(id);
-    db.delete(filed_items).where(and(eq(filed_items.item_id, item_id), sql`${filed_items.node_id} != ${context_id}`)).run();
-    db.insert(filed_items).values({ node_id: context_id, item_id, note: "", added_at: now() }).onConflictDoNothing().run();
+    db.delete(entry_parents).where(eq(entry_parents.child_id, id)).run();
+    db.insert(entry_parents).values({ child_id: id, parent_id, position: 0, is_home: 1, added_at: now() }).onConflictDoNothing().run();
   });
 }
 
-// Deletes a blueprint with its changes and uses, and takes its item out of every context.
+// Deletes a blueprint entry with its changes, uses, tree placements, links and filed items.
 export function delete_blueprint_records(database: SqlDatabase, id: string): void {
   in_transaction(database, () => {
     const db = drizzle_of(database);
     db.delete(blueprint_changes).where(eq(blueprint_changes.blueprint_id, id)).run();
     db.delete(blueprint_uses).where(eq(blueprint_uses.blueprint_id, id)).run();
-    db.delete(blueprints).where(eq(blueprints.id, id)).run();
-    db.delete(filed_items).where(eq(filed_items.item_id, blueprint_item_id(id))).run();
-    refresh_blueprint_items(database, [id]);
+    db.delete(entry_parents).where(or(eq(entry_parents.child_id, id), eq(entry_parents.parent_id, id))).run();
+    db.delete(entry_links).where(or(eq(entry_links.from_id, id), eq(entry_links.to_id, id))).run();
+    db.delete(filed_items).where(eq(filed_items.node_id, id)).run();
+    db.delete(entries).where(eq(entries.id, id)).run();
   });
 }
 
@@ -282,6 +332,5 @@ export function record_uses(database: SqlDatabase, ids: string[], conversation_i
   const at = now();
   in_transaction(database, () => {
     for (const blueprint_id of ids) drizzle_of(database).insert(blueprint_uses).values({ id: new_id(), blueprint_id, conversation_id, run_id, used_at: at }).run();
-    refresh_blueprint_items(database, ids);
   });
 }

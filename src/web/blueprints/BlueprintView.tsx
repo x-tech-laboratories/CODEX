@@ -132,7 +132,7 @@ function Page({ blueprint, contexts }: { blueprint: Blueprint; contexts: Context
           <>
             {blueprint.status === "active" && <button type="button" onClick={() => void succeeds(() => calls().retire_blueprint(blueprint.id), "Retired; it is no longer recalled.")}>Retire</button>}
             {blueprint.status === "retired" && <button type="button" onClick={() => void succeeds(() => calls().restore_blueprint(blueprint.id), "Brought back; it is recalled again.")}>Bring back</button>}
-            <button type="button" className="icon" aria-label="History" title="History" onClick={() => open_item_history("blueprint", blueprint.id, blueprint.title)}>
+            <button type="button" className="icon" aria-label="History" title="History" onClick={() => open_item_history("entry", blueprint.id, blueprint.title)}>
               <Icon icon={HistoryIcon} />
             </button>
             <button type="button" className="danger" onClick={() => delete_blueprint(blueprint, go_back)}>

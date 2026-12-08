@@ -8,7 +8,6 @@ import { and, asc, count, desc, eq, inArray, like, ne, notInArray, or } from "@x
 import { in_transaction, type SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { feed_key, item_id_of, type FoundItem } from "../collectors/collector.ts";
-import { blueprint_collector } from "../blueprints/model.ts";
 import { conversation_collector } from "../conversations/model.ts";
 import { current_caller } from "../caller.ts";
 import { item_type, longest_entry_title, note_type, type EntryMakerInput, type ExternalRef } from "../entries/model.ts";
@@ -396,7 +395,7 @@ function item_title(title: string): string {
 }
 
 // Internal CODEX collectors whose rows already have their own dedicated tables, routes and lifecycles.
-const internal_item_collectors = new Set<string>([conversation_collector, blueprint_collector]);
+const internal_item_collectors = new Set<string>([conversation_collector]);
 
 // Mirrors a kept external item into `entries` with `type: "item"` and `attributes.external`, leaving user-owned fields untouched.
 function ensure_item_entry(database: SqlDatabase, collector: string, found: Pick<FoundItem, "source_id" | "kind" | "title" | "uri">, created_at?: string): string {
@@ -491,7 +490,6 @@ export function keep_item(database: SqlDatabase, collector: string, found: Found
 export function add_item(database: SqlDatabase, context_ids: string[], collector: string, found: FoundItem, note = ""): string {
   if (context_ids.length === 0) throw new Error("Pick at least one node to file it under.");
   if (collector === conversation_collector) throw new Error("A conversation is started in the Assistant pane; add_item_to_contexts files one under more nodes.");
-  if (collector === blueprint_collector) throw new Error("A blueprint is written with add_blueprint; add_item_to_contexts makes one apply under more nodes.");
   for (const context_id of context_ids) context_row(database, context_id);
   return in_transaction(database, () => {
     const item_id = keep_item(database, collector, found);
@@ -525,15 +523,13 @@ export function set_item_note(database: SqlDatabase, context_id: string, item_id
     .run();
 }
 
-// A conversation or a blueprint is CODEX's own, so it is never left under no node by this: it is deleted with its own call.
+// A conversation is CODEX's own, so it is never left under no node by this: it is deleted with its own call.
 export function remove_item(database: SqlDatabase, context_id: string, item_id: string): void {
   const db = drizzle_of(database);
   const filings = db.select({ node_id: filed_items.node_id }).from(filed_items).where(eq(filed_items.item_id, item_id)).all();
   const is_last = filings.length === 1 && filings[0]!.node_id === context_id;
   const collector = is_last ? db.select({ collector: items.collector }).from(items).where(eq(items.id, item_id)).get()?.collector : undefined;
   if (collector === conversation_collector) throw new Error("This is the last node holding that conversation; delete it with delete_conversation, or move it with move_item.");
-  // A blueprint left under no node would apply everywhere, as one in Global does, so that is only done on purpose, with place_blueprint.
-  if (collector === blueprint_collector) throw new Error("This is the last node holding that blueprint; delete it with remove_blueprint, move it with move_item, or make it apply everywhere on its page.");
   db.delete(filed_items)
     .where(and(eq(filed_items.node_id, context_id), eq(filed_items.item_id, item_id)))
     .run();
@@ -544,7 +540,6 @@ function kept_item_row(database: SqlDatabase, item_id: string) {
   const row = drizzle_of(database).select().from(items).where(eq(items.id, item_id)).get();
   if (!row) throw new Error(`There is no item ${item_id}.`);
   if (row.collector === conversation_collector && row.status === "missing") throw new Error("That conversation was deleted.");
-  if (row.collector === blueprint_collector && row.status === "missing") throw new Error("That blueprint was deleted.");
   return row;
 }
 
@@ -674,11 +669,11 @@ function tidy_parents(database: SqlDatabase): void {
 // Ensures every kept external item has a matching `item` entry and mirrors its filed_items rows into entry_parents.
 function sync_item_entries(database: SqlDatabase): void {
   const missing_entries = database
-    .prepare("SELECT i.id, i.collector, i.source_id, i.kind, i.title, i.uri, i.created_at FROM items AS i LEFT JOIN entries AS e ON e.id = i.id WHERE e.id IS NULL AND i.collector NOT IN (?, ?)")
-    .all(conversation_collector, blueprint_collector) as { id: string; collector: string; source_id: string; kind: string; title: string; uri: string; created_at: string }[];
+    .prepare("SELECT i.id, i.collector, i.source_id, i.kind, i.title, i.uri, i.created_at FROM items AS i LEFT JOIN entries AS e ON e.id = i.id WHERE e.id IS NULL AND i.collector != ?")
+    .all(conversation_collector) as { id: string; collector: string; source_id: string; kind: string; title: string; uri: string; created_at: string }[];
   const missing_parents = database
-    .prepare("SELECT f.item_id, f.node_id, f.note, f.via FROM filed_items AS f INNER JOIN items AS i ON i.id = f.item_id INNER JOIN entries AS p ON p.id = f.node_id LEFT JOIN entry_parents AS ep ON ep.child_id = f.item_id AND ep.parent_id = f.node_id WHERE ep.child_id IS NULL AND i.collector NOT IN (?, ?) ORDER BY f.added_at ASC, f.node_id ASC")
-    .all(conversation_collector, blueprint_collector) as { item_id: string; node_id: string; note: string; via: string }[];
+    .prepare("SELECT f.item_id, f.node_id, f.note, f.via FROM filed_items AS f INNER JOIN items AS i ON i.id = f.item_id INNER JOIN entries AS p ON p.id = f.node_id LEFT JOIN entry_parents AS ep ON ep.child_id = f.item_id AND ep.parent_id = f.node_id WHERE ep.child_id IS NULL AND i.collector != ? ORDER BY f.added_at ASC, f.node_id ASC")
+    .all(conversation_collector) as { item_id: string; node_id: string; note: string; via: string }[];
   if (missing_entries.length === 0 && missing_parents.length === 0) return;
   in_transaction(database, () => {
     const at = now();
@@ -723,7 +718,7 @@ export function ensure_tree(database: SqlDatabase): void {
   const loose = db
     .select({ id: items.id })
     .from(items)
-    .where(and(inArray(items.collector, [conversation_collector, blueprint_collector]), ne(items.status, "missing"), notInArray(items.id, held)))
+    .where(and(eq(items.collector, conversation_collector), ne(items.status, "missing"), notInArray(items.id, held)))
     .all();
   for (const row of loose) db.insert(filed_items).values({ node_id: global_context_id, item_id: row.id, note: "", added_at: now() }).onConflictDoNothing().run();
 }

@@ -8,7 +8,7 @@ import { Dialogs } from "@x-tech-laboratories/x-app/web/react/dialog";
 import { ContextMenus } from "@x-tech-laboratories/x-app/web/react/menus";
 
 import { line_diff } from "../../../src/shared/blueprints/diff.ts";
-import { blueprint_item_id } from "../../../src/shared/blueprints/model.ts";
+import "../../../src/web/blueprints/node_widget.tsx";
 
 import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
 import type { ContextMethods } from "../../fixtures/store.ts";
@@ -123,15 +123,19 @@ describe("a blueprint in the workspace", () => {
 });
 
 describe("blueprints elsewhere", () => {
-  it("list under their node with their own icon, opening in the workspace", async () => {
+  it("appear as child nodes under their parent and render their node widget on NodePage", async () => {
     const fixture = open_page();
     const kitchen = fixture.calls.add_context("Kitchen");
     const id = fixture.calls.add_blueprint("Dishes", "When the dishes pile up.", "1. Run it.", kitchen);
     render(<NodePage id={kitchen} />);
     const link = await screen.findByRole("link", { name: "Dishes" });
-    expect(link.getAttribute("href")).toBe(`#/blueprint/${id}`);
-    expect(screen.getByRole("heading", { name: "Items filed here · 1" })).toBeTruthy();
-    expect(fixture.calls.get_item(blueprint_item_id(id)).kind).toBe("blueprint");
+    expect(link.getAttribute("href")).toBe(`#/context/${id}`);
+    cleanup();
+
+    render(<NodePage id={id} />);
+    expect(await screen.findByRole("link", { name: "Open blueprint" })).toBeTruthy();
+    expect(screen.getByText("Active")).toBeTruthy();
+    expect(screen.getByText("1. Run it.")).toBeTruthy();
   });
 
   it("show in the pane as cards for the blueprints its conversation proposed, and Save as blueprint asks for one", async () => {

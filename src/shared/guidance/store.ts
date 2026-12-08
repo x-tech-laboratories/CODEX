@@ -11,7 +11,6 @@ import { and, asc, eq, inArray } from "@x-tech-laboratories/x-app/drizzle";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { text } from "../api_schemas.ts";
-import { blueprint_collector } from "../blueprints/model.ts";
 import { blueprints_feature } from "../blueprints/store.ts";
 import type { OpenedTool } from "../collectors/tool_plugins.ts";
 import { open_tool_plugins } from "../collectors/tool_plugins.ts";
@@ -251,7 +250,7 @@ function contexts_in_tree(database: SqlDatabase): { id: string; parent_id: strin
 }
 
 // CODEX's own collectors, which are not source apps and take no guidance.
-const own_collectors: ReadonlySet<string> = new Set([conversation_collector, blueprint_collector]);
+const own_collectors: ReadonlySet<string> = new Set([conversation_collector]);
 
 // Every source app that can be read and every tool plugin running, by the source their guidance is given under, then
 // any source no longer running that still has guidance; each with its label and whether it is a tool plugin.

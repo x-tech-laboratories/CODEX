@@ -105,23 +105,13 @@ export interface BlueprintOutcome {
   message: string;
 }
 
-// ── Items ────────────────────────────────────────────────────────────────────
+// ── Entry type ───────────────────────────────────────────────────────────────
 
-// The collector, and the kind, a blueprint is kept under as an item; CODEX's own, so never an outside source.
-export const blueprint_collector = "blueprint";
-export const blueprint_kind = "blueprint";
-
-export function blueprint_item_id(blueprint_id: string): string {
-  return `${blueprint_collector}:${blueprint_id}`;
-}
-
-// The blueprint an item id names, or null for any other item.
-export function blueprint_of_item(item_id: string): string | null {
-  return item_id.startsWith(`${blueprint_collector}:`) ? item_id.slice(blueprint_collector.length + 1) : null;
-}
+// The entry type a blueprint is kept under in long term memory.
+export const blueprint_type = "blueprint";
 
 export function blueprint_link(blueprint_id: string): string {
-  return item_link("codex", blueprint_kind, blueprint_id);
+  return item_link("codex", blueprint_type, blueprint_id);
 }
 
 // The page's route that opens a blueprint in the workspace.

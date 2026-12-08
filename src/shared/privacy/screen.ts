@@ -8,7 +8,6 @@ import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import type { Collector } from "../collectors/collector.ts";
 import { open_plugin_host } from "../collectors/host.ts";
-import { blueprint_collector } from "../blueprints/model.ts";
 import { conversation_collector } from "../conversations/model.ts";
 import { fill, prompts } from "../prompts/prompts.ts";
 import { read_setting } from "../settings.ts";
@@ -54,16 +53,15 @@ export interface Screen {
   withheld: Map<string, Set<string>>;
 }
 
-// CODEX's own conversations, blueprints and findings as items: their titles are the user's words, a run is never shown
-// a conversation's exchanges, a proposed blueprint carries the sources its run read as well, and a finding always carries
-// the Web plugin's results it was written from (`item_sources`).
+// CODEX's own conversations as items: their titles are the user's words and a run is never shown a conversation's
+// exchanges.
 const own_mark: SourceMark = { send_to_hosted: true, trusted: true };
 
 function make_screen(is_hosted: boolean, marks: Map<string, SourceMark>, labels: Map<string, string>): Screen {
   return {
     is_hosted,
     mark_of: (collector) => {
-      if (collector === conversation_collector || collector === blueprint_collector) return own_mark;
+      if (collector === conversation_collector) return own_mark;
       // A source not running now, a tool plugin removed since an answer drew on it among them, is unmarked.
       return marks.get(collector) ?? unmarked;
     },
@@ -100,15 +98,9 @@ export function has_read_private(screen: Screen): boolean {
   return [...screen.included.keys()].some((source) => !screen.mark_of(source).send_to_hosted);
 }
 
-// The sources a kept item carries: its collector, and for a blueprint written during a run, what that run had read.
+// The sources a kept item carries: its collector.
 export function item_sources(item: { collector: string; detail: Record<string, string> }): string[] {
-  if (item.collector !== blueprint_collector || !item.detail.sources) return [item.collector];
-  try {
-    const sources: unknown = JSON.parse(item.detail.sources);
-    return Array.isArray(sources) ? [item.collector, ...sources.map(String)] : [item.collector, "*"];
-  } catch {
-    return [item.collector, unrecorded_source];
-  }
+  return [item.collector];
 }
 
 export function may_send(screen: Screen, collector: string): boolean {
