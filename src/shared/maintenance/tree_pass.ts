@@ -45,30 +45,23 @@ export function proposal_branches(database: SqlDatabase, proposal: Proposal): { 
   const args = proposal.arguments;
   const str = (key: string) => (typeof args[key] === "string" ? args[key] : "");
   if (proposal.method === "move_item") {
-    const from = str("from_context_id") || global_context_id;
-    const to = str("to_context_id");
-    return { before_branch: branch_label(database, from), after_branch: to ? branch_label(database, to) : "" };
+    return { before_branch: branch_label(database, str("from_context_id") || global_context_id), after_branch: branch_label(database, str("to_context_id")) };
   }
   if (proposal.method === "move_node" || proposal.method === "move_context") {
     const id = str("id");
     const target = str("parent_id") || global_context_id;
-    const name = id ? node_title(database, id) : "";
-    return { before_branch: id ? branch_label(database, id) : "", after_branch: `${branch_label(database, target)}${name ? ` › ${name}` : ""}` };
+    return { before_branch: branch_label(database, id), after_branch: `${branch_label(database, target)} › ${node_title(database, id)}` };
   }
   if (proposal.method === "add_node" || proposal.method === "add_context") {
-    const parent = str("parent_id") || global_context_id;
-    const name = str("name");
-    return { before_branch: branch_label(database, parent), after_branch: `${branch_label(database, parent)}${name ? ` › ${name}` : ""}` };
+    const parent = branch_label(database, str("parent_id") || global_context_id);
+    return { before_branch: parent, after_branch: `${parent} › ${str("name")}` };
   }
   if (proposal.method === "remove_node_parent") {
     const id = str("id");
-    const parent = str("parent_id");
-    return { before_branch: parent ? `${branch_label(database, parent)} › ${node_title(database, id)}` : "", after_branch: id ? branch_label(database, id) : "" };
+    return { before_branch: `${branch_label(database, str("parent_id"))} › ${node_title(database, id)}`, after_branch: branch_label(database, id) };
   }
   if (proposal.method === "merge_nodes") {
-    const id = str("id");
-    const into = str("into_id");
-    return { before_branch: id ? branch_label(database, id) : "", after_branch: into ? branch_label(database, into) : "" };
+    return { before_branch: branch_label(database, str("id")), after_branch: branch_label(database, str("into_id")) };
   }
   return { before_branch: "", after_branch: "" };
 }

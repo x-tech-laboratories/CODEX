@@ -121,5 +121,12 @@ describe("background tree pass", () => {
     expect(proposal_branches(database, merge_prop)).toEqual({ before_branch: "Global › Alpha › Beta", after_branch: "Global › Alpha" });
     const other_prop = add_proposal(database, { conversation_id: maintenance_conversation_id, method: "set_guidance", arguments: { target: "global", guidance: "Short" }, summary: "Set guidance", reason: "level", sources: [] });
     expect(proposal_branches(database, other_prop)).toEqual({ before_branch: "", after_branch: "" });
+
+    // Restricted policy skips all actions; ties are never auto-filed.
+    calls.set_action_level("move_item", "restricted");
+    calls.set_action_level("move_context", "restricted");
+    calls.set_action_level("remove_node_parent", "restricted");
+    calls.set_action_level("add_context", "restricted");
+    expect(run_tree_pass(database).handled).toBe(0);
   });
 });

@@ -52,7 +52,7 @@ export function PassReview() {
                   <div className="item-title">
                     <a href={context_href(change.node_id)}>{change.title}</a>
                     <Badge tone="good">Made</Badge>
-                    <Age epoch={Date.parse(change.applied_at)} />
+                    <Age epoch={Math.floor(Date.parse(change.applied_at) / 1000)} />
                   </div>
                   <BranchDiff before={change.before_branch} after={change.after_branch} />
                 </div>
@@ -74,7 +74,7 @@ export function PassReview() {
                   <div className="item-title">
                     <span>{item.summary}</span>
                     <Badge tone="info">Waiting</Badge>
-                    <Age epoch={Date.parse(item.created_at)} />
+                    <Age epoch={Math.floor(Date.parse(item.created_at) / 1000)} />
                   </div>
                   <BranchDiff before={item.before_branch} after={item.after_branch} />
                 </div>

@@ -52,4 +52,10 @@ describe("PassReview", () => {
     await waitFor(() => expect(methods.list_background_pass().waiting).toEqual([]));
     expect(methods.get_context(kitchen).items).toEqual([]);
   });
+
+  it("returns null when nothing was made or waits", () => {
+    fake_store();
+    const { container } = render(<PassReview />);
+    expect(container.textContent).toBe("");
+  });
 });
