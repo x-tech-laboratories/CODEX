@@ -266,6 +266,7 @@
       "The items each references are named by id and title only. {boundary}"
     ],
     "recalled_one": "{type} “{title}” (entry {id})\n{body}",
+    "path": "In: {path}",
     "references": "It references, by id and the title its app last gave:",
     "cut_short": "[Cut short to fit; get_entry gives the whole of it.]"
   },
