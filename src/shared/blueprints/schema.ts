@@ -6,33 +6,6 @@ import { index, sqliteTable, text } from "@x-tech-laboratories/x-app/drizzle";
 
 // ── Tables ───────────────────────────────────────────────────────────────────
 
-// A workflow the user taught: when it applies, and its rules and ordered steps. It is an item of kind "blueprint" in
-// the contexts it applies in, Global when it applies everywhere.
-export const blueprints = sqliteTable(
-  "blueprints",
-  {
-    id: text().primaryKey(),
-    title: text().notNull(),
-    // A short description its recall matches the user's message against.
-    applies_when: text().notNull().default(""),
-    // The rules and the ordered steps, in Markdown.
-    body: text().notNull().default(""),
-    // "proposed", "active" or "retired".
-    status: text().notNull(),
-    // Who wrote it: "user", "engine" or "program"; with the engine and model for an engine's.
-    made_by: text().notNull(),
-    engine: text().notNull().default(""),
-    model: text().notNull().default(""),
-    // The sources whose content the run that wrote it had read, as a JSON list of collector ids; [] once the user made it theirs.
-    sources: text().notNull().default("[]"),
-    // The conversation it was proposed in; empty for one the user wrote.
-    conversation_id: text().notNull().default(""),
-    created_at: text().notNull(),
-    updated_at: text().notNull(),
-  },
-  (table) => [index("blueprints_by_status").on(table.status)],
-);
-
 // A new version of a blueprint an engine or a program proposed, waiting for the user or decided.
 export const blueprint_changes = sqliteTable(
   "blueprint_changes",
@@ -70,4 +43,4 @@ export const blueprint_uses = sqliteTable(
   (table) => [index("blueprint_uses_by_blueprint").on(table.blueprint_id, table.used_at)],
 );
 
-export const blueprint_tables = [blueprints, blueprint_changes, blueprint_uses];
+export const blueprint_tables = [blueprint_changes, blueprint_uses];

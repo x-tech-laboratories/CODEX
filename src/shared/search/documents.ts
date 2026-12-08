@@ -11,8 +11,6 @@ import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { and, eq, inArray, ne } from "@x-tech-laboratories/x-app/drizzle";
 import { text_hash } from "@x-tech-laboratories/x-app/text_index";
-import { blueprint_collector, blueprint_item_id } from "../blueprints/model.ts";
-import { blueprints } from "../blueprints/schema.ts";
 import { global_context_id } from "../contexts/model.ts";
 import { filed_items, items } from "../contexts/schema.ts";
 import { tree_nodes } from "../contexts/tree.ts";
@@ -92,8 +90,6 @@ export function read_documents(database: SqlDatabase): SourceDocument[] {
   const stamps = new Map(db.select().from(item_source_stamps).all().map((row) => [row.item_id, row.changed_at]));
   for (const item of kept) {
     const entry = held.get(item.id)!;
-    // A blueprint is a document of its own below, held or not.
-    if (item.collector === blueprint_collector) continue;
     // A conversation's item is its title and the notes on it, the user's own; its messages are documents of their own.
     if (item.collector === conversation_collector) {
       documents.push({ key: `item:${item.id}`, kind: "item", ref_id: item.id, collector: item.collector, source_id: item.source_id, title: item.title, body: entry.notes.join("\n"), context_ids: entry.context_ids.sort(), sources: [], source_hash: "" });
@@ -119,12 +115,11 @@ export function read_documents(database: SqlDatabase): SourceDocument[] {
     documents.push({ key: `message:${message.id}`, kind: "message", ref_id: message.id, collector: "", source_id: "", title: message.role === "user" ? "You" : "Assistant", body: message.text, context_ids, sources: message.role === "user" ? [] : parse_sources(message.sources), source_hash: "" });
   }
   documents.push(...entry_documents(database));
-  documents.push(...blueprint_documents(database, held));
   return documents;
 }
 
-// Each node in use and not rejected: its title, its body and its type, placed under its parents, home and clones,
-// carrying its sources.
+// Each node in use and not rejected: its title, its body, its searchable attributes and its type, placed under its
+// parents, home and clones, carrying its sources.
 function entry_documents(database: SqlDatabase): SourceDocument[] {
   const db = drizzle_of(database);
   const rows = db
@@ -142,44 +137,24 @@ function entry_documents(database: SqlDatabase): SourceDocument[] {
     collector: "",
     source_id: row.type,
     title: row.title,
-    body: [row.type, ...other_names_of(row.attributes), row.body].filter((part) => part.trim()).join("\n"),
+    body: [row.type, ...attribute_text_of(row.attributes), row.body].filter((part) => part.trim()).join("\n"),
     context_ids: [...(places.get(row.id) ?? [])].sort(),
     sources: parse_sources(row.sources),
     source_hash: "",
   }));
 }
 
-// Each blueprint as an item, held or applying everywhere: its title, when it applies, its body and the notes on it; one
-// written during a run carries what that run had read until the user makes it theirs.
-function blueprint_documents(database: SqlDatabase, held: Map<string, { context_ids: string[]; notes: string[] }>): SourceDocument[] {
-  return drizzle_of(database)
-    .select()
-    .from(blueprints)
-    .all()
-    .map((row) => {
-      const item_id = blueprint_item_id(row.id);
-      const entry = held.get(item_id);
-      return {
-        key: `item:${item_id}`,
-        kind: "item",
-        ref_id: item_id,
-        collector: blueprint_collector,
-        source_id: row.id,
-        title: row.title,
-        body: [row.applies_when, row.body, ...(entry?.notes ?? [])].filter((part) => part.trim()).join("\n"),
-        context_ids: [...(entry?.context_ids ?? [])].sort(),
-        sources: parse_sources(row.sources),
-        source_hash: "",
-      };
-    });
-}
-
-// An entity's other names, kept among its attributes; none for any other entry.
-function other_names_of(json: string): string[] {
+// Searchable text kept in an entry's attributes: an entity's other names, or a blueprint's applies_when and steps.
+function attribute_text_of(json: string): string[] {
   try {
     const value: unknown = JSON.parse(json);
-    const names = value && typeof value === "object" ? (value as Record<string, unknown>).other_names : undefined;
-    return Array.isArray(names) ? names.map(String) : [];
+    if (!value || typeof value !== "object") return [];
+    const attrs = value as Record<string, unknown>;
+    const parts: string[] = [];
+    if (Array.isArray(attrs.other_names)) parts.push(...attrs.other_names.map(String));
+    if (typeof attrs.applies_when === "string" && attrs.applies_when.trim()) parts.push(attrs.applies_when);
+    if (typeof attrs.steps === "string" && attrs.steps.trim()) parts.push(attrs.steps);
+    return parts;
   } catch {
     return [];
   }

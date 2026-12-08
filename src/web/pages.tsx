@@ -22,6 +22,7 @@ import { BlueprintsPage } from "./blueprints/BlueprintsPage.tsx";
 import { BlueprintView } from "./blueprints/BlueprintView.tsx";
 import { NodePage } from "./contexts/NodePage.tsx";
 import { NodesTablePage } from "./contexts/NodesTablePage.tsx";
+import "./blueprints/node_widget.tsx";
 import "./graph/node_widget.tsx";
 import "./guidance/node_widget.tsx";
 import { SearchPage } from "./search/SearchPage.tsx";

@@ -80,7 +80,7 @@ describe("Global", () => {
     const garden = calls.add_context("Garden");
     expect(calls.list_blueprints(garden).map((each) => each.id)).toEqual([blueprint]);
     expect(calls.list_jobs(null)).toEqual([]);
-    expect(paths_to_root(database)).toEqual([`${garden} › global`, "global"]);
+    expect(paths_to_root(database)).toEqual([`${blueprint} › global`, `${garden} › global`, "global"].sort());
   });
 
   it("is put back at the root, unarchived and in use, whatever sync brings", () => {

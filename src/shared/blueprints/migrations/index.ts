@@ -1,4 +1,4 @@
-// Written by x-libs-bundle-migrations from the migration folders beside it; run it again after drizzle-kit generate.
+// Written by x-app-bundle-migrations from the migration folders beside it; run it again after drizzle-kit generate.
 
 import type { DrizzleMigration } from "@x-tech-laboratories/x-app/drizzle";
 
@@ -12,6 +12,16 @@ export const migrations: DrizzleMigration[] = [
       "CREATE INDEX `blueprint_changes_by_blueprint` ON `blueprint_changes` (`blueprint_id`,`status`);",
       "CREATE INDEX `blueprint_uses_by_blueprint` ON `blueprint_uses` (`blueprint_id`,`used_at`);",
       "CREATE INDEX `blueprints_by_status` ON `blueprints` (`status`);"
+    ]
+  },
+  {
+    "name": "20261208200415_special_the_hood",
+    "statements": [
+      "DELETE FROM `items` WHERE `collector` = 'blueprint';",
+      "DROP INDEX `blueprints_by_status`;",
+      "DROP TABLE `blueprints`;",
+      "DROP TABLE IF EXISTS `blueprint_history_versions`;",
+      "DROP TABLE IF EXISTS `blueprint_history_versions_pending`;"
     ]
   }
 ];

@@ -9,7 +9,6 @@ import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { id_of, text } from "../api_schemas.ts";
 import { define_feature } from "../feature.ts";
-import { blueprint_history } from "../blueprints/history.ts";
 import { global_context_id } from "../contexts/model.ts";
 import { note_type } from "../entries/model.ts";
 import { apply_node, entry_history, with_kept_attributes } from "../entries/history.ts";
@@ -158,7 +157,6 @@ export const item_kinds: ItemKind[] = [
     summary: (snapshot) => count(snapshot, snapshot.context_items ? "context_items" : "filed_items", "item"),
   },
   entry_history,
-  blueprint_history,
   {
     kind: "job",
     label: "Job",

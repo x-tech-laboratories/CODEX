@@ -14,7 +14,6 @@ import { FormRow, Section } from "@x-tech-laboratories/x-app/web/react/layout";
 import { Markdown } from "@x-tech-laboratories/x-app/web/react/markdown";
 import { Loaded } from "@x-tech-laboratories/x-app/web/react/states";
 
-import { blueprint_collector, blueprint_route } from "../../shared/blueprints/model.ts";
 import { conversation_collector, conversation_route } from "../../shared/conversations/model.ts";
 import { linkable_entry_link_types, longest_entry_body, note_type, type EntryLinkType } from "../../shared/entries/model.ts";
 import { entity_type, type GraphLink, type GraphNode, type NodeLink, type NodeReference } from "../../shared/graph/model.ts";
@@ -34,7 +33,6 @@ export function open_node(node: Pick<GraphNode, "id">): void {
 function ReferenceLink({ reference }: { reference: NodeReference }) {
   const title = reference.title || reference.item_id;
   if (reference.collector === conversation_collector) return <a href={conversation_route(reference.source_id)}>{title}</a>;
-  if (reference.collector === blueprint_collector) return <a href={blueprint_route(reference.source_id)}>{title}</a>;
   return reference.uri ? (
     <a href={reference.uri} target="_blank" rel="noreferrer">
       {title}

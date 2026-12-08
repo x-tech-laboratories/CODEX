@@ -1,7 +1,7 @@
-// Blueprints: workflows the user taught, each with when it applies and its rules and ordered steps, kept as items of
-// kind "blueprint" in the contexts they apply in, Global when they apply everywhere. What the user writes is
-// active at once; what an engine or a program writes is only proposed, and only the user at CODEX's page makes it
-// active, after reading it.
+// Blueprints: workflows the user taught, each with when it applies and its rules and ordered steps, kept as entries of
+// type "blueprint" in the tree (directly under Global when they apply everywhere). What the user writes is active at
+// once; what an engine or a program writes is only proposed, and only the user at CODEX's page makes it active, after
+// reading it.
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
@@ -10,13 +10,13 @@ import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { id_of, text } from "../api_schemas.ts";
 import { current_caller } from "../caller.ts";
-import { when_items_left } from "../contexts/records.ts";
 import { assistant_host } from "../host.ts";
 import { define_feature, drizzle_of, new_id } from "../feature.ts";
 import { parse_sources } from "../privacy/sources.ts";
 import { prompts } from "../prompts/prompts.ts";
+import "./entry.ts";
 import { migrations } from "./migrations/index.ts";
-import { blueprint_of_item, blueprint_statuses, type Blueprint, type BlueprintDecisions, type BlueprintOutcome, type BlueprintProposal, type BlueprintStatus, type BlueprintSummary, type BlueprintText } from "./model.ts";
+import { blueprint_statuses, type Blueprint, type BlueprintDecisions, type BlueprintOutcome, type BlueprintProposal, type BlueprintStatus, type BlueprintSummary, type BlueprintText } from "./model.ts";
 import {
   as_change,
   blueprint_ids_applying,
@@ -33,7 +33,7 @@ import {
   summaries_of,
   update_blueprint,
 } from "./records.ts";
-import { blueprint_changes, blueprint_tables, blueprints } from "./schema.ts";
+import { blueprint_changes, blueprint_tables } from "./schema.ts";
 
 // ── Reading ──────────────────────────────────────────────────────────────────
 
@@ -147,7 +147,7 @@ function decide(database: SqlDatabase, ids: string[], decision: "accept" | "reje
       report.decided.push(id);
       continue;
     }
-    const row = db.select().from(blueprints).where(eq(blueprints.id, id)).get();
+    const row = has_blueprint(database, id) ? blueprint_row(database, id) : null;
     if (!row || row.status !== "proposed") {
       report.skipped.push({ id, reason: row ? "That blueprint is not waiting for you." : `There is no proposed blueprint or change ${id}.` });
       continue;
@@ -206,13 +206,6 @@ async function save_as_blueprint(_database: SqlDatabase, conversation_id: string
   const found = (await host.call("get_conversation", [conversation_id])) as { contexts: { id: string }[] };
   return (await host.call("send_message", [found.contexts[0]?.id ?? null, save_as_blueprint_message, conversation_id])) as { conversation_id: string; run_id: string };
 }
-
-// ── Contexts going ───────────────────────────────────────────────────────────
-
-// Blueprints no other context holds go with a removed context rather than come to apply everywhere.
-when_items_left((database, item_ids) => {
-  for (const id of item_ids.map(blueprint_of_item).filter((each): each is string => each !== null)) if (has_blueprint(database, id)) delete_blueprint_records(database, id);
-});
 
 // ── Feature ──────────────────────────────────────────────────────────────────
 

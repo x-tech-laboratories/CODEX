@@ -10,7 +10,6 @@ import { inArray } from "@x-tech-laboratories/x-app/drizzle";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 import { untrusted_block } from "@x-tech-laboratories/x-app/untrusted_text";
 
-import { blueprint_collector } from "../blueprints/model.ts";
 import type { CollectorSummary } from "../collectors/collector.ts";
 import { contexts_feature } from "../contexts/store.ts";
 import { context_or_global, global_context_id, type ContextItem } from "../contexts/model.ts";
@@ -80,7 +79,7 @@ function identity_of(with_specialists: boolean): string {
 }
 
 // CODEX's own collectors, which are not source apps.
-export const own_collectors: ReadonlySet<string> = new Set([conversation_collector, blueprint_collector]);
+export const own_collectors: ReadonlySet<string> = new Set([conversation_collector]);
 
 // The source apps CODEX can read now, by the collector id each call takes, and how to read them.
 export function sources_part(all: CollectorSummary[], with_specialists = false): string {
@@ -146,7 +145,7 @@ function context_part(database: SqlDatabase, context_id: string, conversation_id
   const children_screened = screen_sourced(screen, children, (node) => node_sources.get(node.id) ?? [], (node) => `entry:${node.id}`, () => "node");
   const visible_children = children_screened.value;
   // Blueprints are recalled on their own when they match, so they are not listed here.
-  const held = context.items.filter((item) => item.collector !== conversation_collector && item.collector !== blueprint_collector);
+  const held = context.items.filter((item) => item.collector !== conversation_collector);
   const others = context.items.filter((item) => item.collector === conversation_collector && conversation_of_item(item.id) !== conversation_id && item.status !== "missing");
   // The newest items it may be sent, as many as the caps allow, and every one withheld, counted; a finding carries the
   // web results it was written from as well as its own collector.

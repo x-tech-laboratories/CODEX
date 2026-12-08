@@ -3,39 +3,30 @@
 [How CODEX is put together](README.md) › [The assistant](assistant.md)
 
 A blueprint is a workflow the user teaches the assistant: a title, when it applies, and steps in Markdown. It is kept
-as an item in contexts, recalled automatically when a message matches, and only ever proposed by the assistant or by
-other programs until the user accepts it.
+as an entry of type `blueprint` in the tree, recalled automatically when a message matches, and only ever proposed by
+the assistant or by other programs until the user accepts it.
 
-**Code:** `src/shared/blueprints/` (`schema.ts`, `records.ts`, `collector.ts`, `history.ts`, `recall.ts`, `diff.ts`),
-`src/shared/search/search.ts`, `src/shared/privacy/results.ts`, `src/web/blueprints/`
+**Code:** `src/shared/blueprints/` (`entry.ts`, `schema.ts`, `records.ts`, `store.ts`, `recall.ts`, `diff.ts`),
+`src/shared/search/documents.ts`, `src/shared/privacy/results.ts`, `src/web/blueprints/` (`node_widget.tsx`, `BlueprintsPage.tsx`, `BlueprintView.tsx`, `ProposalCard.tsx`)
 
-Built 2026-11-26 from the [merge plan](../done/merge-with-x-context.md) ("Blueprints").
+Built 2026-11-26 from the [merge plan](../done/merge-with-x-context.md) ("Blueprints"); moved onto `entries` (type `blueprint`) on 2026-12-08 (roadmap step 8).
 
 ## Tables
 
-Three synced tables (`schema.ts`):
-
-![Blueprints: Tables](../diagrams/architecture/blueprints-1.png)
+Blueprints themselves live in `entries` (`type = "blueprint"`) and `entry_parents`, with two synced companion tables (`schema.ts`):
 
 | Table                 | Holds                                                                                                                                                                                                                                                                         |
 | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `blueprints`        | a title, `applies_when`, a Markdown `body`, a `status` (`proposed`, `active` or `retired`), `made_by` (`user`, `engine` or `program`, with the engine and model), the `sources` the run that wrote it had read, and the conversation it was proposed in |
+| `entries` (`blueprint`) | title, `body` (`applies_when`), `attributes` (`applies_when`, `steps`, `conversation_id`), `status` (`proposed` or `accepted`), `retired_at`, `made_by`, `engine`, `model`, `sources` |
 | `blueprint_changes` | a proposed new version with its reason: `waiting`, `accepted` or `rejected`                                                                                                                                                                                             |
 | `blueprint_uses`    | each run given it, kept apart so a use leaves no version in History                                                                                                                                                                                                           |
 
-## A blueprint is an item
+## A blueprint is an entry
 
-As a conversation is (`records.ts`):
-
-- `items` holds `blueprint:<id>` from the internal `blueprint` collector (`codex.blueprints`, `collector.ts`, never
-  listed under Plugins and without marks).
-- Its item has kind `blueprint`, its title, `applies_when` as the snippet, `codex://blueprint/<id>` as where it opens,
-  its status when not active, and in its detail the uses and, for one carrying sources, those sources.
-- **Its memberships say where it applies:** a context and those inside it, or, in Global, everywhere.
-- `remove_item` refuses to take it out of its last context. `place_blueprint` moves it, to Global for null.
-- A removed context deletes the blueprints no other context holds.
-- History keeps its row and memberships (`history.ts`).
-- The item calls answer for it as kind `blueprint`.
+- **Its place in `entry_parents` says where it applies:** under a node and everything beneath it, or directly under Global to apply everywhere.
+- `blueprint` registers `own_calls` with `entries`, so generic `add_entry`/`change_entry`/`remove_entry`/`move_context` refuse to bypass blueprint proposal/approval and placement rules, while graph links (`link_entries`/`unlink_entries`) and tree reads work uniformly.
+- History keeps its versions under the unified `entry` kind (`entry_history`).
+- The X-App `items` calls (`list_item_kinds`, `search_items`, `get_items`, `list_item_changes`, `get_item_texts`) still expose `blueprint` entries for external apps.
 
 ## Calls
 
@@ -80,8 +71,7 @@ CODEX does this itself at the start of every run, before the engine is called (`
    follow the steps in order and to say which it follows.
 6. **Recorded:** the run keeps a notice per blueprint recalled and a use each.
 
-- The index holds each blueprint as an item document of its own (title, applies when, body, notes), held in its
-  contexts or none, with its sources.
+- **The index** holds each active blueprint as an `entry` document (`entry:<id>`) alongside every other node, indexing its title, `applies_when`, and `steps`.
 - The instructions also ask the engine to offer to save or amend a blueprint when the user has just taught it rules or
   an order of steps.
 
@@ -101,10 +91,9 @@ CODEX does this itself at the start of every run, before the engine is called (`
 
 ## In long term memory
 
-How this part sits in [long term memory](long-term-memory.md). Until [the roadmap](../roadmap/README.md)'s step for it is built, the rest of this page describes the code that still runs.
+Built 2026-12-08 (roadmap step 8):
 
-- A blueprint is an entry of type `blueprint`, with "applies when", its steps and whether it is retired as attributes.
-- It is not an item. Where it applies is its place in the tree, at its parent and beneath, directly under Global for
-  everywhere.
-- Recall at the start of a run covers entries of every type, blueprints among them.
-- Uses of a blueprint are a log outside memory. The Blueprints page is a view over those entries.
+- A blueprint is an entry of type `blueprint`, with `applies_when`, `steps`, and `conversation_id` as attributes and `entries.retired_at` for retirement.
+- It is not an item. Where it applies is its place in `entry_parents`, at its parent and beneath, directly under Global for everywhere.
+- `node_widget.tsx` registers its widget on `NodePage` and its `Applies when` / `Status` columns on `NodesTablePage`.
+- Uses of a blueprint (`blueprint_uses`) and pending proposed edits (`blueprint_changes`) remain companion logs/proposals outside memory.

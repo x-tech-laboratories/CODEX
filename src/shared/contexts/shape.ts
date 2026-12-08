@@ -20,8 +20,8 @@ import { tree_nodes } from "./tree.ts";
 
 export const default_shape_limits = { max_children: 12, max_items: 25 };
 
-// Collectors whose items belong to CODEX's own conversations or blueprints rather than user filing.
-const internal_collectors = new Set(["conversation", "blueprint"]);
+// Collectors whose items belong to CODEX's own conversations rather than user filing.
+const internal_collectors = new Set(["conversation"]);
 
 function first_line(text: string): string {
   const line = text.split("\n").map((each) => each.replace(/^[#>*\-\s]+/, "").trim()).find(Boolean) ?? "";
