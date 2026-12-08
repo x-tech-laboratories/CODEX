@@ -27,4 +27,19 @@ export const maintenance_checks = sqliteTable(
   (table) => [primaryKey({ columns: [table.job, table.device] })],
 );
 
-export const maintenance_tables = [maintenance_checks];
+// Changes a background tree pass applied by itself, kept with their before/after branches so the user can review and
+// undo each one while its node's history still holds it.
+export const pass_changes = sqliteTable("pass_changes", {
+  id: text().primaryKey(),
+  run_id: text().notNull().default(""),
+  kind: text().notNull(),
+  title: text().notNull(),
+  node_id: text().notNull(),
+  before_branch: text().notNull(),
+  after_branch: text().notNull(),
+  undo_data: text().notNull(),
+  applied_at: text().notNull(),
+  undone_at: text().notNull().default(""),
+});
+
+export const maintenance_tables = [maintenance_checks, pass_changes];

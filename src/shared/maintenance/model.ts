@@ -5,13 +5,14 @@
 // ── Imports ──────────────────────────────────────────────────────────────────
 
 import type { JobRun } from "../jobs/model.ts";
+import type { Proposal } from "../policy/model.ts";
 
 // ── Jobs ─────────────────────────────────────────────────────────────────────
 
-export type MaintenanceKey = "refresh" | "index" | "embed" | "references" | "restatements" | "tidy" | "research" | "digest";
+export type MaintenanceKey = "refresh" | "index" | "embed" | "references" | "restatements" | "tidy" | "file" | "research" | "digest";
 
 // In the order a tick looks at them, so each works from what the one before it did.
-export const maintenance_keys: MaintenanceKey[] = ["refresh", "index", "embed", "references", "restatements", "tidy", "research", "digest"];
+export const maintenance_keys: MaintenanceKey[] = ["refresh", "index", "embed", "references", "restatements", "tidy", "file", "research", "digest"];
 
 export function is_maintenance_key(value: unknown): value is MaintenanceKey {
   return typeof value === "string" && (maintenance_keys as string[]).includes(value);
@@ -125,6 +126,17 @@ export const maintenance_jobs: Record<MaintenanceKey, MaintenanceJobInfo> = {
     default_on: true,
     default_budget: { runs_per_day: 4, items_per_run: 200, seconds_per_run: 60, ...no_model },
   },
+  file: {
+    key: "file",
+    title: "File and narrow",
+    about: "Files unfiled items and leaf nodes into clear matching branches, removes redundant clones, and narrows overcrowded nodes; applies directly where your policy allows background work and proposes the rest.",
+    items: "changes",
+    where: "chosen",
+    uses_model: false,
+    uses_web: false,
+    default_on: true,
+    default_budget: { runs_per_day: 12, items_per_run: 25, seconds_per_run: 60, ...no_model },
+  },
   research: {
     key: "research",
     title: "Research interests",
@@ -183,4 +195,36 @@ export interface MaintenanceJobEntry extends MaintenanceJobInfo {
   // A part of its budget is used up for today, in plain words; empty while it may run.
   used_up: string;
   last_run: JobRun | null;
+}
+
+// ── Background pass review ───────────────────────────────────────────────────
+
+export type PassChangeKind = "move_item" | "move_node" | "narrow_node" | "remove_clone";
+
+export interface PassChange {
+  id: string;
+  run_id: string;
+  kind: PassChangeKind;
+  title: string;
+  node_id: string;
+  before_branch: string;
+  after_branch: string;
+  applied_at: string;
+  undone_at: string;
+  can_undo: boolean;
+}
+
+export interface PassWaitingItem {
+  id: string;
+  summary: string;
+  method: string;
+  before_branch: string;
+  after_branch: string;
+  created_at: string;
+  proposal: Proposal;
+}
+
+export interface BackgroundPassReview {
+  made: PassChange[];
+  waiting: PassWaitingItem[];
 }

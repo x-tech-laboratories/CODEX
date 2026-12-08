@@ -24,6 +24,7 @@ import { Evidence } from "../assistant/AssistantPane.tsx";
 import { calls, show_error, use_data } from "../api.ts";
 import { BodyDiff, ProposalText } from "../blueprints/ProposalCard.tsx";
 import { open_topic_dialog } from "../interests/InterestSettings.tsx";
+import { PassReview } from "./PassReview.tsx";
 
 // ── Deciding ─────────────────────────────────────────────────────────────────
 
@@ -235,6 +236,7 @@ export function InboxPage() {
         icon={<Icon icon={InboxGlyph} />}
         subtitle="What waits for you: changes the assistant proposed, in conversations and in background jobs; proposed links, entities, blueprints and interests; background runs that failed or stopped at a limit; and each day's digest of background work."
       />
+      <PassReview />
       <Loaded resource={inbox}>{(entries) => (entries.length === 0 ? <Empty title="Nothing waits for you" hint="What the assistant proposes, and background runs that need a look, show here." /> : <List entries={entries} />)}</Loaded>
     </>
   );
