@@ -42,6 +42,7 @@ import {
 import { add_contexts_from_feed_group, add_contexts_from_feeds, follow_feed, get_source_content, get_source_item, list_collector_feeds, list_collectors, list_feed_group_news, refresh_items, search_collector, unfollow_feed } from "./feeds.ts";
 import { export_contexts, import_contexts } from "./transfer.ts";
 import { get_node_path, list_node_items, list_nodes, merge_nodes, node_page } from "./nodes.ts";
+import { check_tree_shape, list_unfiled } from "./shape.ts";
 
 // ── Feature ──────────────────────────────────────────────────────────────────
 
@@ -116,6 +117,8 @@ export const contexts_feature = define_feature({
     list_nodes,
     list_node_items,
     get_node_path,
+    list_unfiled,
+    get_tree_shape: check_tree_shape,
     add_node: (database: SqlDatabase, name: string, parent_id?: string | null, maker?: EntryMakerInput): string => add_context(database, name, parent_id ?? null, maker),
     rename_node: (database: SqlDatabase, id: string, name: string, maker?: EntryMakerInput): void => rename_context(database, id, name, maker),
     move_node: (database: SqlDatabase, id: string, parent_id: string | null, position?: number | null): void => move_context(database, id, parent_id, position ?? null),
@@ -148,6 +151,26 @@ export const contexts_feature = define_feature({
     get_node_path: {
       description: "Gives the path from Global down to one node along its home parents, each step with its id, name and type.",
       params: [{ name: "id", schema: node_id() }],
+    },
+    list_unfiled: {
+      description: "Lists items and leaf entries sitting directly under Global that belong further down in the tree.",
+      params: [],
+    },
+    get_tree_shape: {
+      description: "Checks the tree for overcrowded nodes, clones duplicating their home branch, and empty note branches.",
+      params: [
+        {
+          name: "limits",
+          schema: {
+            type: "object",
+            properties: {
+              max_children: { type: "number", description: "Max direct child nodes before flagging (default 12)." },
+              max_items: { type: "number", description: "Max directly filed items before flagging (default 25)." },
+            },
+          },
+          optional: true,
+        },
+      ],
     },
     add_node: {
       description: "Adds a note under another node, or directly under Global, and gives back its id. Names need not be unique.",

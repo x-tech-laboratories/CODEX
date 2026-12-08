@@ -38,6 +38,7 @@ import { follow_dialog, report_text } from "./FeedDialogs.tsx";
 import { look_of } from "./kinds.tsx";
 import { node_type_parts } from "./node_types.tsx";
 import { tree_rows, TypeDot, type TreeRow } from "./NodeTree.tsx";
+import { TreeShapeSection, UnfiledTraySection } from "./TreeHealth.tsx";
 
 // ── Where it sits ────────────────────────────────────────────────────────────
 
@@ -526,6 +527,8 @@ function Page({
       )}
       <Body key={node.id} node={node} />
       {Widget && <Widget entry={detail.entry} />}
+      {node.id === global_context_id && <UnfiledTraySection all={all} />}
+      {node.id === global_context_id && <TreeShapeSection />}
       <Beneath key={`beneath-${node.id}`} node={node} all={all} />
       {(!is_external_item || node.items.length > 0) && <Items node={node} />}
       {!is_external_item && <ContextJobs context_id={node.id} />}
