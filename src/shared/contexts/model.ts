@@ -155,3 +155,50 @@ export interface RefreshReport {
   // One line per collector that could not answer, such as "Trilium: Set the Trilium server's address".
   problems: string[];
 }
+
+// ── Unfiled tray & tree shape ────────────────────────────────────────────────
+
+export interface UnfiledItem {
+  id: string;
+  title: string;
+  collector: string;
+  kind: string;
+  status: string;
+  note: string;
+  added_at: string;
+}
+
+export interface UnfiledEntry {
+  id: string;
+  title: string;
+  type: string;
+  line: string;
+  added_at: string;
+}
+
+export interface UnfiledTray {
+  items: UnfiledItem[];
+  entries: UnfiledEntry[];
+}
+
+export type TreeShapeKind = "too_many_children" | "redundant_clone" | "empty_branch";
+
+export interface TreeShapeLimits {
+  max_children?: number;
+  max_items?: number;
+}
+
+export interface TreeShapeIssue {
+  kind: TreeShapeKind;
+  node_id: string;
+  node_name: string;
+  node_type: string;
+  path: string[];
+  detail: string;
+  children?: number;
+  items?: number;
+  clone_parent_id?: string;
+  clone_parent_name?: string;
+  home_parent_id?: string;
+  home_parent_name?: string;
+}

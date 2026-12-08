@@ -724,7 +724,7 @@ describe("CODEX's own specialists", () => {
     for (const view of [tools.specialists!.definitions, tools.specialists!.core!]) expect(view.map((each) => each.name).filter((name) => !name.startsWith("ask_"))).toEqual(["list_nodes", "list_node_items", "get_node_path", "set_mood", "open_page", "read_tool_result"]);
     expect(tools.specialists!.delegated.map((each) => each.name)).toEqual(expect.arrayContaining(["add_item", "add_entry", "fake__lookup"]));
     const tree = tools.specialists!.definitions.find((each) => each.name === "ask_tree")!;
-    expect(tree.description).toMatch(/an assistant with \d+ of CODEX's calls, such as list_nodes, list_node_items, get_node_path, add_node,/);
+    expect(tree.description).toMatch(/an assistant with \d+ of CODEX's calls, such as list_nodes, list_node_items, get_node_path, list_unfiled, get_tree_shape, add_node,/);
     expect(tree.parameters).toMatchObject({ required: ["request"] });
     const guidance = tools.specialists!.definitions.find((each) => each.name === "ask_guidance")!;
     expect(guidance.description).toMatch(/only these calls of CODEX's: [a-z_, ]*set_guidance/);

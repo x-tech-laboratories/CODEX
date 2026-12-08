@@ -9,7 +9,7 @@ import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 import { feed_key, item_id_of, type Feed, type FoundItem } from "../collectors/collector.ts";
 import type { Blueprint, BlueprintSummary } from "../blueprints/model.ts";
 import type { Interest } from "../interests/model.ts";
-import type { ContextDetail, ContextSummary, KeptItem, RefreshReport } from "../contexts/model.ts";
+import type { ContextDetail, ContextSummary, KeptItem, RefreshReport, TreeShapeIssue, UnfiledTray } from "../contexts/model.ts";
 import { contexts_feature } from "../contexts/store.ts";
 import type { NodeItemsPage, NodePage } from "../contexts/nodes.ts";
 import { items as items_table } from "../contexts/schema.ts";
@@ -241,10 +241,37 @@ function screen_entry_proposals(_database: SqlDatabase, screen: Screen, _args: u
   return { value: { entries: kept_entries.value, links: kept_links.value, left }, sources: new Set([...kept_entries.sources, ...kept_links.sources]), ...merge_withheld([kept_entries, kept_links]) };
 }
 
+function screen_unfiled_tray(database: SqlDatabase, screen: Screen, _args: unknown[], value: unknown): Screened<unknown> {
+  const tray = value as UnfiledTray;
+  const kept_items = screen_entries(screen, tray.items, (item) => item.collector, (item) => item.id, () => "item");
+  const sources = entry_sources_map(database, tray.entries.map((entry) => entry.id));
+  const kept_entries = screen_sourced(screen, tray.entries, (entry) => sources.get(entry.id) ?? [], (entry) => `entry:${entry.id}`, () => "entry");
+  return {
+    value: { items: kept_items.value, entries: kept_entries.value },
+    sources: new Set([...kept_items.sources, ...kept_entries.sources]),
+    ...merge_withheld([kept_items, kept_entries]),
+  };
+}
+
+function screen_tree_shape(database: SqlDatabase, screen: Screen, _args: unknown[], value: unknown): Screened<unknown> {
+  const issues = value as TreeShapeIssue[];
+  const ids = issues.flatMap((issue) => [issue.node_id, issue.clone_parent_id ?? "", issue.home_parent_id ?? ""]);
+  const sources = entry_sources_map(database, ids);
+  return screen_sourced(
+    screen,
+    issues,
+    (issue) => [...(sources.get(issue.node_id) ?? []), ...(issue.clone_parent_id ? sources.get(issue.clone_parent_id) ?? [] : []), ...(issue.home_parent_id ? sources.get(issue.home_parent_id) ?? [] : [])],
+    (issue) => `node:${issue.node_id}`,
+    () => "node",
+  );
+}
+
 // Every offered call that can answer with other apps' text; a test holds this to the calls the policy says bring it.
 export const result_screeners: Record<string, Screener> = {
   list_nodes: screen_nodes_page,
   get_node_path: screen_node_path,
+  list_unfiled: screen_unfiled_tray,
+  get_tree_shape: screen_tree_shape,
   list_contexts: screen_context_list,
   get_context: screen_context,
   list_node_items: screen_node_items,
