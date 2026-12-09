@@ -1,4 +1,4 @@
-// Written by x-libs-bundle-migrations from the migration folders beside it; run it again after drizzle-kit generate.
+// Written by x-app-bundle-migrations from the migration folders beside it; run it again after drizzle-kit generate.
 
 import type { DrizzleMigration } from "@x-tech-laboratories/x-app/drizzle";
 
@@ -18,6 +18,14 @@ export const migrations: DrizzleMigration[] = [
     "statements": [
       "CREATE TABLE `background_devices` (\n\t`id` text PRIMARY KEY,\n\t`name` text NOT NULL,\n\t`kind` text NOT NULL,\n\t`started_at` text NOT NULL\n);",
       "ALTER TABLE `job_runs` ADD `items` integer DEFAULT 0 NOT NULL;"
+    ]
+  },
+  {
+    "name": "20261208204508_closed_speed",
+    "statements": [
+      "DROP TABLE `jobs`;",
+      "DROP TABLE IF EXISTS `job_history_versions`;",
+      "DROP TABLE IF EXISTS `job_history_versions_pending`;"
     ]
   }
 ];

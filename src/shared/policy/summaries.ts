@@ -14,8 +14,7 @@ import { context_or_global } from "../contexts/model.ts";
 import { entries, entry_links } from "../entries/schema.ts";
 import { drizzle_of } from "../feature.ts";
 import { parse_target } from "../guidance/model.ts";
-import { job_schedule_limits } from "../jobs/model.ts";
-import { jobs } from "../jobs/schema.ts";
+import { job_schedule_limits, job_type } from "../jobs/model.ts";
 import { parse_sources } from "../entries/records.ts";
 import { node_call_aliases, offered_api } from "./policy.ts";
 
@@ -144,7 +143,7 @@ function link_words(database: SqlDatabase, id: unknown): string {
 }
 
 function job_name(database: SqlDatabase, id: unknown): string {
-  const row = typeof id === "string" ? drizzle_of(database).select({ title: jobs.title }).from(jobs).where(eq(jobs.id, id)).get() : undefined;
+  const row = typeof id === "string" ? drizzle_of(database).select({ title: entries.title }).from(entries).where(and(eq(entries.id, id), eq(entries.type, job_type))).get() : undefined;
   return row ? quote(row.title) : `that does not exist (${String(id)})`;
 }
 

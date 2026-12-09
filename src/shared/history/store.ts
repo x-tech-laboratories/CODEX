@@ -157,15 +157,6 @@ export const item_kinds: ItemKind[] = [
     summary: (snapshot) => count(snapshot, snapshot.context_items ? "context_items" : "filed_items", "item"),
   },
   entry_history,
-  {
-    kind: "job",
-    label: "Job",
-    item_table: "jobs",
-    levels: [{ table: "jobs", column: "id" }],
-    watches: [{ table: "jobs", item_columns: ["id"] }],
-    name_of: (snapshot) => String(first(snapshot, "jobs")?.title ?? "Job"),
-    summary: (snapshot) => (Number(first(snapshot, "jobs")?.is_on) === 1 ? "on" : "off"),
-  },
 ];
 
 const histories = new Map<string, History<Snapshot>>(

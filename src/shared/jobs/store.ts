@@ -4,21 +4,22 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { asc, desc, eq, inArray, like, not, synced_tables } from "@x-tech-laboratories/x-app/drizzle";
+import { desc, inArray, like, not, synced_tables } from "@x-tech-laboratories/x-app/drizzle";
 import { settings_of } from "@x-tech-laboratories/x-app/settings";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { id_of, text } from "../api_schemas.ts";
 import { current_caller } from "../caller.ts";
 import { context_or_global } from "../contexts/model.ts";
-import { define_feature, drizzle_of, new_id } from "../feature.ts";
+import { define_feature, drizzle_of } from "../feature.ts";
+import "./entry.ts";
 import { migrations } from "./migrations/index.ts";
 import { background_defaults, background_settings, maintenance_prefix, type BackgroundState, type Job, type JobFields, type JobRun } from "./model.ts";
-import { as_job, as_run, background_setting, checked_fields, counted_today, fields_of, job_row, rows_with_ids, runs_here, runs_of } from "./records.ts";
+import { as_job, as_run, background_setting, checked_fields, counted_today, delete_job_record, fields_of, insert_job_record, job_row, job_rows, rows_with_ids, runs_here, runs_of, update_job_record } from "./records.ts";
 import { device_id_of, list_devices } from "../devices.ts";
 import { write_setting } from "../settings.ts";
 import { job_host, job_running, run_now } from "./runner.ts";
-import { job_runs, job_tables, jobs } from "./schema.ts";
+import { job_runs, job_tables } from "./schema.ts";
 
 // ── Reading ──────────────────────────────────────────────────────────────────
 
@@ -31,7 +32,7 @@ function now_of(): number {
 }
 
 function list_jobs(database: SqlDatabase, context_id?: string | null): Job[] {
-  const rows = drizzle_of(database).select().from(jobs).orderBy(asc(jobs.title), asc(jobs.id)).all();
+  const rows = job_rows(database).sort((first, second) => first.title.localeCompare(second.title) || first.id.localeCompare(second.id));
   const wanted = context_id === undefined ? rows : rows.filter((row) => context_or_global(row.context_id) === context_or_global(context_id));
   return wanted.map((row) => as_job(database, row, now_of()));
 }
@@ -82,53 +83,28 @@ function add_job(database: SqlDatabase, fields: JobFields): string {
   const caller = current_caller();
   const by_program = caller === "program";
   const checked = checked_fields(database, fields);
-  const id = new_id();
-  const at = new Date(now_of()).toISOString();
-  drizzle_of(database)
-    .insert(jobs)
-    .values({
-      id,
-      title: checked.title,
-      instruction: checked.instruction,
-      context_id: checked.context_id ?? "",
-      schedule: JSON.stringify(checked.schedule),
-      only_when_changed: checked.only_when_changed ? 1 : 0,
-      ...checked.limits,
-      is_on: by_program ? 0 : 1,
-      made_by: caller === "page" ? "user" : caller,
-      created_at: at,
-      updated_at: at,
-    })
-    .run();
-  return id;
+  return insert_job_record(database, {
+    checked,
+    is_on: !by_program,
+    made_by: caller === "page" ? "user" : caller,
+    at: new Date(now_of()).toISOString(),
+  });
 }
 
 function change_job(database: SqlDatabase, id: string, fields: Partial<JobFields>): void {
   const row = job_row(database, id);
   const checked = checked_fields(database, fields ?? {}, fields_of(row));
-  drizzle_of(database)
-    .update(jobs)
-    .set({
-      title: checked.title,
-      instruction: checked.instruction,
-      context_id: checked.context_id ?? "",
-      schedule: JSON.stringify(checked.schedule),
-      only_when_changed: checked.only_when_changed ? 1 : 0,
-      ...checked.limits,
-      updated_at: new Date(now_of()).toISOString(),
-    })
-    .where(eq(jobs.id, id))
-    .run();
+  update_job_record(database, id, { checked, at: new Date(now_of()).toISOString() });
 }
 
 function remove_job(database: SqlDatabase, id: string): void {
   job_row(database, id);
-  drizzle_of(database).delete(jobs).where(eq(jobs.id, id)).run();
+  delete_job_record(database, id);
 }
 
 function set_job_on(database: SqlDatabase, id: string, on: boolean): void {
   job_row(database, id);
-  drizzle_of(database).update(jobs).set({ is_on: on ? 1 : 0, updated_at: new Date(now_of()).toISOString() }).where(eq(jobs.id, id)).run();
+  update_job_record(database, id, { is_on: on, at: new Date(now_of()).toISOString() });
 }
 
 // Starts the job now; answers once its run has started, while it goes on in the background.

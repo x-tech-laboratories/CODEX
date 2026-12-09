@@ -93,7 +93,7 @@ function job_menu(job: Job) {
   return [
     { label: "Change…", run: () => job_dialog({ job }) },
     { label: "Run now", run: () => run_now(job) },
-    { label: "History", run: () => open_item_history("job", job.id, job.title) },
+    { label: "History", run: () => open_item_history("entry", job.id, job.title) },
     { label: "Remove…", danger: true, separator_before: true, run: () => remove(job) },
   ];
 }

@@ -6,30 +6,6 @@ import { index, integer, primaryKey, sqliteTable, text } from "@x-tech-laborator
 
 // ── Synced ───────────────────────────────────────────────────────────────────
 
-// The assistant's own recurring work: an instruction run on a schedule in a conversation of its own.
-export const jobs = sqliteTable("jobs", {
-  id: text().primaryKey(),
-  title: text().notNull(),
-  // The message each run sends, as if the user had typed it.
-  instruction: text().notNull(),
-  // The context it works in; empty for none.
-  context_id: text().notNull().default(""),
-  // When it runs, as JSON: { kind: "every", every, unit } or { kind: "at", time, weekdays }.
-  schedule: text().notNull(),
-  // 1 to run only when something in its context changed since its last run.
-  only_when_changed: integer().notNull().default(0),
-  max_rounds: integer().notNull(),
-  max_tokens: integer().notNull(),
-  max_runs_per_day: integer().notNull(),
-  is_on: integer().notNull().default(1),
-  // "user", "engine" or "program".
-  made_by: text().notNull(),
-  // The conversation its runs are kept in; empty before its first run.
-  conversation_id: text().notNull().default(""),
-  created_at: text().notNull(),
-  updated_at: text().notNull(),
-});
-
 // Each run of a job, wherever it ran: what it used, applied and proposed, and how it ended.
 export const job_runs = sqliteTable(
   "job_runs",
@@ -71,7 +47,7 @@ export const background_devices = sqliteTable("background_devices", {
   started_at: text().notNull(),
 });
 
-export const job_tables = [jobs, job_runs, background_devices];
+export const job_tables = [job_runs, background_devices];
 
 // ── This device's own ────────────────────────────────────────────────────────
 
