@@ -543,3 +543,21 @@ describe("jobs through the generic calls", () => {
     expect(() => fixture.calls.get_job(id)).toThrow();
   });
 });
+
+describe("generic writes of jobs and blueprints", () => {
+  it("start a program's job off, check a blueprint's parts, and clear what each keeps when removed", () => {
+    const fixture = with_jobs();
+    const program = bind_methods(() => fixture.database, () => undefined, "program");
+    const by_program = program.add_entry("job", "From a script", "Look around.", {});
+    expect(fixture.calls.get_entry(by_program).entry.attributes.is_on).toBe(false);
+    expect(() => fixture.calls.change_entry(by_program, { title: "Renamed" })).not.toThrow();
+
+    expect(() => fixture.calls.add_entry("blueprint", "No when", "", { steps: "1. Go." })).toThrow("needs when it applies");
+    expect(() => fixture.calls.add_entry("blueprint", "No steps", "", { applies_when: "Always." })).toThrow("needs its rules and steps");
+    const blueprint = fixture.calls.add_entry("blueprint", "Sort the post", "", { applies_when: "When  sorting   the post.", steps: "1. Open it." });
+    expect(fixture.calls.get_entry(blueprint).entry).toMatchObject({ body: "When sorting the post." });
+    expect(fixture.calls.get_blueprint(blueprint)).toMatchObject({ applies_when: "When sorting the post.", body: "1. Open it." });
+    fixture.calls.remove_entry(blueprint);
+    expect(() => fixture.calls.get_blueprint(blueprint)).toThrow("There is no blueprint");
+  });
+});
