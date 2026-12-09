@@ -136,7 +136,7 @@ function AddBindingDialog({ node_id, on_close }: { node_id: string | null; on_cl
                   on_pick={(picked) => {
                     set_target(picked);
                     set_typed_id("");
-                    set_label(picked.label);
+                    set_label(picked.label.startsWith("/") ? (picked.label.split("/").filter(Boolean).at(-1) ?? picked.label) : picked.label);
                   }}
                 />
                 <FormRow label="Or its id" id="binding-external-id">

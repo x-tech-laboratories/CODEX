@@ -73,6 +73,11 @@ function paths_by_id(contexts: ContextSummary[]): Map<string, string[]> {
   return paths;
 }
 
+// An external id short enough for its cell, keeping its end, where a path's own name is; the whole id shows on hover.
+export function short_id(id: string, longest = 28): string {
+  return id.length <= longest ? id : `…${id.slice(id.length - longest + 1)}`;
+}
+
 // ── Filters ──────────────────────────────────────────────────────────────────
 
 // A column's filter that ticks the values to show; none ticked shows every row.
@@ -213,8 +218,8 @@ export function BindingsTable({ node_id, initial_state = null }: BindingsTablePr
     {
       id: "node",
       label: "Node",
-      width: 220,
-      min_width: 120,
+      width: 150,
+      min_width: 100,
       max_width: 480,
       sort: (binding) => path_of(binding).join(" › ").toLowerCase(),
       text: (binding) => path_of(binding).join(" › "),
@@ -242,8 +247,8 @@ export function BindingsTable({ node_id, initial_state = null }: BindingsTablePr
     {
       id: "collector",
       label: "App",
-      width: 120,
-      min_width: 80,
+      width: 130,
+      min_width: 70,
       max_width: 240,
       sort: (binding) => label_of(binding.collector).toLowerCase(),
       text: (binding) => label_of(binding.collector),
@@ -261,24 +266,28 @@ export function BindingsTable({ node_id, initial_state = null }: BindingsTablePr
     {
       id: "external",
       label: "Bound to",
-      width: 280,
-      min_width: 140,
+      width: 190,
+      min_width: 120,
       max_width: 640,
       sort: (binding) => binding.label.toLowerCase(),
       text: (binding) => `${binding.label} ${binding.external_id}`,
       groupable: false,
       cell: (binding) => (
         <div>
-          <div>{binding.label}</div>
-          {binding.external_id !== binding.label && <code className="muted small">{binding.external_id}</code>}
+          <div title={binding.label}>{short_id(binding.label)}</div>
+          {binding.external_id !== binding.label && (
+            <code className="muted small" title={binding.external_id}>
+              {short_id(binding.external_id)}
+            </code>
+          )}
         </div>
       ),
     },
     {
       id: "direction",
       label: "Direction",
-      width: 110,
-      min_width: 80,
+      width: 95,
+      min_width: 70,
       max_width: 200,
       sort: (binding) => binding_directions.indexOf(binding.direction),
       text: (binding) => direction_short[binding.direction],
@@ -296,8 +305,8 @@ export function BindingsTable({ node_id, initial_state = null }: BindingsTablePr
     {
       id: "items",
       label: "Items",
-      width: 80,
-      min_width: 60,
+      width: 64,
+      min_width: 50,
       max_width: 140,
       sort: (binding) => binding.items,
       text: (binding) => String(binding.items),
@@ -308,8 +317,8 @@ export function BindingsTable({ node_id, initial_state = null }: BindingsTablePr
     {
       id: "last_sync",
       label: "Last sync",
-      width: 120,
-      min_width: 80,
+      width: 96,
+      min_width: 70,
       max_width: 220,
       sort: (binding) => epoch_of(binding.last_sync_at) ?? 0,
       text: (binding) => ({ never: "Never", day: "In the last day", older: "Over a day ago" })[age_of(binding, now)],
@@ -335,7 +344,7 @@ export function BindingsTable({ node_id, initial_state = null }: BindingsTablePr
     {
       id: "state",
       label: "Status",
-      width: 150,
+      width: 120,
       min_width: 90,
       max_width: 300,
       sort: (binding) => sync_states.indexOf(state_of(binding)),
@@ -378,7 +387,8 @@ export function BindingsTable({ node_id, initial_state = null }: BindingsTablePr
         ),
         trailing: (binding) => <MenuButton label={`More for ${binding.label}`} items={menu_items(binding)} />,
         remove: (binding) => remove_bindings_dialog([binding]),
-        remove_text: "Remove binding",
+        remove_text: "Remove",
+        width: 205,
         hideable: false,
       }),
       id: "actions",
