@@ -17,6 +17,9 @@ export const job_schedule_limits: ScheduleLimits = { min_minutes: 5 };
 
 // ── Jobs ─────────────────────────────────────────────────────────────────────
 
+// The entry type a job is kept under in long term memory.
+export const job_type = "job";
+
 export interface JobLimits {
   // The most rounds of model calls, and tokens read and written, one run may use.
   max_rounds: number;

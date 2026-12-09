@@ -5,7 +5,7 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { and, desc, eq, inArray, ne } from "@x-tech-laboratories/x-app/drizzle";
+import { and, desc, eq, inArray } from "@x-tech-laboratories/x-app/drizzle";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { blueprint_route, blueprint_type } from "../blueprints/model.ts";
@@ -17,9 +17,9 @@ import { list_entry_proposals } from "../entries/reading.ts";
 import { checked_guidance_kind, parse_target, target_text, type GuidanceProposal } from "../guidance/model.ts";
 import { current_guidance } from "../guidance/store.ts";
 import { list_interest_rows } from "../interests/records.ts";
-import { as_run } from "../jobs/records.ts";
+import { as_run, job_conversations_map } from "../jobs/records.ts";
 import { maintenance_conversation_id, maintenance_prefix } from "../jobs/model.ts";
-import { job_runs, jobs } from "../jobs/schema.ts";
+import { job_runs } from "../jobs/schema.ts";
 import type { Proposal } from "../policy/model.ts";
 import { list_proposals_of } from "../policy/proposals.ts";
 import type { InboxEntry } from "./model.ts";
@@ -61,7 +61,7 @@ function guidance_proposal(database: SqlDatabase, proposal: Proposal): GuidanceP
 // Every entry waiting on the user, newest first.
 function list_inbox(database: SqlDatabase): InboxEntry[] {
   const db = drizzle_of(database);
-  const job_conversations = new Map(db.select({ conversation_id: jobs.conversation_id, title: jobs.title }).from(jobs).where(ne(jobs.conversation_id, "")).all().map((row) => [row.conversation_id, row.title]));
+  const job_conversations = job_conversations_map(database);
   const entries: InboxEntry[] = [];
   const conversation_ids = new Set<string>();
 

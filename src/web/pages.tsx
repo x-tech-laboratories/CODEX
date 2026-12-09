@@ -25,6 +25,7 @@ import { NodesTablePage } from "./contexts/NodesTablePage.tsx";
 import "./blueprints/node_widget.tsx";
 import "./graph/node_widget.tsx";
 import "./guidance/node_widget.tsx";
+import "./jobs/node_widget.tsx";
 import { SearchPage } from "./search/SearchPage.tsx";
 import { GraphPage } from "./graph/GraphPage.tsx";
 import { GuidancePage } from "./guidance/GuidancePage.tsx";

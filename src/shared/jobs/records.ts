@@ -1,19 +1,38 @@
-// Reading and writing jobs, their runs and this device's own job settings.
+// Reading and writing jobs (kept as entries of type "job" in the tree), their runs and this device's own job settings.
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
 import { checked_schedule, describe_schedule, next_due } from "@x-tech-laboratories/x-app/cron";
 import { start_of_day } from "@x-tech-laboratories/x-app/dates";
-import { and, desc, eq, gte, inArray, like, ne, not } from "@x-tech-laboratories/x-app/drizzle";
-import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
+import { and, asc, desc, eq, gte, inArray, like, ne, not, or } from "@x-tech-laboratories/x-app/drizzle";
+import { in_transaction, type SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
+import { context_or_global, global_context_id } from "../contexts/model.ts";
+import { filed_items } from "../contexts/schema.ts";
 import { tree_nodes } from "../contexts/tree.ts";
-import { context_or_global } from "../contexts/model.ts";
 import { device_id_of } from "../devices.ts";
-import { drizzle_of } from "../feature.ts";
+import { longest_entry_body } from "../entries/model.ts";
+import { attributes_json, parse_attributes } from "../entries/records.ts";
+import { entries, entry_links, entry_parents } from "../entries/schema.ts";
+import { drizzle_of, new_id } from "../feature.ts";
 import { read_setting, write_setting } from "../settings.ts";
-import { background_defaults, background_settings, default_limits, job_schedule_limits, maintenance_prefix, type BackgroundDevice, type Job, type JobFields, type JobLimits, type JobMaker, type JobRun, type JobRunOutcome, type JobSchedule } from "./model.ts";
-import { background_devices, job_checks, job_runs, jobs } from "./schema.ts";
+import {
+  background_defaults,
+  background_settings,
+  default_limits,
+  job_schedule_limits,
+  job_type,
+  maintenance_prefix,
+  type BackgroundDevice,
+  type Job,
+  type JobFields,
+  type JobLimits,
+  type JobMaker,
+  type JobRun,
+  type JobRunOutcome,
+  type JobSchedule,
+} from "./model.ts";
+import { background_devices, job_checks, job_runs } from "./schema.ts";
 
 // ── Checking ─────────────────────────────────────────────────────────────────
 
@@ -55,13 +74,195 @@ export function checked_fields(database: SqlDatabase, given: Partial<JobFields>,
 
 // ── Rows ─────────────────────────────────────────────────────────────────────
 
-export type JobRow = typeof jobs.$inferSelect;
+export interface JobRow {
+  id: string;
+  title: string;
+  instruction: string;
+  context_id: string;
+  schedule: string;
+  only_when_changed: number;
+  max_rounds: number;
+  max_tokens: number;
+  max_runs_per_day: number;
+  is_on: number;
+  made_by: string;
+  conversation_id: string;
+  created_at: string;
+  updated_at: string;
+}
+
 type RunRow = typeof job_runs.$inferSelect;
 
+function home_parents_of(database: SqlDatabase, ids: string[]): Map<string, string> {
+  if (ids.length === 0) return new Map();
+  const rows = drizzle_of(database)
+    .select({ child_id: entry_parents.child_id, parent_id: entry_parents.parent_id })
+    .from(entry_parents)
+    .where(and(inArray(entry_parents.child_id, ids), eq(entry_parents.is_home, 1)))
+    .all();
+  return new Map(rows.map((row) => [row.child_id, row.parent_id]));
+}
+
+function from_entry(row: typeof entries.$inferSelect, parent_id: string | undefined): JobRow {
+  const attrs = parse_attributes(row.attributes);
+  const context_id = parent_id && parent_id !== global_context_id ? parent_id : "";
+  const schedule = attrs.schedule && typeof attrs.schedule === "object" ? JSON.stringify(attrs.schedule) : JSON.stringify({ kind: "every", every: 1, unit: "days" });
+  return {
+    id: row.id,
+    title: row.title,
+    instruction: typeof attrs.instruction === "string" ? attrs.instruction : row.body,
+    context_id,
+    schedule,
+    only_when_changed: attrs.only_when_changed === true ? 1 : 0,
+    max_rounds: typeof attrs.max_rounds === "number" ? attrs.max_rounds : default_limits.max_rounds,
+    max_tokens: typeof attrs.max_tokens === "number" ? attrs.max_tokens : default_limits.max_tokens,
+    max_runs_per_day: typeof attrs.max_runs_per_day === "number" ? attrs.max_runs_per_day : default_limits.max_runs_per_day,
+    is_on: attrs.is_on === false ? 0 : 1,
+    made_by: row.made_by,
+    conversation_id: typeof attrs.conversation_id === "string" ? attrs.conversation_id : "",
+    created_at: row.created_at,
+    updated_at: row.changed_at,
+  };
+}
+
+export function job_rows(database: SqlDatabase): JobRow[] {
+  const found = drizzle_of(database)
+    .select()
+    .from(entries)
+    .where(and(eq(entries.type, job_type), ne(entries.status, "rejected")))
+    .orderBy(asc(entries.created_at), asc(entries.id))
+    .all();
+  const parents = home_parents_of(database, found.map((row) => row.id));
+  return found.map((row) => from_entry(row, parents.get(row.id)));
+}
+
 export function job_row(database: SqlDatabase, id: string): JobRow {
-  const row = drizzle_of(database).select().from(jobs).where(eq(jobs.id, id)).get();
+  const row = drizzle_of(database)
+    .select()
+    .from(entries)
+    .where(and(eq(entries.id, id), eq(entries.type, job_type), ne(entries.status, "rejected")))
+    .get();
   if (!row) throw new Error(`There is no job ${id}.`);
-  return row;
+  const parent = drizzle_of(database)
+    .select({ parent_id: entry_parents.parent_id })
+    .from(entry_parents)
+    .where(and(eq(entry_parents.child_id, id), eq(entry_parents.is_home, 1)))
+    .get()?.parent_id;
+  return from_entry(row, parent);
+}
+
+// Maps each job's conversation id to its job's title; narrowed to the conversation ids given when supplied.
+export function job_conversations_map(database: SqlDatabase, conversation_ids?: string[]): Map<string, string> {
+  const wanted = conversation_ids ? new Set(conversation_ids) : null;
+  const map = new Map<string, string>();
+  for (const row of job_rows(database)) {
+    if (!row.conversation_id) continue;
+    if (wanted && !wanted.has(row.conversation_id)) continue;
+    map.set(row.conversation_id, row.title);
+  }
+  return map;
+}
+
+export function insert_job_record(
+  database: SqlDatabase,
+  values: { checked: JobFields; is_on: boolean; made_by: string; at: string },
+): string {
+  const id = new_id();
+  const { checked, is_on, made_by, at } = values;
+  const parent_id = context_or_global(checked.context_id);
+  const attributes = attributes_json({
+    instruction: checked.instruction,
+    schedule: checked.schedule,
+    only_when_changed: checked.only_when_changed,
+    max_rounds: checked.limits.max_rounds,
+    max_tokens: checked.limits.max_tokens,
+    max_runs_per_day: checked.limits.max_runs_per_day,
+    is_on,
+    conversation_id: "",
+  });
+  in_transaction(database, () => {
+    drizzle_of(database)
+      .insert(entries)
+      .values({
+        id,
+        type: job_type,
+        title: checked.title,
+        body: checked.instruction.slice(0, longest_entry_body),
+        attributes,
+        status: "accepted",
+        made_by,
+        created_at: at,
+        changed_at: at,
+      })
+      .run();
+    drizzle_of(database).insert(entry_parents).values({ child_id: id, parent_id, position: 0, is_home: 1, added_at: at }).onConflictDoNothing().run();
+  });
+  return id;
+}
+
+export function update_job_record(
+  database: SqlDatabase,
+  id: string,
+  values: { checked?: JobFields; is_on?: boolean; conversation_id?: string; at: string },
+): void {
+  const db = drizzle_of(database);
+  const current = db.select().from(entries).where(and(eq(entries.id, id), eq(entries.type, job_type))).get();
+  if (!current) throw new Error(`There is no job ${id}.`);
+  const attrs = parse_attributes(current.attributes);
+  const next_attrs: Record<string, unknown> = {
+    ...attrs,
+    ...(values.checked
+      ? {
+          instruction: values.checked.instruction,
+          schedule: values.checked.schedule,
+          only_when_changed: values.checked.only_when_changed,
+          max_rounds: values.checked.limits.max_rounds,
+          max_tokens: values.checked.limits.max_tokens,
+          max_runs_per_day: values.checked.limits.max_runs_per_day,
+        }
+      : {}),
+    ...(values.is_on !== undefined ? { is_on: values.is_on } : {}),
+    ...(values.conversation_id !== undefined ? { conversation_id: values.conversation_id } : {}),
+  };
+  in_transaction(database, () => {
+    db.update(entries)
+      .set({
+        ...(values.checked ? { title: values.checked.title, body: values.checked.instruction.slice(0, longest_entry_body) } : {}),
+        attributes: attributes_json(next_attrs),
+        changed_at: values.at,
+      })
+      .where(eq(entries.id, id))
+      .run();
+    if (values.checked) {
+      const parent_id = context_or_global(values.checked.context_id);
+      const home = db.select({ parent_id: entry_parents.parent_id }).from(entry_parents).where(and(eq(entry_parents.child_id, id), eq(entry_parents.is_home, 1))).get();
+      if (!home || home.parent_id !== parent_id) {
+        db.delete(entry_parents).where(eq(entry_parents.child_id, id)).run();
+        db.insert(entry_parents).values({ child_id: id, parent_id, position: 0, is_home: 1, added_at: values.at }).onConflictDoNothing().run();
+      }
+    }
+  });
+}
+
+export function set_job_conversation(database: SqlDatabase, id: string, conversation_id: string): void {
+  const db = drizzle_of(database);
+  const current = db.select().from(entries).where(and(eq(entries.id, id), eq(entries.type, job_type))).get();
+  if (!current) return;
+  const attrs = parse_attributes(current.attributes);
+  db.update(entries)
+    .set({ attributes: attributes_json({ ...attrs, conversation_id }) })
+    .where(eq(entries.id, id))
+    .run();
+}
+
+export function delete_job_record(database: SqlDatabase, id: string): void {
+  in_transaction(database, () => {
+    const db = drizzle_of(database);
+    db.delete(entry_parents).where(or(eq(entry_parents.child_id, id), eq(entry_parents.parent_id, id))).run();
+    db.delete(entry_links).where(or(eq(entry_links.from_id, id), eq(entry_links.to_id, id))).run();
+    db.delete(filed_items).where(eq(filed_items.node_id, id)).run();
+    db.delete(entries).where(eq(entries.id, id)).run();
+  });
 }
 
 export function schedule_of(row: JobRow): JobSchedule {

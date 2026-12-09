@@ -103,7 +103,9 @@ describe("jobs", () => {
 
     fixture.calls.set_job_on(id, false);
     expect(fixture.calls.get_job(id).is_on).toBe(false);
-    expect(fixture.calls.list_item_history("job", id).map((version) => version.summary)).toEqual(["off", "on", "on"]);
+    expect(fixture.calls.get_entry(id).entry).toMatchObject({ id, type: "job", title: "Tidy the kitchen", status: "accepted" });
+    expect(() => fixture.calls.change_entry(id, { title: "Bypass" })).toThrow("written only with");
+    expect(fixture.calls.list_item_history("entry", id).map((version) => version.change)).toEqual(["edited", "edited", "created"]);
 
     const program = bind_methods(() => fixture.database, () => undefined, "program");
     const by_program = program.add_job(job_of(null, { title: "From a script" }));

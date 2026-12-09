@@ -13,7 +13,8 @@ import { context_or_global, global_context_id } from "../contexts/model.ts";
 import { filed_items, items } from "../contexts/schema.ts";
 import { tree_nodes } from "../contexts/tree.ts";
 import { drizzle_of, new_id } from "../feature.ts";
-import { job_runs, jobs } from "../jobs/schema.ts";
+import { job_conversations_map } from "../jobs/records.ts";
+import { job_runs } from "../jobs/schema.ts";
 import { proposals } from "../policy/schema.ts";
 import { conversation_collector, conversation_item_id, conversation_kind, conversation_link, untitled_conversation, type ConversationSummary } from "./model.ts";
 import { conversation_compactions, conversation_messages, conversations } from "./schema.ts";
@@ -104,7 +105,7 @@ function job_titles_of(database: SqlDatabase, ids: string[]): Map<string, string
   const db = drizzle_of(database);
   const titles = new Map<string, string>();
   for (const row of db.select({ conversation_id: job_runs.conversation_id, title: job_runs.title }).from(job_runs).where(inArray(job_runs.conversation_id, ids)).all()) titles.set(row.conversation_id, row.title);
-  for (const row of db.select({ conversation_id: jobs.conversation_id, title: jobs.title }).from(jobs).where(inArray(jobs.conversation_id, ids)).all()) titles.set(row.conversation_id, row.title);
+  for (const [conversation_id, title] of job_conversations_map(database, ids)) titles.set(conversation_id, title);
   return titles;
 }
 

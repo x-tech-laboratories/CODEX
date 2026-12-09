@@ -16,6 +16,8 @@ import { set_page_api } from "../../../src/web/api.ts";
 import { InboxPage } from "../../../src/web/inbox/InboxPage.tsx";
 import { assistant_jobs_section, background_section, maintenance_section, run_words } from "../../../src/web/jobs/BackgroundSettings.tsx";
 import { JobsPage } from "../../../src/web/jobs/JobsPage.tsx";
+import "../../../src/web/jobs/node_widget.tsx";
+import { NodePage } from "../../../src/web/contexts/NodePage.tsx";
 import { start_fixture, type Fixture } from "../../fixtures/assistant_fixture.ts";
 import { use_host } from "../../../src/shared/host.ts";
 
@@ -297,6 +299,15 @@ describe("one job with no runs", () => {
     render(<JobsPage focus={id} />);
     expect(await screen.findByText("It has not run yet.")).toBeTruthy();
     expect(screen.getByText(/The assistant's jobs run on this device \(Test laptop\)/)).toBeTruthy();
+  });
+
+  it("renders a job node widget on NodePage", async () => {
+    const fixture = open_page();
+    const id = fixture.calls.add_job({ title: "Morning review", instruction: "Check tasks.", context_id: null, schedule: every_day, only_when_changed: false, limits: { max_rounds: 4, max_tokens: 10_000, max_runs_per_day: 2 } });
+    render(<NodePage id={id} />);
+    expect(await screen.findByRole("link", { name: "Open job" })).toBeTruthy();
+    expect(screen.getByText("On")).toBeTruthy();
+    expect(screen.getByText("every day")).toBeTruthy();
   });
 });
 

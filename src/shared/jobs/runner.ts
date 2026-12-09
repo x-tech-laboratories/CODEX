@@ -23,8 +23,8 @@ import { note_event_mood } from "../mood/mood.ts";
 import { proposal_of } from "../policy/proposals.ts";
 import { with_beneath } from "../entries/parents.ts";
 import type { JobRun } from "./model.ts";
-import { as_run, background_setting, counted_today, fields_of, is_paused, last_mark, last_turn_at, note_check, rows_with_ids, runs_here, type JobRow } from "./records.ts";
-import { job_runs, jobs } from "./schema.ts";
+import { as_run, background_setting, counted_today, fields_of, is_paused, job_rows, last_mark, last_turn_at, note_check, rows_with_ids, runs_here, set_job_conversation, type JobRow } from "./records.ts";
+import { job_runs } from "./schema.ts";
 
 // ── Host ─────────────────────────────────────────────────────────────────────
 
@@ -91,7 +91,7 @@ function conversation_of(database: SqlDatabase, row: JobRow): string {
   if (row.conversation_id && has_conversation(database, row.conversation_id)) return row.conversation_id;
   const id = add_conversation_record(database, row.context_id || null);
   rename_conversation_record(database, id, row.title);
-  drizzle_of(database).update(jobs).set({ conversation_id: id }).where(eq(jobs.id, row.id)).run();
+  set_job_conversation(database, row.id, id);
   return id;
 }
 
@@ -176,7 +176,7 @@ export function check_jobs(): Promise<JobRun> | null {
   const database = host.database();
   if (running || !runs_here(database) || !background_setting(database, "enabled") || is_paused(database) || has_live_runs()) return null;
   const now = host.now();
-  for (const row of drizzle_of(database).select().from(jobs).where(eq(jobs.is_on, 1)).orderBy(asc(jobs.created_at)).all()) {
+  for (const row of job_rows(database).filter((each) => each.is_on === 1)) {
     if (!is_due(fields_of(row).schedule, last_turn_at(database, row), now)) continue;
     if (why_not(database, row, now)) continue;
     const mark = context_mark(database, row.context_id || null, row.conversation_id ? conversation_item_id(row.conversation_id) : "");
