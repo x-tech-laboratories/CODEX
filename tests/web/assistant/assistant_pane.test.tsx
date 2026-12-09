@@ -10,6 +10,7 @@ import { ContextMenus } from "@x-tech-laboratories/x-app/web/react/menus";
 import type { ConversationEvent } from "../../../src/shared/conversations/model.ts";
 import { conversation_event } from "../../../src/shared/page_api.ts";
 import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
+import { set_job_conversation } from "../../../src/shared/jobs/records.ts";
 import type { ContextMethods } from "../../fixtures/store.ts";
 import { data_watch, set_page_api } from "../../../src/web/api.ts";
 import { AssistantPane, ProposalCard } from "../../../src/web/assistant/AssistantPane.tsx";
@@ -517,7 +518,7 @@ describe("the assistant's pane", () => {
     const job = fixture.calls.add_job({ title: "Tidy the kitchen", instruction: "Tidy.", context_id: kitchen, schedule: { kind: "every", every: 1, unit: "hours" }, only_when_changed: false, limits: { max_rounds: 4, max_tokens: 10_000, max_runs_per_day: 6 } });
     const { conversation_id: job_talk } = await fixture.calls.send_message(kitchen, "Tidy.", null);
     await wait_for_runs();
-    fixture.database.prepare("UPDATE jobs SET conversation_id = ? WHERE id = ?").run(job_talk, job);
+    set_job_conversation(fixture.database, job, job_talk);
     expect(fixture.calls.list_conversations(kitchen).map((each) => [each.id, each.job])).toEqual([
       [job_talk, { title: "Tidy the kitchen" }],
       [talk, null],
