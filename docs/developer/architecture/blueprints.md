@@ -79,8 +79,8 @@ CODEX does this itself at the start of every run, before the engine is called (`
 
 `src/web/blueprints/`:
 
-- **The Blueprints page** (`#/blueprints`): what waits, those that apply everywhere and those in contexts, and **New
-  blueprint**.
+- **The Blueprints page** (`#/blueprints`): what waits, then every blueprint as a row of the nodes table locked to the
+  blueprint attribute (those that apply everywhere have Global as their path), and **New blueprint**.
 - **A blueprint in the workspace** (`#/blueprint/<id>`): its fields (the title, "applies when" and the body in X-App's
   `RichText`), Save (Save and make active for a proposed one), where it applies, Retire or Bring back, Delete and
   History.

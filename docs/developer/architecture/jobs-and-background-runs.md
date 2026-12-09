@@ -121,8 +121,9 @@ Each check:
 
 ## The page
 
-- The **Jobs** page (`#/jobs`, and `#/jobs/<id>` for one job's runs): each job's schedule, next turn, latest run and
-  device, an on switch, Run now, Change, History and Remove.
+- The **Jobs** page (`#/jobs`, and `#/jobs/<id>` for one job's runs): whether background work runs here, then every job
+  as a row of the nodes table locked to the job attribute, with its schedule, an on switch and Run now. `#/jobs/<id>`
+  adds that job's latest run, runs and device above the table, with Change, History and Remove.
 - A context's jobs, under its guidance.
 - The job dialog (`JobDialog.tsx`).
 - Settings → Assistant → The assistant's jobs (`BackgroundSettings.tsx`).

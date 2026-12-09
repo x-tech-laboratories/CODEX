@@ -79,6 +79,8 @@ export interface NodesTableProps {
   icon?: ReactNode;
   actions?: ReactNode;
   empty_title?: string;
+  // What a type's page shows above its table, such as its runs or what waits for the user.
+  panel?: ReactNode;
 }
 
 const nodes_layout_pref = "codex-nodes-table-layout";
@@ -98,10 +100,11 @@ export function NodesTablePage({
   icon,
   actions,
   empty_title,
+  panel,
 }: NodesTableProps) {
   const [selected, set_selected] = useState<string | null>(focus);
   useEffect(() => set_selected(focus), [focus]);
-  const [saved_layout, set_saved_layout] = use_pref<TableLayoutValue>(nodes_layout_pref, {}, is_table_layout);
+  const [saved_layout, set_saved_layout] = use_pref<TableLayoutValue>(lock_type && initial_type ? `${nodes_layout_pref}-${initial_type}` : nodes_layout_pref, {}, is_table_layout);
   const [type_filter, set_type_filter] = useState(initial_type);
   const [flag_filter, set_flag_filter] = useState<NodeFlagFilter>("all");
   const [shape_filter, set_shape_filter] = useState<NodeShapeFilter>("all");
@@ -182,6 +185,7 @@ export function NodesTablePage({
   return (
     <>
       <PageHeading title={title} icon={icon ?? <Icon icon={Table2} />} subtitle={subtitle} actions={actions} />
+      {panel}
       <div className="graph-layout">
         <div className="graph-main">
           <div className="row-actions" style={{ flexWrap: "wrap", marginBottom: "0.75rem" }}>

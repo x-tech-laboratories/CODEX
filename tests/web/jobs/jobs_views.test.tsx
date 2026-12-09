@@ -53,7 +53,7 @@ describe("the Jobs page", () => {
       </>,
     );
     expect(await screen.findByText("Tidy")).toBeTruthy();
-    expect(screen.getByText(/Every day, only when something changed/)).toBeTruthy();
+    expect(screen.getAllByText(/every day/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/The assistant's jobs are off/)).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Run now" }));
@@ -77,8 +77,16 @@ describe("the Jobs page", () => {
     await waitFor(() => expect(fixture.calls.list_jobs().find((job) => job.title === "Morning")).toMatchObject({ when: "at 08:00 on Tuesday, Wednesday, Thursday and Friday" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
-    // Changing one saves it and closes the dialog too.
-    fireEvent.click(screen.getByRole("button", { name: "More for Morning" }));
+    // Changing one, opened by its route, saves it and closes the dialog too.
+    cleanup();
+    render(
+      <>
+        <JobsPage focus={fixture.calls.list_jobs().find((job) => job.title === "Morning")!.id} />
+        <Dialogs />
+        <ContextMenus />
+      </>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "More for Morning" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Change…" }));
     const change = await screen.findByRole("dialog");
     fireEvent.change(within(change).getByLabelText("Title"), { target: { value: "Mornings" } });
@@ -204,10 +212,10 @@ describe("the Jobs page's other states", () => {
   it("says when another device runs background work, removes a job after asking, and sets a unit and limits", async () => {
     const fixture = open_page();
     fixture.calls.set_setting("background.enabled", true);
-    fixture.calls.add_job({ title: "Tidy", instruction: "Tidy.", context_id: null, schedule: every_day, only_when_changed: false, limits: { max_rounds: 4, max_tokens: 10_000, max_runs_per_day: 2 } });
+    const tidy = fixture.calls.add_job({ title: "Tidy", instruction: "Tidy.", context_id: null, schedule: every_day, only_when_changed: false, limits: { max_rounds: 4, max_tokens: 10_000, max_runs_per_day: 2 } });
     render(
       <>
-        <JobsPage focus={null} />
+        <JobsPage focus={tidy} />
         <Dialogs />
         <ContextMenus />
       </>,

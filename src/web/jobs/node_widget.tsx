@@ -6,6 +6,8 @@
 import { Switch } from "@x-tech-laboratories/x-app/web/react/controls";
 import { FormRow } from "@x-tech-laboratories/x-app/web/react/layout";
 
+import { attempt, calls, succeeds } from "../api.ts";
+
 import type { Entry } from "../../shared/entries/model.ts";
 import { job_type, type JobSchedule } from "../../shared/jobs/model.ts";
 import { checked_job_schedule, describe_job_schedule } from "../../shared/jobs/schedule.ts";
@@ -59,7 +61,22 @@ register_node_type(job_type, {
     </>
   ),
   columns: [
-    { id: "status", label: "Status", value: (entry) => status_label(entry) },
+    {
+      id: "status",
+      label: "On",
+      value: (entry) => (
+        <Switch label={`${entry.title} is on`} checked={status_label(entry) === "On"} on_change={(on) => void succeeds(() => calls().set_job_on(entry.id, on))} />
+      ),
+    },
     { id: "when", label: "When", value: (entry) => schedule_label(entry) },
+    {
+      id: "run",
+      label: "Run",
+      value: (entry) => (
+        <button type="button" onClick={() => void attempt(() => calls().run_job_now(entry.id), `Started “${entry.title}”.`)}>
+          Run now
+        </button>
+      ),
+    },
   ],
 });
