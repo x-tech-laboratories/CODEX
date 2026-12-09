@@ -29,7 +29,7 @@ import {
   type FieldDefinition,
   type FieldKind,
 } from "./model.ts";
-import { entries, entry_links } from "./schema.ts";
+import { entries, entry_links, entry_parents } from "./schema.ts";
 
 export type EntryRow = typeof entries.$inferSelect;
 export type EntryLinkRow = typeof entry_links.$inferSelect;
@@ -249,6 +249,14 @@ export function as_link(row: EntryLinkRow): EntryLink {
     recorded_at: row.recorded_at,
     decided_at: row.decided_at,
   };
+}
+
+// Filed rows with what the checks last found of each item under its node, as its entry_parents row keeps it.
+export function with_checks(database: SqlDatabase, rows: FiledItemRow[]): FiledItemRow[] {
+  const ids = [...new Set(rows.map((row) => row.item_id))];
+  const kept = ids.length === 0 ? [] : drizzle_of(database).select({ child_id: entry_parents.child_id, parent_id: entry_parents.parent_id, found: entry_parents.found, checked_at: entry_parents.checked_at, restates: entry_parents.restates }).from(entry_parents).where(inArray(entry_parents.child_id, ids)).all();
+  const checks = new Map(kept.map(({ child_id, parent_id, ...rest }) => [`${parent_id}\n${child_id}`, rest]));
+  return rows.map((row) => ({ ...row, ...(checks.get(`${row.node_id}\n${row.item_id}`) ?? { found: null, checked_at: "", restates: "" }) }));
 }
 
 export function as_reference(row: FiledItemRow): EntryReference {

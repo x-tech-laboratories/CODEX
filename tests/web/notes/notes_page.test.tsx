@@ -57,7 +57,7 @@ describe("the Notes page", () => {
     fixture.calls.add_entry_reference(note.id, "trilium:n1", "supplies");
 
     // What the checks found shows on each reference.
-    fixture.database.prepare("UPDATE filed_items SET found = 0, restates = ? WHERE item_id = ? AND node_id = ?").run("its state “open”", task, note.id);
+    fixture.database.prepare("UPDATE entry_parents SET found = 0, restates = ? WHERE child_id = ? AND parent_id = ?").run("its state “open”", task, note.id);
     cleanup();
     render(
       <>

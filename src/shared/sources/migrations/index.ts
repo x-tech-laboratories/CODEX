@@ -1,4 +1,4 @@
-// Written by x-libs-bundle-migrations from the migration folders beside it; run it again after drizzle-kit generate.
+// Written by x-app-bundle-migrations from the migration folders beside it; run it again after drizzle-kit generate.
 
 import type { DrizzleMigration } from "@x-tech-laboratories/x-app/drizzle";
 

@@ -113,23 +113,24 @@ export function holders_of(database: SqlDatabase, item_ids: string[]): Map<strin
 // with what the checks found and the other nodes it is filed under.
 export function filed_under(database: SqlDatabase, id: string, feeds: FollowedFeed[] = feeds_of(database, id)): ContextItem[] {
   const rows = drizzle_of(database)
-    .select({ filed: filed_items, item: items })
+    .select({ filed: filed_items, item: items, found: entry_parents.found, restates: entry_parents.restates })
     .from(filed_items)
     .leftJoin(items, eq(items.id, filed_items.item_id))
+    .leftJoin(entry_parents, and(eq(entry_parents.child_id, filed_items.item_id), eq(entry_parents.parent_id, filed_items.node_id)))
     .where(eq(filed_items.node_id, id))
     .orderBy(desc(filed_items.added_at), asc(filed_items.item_id))
     .all();
   const holders = holders_of(database, rows.map((each) => each.filed.item_id));
   const label_of = new Map(feeds.map((feed) => [feed_key(feed.collector, feed.feed_id), feed.label]));
-  return rows.map(({ filed, item }) => ({
+  return rows.map(({ filed, item, found, restates }) => ({
     ...(item ? as_item(item) : pointer_item(filed.item_id, filed.added_at)),
     note: filed.note,
     added_at: filed.added_at,
     also_in: (holders.get(filed.item_id) ?? []).filter((holder) => holder.id !== id),
     via_label: filed.via ? (label_of.get(filed.via) ?? "") : "",
     is_kept: item !== null,
-    found: filed.found === null ? null : filed.found === 1,
-    restates: filed.restates,
+    found: found === null ? null : found === 1,
+    restates: restates ?? "",
   }));
 }
 
@@ -566,7 +567,9 @@ export function move_item(database: SqlDatabase, context_id: string, item_id: st
   in_transaction(database, () => {
     db.insert(filed_items).values({ node_id: to_context_id, item_id, note: filed.note, added_at: now(), found: filed.found, checked_at: filed.checked_at, restates: filed.restates }).onConflictDoNothing().run();
     db.delete(filed_items).where(and(eq(filed_items.node_id, context_id), eq(filed_items.item_id, item_id))).run();
+    const checks = db.select({ found: entry_parents.found, checked_at: entry_parents.checked_at, restates: entry_parents.restates }).from(entry_parents).where(and(eq(entry_parents.child_id, item_id), eq(entry_parents.parent_id, context_id))).get();
     sync_item_parent(database, item_id, to_context_id, filed.note, "");
+    if (checks) db.update(entry_parents).set(checks).where(and(eq(entry_parents.child_id, item_id), eq(entry_parents.parent_id, to_context_id))).run();
     unsync_item_parent(database, item_id, context_id);
   });
 }
@@ -625,7 +628,7 @@ function tidy_parents(database: SqlDatabase): void {
     set_home(database, id, parent_id, position);
     const prev = rows.find((each) => each.child_id === id && each.parent_id === parent_id);
     rows = rows.filter((each) => !(each.child_id === id && (each.is_home === 1 || each.parent_id === parent_id)));
-    rows.push({ child_id: id, parent_id, position: position ?? prev?.position ?? 0, is_home: 1, added_at: prev?.added_at ?? now(), note: prev?.note ?? "", via: prev?.via ?? "" });
+    rows.push({ child_id: id, parent_id, position: position ?? prev?.position ?? 0, is_home: 1, added_at: prev?.added_at ?? now(), note: prev?.note ?? "", via: prev?.via ?? "", found: prev?.found ?? null, checked_at: prev?.checked_at ?? "", restates: prev?.restates ?? "" });
   };
   const initial = rows;
   for (const row of initial) if (row.child_id === global_context_id || !ids.has(row.parent_id) || row.child_id === row.parent_id) drop_row(row);
@@ -694,17 +697,17 @@ function sync_item_entries(database: SqlDatabase): void {
     }
   });
   const missing_parents = database
-    .prepare("SELECT f.item_id, f.node_id, f.note, f.via FROM filed_items AS f INNER JOIN entries AS c ON c.id = f.item_id AND c.type = ? INNER JOIN entries AS p ON p.id = f.node_id LEFT JOIN entry_parents AS ep ON ep.child_id = f.item_id AND ep.parent_id = f.node_id WHERE ep.child_id IS NULL ORDER BY f.added_at ASC, f.node_id ASC")
-    .all(item_type) as { item_id: string; node_id: string; note: string; via: string }[];
+    .prepare("SELECT f.item_id, f.node_id, f.note, f.via, f.found, f.checked_at, f.restates FROM filed_items AS f INNER JOIN entries AS c ON c.id = f.item_id AND c.type = ? INNER JOIN entries AS p ON p.id = f.node_id LEFT JOIN entry_parents AS ep ON ep.child_id = f.item_id AND ep.parent_id = f.node_id WHERE ep.child_id IS NULL ORDER BY f.added_at ASC, f.node_id ASC")
+    .all(item_type) as { item_id: string; node_id: string; note: string; via: string; found: number | null; checked_at: string; restates: string }[];
   if (missing_parents.length === 0 && renamed.length === 0 && gone.length === 0) return;
   in_transaction(database, () => {
     const has_home = new Set(
       (database.prepare("SELECT child_id FROM entry_parents WHERE is_home = 1").all() as { child_id: string }[]).map((row) => row.child_id),
     );
-    const insert_parent = database.prepare("INSERT OR IGNORE INTO entry_parents (child_id, parent_id, position, is_home, added_at, note, via) VALUES (?, ?, 0, ?, ?, ?, ?)");
+    const insert_parent = database.prepare("INSERT OR IGNORE INTO entry_parents (child_id, parent_id, position, is_home, added_at, note, via, found, checked_at, restates) VALUES (?, ?, 0, ?, ?, ?, ?, ?, ?, ?)");
     for (const row of missing_parents) {
       const is_home = has_home.has(row.item_id) ? 0 : 1;
-      insert_parent.run(row.item_id, row.node_id, is_home, at, row.note, row.via);
+      insert_parent.run(row.item_id, row.node_id, is_home, at, row.note, row.via, row.found, row.checked_at, row.restates);
       if (is_home === 1) has_home.add(row.item_id);
     }
     for (const row of renamed) touch(database, row.id, { title: item_title(row.title) });
