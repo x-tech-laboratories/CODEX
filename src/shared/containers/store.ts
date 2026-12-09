@@ -10,6 +10,13 @@ import { id_of, text } from "../api_schemas.ts";
 import { list_collector_containers } from "../contexts/feeds.ts";
 import { define_feature } from "../feature.ts";
 import "./entry.ts";
+import {
+  bookmark_bridge_complete,
+  bookmark_bridge_event,
+  bookmark_bridge_poll,
+  bookmark_bridge_status,
+  bookmark_bridge_sync,
+} from "./bookmarks_bridge.ts";
 import { approve_pending_move, preview_routing, register_routing_event_hook, run_routing } from "./engine.ts";
 import { migrations } from "./migrations/index.ts";
 import {
@@ -69,6 +76,11 @@ export const containers_feature = define_feature({
     list_pending_moves,
     approve_pending_move,
     dismiss_pending_move,
+    bookmark_bridge_sync,
+    bookmark_bridge_event,
+    bookmark_bridge_poll,
+    bookmark_bridge_complete,
+    bookmark_bridge_status,
   },
   api: {
     list_containers: {
@@ -161,6 +173,29 @@ export const containers_feature = define_feature({
     dismiss_pending_move: {
       description: "Dismisses one pending move without applying it.",
       params: [{ name: "id", schema: id_of("pending move") }],
+    },
+    bookmark_bridge_sync: {
+      description: "Receives a live Firefox bookmark folder tree and bookmark snapshot from the CODEX Firefox extension.",
+      params: [{ name: "snapshot", schema: { type: "object", description: "Folders and optional bookmarks snapshot." } }],
+    },
+    bookmark_bridge_event: {
+      description: "Receives a real-time Firefox bookmark event (created, changed, moved, removed) from the CODEX Firefox extension.",
+      params: [{ name: "event", schema: { type: "object", description: "Bookmark event payload." } }],
+    },
+    bookmark_bridge_poll: {
+      description: "Polls pending write-back bookmark move commands queued for the CODEX Firefox extension.",
+      params: [],
+    },
+    bookmark_bridge_complete: {
+      description: "Reports completion of a bookmark move command executed by the CODEX Firefox extension.",
+      params: [
+        { name: "command_id", schema: id_of("bookmark command") },
+        { name: "result", schema: { type: "object", description: "{ ok, error?, bookmark? } result." } },
+      ],
+    },
+    bookmark_bridge_status: {
+      description: "Returns connection status and counts for the CODEX Firefox extension bridge.",
+      params: [],
     },
   },
 });

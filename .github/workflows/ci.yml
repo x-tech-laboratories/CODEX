@@ -33,10 +33,47 @@ jobs:
     steps:
       - uses: x-tech-laboratories/X-App/.github/actions/app-linux@main
 
-  # Each push to main is published as the latest release, v<version>.<run>, with the AppImage and the Flatpak, which
-  # Obtainium follows.
+  # Packages the Firefox bookmarks extension (.xpi) on every run, and signs it via AMO on main when secrets are set.
+  firefox-ext:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+      - name: Package Firefox extension
+        env:
+          CODEX_EXT_STAGE: "1"
+        run: |
+          version="$(jq -r .version package.json).$GITHUB_RUN_NUMBER"
+          CODEX_EXT_VERSION="$version" node scripts/package_firefox_ext.ts
+      - name: Sign Firefox extension with AMO (when credentials are configured)
+        if: github.event_name == 'push'
+        env:
+          AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
+          AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        run: |
+          if [ -n "$AMO_JWT_ISSUER" ] && [ -n "$AMO_JWT_SECRET" ]; then
+            npx --yes web-ext sign \
+              --channel=unlisted \
+              --source-dir out/extensions/stage \
+              --artifacts-dir out/extensions/signed \
+              --api-key "$AMO_JWT_ISSUER" \
+              --api-secret "$AMO_JWT_SECRET"
+            mv out/extensions/signed/*.xpi out/extensions/codex-firefox.xpi
+          else
+            echo "AMO_JWT_ISSUER / AMO_JWT_SECRET not configured; publishing unsigned codex-firefox.xpi."
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firefox-ext
+          path: out/extensions/codex-firefox.xpi
+
+  # Each push to main is published as the latest release, v<version>.<run>, with the AppImage, Flatpak, and Firefox
+  # extension (.xpi), which Obtainium follows.
   release:
-    needs: [linux]
+    needs: [linux, firefox-ext]
     runs-on: ubuntu-latest
     permissions:
       contents: write

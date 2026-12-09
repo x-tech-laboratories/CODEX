@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>CODEX Bookmarks — Settings</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main class="stack" style="max-width: 460px;">
+      <h1>CODEX Bookmarks Settings</h1>
+      <form id="settings-form" class="stack">
+        <label class="stack-xs">
+          <span class="label">CODEX Server URL</span>
+          <input id="server-url" type="url" placeholder="https://codex.example.org or http://127.0.0.1:4173" required />
+        </label>
+        <label class="stack-xs">
+          <span class="label">API Token</span>
+          <input id="token" type="password" placeholder="Paste a CODEX device/API token" required />
+        </label>
+        <label class="row">
+          <input id="auto-sync" type="checkbox" checked />
+          <span>Automatically sync bookmark changes and listen for CODEX routing moves</span>
+        </label>
+        <div class="row">
+          <button type="submit" class="primary">Save</button>
+          <button id="test-btn" type="button">Test connection</button>
+        </div>
+      </form>
+      <div id="status" class="feedback muted"></div>
+    </main>
+    <script type="module" src="options.js"></script>
+  </body>
+</html>

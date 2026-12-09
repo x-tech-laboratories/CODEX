@@ -15,6 +15,7 @@
     "dev": "CODEX_USER_DATA=${CODEX_USER_DATA:-dev-data/desktop} electron-vite dev -c config/electron.vite.config.ts",
     "build": "tsc -b && vite build -c config/vite.config.ts",
     "build:desktop": "tsc -b && electron-vite build -c config/electron.vite.config.ts",
+    "build:firefox-ext": "node scripts/package_firefox_ext.ts",
     "start": "NODE_ENV=production node src/server/main.ts",
     "hash-password": "node src/server/hash_password.ts",
     "start:desktop": "electron-vite preview -c config/electron.vite.config.ts",
