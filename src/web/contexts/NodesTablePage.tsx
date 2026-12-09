@@ -6,16 +6,19 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Badge } from "@x-tech-laboratories/x-app/web/react/badges";
 import { Select, Switch } from "@x-tech-laboratories/x-app/web/react/controls";
+import { confirm_dialog } from "@x-tech-laboratories/x-app/web/react/dialog";
 import { Icon } from "@x-tech-laboratories/x-app/web/react/icons";
 import { PageHeading } from "@x-tech-laboratories/x-app/web/react/layout";
+import { use_pref } from "@x-tech-laboratories/x-app/web/react/prefs";
 import { Empty, Loaded } from "@x-tech-laboratories/x-app/web/react/states";
+import { DataTable, type Sorting, type TableColumn } from "@x-tech-laboratories/x-app/web/react/table";
 import { Table2 } from "lucide-react";
 
 import { global_context_id, type ContextSummary, type TreeShapeIssue, type TreeShapeKind } from "../../shared/contexts/model.ts";
 import { item_type, type Entry } from "../../shared/entries/model.ts";
-import { use_data } from "../api.ts";
+import { calls, succeeds, use_data } from "../api.ts";
 import { NodePanel } from "../graph/NodePanel.tsx";
-import { context_href } from "./actions.tsx";
+import { context_href, move_destination_dialog, move_tree_node_raw, remove_tree_node_raw } from "./actions.tsx";
 import { node_type_parts } from "./node_types.tsx";
 import { TypeDot } from "./NodeTree.tsx";
 
@@ -72,6 +75,18 @@ export interface NodesTableProps {
   empty_title?: string;
 }
 
+const nodes_widths_pref = "codex-nodes-table-widths";
+const nodes_order_pref = "codex-nodes-table-order";
+const nodes_hidden_pref = "codex-nodes-table-hidden";
+
+function is_width_map(value: unknown): value is Record<string, number> {
+  return Boolean(value && typeof value === "object" && !Array.isArray(value) && Object.values(value as Record<string, unknown>).every((v) => typeof v === "number"));
+}
+
+function is_string_list(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((entry) => typeof entry === "string");
+}
+
 // ── Page ─────────────────────────────────────────────────────────────────────
 
 export function NodesTablePage({
@@ -86,6 +101,13 @@ export function NodesTablePage({
 }: NodesTableProps) {
   const [selected, set_selected] = useState<string | null>(focus);
   useEffect(() => set_selected(focus), [focus]);
+  const [picked, set_picked] = useState<Set<string>>(new Set());
+  const [sorting, set_sorting] = useState<Sorting[]>([]);
+  const [saved_widths, set_saved_widths] = use_pref<Record<string, number>>(nodes_widths_pref, {}, is_width_map);
+  const [widths, set_widths] = useState<Record<string, number>>(saved_widths);
+  useEffect(() => set_widths(saved_widths), [saved_widths]);
+  const [saved_order, set_saved_order] = use_pref<string[]>(nodes_order_pref, [], is_string_list);
+  const [hidden_columns, set_hidden_columns] = use_pref<string[]>(nodes_hidden_pref, [], is_string_list);
   const [type_filter, set_type_filter] = useState(initial_type);
   const [flag_filter, set_flag_filter] = useState<NodeFlagFilter>("all");
   const [shape_filter, set_shape_filter] = useState<NodeShapeFilter>("all");
@@ -158,58 +180,224 @@ export function NodesTablePage({
                 return <Empty title={empty_title ?? `No matching ${title.toLowerCase()}`} hint="Adjust the filters above, or add a new node." />;
               }
 
+              const picked_entries = filtered.filter((entry) => picked.has(entry.id));
+
+              const toggle_pick = (id: string) => {
+                set_picked((prev) => {
+                  const next = new Set(prev);
+                  if (next.has(id)) next.delete(id);
+                  else next.add(id);
+                  return next;
+                });
+              };
+
+              const bulk_move = () => {
+                const excluded = new Set(picked_entries.map((entry) => entry.id));
+                move_destination_dialog({
+                  title: `Move ${picked_entries.length} ${picked_entries.length === 1 ? "node" : "nodes"}`,
+                  contexts: contexts.filter((ctx) => !ctx.is_archived),
+                  excluded_ids: excluded,
+                  on_move: async (parent_id) => {
+                    const ok = await succeeds(async () => {
+                      for (const entry of picked_entries) await move_tree_node_raw(entry, parent_id, null);
+                    }, `Moved ${picked_entries.length} ${picked_entries.length === 1 ? "node" : "nodes"}.`);
+                    if (ok) set_picked(new Set());
+                  },
+                });
+              };
+
+              const bulk_archive = (archive: boolean) => {
+                void succeeds(async () => {
+                  for (const entry of picked_entries) await calls().set_context_archived(entry.id, archive);
+                }, archive ? `Archived ${picked_entries.length} ${picked_entries.length === 1 ? "node" : "nodes"}.` : `Brought back ${picked_entries.length} ${picked_entries.length === 1 ? "node" : "nodes"}.`).then((ok) => {
+                  if (ok) set_picked(new Set());
+                });
+              };
+
+              const bulk_delete = () => {
+                confirm_dialog({
+                  title: `Delete ${picked_entries.length} ${picked_entries.length === 1 ? "node" : "nodes"}?`,
+                  message: "They go with everything whose home is beneath them, except what also sits under a parent elsewhere. Items stay in their own apps.",
+                  confirm_label: "Delete",
+                  danger: true,
+                  run: async () => {
+                    const ok = await succeeds(async () => {
+                      for (const entry of picked_entries) await remove_tree_node_raw(entry);
+                    }, `Deleted ${picked_entries.length} ${picked_entries.length === 1 ? "node" : "nodes"}.`);
+                    if (ok) {
+                      if (selected && picked.has(selected)) set_selected(null);
+                      set_picked(new Set());
+                    }
+                  },
+                });
+              };
+
+              const has_unarchived = picked_entries.some((entry) => !context_by_id.get(entry.id)?.is_archived);
+              const has_archived = picked_entries.some((entry) => context_by_id.get(entry.id)?.is_archived);
+
+              const columns: TableColumn<Entry>[] = [
+                {
+                  id: "select",
+                  label: "Select",
+                  sortable: false,
+                  hideable: false,
+                  movable: false,
+                  width: 36,
+                  min_width: 36,
+                  max_width: 44,
+                  cell: (entry) => (
+                    <input
+                      type="checkbox"
+                      checked={picked.has(entry.id)}
+                      onChange={() => toggle_pick(entry.id)}
+                      onClick={(event) => event.stopPropagation()}
+                      aria-label={`Select ${entry.title}`}
+                    />
+                  ),
+                },
+                {
+                  id: "title",
+                  label: "Title",
+                  hideable: false,
+                  movable: false,
+                  width: 280,
+                  min_width: 140,
+                  max_width: 720,
+                  sort: (entry) => entry.title.toLowerCase(),
+                  text: (entry) => entry.title,
+                  cell: (entry) => (
+                    <div>
+                      <div className="item-title">
+                        <TypeDot type={entry.type} />
+                        <button type="button" className="link" aria-current={entry.id === selected} onClick={() => set_selected(entry.id)}>
+                          {entry.title}
+                        </button>
+                        <a href={context_href(entry.id)} className="muted small" title="Open node page" onClick={(event) => event.stopPropagation()}>
+                          ↗
+                        </a>
+                      </div>
+                      {entry.body && <div className="muted small item-snippet">{entry.body}</div>}
+                    </div>
+                  ),
+                },
+                ...(!lock_type
+                  ? [
+                      {
+                        id: "type",
+                        label: "Type",
+                        width: 110,
+                        min_width: 72,
+                        max_width: 220,
+                        movable: true,
+                        sort: (entry: Entry) => entry.type.toLowerCase(),
+                        text: (entry: Entry) => entry.type,
+                        cell: (entry: Entry) => entry.type,
+                      },
+                    ]
+                  : []),
+                {
+                  id: "path",
+                  label: "Path",
+                  width: 180,
+                  min_width: 90,
+                  max_width: 400,
+                  movable: true,
+                  sort: (entry) => (paths.get(entry.id) || "Global").toLowerCase(),
+                  text: (entry) => paths.get(entry.id) || "Global",
+                  cell: (entry) => <span className="muted small">{paths.get(entry.id) || "Global"}</span>,
+                },
+                ...extra_columns.map((col): TableColumn<Entry> => ({
+                  id: `extra:${col.id}`,
+                  label: col.label,
+                  width: 140,
+                  min_width: 80,
+                  max_width: 360,
+                  movable: true,
+                  sortable: false,
+                  cell: (entry) => col.value(entry),
+                })),
+                {
+                  id: "flags",
+                  label: "Flags",
+                  width: 180,
+                  min_width: 90,
+                  max_width: 400,
+                  movable: true,
+                  sortable: false,
+                  cell: (entry) => {
+                    const ctx = context_by_id.get(entry.id);
+                    const issues = shape_by_node.get(entry.id) ?? [];
+                    return (
+                      <>
+                        {entry.status === "proposed" && <Badge tone="warn">Proposed</Badge>}
+                        {entry.retired_at && <Badge>Retired</Badge>}
+                        {ctx?.is_archived && <Badge>Archived</Badge>}
+                        {unfiled_ids.has(entry.id) && <Badge tone="info">Unfiled</Badge>}
+                        {issues.map((issue, idx) => (
+                          <Badge key={`${issue.kind}:${idx}`} tone={issue.kind === "redundant_clone" ? "warn" : "info"}>
+                            {issue.kind.replace(/_/g, " ")}
+                          </Badge>
+                        ))}
+                      </>
+                    );
+                  },
+                },
+              ];
+
+              const col_ids = columns.map((col) => col.id!);
+              const movable_ids = col_ids.filter((id) => id !== "select" && id !== "title");
+              const ordered_movable = [...saved_order.filter((id) => movable_ids.includes(id)), ...movable_ids.filter((id) => !saved_order.includes(id))];
+              const column_order = ["select", "title", ...ordered_movable];
+
               return (
-                <table className="data-table" aria-label={title}>
-                  <thead>
-                    <tr>
-                      <th>Title</th>
-                      {!lock_type && <th>Type</th>}
-                      <th>Path</th>
-                      {extra_columns.map((col) => (
-                        <th key={col.id}>{col.label}</th>
-                      ))}
-                      <th>Flags</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filtered.map((entry) => {
-                      const ctx = context_by_id.get(entry.id);
-                      const issues = shape_by_node.get(entry.id) ?? [];
-                      return (
-                        <tr key={entry.id} className={entry.id === selected ? "picked" : undefined}>
-                          <td>
-                            <div className="item-title">
-                              <TypeDot type={entry.type} />
-                              <button type="button" className="link" aria-current={entry.id === selected} onClick={() => set_selected(entry.id)}>
-                                {entry.title}
-                              </button>
-                              <a href={context_href(entry.id)} className="muted small" title="Open node page">
-                                ↗
-                              </a>
-                            </div>
-                            {entry.body && <div className="muted small item-snippet">{entry.body}</div>}
-                          </td>
-                          {!lock_type && <td>{entry.type}</td>}
-                          <td className="muted small">{paths.get(entry.id) || "Global"}</td>
-                          {extra_columns.map((col) => (
-                            <td key={col.id}>{col.value(entry)}</td>
-                          ))}
-                          <td>
-                            {entry.status === "proposed" && <Badge tone="warn">Proposed</Badge>}
-                            {entry.retired_at && <Badge>Retired</Badge>}
-                            {ctx?.is_archived && <Badge>Archived</Badge>}
-                            {unfiled_ids.has(entry.id) && <Badge tone="info">Unfiled</Badge>}
-                            {issues.map((issue, idx) => (
-                              <Badge key={`${issue.kind}:${idx}`} tone={issue.kind === "redundant_clone" ? "warn" : "info"}>
-                                {issue.kind.replace(/_/g, " ")}
-                              </Badge>
-                            ))}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+                <>
+                  {picked_entries.length > 0 && (
+                    <div className="bulk-action-bar" role="region" aria-label="Bulk actions">
+                      <span className="bulk-action-count">{picked_entries.length} selected</span>
+                      <span className="row-actions">
+                        <button type="button" onClick={bulk_move}>
+                          Move under…
+                        </button>
+                        {has_unarchived && (
+                          <button type="button" onClick={() => bulk_archive(true)}>
+                            Archive
+                          </button>
+                        )}
+                        {has_archived && (
+                          <button type="button" onClick={() => bulk_archive(false)}>
+                            Bring back
+                          </button>
+                        )}
+                        <button type="button" className="danger" onClick={bulk_delete}>
+                          Delete…
+                        </button>
+                        <button type="button" className="quiet" onClick={() => set_picked(new Set())}>
+                          Clear
+                        </button>
+                      </span>
+                    </div>
+                  )}
+                  <DataTable<Entry>
+                    caption={title}
+                    columns={columns}
+                    rows={filtered}
+                    row_key={(entry) => entry.id}
+                    sorting={sorting}
+                    on_sorting_change={set_sorting}
+                    column_order={column_order}
+                    on_column_order_change={(next) => set_saved_order(next.filter((id) => id !== "select" && id !== "title"))}
+                    column_widths={widths}
+                    on_column_widths_change={(next, done) => {
+                      set_widths(next);
+                      if (done) set_saved_widths(next);
+                    }}
+                    column_hiding
+                    hidden_columns={hidden_columns.filter((id) => movable_ids.includes(id))}
+                    on_hidden_columns_change={set_hidden_columns}
+                    row_selected={(entry) => picked.has(entry.id)}
+                    row_class={(entry) => (entry.id === selected ? "picked" : undefined)}
+                  />
+                </>
               );
             }}
           </Loaded>

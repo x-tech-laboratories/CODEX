@@ -6,6 +6,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { Client } from "@x-tech-laboratories/x-app/electron/bridge";
+import { Dialogs } from "@x-tech-laboratories/x-app/web/react/dialog";
 
 import { global_context_id } from "../../../src/shared/contexts/model.ts";
 import { set_page_api } from "../../../src/web/api.ts";
@@ -45,15 +46,21 @@ describe("NodesTablePage", () => {
     program.add_entry("note", "Proposed note", "Waiting.");
     methods.add_node_parent(kitchen, global_context_id);
 
-    render(<NodesTablePage />);
+    render(
+      <>
+        <NodesTablePage />
+        <Dialogs />
+      </>,
+    );
 
     expect(await screen.findByRole("button", { name: "Kitchen" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Alex" })).toBeTruthy();
 
-    // Filter by type "entity": registered columns Kind and Other names appear.
+    // Filter by type "entity": registered columns Kind and Other names appear with resize handles.
     fireEvent.change(screen.getByLabelText("Type"), { target: { value: "entity" } });
-    expect(await screen.findByRole("columnheader", { name: "Kind" })).toBeTruthy();
-    expect(screen.getByRole("columnheader", { name: "Other names" })).toBeTruthy();
+    expect(await screen.findByRole("columnheader", { name: /^Kind/ })).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: /^Other names/ })).toBeTruthy();
+    expect(screen.getByRole("separator", { name: "Resize the Path column" })).toBeTruthy();
     expect(screen.getByText("Al")).toBeTruthy();
 
     // Filter by type "guidance": registered column Kind appears.
@@ -86,5 +93,44 @@ describe("NodesTablePage", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Alex" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Alex" }).getAttribute("aria-current")).toBe("true"));
     expect(alex).toBeTruthy();
+
+    // Multi-select + bulk actions: select, clear, archive, bring back, move, delete, and column sort/resize.
+    fireEvent.change(screen.getByLabelText("Filter nodes"), { target: { value: "" } });
+    fireEvent.keyDown(screen.getByRole("separator", { name: "Resize the Path column" }), { key: "ArrowRight" });
+    fireEvent.click(screen.getByRole("button", { name: "Path" }));
+
+    const kitchen_cb = await screen.findByRole("checkbox", { name: "Select Kitchen" });
+    fireEvent.click(kitchen_cb);
+    const bar = await screen.findByRole("region", { name: "Bulk actions" });
+    expect(bar.textContent).toContain("1 selected");
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    expect(screen.queryByRole("region", { name: "Bulk actions" })).toBeNull();
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Select Kitchen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+    await waitFor(() => expect(methods.list_contexts(true).find((c) => c.id === kitchen)?.is_archived).toBe(true));
+
+    // Bring back archived node via bulk action.
+    fireEvent.change(screen.getByLabelText("Flag"), { target: { value: "archived" } });
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Select Kitchen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Bring back" }));
+    await waitFor(() => expect(methods.list_contexts(true).find((c) => c.id === kitchen)?.is_archived).toBe(false));
+    fireEvent.change(screen.getByLabelText("Flag"), { target: { value: "all" } });
+
+    // Bulk move and bulk delete a blueprint.
+    const bp = methods.add_blueprint("Deploy flow", "When shipping", "1. Push", null);
+    fireEvent.change(screen.getAllByLabelText("Type")[0]!, { target: { value: "blueprint" } });
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Select Deploy flow" }));
+    fireEvent.click(screen.getByRole("button", { name: "Move under…" }));
+    const move_dialog = await screen.findByRole("dialog", { name: "Move 1 node" });
+    fireEvent.change(screen.getByLabelText("Move under"), { target: { value: home } });
+    fireEvent.click(screen.getByRole("button", { name: "Move" }));
+    await waitFor(() => expect(methods.list_contexts(true).find((c) => c.id === bp)?.parent_id).toBe(home));
+    expect(move_dialog).toBeTruthy();
+
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Select Deploy flow" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete…" }));
+    const del_dialog = await screen.findByRole("dialog", { name: "Delete 1 node?" });
+    fireEvent.click(del_dialog.querySelector("button.danger")!);
+    await waitFor(() => expect(methods.list_contexts(true).some((c) => c.id === bp)).toBe(false));
   });
 });

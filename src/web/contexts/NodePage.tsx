@@ -30,7 +30,7 @@ import { open_node_research_dialog } from "../interests/InterestSettings.tsx";
 import { ContextJobs } from "../jobs/JobsPage.tsx";
 import { open_tag_picker_dialog } from "../tags/TagDialogs.tsx";
 import { return_list_hash } from "../unified/model.ts";
-import { context_href, context_menu } from "./actions.tsx";
+import { context_href, context_menu, move_filed_item_raw, move_tree_node } from "./actions.tsx";
 import { add_item_dialog } from "./AddItemDialog.tsx";
 import { ItemCards, KindCards, group_by_kind } from "./ContextCards.tsx";
 import { ItemRow } from "./ContextItems.tsx";
@@ -279,6 +279,32 @@ function Beneath({ node, all }: { node: ContextDetail; all: ContextSummary[] }) 
         on_collapsed_change={(collapsed) => set_open(new Set(node_ids.filter((id) => !collapsed.has(id))))}
         on_activate={(each) => {
           if (each.row) window.location.hash = context_href(each.row.node.id).slice(1);
+        }}
+        allow_inside
+        can_drop={(dragged, target, placement) => {
+          if (dragged.row && dragged.row.clone_under !== null) return false;
+          if (placement === "inside" && (!target.row || target.row.clone_under !== null)) return false;
+          return true;
+        }}
+        on_move={(moved, move) => {
+          const destination = move.parent_id ?? node.id;
+          if (moved.row) {
+            void move_tree_node(moved.row.node, destination === global_context_id ? null : destination, move.position);
+            return;
+          }
+          if (moved.item) {
+            const from_parent = moved.parent_id ?? node.id;
+            void succeeds(() => move_filed_item_raw(moved.item!, from_parent, destination)).then((ok) => {
+              if (ok) {
+                set_items((before) => {
+                  const next = new Map(before);
+                  next.delete(from_parent);
+                  next.delete(destination);
+                  return next;
+                });
+              }
+            });
+          }
         }}
       />
     </Section>

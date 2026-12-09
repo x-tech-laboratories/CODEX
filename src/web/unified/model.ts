@@ -254,6 +254,16 @@ export function visible_tags_for_entry(entry: UnifiedEntry, tags: readonly Tag[]
   });
 }
 
+// Tags belonging to one specific TagGroup that apply to an entry (own manual tags, or matching rule tags).
+export function group_tags_for_entry(entry: UnifiedEntry, group_id: string, tags: readonly Tag[]): Tag[] {
+  const own = new Set(entry.subject.tag_ids);
+  return tags.filter((tag) => {
+    if (tag.group_id !== group_id) return false;
+    if (tag.rule !== null) return rule_matches(tag.rule, entry.subject, tags);
+    return own.has(tag.id);
+  });
+}
+
 // Breadcrumb path of context names from top-level down to a context id (excluding Global).
 export function context_path_names(context_id: string, contexts: readonly ContextSummary[]): string[] {
   const by_id = new Map(contexts.map((context) => [context.id, context]));

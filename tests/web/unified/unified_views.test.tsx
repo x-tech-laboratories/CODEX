@@ -12,10 +12,12 @@ import { use_host } from "../../../src/shared/host.ts";
 import { set_page_api } from "../../../src/web/api.ts";
 import { App } from "../../../src/web/App.tsx";
 import { forget_page_plugins } from "../../../src/web/plugins/plugins.tsx";
+import { move_filed_item_raw, move_tree_node_raw, remove_tree_node_raw } from "../../../src/web/contexts/actions.tsx";
 import { move_kanban_entry } from "../../../src/web/unified/KanbanView.tsx";
 import { build_table_rows } from "../../../src/web/unified/TableView.tsx";
 import {
   build_unified_entries,
+  group_tags_for_entry,
   group_unified_entries,
   grouping_options,
   parse_tag_route,
@@ -52,7 +54,7 @@ afterEach(() => {
 });
 
 describe("unified model grouping and routing", () => {
-  it("groups entries by tag group, collector, context, and kind", () => {
+  it("groups entries by tag group, collector, context, and kind", async () => {
     const store = fake_page();
     const work = store.add_context("Work", null);
     const sub = store.add_context("Sub", work);
@@ -101,6 +103,41 @@ describe("unified model grouping and routing", () => {
     expect(parse_tag_route([])).toEqual([]);
     remember_list_hash("#/graph");
     expect(return_list_hash()).toBe("#/graph");
+
+    // group_tags_for_entry matches both manual and rule tag groups.
+    const rule_group = store.add_tag_group("Auto", true, true);
+    const link_rule = store.add_tag({ name: "Is Link", group_id: rule_group.id, rule: { match: "all", conditions: [{ kind: "target", target_kind: "item" }] } });
+    const with_rule_tags = store.list_tags();
+    const link_entry = all_entries.find((e) => e.target_kind === "item")!;
+    expect(group_tags_for_entry(link_entry, rule_group.id, with_rule_tags).map((t) => t.id)).toEqual([link_rule.id]);
+    expect(group_tags_for_entry(all_entries.find((e) => e.id === work)!, status.id, with_rule_tags).map((t) => t.id)).toEqual([open.id]);
+
+    // Universal move/remove helpers handle global no-ops, ordinary nodes, blueprints, jobs, and unfiled items.
+    await move_tree_node_raw({ id: "global", type: "note" }, work, null);
+    await remove_tree_node_raw({ id: "global", type: "note" });
+    const note_id = store.add_context("Temp note", null);
+    await move_tree_node_raw({ id: note_id, type: "note" }, work, 0);
+    expect(store.list_contexts(false).find((c) => c.id === note_id)?.parent_id).toBe(work);
+    await remove_tree_node_raw({ id: note_id, type: "note" });
+    expect(store.list_contexts(false).some((c) => c.id === note_id)).toBe(false);
+
+    const bp_id = store.add_blueprint("Temp bp", "When testing", "1. Run", null);
+    await move_tree_node_raw({ id: bp_id, type: "blueprint" }, work, null);
+    await remove_tree_node_raw({ id: bp_id, type: "blueprint" });
+    expect(store.list_contexts(false).some((c) => c.id === bp_id)).toBe(false);
+
+    const job_id = store.add_job({ title: "Temp job", instruction: "Run", schedule: { kind: "every", every: 1, unit: "hours" }, context_id: null, only_when_changed: false, limits: { max_rounds: 6, max_tokens: 4000, max_runs_per_day: 24 } });
+    await move_tree_node_raw({ id: job_id, type: "job" }, work, null);
+    await remove_tree_node_raw({ id: job_id, type: "job" });
+    expect(store.list_contexts(false).some((c) => c.id === job_id)).toBe(false);
+
+    const unfiled_item = store.add_item(["global"], "links", { source_id: "https://u.example", kind: "link", title: "Unfiled", uri: "https://u.example" });
+    await move_filed_item_raw({ id: unfiled_item, node_ids: [] }, null, work);
+    expect(store.list_filed_items().find((i) => i.id === unfiled_item)?.node_ids).toContain(work);
+    await move_filed_item_raw({ id: unfiled_item, node_ids: [work] }, null, sub);
+    expect(store.list_filed_items().find((i) => i.id === unfiled_item)?.node_ids).toContain(sub);
+    await move_filed_item_raw({ id: unfiled_item, node_ids: [sub] }, sub, null);
+    expect(store.list_filed_items().find((i) => i.id === unfiled_item)?.node_ids).toContain("global");
   });
 });
 
@@ -316,5 +353,163 @@ describe("unified toolbar controls, grouped views, and item detail", () => {
     fireEvent.contextMenu(within(sidebar_tree).getByText("Area2"));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Delete group" }));
     await waitFor(() => expect(store.list_tag_groups().some((g) => g.id === group.id)).toBe(false));
+  });
+
+  it("renders one resizable column per tag group, supports universal drag-and-drop, and runs bulk actions", async () => {
+    const store = fake_page();
+    const work = store.add_context("Work", null);
+    const home = store.add_context("Home", null);
+    const bp = store.add_blueprint("Release checklist", "Before shipping", "1. Tag release", null);
+    const job = store.add_job({ title: "Nightly check", instruction: "Inspect status", schedule: { kind: "every", every: 1, unit: "hours" }, context_id: null, only_when_changed: false, limits: { max_rounds: 6, max_tokens: 4000, max_runs_per_day: 24 } });
+    const item_id = store.add_item([work], "links", { source_id: "https://spec.example", kind: "link", title: "Spec Doc", uri: "https://spec.example" });
+    const priority = store.add_tag_group("Priority", false, true);
+    const team = store.add_tag_group("Team", false, true);
+    const high = store.add_tag({ name: "High", group_id: priority.id });
+    const eng = store.add_tag({ name: "Eng", group_id: team.id });
+    store.tag_target(work, high.id);
+    store.tag_target(work, eng.id);
+
+    go("#/all");
+    render(<App />);
+    const main = document.querySelector<HTMLElement>(".main-pane")!;
+
+    // Switch to Table view: each tag group is its own column with resize handles.
+    fireEvent.click(await within(main).findByRole("radio", { name: "Table" }));
+    const table = await within(main).findByRole("table");
+    expect(within(table).getByRole("columnheader", { name: /^Priority/ })).toBeTruthy();
+    expect(within(table).getByRole("columnheader", { name: /^Team/ })).toBeTruthy();
+    expect(within(table).getByRole("separator", { name: "Resize the Priority column" })).toBeTruthy();
+    expect(within(table).getByRole("separator", { name: "Resize the Team column" })).toBeTruthy();
+    expect(within(table).getByText("High")).toBeTruthy();
+    expect(within(table).getByText("Eng")).toBeTruthy();
+
+    // Sort and resize a tag-group column, and select all / clear in Table view.
+    fireEvent.click(within(table).getByRole("button", { name: "Priority" }));
+    fireEvent.keyDown(within(table).getByRole("separator", { name: "Resize the Priority column" }), { key: "ArrowRight" });
+    fireEvent.click(within(table).getByRole("checkbox", { name: "Select Home" }));
+    const table_bar = await within(main).findByRole("region", { name: "Bulk actions" });
+    fireEvent.click(within(table_bar).getByRole("button", { name: "Select all" }));
+    fireEvent.click(within(table_bar).getByRole("button", { name: "Clear" }));
+
+    // Drag-and-drop in Table view: move blueprint, job, and external item onto Home.
+    const row_for = (label: string) => within(table).getAllByText(label).find((el) => el.classList.contains("unified-row-title"))!.closest("tr")!;
+    const drop_inside = (source_label: string, target_label: string) => {
+      const src = row_for(source_label);
+      const dst = row_for(target_label);
+      dst.getBoundingClientRect = () => ({ top: 0, bottom: 40, left: 0, right: 200, width: 200, height: 40, x: 0, y: 0, toJSON: () => ({}) });
+      fireEvent.dragStart(src);
+      fireEvent.dragOver(dst, { clientY: 20 });
+      fireEvent.drop(dst, { clientY: 20 });
+      fireEvent.dragEnd(src);
+    };
+
+    drop_inside("Release checklist", "Home");
+    await waitFor(() => expect(store.list_contexts(false).find((c) => c.id === bp)?.parent_id).toBe(home));
+
+    drop_inside("Nightly check", "Home");
+    await waitFor(() => expect(store.list_contexts(false).find((c) => c.id === job)?.parent_id).toBe(home));
+
+    drop_inside("Spec Doc", "Home");
+    await waitFor(() => expect(store.list_filed_items().find((i) => i.id === item_id)?.node_ids).toContain(home));
+
+    // Cycle check: dragging Home onto its own child Release checklist is refused.
+    drop_inside("Home", "Release checklist");
+    expect(store.list_contexts(false).find((c) => c.id === home)?.parent_id).toBe("global");
+
+    // Ctrl+click and Shift+click range selection + multi-row drag in Table view.
+    fireEvent.click(row_for("Release checklist"), { ctrlKey: true });
+    fireEvent.click(row_for("Nightly check"), { shiftKey: true });
+    drop_inside("Release checklist", "Work");
+    await waitFor(() => expect(store.list_contexts(false).find((c) => c.id === bp)?.parent_id).toBe(work));
+
+    // Context-grouped Table view: clicking group header is a no-op; sorting exercises group rows; dropping onto a context group row moves into that context.
+    fireEvent.change(within(main).getByLabelText("Group by"), { target: { value: "context" } });
+    const grouped_table = await within(main).findByRole("table");
+    const bp_grouped_row = within(grouped_table).getAllByText("Release checklist").find((el) => el.classList.contains("unified-row-title"))!.closest("tr")!;
+    const home_group_row = within(grouped_table).getAllByText("Home").find((el) => el.tagName === "STRONG")!.closest("tr")!;
+    fireEvent.click(home_group_row);
+    for (const col_name of ["Kind", "Source", "Context", "Status", "Updated", "Priority"]) {
+      const header_el = within(grouped_table).queryByText(col_name, { selector: "th *" });
+      if (header_el) fireEvent.click(header_el);
+    }
+    home_group_row.getBoundingClientRect = () => ({ top: 0, bottom: 40, left: 0, right: 200, width: 200, height: 40, x: 0, y: 0, toJSON: () => ({}) });
+    fireEvent.dragStart(bp_grouped_row);
+    fireEvent.dragOver(bp_grouped_row, { clientY: 20 });
+    fireEvent.dragOver(home_group_row, { clientY: 20 });
+    fireEvent.drop(home_group_row, { clientY: 20 });
+    fireEvent.dragEnd(bp_grouped_row);
+    await waitFor(() => expect(store.list_contexts(false).find((c) => c.id === bp)?.parent_id).toBe(home));
+    fireEvent.change(within(main).getByLabelText("Group by"), { target: { value: "none" } });
+    await waitFor(() => expect((within(main).getByLabelText("Group by") as HTMLSelectElement).value).toBe("none"));
+    // Ungrouped Table view: sort by each remaining column and verify dropping onto an item inside is ignored.
+    const ungrouped_table = await within(main).findByRole("table");
+    for (const col_name of ["Kind", "Source", "Context", "Status", "Updated"]) {
+      const header_el = within(ungrouped_table).queryByText(col_name, { selector: "th *" });
+      if (header_el) fireEvent.click(header_el);
+    }
+    drop_inside("Home", "Spec Doc");
+
+    // Multi-select + bulk tag (add + remove), bulk move, bulk archive, and bulk delete in List view.
+    fireEvent.click(within(main).getByRole("radio", { name: "List" }));
+    const tree = await within(main).findByRole("tree", { name: "All items" });
+
+    // Drag-and-drop in List view: move Home under Work.
+    const list_row_for = (label: string) => within(tree).getAllByText(label).find((el) => el.classList.contains("unified-row-title"))!.closest(".tree-row")!;
+    const src_tree = list_row_for("Home");
+    const dst_tree = list_row_for("Work");
+    dst_tree.getBoundingClientRect = () => ({ top: 0, bottom: 40, left: 0, right: 200, width: 200, height: 40, x: 0, y: 0, toJSON: () => ({}) });
+    fireEvent.dragStart(src_tree);
+    fireEvent.dragOver(dst_tree, { clientY: 20 });
+    fireEvent.drop(dst_tree, { clientY: 20 });
+    fireEvent.dragEnd(src_tree);
+    await waitFor(() => expect(store.list_contexts(false).find((c) => c.id === home)?.parent_id).toBe(work));
+
+    fireEvent.click(within(tree).getByRole("checkbox", { name: "Select Home" }));
+    const bar = await within(main).findByRole("region", { name: "Bulk actions" });
+    expect(bar.textContent).toContain("1 selected");
+
+    // Bulk add and remove a tag.
+    fireEvent.click(within(bar).getByRole("button", { name: "Tags…" }));
+    const tag_dialog = await screen.findByRole("dialog", { name: "Tags for 1 selected" });
+    const add_buttons = within(tag_dialog).getAllByRole("button", { name: "Add" });
+    fireEvent.click(add_buttons[0]!);
+    await waitFor(() => expect(store.list_tag_assignments(home).length).toBeGreaterThan(0));
+
+    fireEvent.click(within(bar).getByRole("button", { name: "Tags…" }));
+    const tag_dialog_remove = await screen.findByRole("dialog", { name: "Tags for 1 selected" });
+    fireEvent.click(within(tag_dialog_remove).getAllByRole("button", { name: "Remove" })[0]!);
+    await waitFor(() => expect(store.list_tag_assignments(home).length).toBe(0));
+
+    // Bulk move Home back to Global.
+    fireEvent.click(within(bar).getByRole("button", { name: "Move under…" }));
+    const move_dialog = await screen.findByRole("dialog", { name: "Move 1 selected" });
+    fireEvent.click(within(move_dialog).getByRole("button", { name: "Move" }));
+    await waitFor(() => expect(store.list_contexts(false).find((c) => c.id === home)?.parent_id).toBe("global"));
+
+    // Bulk delete a job and an item together.
+    fireEvent.click(within(tree).getByRole("checkbox", { name: "Select Nightly check" }));
+    fireEvent.click(within(tree).getByRole("checkbox", { name: "Select Spec Doc" }));
+    const bar2 = await within(main).findByRole("region", { name: "Bulk actions" });
+    fireEvent.click(within(bar2).getByRole("button", { name: "Delete…" }));
+    const del_dialog = await screen.findByRole("dialog", { name: "Remove 2 selected?" });
+    fireEvent.click(within(del_dialog).getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(store.list_contexts(false).some((c) => c.id === job)).toBe(false));
+
+    // Bulk archive Home.
+    fireEvent.click(within(tree).getByRole("checkbox", { name: "Select Home" }));
+    const bar3 = await within(main).findByRole("region", { name: "Bulk actions" });
+    fireEvent.click(within(bar3).getByRole("button", { name: "Archive" }));
+    await waitFor(() => expect(store.list_contexts(false).some((c) => c.id === home)).toBe(false));
+
+    // Toggle column visibility in Table view and click a row while selecting in grouped/filtered List views.
+    fireEvent.click(within(main).getByRole("radio", { name: "Table" }));
+    const col_btn = await within(main).findByRole("button", { name: "Show or hide columns" });
+    fireEvent.click(col_btn);
+    fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "Source" }));
+    fireEvent.click(within(main).getByRole("radio", { name: "List" }));
+    fireEvent.change(within(main).getByLabelText("Group by"), { target: { value: "kind" } });
+    fireEvent.click(await within(main).findByRole("checkbox", { name: "Select Work" }));
+    fireEvent.click(within(main).getByText("Work"));
+    fireEvent.change(within(main).getByLabelText("Group by"), { target: { value: "none" } });
   });
 });

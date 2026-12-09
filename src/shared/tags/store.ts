@@ -13,6 +13,7 @@ import { default_view_layout, type ViewLayout } from "./model.ts";
 import {
   add_tag,
   add_tag_group,
+  ensure_tag_assignments_unified,
   list_tag_assignments,
   list_tag_groups,
   list_tags,
@@ -31,7 +32,16 @@ import { tag_tables } from "./schema.ts";
 
 // ── Feature ──────────────────────────────────────────────────────────────────
 
-const tags_steps: MigrationStep[] = [...migrations.map((migration) => migration.statements), seed_preset_filters, seed_preset_types];
+// Preset seeds ran after the initial migrations; slice here so future generated migrations append after them rather
+// than shifting existing schema_versions numbers.
+const seeded_after = 2;
+const tags_steps: MigrationStep[] = [
+  ...migrations.slice(0, seeded_after).map((migration) => migration.statements),
+  seed_preset_filters,
+  seed_preset_types,
+  ensure_tag_assignments_unified,
+  ...migrations.slice(seeded_after).map((migration) => migration.statements),
+];
 
 const rule_schema = {
   type: ["object", "null"],

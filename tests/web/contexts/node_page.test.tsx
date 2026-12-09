@@ -144,5 +144,46 @@ describe("the sidebar's tree", () => {
 
     fireEvent.contextMenu(within(tree).getByText("Skills"));
     expect(await screen.findByRole("menuitem", { name: "Also put under…" })).toBeTruthy();
+
+    // Drag a node onto another in NodeTree.
+    const src = within(tree).getByText("JavaScript class").closest(".tree-row")!;
+    const dst = within(tree).getByText("Skills").closest(".tree-row")!;
+    dst.getBoundingClientRect = () => ({ top: 0, bottom: 40, left: 0, right: 200, width: 200, height: 40, x: 0, y: 0, toJSON: () => ({}) });
+    fireEvent.dragStart(src);
+    fireEvent.dragOver(dst, { clientY: 20 });
+    fireEvent.drop(dst, { clientY: 20 });
+    fireEvent.dragEnd(src);
+    await waitFor(() => expect(fixture.calls.list_contexts(false).find((c) => c.id === course)?.parent_id).toBe(skills));
+  });
+
+  it("drags nodes and items inside a node page's Beneath tree", async () => {
+    const fixture = open_page();
+    const root = fixture.calls.add_context("Projects");
+    const alpha = fixture.calls.add_context("Alpha", root);
+    const beta = fixture.calls.add_context("Beta", root);
+    const item_id = fixture.calls.add_item([alpha], "links", { source_id: "https://a.example", kind: "link", title: "Alpha Spec", uri: "https://a.example" });
+
+    render(<NodePage id={root} />);
+    const tree = await screen.findByRole("tree", { name: "Beneath Projects" });
+
+    // Unfold Alpha so its item row appears, then drag the item onto Beta.
+    fireEvent.click(within(tree).getByRole("button", { name: "Expand Alpha" }));
+    const item_el = await within(tree).findByText("Alpha Spec");
+    const item_row = item_el.closest(".tree-row")!;
+    const beta_row = within(tree).getByText("Beta").closest(".tree-row")!;
+    beta_row.getBoundingClientRect = () => ({ top: 0, bottom: 40, left: 0, right: 200, width: 200, height: 40, x: 0, y: 0, toJSON: () => ({}) });
+    fireEvent.dragStart(item_row);
+    fireEvent.dragOver(beta_row, { clientY: 20 });
+    fireEvent.drop(beta_row, { clientY: 20 });
+    fireEvent.dragEnd(item_row);
+    await waitFor(() => expect(fixture.calls.get_context(beta).items.some((i) => i.id === item_id)).toBe(true));
+
+    // Drag Alpha node inside Beta.
+    const alpha_row = within(tree).getByText("Alpha").closest(".tree-row")!;
+    fireEvent.dragStart(alpha_row);
+    fireEvent.dragOver(beta_row, { clientY: 20 });
+    fireEvent.drop(beta_row, { clientY: 20 });
+    fireEvent.dragEnd(alpha_row);
+    await waitFor(() => expect(fixture.calls.list_contexts(false).find((c) => c.id === alpha)?.parent_id).toBe(beta));
   });
 });

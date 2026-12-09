@@ -118,6 +118,9 @@ export interface ViewLayout {
   sort_by: string | null;
   sort_dir: "asc" | "desc";
   columns: string[];
+  hidden_columns?: string[];
+  column_widths?: Record<string, number>;
+  column_order?: string[];
 }
 
 export const default_view_layout: ViewLayout = {
@@ -125,5 +128,5 @@ export const default_view_layout: ViewLayout = {
   group_by: null,
   sort_by: null,
   sort_dir: "asc",
-  columns: ["title", "kind", "collector", "tags", "context", "updated"],
+  columns: [],
 };
