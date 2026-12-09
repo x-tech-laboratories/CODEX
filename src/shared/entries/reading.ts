@@ -2,6 +2,7 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
+import { conversation_collector } from "../conversations/model.ts";
 import { and, asc, eq, inArray, ne, sql } from "@x-tech-laboratories/x-app/drizzle";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
@@ -96,7 +97,8 @@ export function search_entries(database: SqlDatabase, query: string, type: strin
   const rows = drizzle_of(database)
     .select()
     .from(entries)
-    .where(and(...filter_conditions(database, { type: type ?? undefined }), ...words.map((word) => sql`instr(${text}, ${word}) > 0`)))
+    // Conversations have their own search, so their nodes are left out.
+    .where(and(...filter_conditions(database, { type: type ?? undefined }), sql`${entries.id} NOT LIKE ${`${conversation_collector}:%`}`, ...words.map((word) => sql`instr(${text}, ${word}) > 0`)))
     .orderBy(sql`${entries.changed_at} DESC`, asc(entries.id))
     .limit(checked_limit(limit))
     .all();

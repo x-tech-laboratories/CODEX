@@ -413,7 +413,8 @@ function ensure_item_entry(database: SqlDatabase, collector: string, found: Pick
       made_by: "user",
       engine: "",
       model: "",
-      sources: [collector],
+      // CODEX's own conversations carry no app's content.
+      sources: collector === conversation_collector ? [] : [collector],
       ...(created_at ? { created_at } : {}),
     });
     return id;
@@ -689,7 +690,7 @@ function sync_item_entries(database: SqlDatabase): void {
       const title = item_title(pointer.title) || row.id;
       const external: ExternalRef = { collector: pointer.collector, source_id: pointer.source_id, kind: pointer.kind, ...(pointer.uri ? { uri: pointer.uri } : {}) };
       const created = row.created_at || at;
-      insert_item_entry.run(row.id, item_type, title, attributes_json({ external }), JSON.stringify(pointer.collector ? [pointer.collector] : []), created, created);
+      insert_item_entry.run(row.id, item_type, title, attributes_json({ external }), JSON.stringify(pointer.collector && pointer.collector !== conversation_collector ? [pointer.collector] : []), created, created);
     }
   });
   const missing_parents = database
