@@ -98,6 +98,12 @@ its attributes as a [Zod](https://zod.dev) schema. Adding a type never edits thi
   blueprint, guidance, entity), or a note when it carries none (`type_from_attributes`, `types.ts`). `add_entry` and
   `change_entry` set it, so a note given an entity's group becomes an entity and one whose group is removed becomes a
   note again, running the new type's `prepare` on the way. The column stays as the index lists by type read.
+- **Custom fields.** The user defines a field as a node carrying the built-in `field` group: its title is its name,
+  and `{key, kind, choices, column}` say the key its values are kept under (made from the name once, kept when it is
+  renamed), the kind of value (text, number, date, choice, yes_no or node), the choices and whether tables show it as
+  a column. Any node keeps its values in the core attribute `custom` by key, checked against the field's definition
+  by `check_custom` (`writing.ts`) and changed key by key. The attribute sheet adds, edits and removes them; the nodes
+  table shows those marked as a column; search indexes their text.
 - **Found by what they carry.** Jobs, blueprints, guidance and entities are found with `carries(group)` (`records.ts`),
   not by type, so a guidance node that is also an entity is in the graph as an entity, and a job that is also a
   blueprint is listed among both.

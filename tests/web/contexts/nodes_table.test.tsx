@@ -134,3 +134,22 @@ describe("NodesTablePage", () => {
     await waitFor(() => expect(methods.list_contexts(true).some((c) => c.id === bp)).toBe(false));
   });
 });
+
+describe("NodesTablePage custom columns", () => {
+  it("shows a custom field marked as a column, with each node's value", async () => {
+    const { methods } = fake_store();
+    methods.add_entry("field", "Paid", "", { kind: "yes_no", column: true });
+    methods.add_entry("field", "Notes on it", "", { kind: "text" });
+    const trip = methods.add_context("Trip");
+    methods.change_entry(trip, { attributes: { custom: { paid: true, notes_on_it: "Hidden" } } });
+    render(
+      <>
+        <NodesTablePage />
+        <Dialogs />
+      </>,
+    );
+    expect(await screen.findByRole("columnheader", { name: /^Paid/ })).toBeTruthy();
+    expect(screen.queryByRole("columnheader", { name: /^Notes on it/ })).toBeNull();
+    expect(await screen.findByText("Yes")).toBeTruthy();
+  });
+});

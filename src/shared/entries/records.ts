@@ -23,6 +23,11 @@ import {
   type EntryMaker,
   type EntryReference,
   type EntryStatus,
+  field_kinds,
+  field_type,
+  group_of,
+  type FieldDefinition,
+  type FieldKind,
 } from "./model.ts";
 import { entries, entry_links } from "./schema.ts";
 
@@ -49,6 +54,24 @@ export function parse_sources(json: string): string[] {
 
 export function sources_json(...lists: string[][]): string {
   return JSON.stringify([...new Set(lists.flat())].sort());
+}
+
+// The custom fields the field nodes in use define, by key.
+export function field_definitions(database: SqlDatabase): Map<string, FieldDefinition> {
+  const rows = drizzle_of(database)
+    .select({ id: entries.id, title: entries.title, attributes: entries.attributes })
+    .from(entries)
+    .where(and(carries(field_type), eq(entries.status, "accepted"), eq(entries.retired_at, "")))
+    .all();
+  const found = new Map<string, FieldDefinition>();
+  for (const row of rows) {
+    const field = group_of(parse_attributes(row.attributes), field_type);
+    const key = typeof field.key === "string" ? field.key : "";
+    if (!key) continue;
+    const kind = (field_kinds as readonly string[]).includes(String(field.kind)) ? (field.kind as FieldKind) : "text";
+    found.set(key, { id: row.id, label: row.title, key, kind, choices: Array.isArray(field.choices) ? field.choices.map(String) : [], column: field.column === true });
+  }
+  return found;
 }
 
 // The nodes carrying the attribute group named, such as every entity, whatever else they are.
