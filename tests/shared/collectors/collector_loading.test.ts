@@ -21,11 +21,11 @@ afterEach(() => {
 });
 
 describe("loading the collectors", () => {
-  it("hands the store the bundled collectors, and the desktop's only on the desktop", async () => {
+  it("hands the store the bundled collectors including Firefox bookmarks on both server and desktop", async () => {
     await load_collectors(null);
     const on_server = await labels_running();
     expect(on_server).toContain("Web links");
-    expect(on_server).not.toContain("Firefox bookmarks");
+    expect(on_server).toContain("Firefox bookmarks");
 
     await load_collectors(null, true);
     expect((await labels_running()).length).toBeGreaterThanOrEqual(on_server.length);
