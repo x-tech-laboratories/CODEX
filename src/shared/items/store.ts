@@ -27,6 +27,7 @@ import { history_of, type Snapshot } from "../history/store.ts";
 import { link_scheme } from "../links.ts";
 import { migrations } from "./migrations/index.ts";
 import { item_marks } from "./schema.ts";
+import { group_of } from "../entries/model.ts";
 
 // ── Kinds ────────────────────────────────────────────────────────────────────
 
@@ -118,7 +119,7 @@ type EntityRow = typeof entries.$inferSelect;
 // An entity entry as other apps see it: its title, kind and other names, never its body.
 function entity_fields(row: Record<string, unknown>): Omit<ItemFields, "id" | "kind" | "changed_at"> {
   const id = String(row.id);
-  const attributes = parse_attributes(String(row.attributes ?? "{}"));
+  const attributes = group_of(parse_attributes(String(row.attributes ?? "{}")), "entity");
   const other_names = Array.isArray(attributes.other_names) ? attributes.other_names.map(String) : [];
   const kind = String(attributes.kind ?? "other");
   return {
@@ -144,7 +145,7 @@ function entities_as_items(database: SqlDatabase, rows: EntityRow[]): ItemFields
 type BlueprintRow = typeof entries.$inferSelect;
 
 function blueprint_fields(row: Record<string, unknown>): Omit<ItemFields, "id" | "kind" | "changed_at"> {
-  const attrs = parse_attributes(String(row.attributes ?? "{}"));
+  const attrs = group_of(parse_attributes(String(row.attributes ?? "{}")), "blueprint");
   const status = String(row.status ?? "") === "proposed" ? "proposed" : String(row.retired_at ?? "") ? "retired" : "active";
   return {
     title: String(row.title ?? ""),
@@ -267,7 +268,7 @@ function search(database: SqlDatabase, query: string, limit: number): ItemFields
     .from(entries)
     .where(and(eq(entries.type, entity_type), text_holds([entries.title, entries.attributes])))
     .all()
-    .filter((row) => contains_all(words, [row.title, ...((parse_attributes(row.attributes).other_names as string[] | undefined) ?? [])].join(" ")));
+    .filter((row) => contains_all(words, [row.title, ...((group_of(parse_attributes(row.attributes), "entity").other_names as string[] | undefined) ?? [])].join(" ")));
   // A conversation's title may come from its first message, so titles are matched as they read, with the notes on it.
   const conversation_ids = db.select({ id: conversations.id }).from(conversations).all().map((row) => row.id);
   const notes = new Map<string, string>();
@@ -324,7 +325,7 @@ function texts(database: SqlDatabase, item_ids: string[]): ItemTextFields[] {
   return [
     ...found_contexts.map((row) => ({ id: own_item_id("context", row.id), text: guidance_of_context(database, row.id), format: "markdown" as const, changed_at: latest_version_at(database, "entry", row.id, row.created_at) })),
     ...found_blueprints.map((row) => {
-      const attrs = parse_attributes(row.attributes);
+      const attrs = group_of(parse_attributes(row.attributes), "blueprint");
       return { id: own_item_id("blueprint", row.id), text: typeof attrs.steps === "string" ? attrs.steps : "", format: "markdown" as const, changed_at: latest_version_at(database, "entry", row.id, row.changed_at) };
     }),
   ].filter((each) => each.text.trim() !== "");

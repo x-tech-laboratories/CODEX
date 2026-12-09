@@ -11,16 +11,17 @@ import { job_type, type JobSchedule } from "../../shared/jobs/model.ts";
 import { checked_job_schedule, describe_job_schedule } from "../../shared/jobs/schedule.ts";
 import { register_node_type } from "../contexts/node_types.tsx";
 import { JobScheduleFields } from "./JobDialog.tsx";
+import { group_of } from "../../shared/entries/model.ts";
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
 function status_label(entry: Entry): string {
-  return entry.attributes.is_on === false ? "Off" : "On";
+  return group_of(entry.attributes, job_type).is_on === false ? "Off" : "On";
 }
 
 function schedule_label(entry: Entry): string {
   try {
-    return describe_job_schedule(checked_job_schedule(entry.attributes.schedule));
+    return describe_job_schedule(checked_job_schedule(group_of(entry.attributes, job_type).schedule));
   } catch {
     return "Scheduled";
   }

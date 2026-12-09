@@ -6,6 +6,7 @@
 
 import { z } from "zod";
 
+import { group_of } from "../entries/model.ts";
 import { register_entry_type } from "../entries/types.ts";
 import { entity_kinds, entity_type } from "./model.ts";
 
@@ -19,7 +20,8 @@ export const entity_attributes = z.looseObject({
 
 // The names an entity goes by: its title and its other names.
 export function entity_names(entry: { title: string; attributes: Record<string, unknown> }): string[] {
-  const others = Array.isArray(entry.attributes.other_names) ? entry.attributes.other_names.map(String) : [];
+  const own = group_of(entry.attributes, entity_type);
+  const others = Array.isArray(own.other_names) ? own.other_names.map(String) : [];
   return [entry.title, ...others];
 }
 
@@ -28,5 +30,5 @@ register_entry_type({
   description:
     "A person, organisation, topic, place or other thing the user's items are about: its kind and the other names it goes by. Link it to the notes, contexts and other entities it belongs with; never put in its body what an item says, whether a task is done or a date its app holds.",
   attributes: entity_attributes,
-  identity: (entry) => ({ group: String(entry.attributes.kind ?? ""), names: entity_names(entry) }),
+  identity: (entry) => ({ group: String(group_of(entry.attributes, entity_type).kind ?? ""), names: entity_names(entry) }),
 });

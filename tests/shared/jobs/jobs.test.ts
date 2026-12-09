@@ -549,7 +549,7 @@ describe("generic writes of jobs and blueprints", () => {
     const fixture = with_jobs();
     const program = bind_methods(() => fixture.database, () => undefined, "program");
     const by_program = program.add_entry("job", "From a script", "Look around.", {});
-    expect(fixture.calls.get_entry(by_program).entry.attributes.is_on).toBe(false);
+    expect((fixture.calls.get_entry(by_program).entry.attributes.job as { is_on?: boolean }).is_on).toBe(false);
     expect(() => fixture.calls.change_entry(by_program, { title: "Renamed" })).not.toThrow();
 
     expect(() => fixture.calls.add_entry("blueprint", "No when", "", { steps: "1. Go." })).toThrow("needs when it applies");

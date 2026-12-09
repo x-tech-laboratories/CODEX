@@ -9,6 +9,7 @@ import { RichText } from "@x-tech-laboratories/x-app/web/react/rich_text";
 import { blueprint_route, blueprint_type } from "../../shared/blueprints/model.ts";
 import type { Entry } from "../../shared/entries/model.ts";
 import { register_node_type } from "../contexts/node_types.tsx";
+import { group_of } from "../../shared/entries/model.ts";
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -19,11 +20,13 @@ function status_label(entry: Entry): string {
 }
 
 function applies_when_of(entry: Entry): string {
-  return typeof entry.attributes.applies_when === "string" ? entry.attributes.applies_when : entry.body;
+  const applies_when = group_of(entry.attributes, blueprint_type).applies_when;
+  return typeof applies_when === "string" ? applies_when : entry.body;
 }
 
 function steps_of(entry: Entry): string {
-  return typeof entry.attributes.steps === "string" ? entry.attributes.steps : "";
+  const steps = group_of(entry.attributes, blueprint_type).steps;
+  return typeof steps === "string" ? steps : "";
 }
 
 // ── Widget ───────────────────────────────────────────────────────────────────

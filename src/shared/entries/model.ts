@@ -43,6 +43,16 @@ export function current_type_name(name: string): string {
   return Object.hasOwn(renamed_entry_types, name) ? renamed_entry_types[name]! : name;
 }
 
+// The built-in attribute groups: the types whose own attributes a node keeps under the type's name, such as
+// {entity: {kind, other_names}}, so one node may carry several.
+export const attribute_groups: readonly string[] = ["entity", "guidance", "job", "blueprint"];
+
+// A node's attributes of one group, such as an entity's kind and other names; none when it carries no such group.
+export function group_of(attributes: Record<string, unknown>, name: string): Record<string, unknown> {
+  const group = attributes[name];
+  return group && typeof group === "object" && !Array.isArray(group) ? (group as Record<string, unknown>) : {};
+}
+
 // ── Caps ─────────────────────────────────────────────────────────────────────
 
 // The most characters an entry's body holds, so it says what items are for and never grows into a copy of them.

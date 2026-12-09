@@ -48,6 +48,7 @@ import {
   type GuidanceOverview,
   type GuidanceTarget,
 } from "./model.ts";
+import { group_of } from "../entries/model.ts";
 
 // ── Reading ──────────────────────────────────────────────────────────────────
 
@@ -84,8 +85,8 @@ function guidance_rows(database: SqlDatabase): GuidanceRow[] {
   return found.map((entry) => ({
     id: entry.id,
     body: entry.body.trim(),
-    kind: entry.attributes.kind === "convention" ? "convention" : "instruction",
-    target: typeof entry.attributes.target === "string" ? entry.attributes.target : general_target,
+    kind: group_of(entry.attributes, guidance_type).kind === "convention" ? "convention" : "instruction",
+    target: typeof group_of(entry.attributes, guidance_type).target === "string" ? String(group_of(entry.attributes, guidance_type).target) : general_target,
     contexts: parts.get(entry.id) ?? [],
     sources: entry.sources,
   }));

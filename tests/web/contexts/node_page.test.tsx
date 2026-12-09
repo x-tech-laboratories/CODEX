@@ -72,7 +72,7 @@ describe("a node's page", () => {
     fireEvent.change(within(again).getByLabelText("Type"), { target: { value: "entity" } });
     fireEvent.change(await within(again).findByLabelText("Kind"), { target: { value: "organisation" } });
     fireEvent.click(within(again).getByRole("button", { name: "Add" }));
-    await waitFor(() => expect(fixture.calls.list_entries({ context_id: course }).find((entry) => entry.title === "Course office")?.attributes.kind).toBe("organisation"));
+    await waitFor(() => expect(fixture.calls.list_entries({ context_id: course }).find((entry) => entry.title === "Course office")?.attributes.entity).toEqual({ kind: "organisation", other_names: [] }));
 
     // A job is not made until it says what it does.
     fireEvent.click(await screen.findByRole("button", { name: "Add beneath" }));
@@ -119,7 +119,7 @@ describe("a node's page", () => {
     const [guidance] = fixture.calls.list_entries({ type: "guidance" });
     render(<NodePage id={guidance!.id} />);
     fireEvent.change(await screen.findByLabelText("Kind"), { target: { value: "convention" } });
-    await waitFor(() => expect(fixture.calls.get_entry(guidance!.id).entry.attributes.kind).toBe("convention"));
+    await waitFor(() => expect(fixture.calls.get_entry(guidance!.id).entry.attributes.guidance).toMatchObject({ kind: "convention" }));
     expect(node_type_parts("guidance").columns![0]!.value(fixture.calls.get_entry(guidance!.id).entry)).toBe("Convention");
   });
 

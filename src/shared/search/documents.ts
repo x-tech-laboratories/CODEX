@@ -22,6 +22,7 @@ import { entries, entry_parents } from "../entries/schema.ts";
 import { parse_sources } from "../privacy/sources.ts";
 import { item_source_stamps } from "../sources/schema.ts";
 import type { HitKind } from "./model.ts";
+import { group_of } from "../entries/model.ts";
 
 // ── Documents ────────────────────────────────────────────────────────────────
 
@@ -149,11 +150,12 @@ function attribute_text_of(json: string): string[] {
   try {
     const value: unknown = JSON.parse(json);
     if (!value || typeof value !== "object") return [];
-    const attrs = value as Record<string, unknown>;
+    const entity = group_of(value as Record<string, unknown>, "entity");
+    const blueprint = group_of(value as Record<string, unknown>, "blueprint");
     const parts: string[] = [];
-    if (Array.isArray(attrs.other_names)) parts.push(...attrs.other_names.map(String));
-    if (typeof attrs.applies_when === "string" && attrs.applies_when.trim()) parts.push(attrs.applies_when);
-    if (typeof attrs.steps === "string" && attrs.steps.trim()) parts.push(attrs.steps);
+    if (Array.isArray(entity.other_names)) parts.push(...entity.other_names.map(String));
+    if (typeof blueprint.applies_when === "string" && blueprint.applies_when.trim()) parts.push(blueprint.applies_when);
+    if (typeof blueprint.steps === "string" && blueprint.steps.trim()) parts.push(blueprint.steps);
     return parts;
   } catch {
     return [];

@@ -87,6 +87,13 @@ its attributes as a [Zod](https://zod.dev) schema. Adding a type never edits thi
   and mirrored as its body; a blueprint needs when it applies and its steps), and `removed` clears what the type keeps
   beside the node as `remove_node` removes it (a job's queued events; a blueprint's changes and uses). A feature's own
   calls, such as `add_job`, remain as shortcuts.
+- **Attribute groups.** An entity's, guidance's, job's and blueprint's own attributes are kept in a group under the
+  type's name (`{entity: {kind, other_names}}`), so one node may carry several, such as a note that is also an entity;
+  each group is checked against its type's shape (`checked_attributes`, `types.ts`). Callers may still give a type's own
+  keys flat, which `folded_attributes` moves into its group, and `change_entry` changes a group key by key. Readers use
+  `group_of` (`model.ts`). The migration step `group_flat_attributes` (`renames.ts`) moved the flat keys into groups,
+  and runs again on open and after each sync for rows a device not yet updated sends flat. A container's attributes stay
+  flat while its bindings move to their own table.
 - Every create button opens one New dialog (`src/web/contexts/NewNodeDialog.tsx`): a title, where the node goes, its
   type, and the fields the type registers as `form` with `register_node_type` (an entity's kind, guidance's kind, a
   job's instruction and schedule, a blueprint's applies-when and steps). **From an app…** files an item instead. `set_entry_attributes`, `insert_entry`, `delete_entry_rows` and

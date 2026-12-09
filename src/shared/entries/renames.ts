@@ -6,7 +6,8 @@
 
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
-import { renamed_entry_types } from "./model.ts";
+import { attribute_groups, group_of, renamed_entry_types } from "./model.ts";
+import { attributes_json, parse_attributes } from "./records.ts";
 
 // ── Renames ──────────────────────────────────────────────────────────────────
 
@@ -35,4 +36,33 @@ export function rename_entry_types(database: SqlDatabase): void {
 // still has an old name.
 export function rename_stray_entry_types(database: SqlDatabase): void {
   for (const [old_name, new_name] of Object.entries(renamed_entry_types)) database.prepare("UPDATE entries SET type = ? WHERE type = ?").run(new_name, old_name);
+}
+
+// ── Attribute groups ─────────────────────────────────────────────────────────
+
+// The own keys each grouped type kept flat before its attributes moved into a group under its name.
+const flat_keys: Readonly<Record<string, readonly string[]>> = {
+  entity: ["kind", "other_names"],
+  guidance: ["kind", "target"],
+  job: ["instruction", "schedule", "only_when_changed", "max_rounds", "max_tokens", "max_runs_per_day", "is_on", "conversation_id"],
+  blueprint: ["applies_when", "steps", "conversation_id"],
+};
+
+// The migration step, and the tidying after it: a grouped type's own attributes kept flat, as before attribute groups
+// or as a device not yet updated sends them, move into the group under the type's name. It writes only rows that
+// still hold a flat key or no group.
+export function group_flat_attributes(database: SqlDatabase): void {
+  for (const type of attribute_groups) {
+    const keys = flat_keys[type] ?? [];
+    const flat = keys.map((key) => `json_type(attributes, '$.${key}') IS NOT NULL`).join(" OR ");
+    const rows = database.prepare(`SELECT id, attributes FROM entries WHERE type = ? AND (json_type(attributes, '$.${type}') IS NULL OR ${flat})`).all(type) as { id: string; attributes: string }[];
+    for (const row of rows) {
+      const parsed = parse_attributes(row.attributes);
+      const kept: Record<string, unknown> = {};
+      const moved: Record<string, unknown> = {};
+      for (const [key, value] of Object.entries(parsed)) (keys.includes(key) ? moved : kept)[key] = value;
+      const next = { ...kept, [type]: { ...group_of(kept, type), ...moved } };
+      database.prepare("UPDATE entries SET attributes = ? WHERE id = ?").run(attributes_json(next), row.id);
+    }
+  }
 }

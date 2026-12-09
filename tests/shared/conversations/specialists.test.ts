@@ -630,7 +630,7 @@ describe("guidance per plugin and source app", () => {
     const { fixture } = with_notes();
     fixture.calls.set_plugin_guidance("notes", "  Rooms are named in **bold**.  ");
     expect(plugin_guidance_by_source(fixture.database)).toEqual({ notes: "Rooms are named in **bold**." });
-    expect(fixture.calls.list_entries({ type: "guidance" }).map((entry) => [entry.body, entry.attributes])).toEqual([["Rooms are named in **bold**.", { kind: "instruction", target: "plugin:notes" }]]);
+    expect(fixture.calls.list_entries({ type: "guidance" }).map((entry) => [entry.body, entry.attributes])).toEqual([["Rooms are named in **bold**.", { guidance: { kind: "instruction", target: "plugin:notes" } }]]);
     expect(() => fixture.calls.set_plugin_guidance("notes", "x".repeat(longest_guidance + 1))).toThrow("at most");
     expect(() => fixture.calls.set_plugin_guidance(" ", "x")).toThrow("Name the source");
     fixture.calls.set_plugin_guidance("notes", "");

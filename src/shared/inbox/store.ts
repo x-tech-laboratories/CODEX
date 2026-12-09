@@ -23,6 +23,7 @@ import { job_runs } from "../jobs/schema.ts";
 import type { Proposal } from "../policy/model.ts";
 import { list_proposals_of } from "../policy/proposals.ts";
 import type { InboxEntry } from "./model.ts";
+import { group_of } from "../entries/model.ts";
 
 // ── Reading ──────────────────────────────────────────────────────────────────
 
@@ -80,7 +81,8 @@ function list_inbox(database: SqlDatabase): InboxEntry[] {
   }
   for (const entry of waiting.entries) {
     if (entry.type === blueprint_type) continue;
-    const what = typeof entry.attributes.kind === "string" ? entry.attributes.kind : entry.type;
+    const kind = group_of(entry.attributes, "entity").kind;
+    const what = typeof kind === "string" ? kind : entry.type;
     entries.push({ key: `entry:${entry.id}`, kind: "entry", id: entry.id, title: `New ${what}: ${entry.title}`, detail: entry.evidence.excerpt ? `“${entry.evidence.excerpt}”` : "", made_by: maker(entry), created_at: entry.created_at, conversation_id: "", conversation_title: "", job_title: "", route: `#/graph/${encodeURIComponent(entry.id)}`, entry });
   }
 
