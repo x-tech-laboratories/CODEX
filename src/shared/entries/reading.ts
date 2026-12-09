@@ -8,8 +8,8 @@ import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 import { global_context_id } from "../contexts/model.ts";
 import { filed_items } from "../contexts/schema.ts";
 import { drizzle_of } from "../feature.ts";
-import type { Entry, EntryDecisionCount, EntryDetail, EntryFilter, EntryMaker, EntryProposals, EntryTypeInfo, ProposedEntryLink } from "./model.ts";
-import { as_entries, as_link, as_reference, checked_status, ends_of, entry_row, links_touching } from "./records.ts";
+import { attribute_groups, type Entry, type EntryDecisionCount, type EntryDetail, type EntryFilter, type EntryMaker, type EntryProposals, type EntryTypeInfo, type ProposedEntryLink } from "./model.ts";
+import { as_entries, as_link, as_reference, carries, checked_status, ends_of, entry_row, links_touching } from "./records.ts";
 import { all_parent_rows, with_beneath } from "./parents.ts";
 import { entries, entry_decisions, entry_links } from "./schema.ts";
 import { entry_type, entry_types, type_info } from "./types.ts";
@@ -44,7 +44,11 @@ function nodes_under(database: SqlDatabase, id: string, include_beneath: boolean
 function filter_conditions(database: SqlDatabase, filter: EntryFilter) {
   const conditions = [ne(entries.id, global_context_id)];
   if (typeof filter.context_id === "string" && filter.context_id !== "") conditions.push(inArray(entries.id, nodes_under(database, filter.context_id, filter.include_beneath === true)));
-  if (filter.type !== undefined && filter.type !== null && filter.type !== "") conditions.push(eq(entries.type, entry_type(filter.type).name));
+  // A type with an attribute group lists every node carrying that group, such as a guidance node that is also an entity.
+  if (filter.type !== undefined && filter.type !== null && filter.type !== "") {
+    const name = entry_type(filter.type).name;
+    conditions.push(attribute_groups.includes(name) ? carries(name) : eq(entries.type, name));
+  }
   if (filter.status !== undefined && filter.status !== null) conditions.push(eq(entries.status, checked_status(filter.status)));
   else conditions.push(ne(entries.status, "rejected"));
   if (filter.include_retired !== true) conditions.push(eq(entries.retired_at, ""));
