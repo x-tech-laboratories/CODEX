@@ -8,8 +8,6 @@ import { FormRow, PageHeading } from "@x-tech-laboratories/x-app/web/react/layou
 import { ArrowDown, ArrowUp, Check, Eye, FolderPlus, Pencil, Play, Plus, Trash2, X } from "lucide-react";
 
 import {
-  container_roles,
-  type ContainerRole,
   type ContainerSummary,
   type RoutingActionPreview,
   type RoutingConflictPolicy,
@@ -26,12 +24,11 @@ import { TagRuleEditor } from "../tags/TagDialogs.tsx";
 function NewContainerDialog({ contexts, on_close }: { contexts: ContextSummary[]; on_close: () => void }) {
   const [name, set_name] = useState("");
   const [parent_id, set_parent_id] = useState("");
-  const [role, set_role] = useState<ContainerRole>("area");
 
   const submit = async () => {
     const trimmed = name.trim();
     if (!trimmed) return;
-    const ok = await succeeds(() => calls().add_container(trimmed, parent_id || null, role), `Created container ${trimmed}.`);
+    const ok = await succeeds(() => calls().add_container(trimmed, parent_id || null), `Created container ${trimmed}.`);
     if (ok) on_close();
   };
 
@@ -55,15 +52,6 @@ function NewContainerDialog({ contexts, on_close }: { contexts: ContextSummary[]
     >
       <FormRow label="Name" id="container-name">
         <input id="container-name" value={name} autoFocus onChange={(event) => set_name(event.target.value)} placeholder="Fun, Finances, Projects…" />
-      </FormRow>
-      <FormRow label="Role" id="container-role">
-        <select id="container-role" value={role} onChange={(event) => set_role(event.target.value as ContainerRole)}>
-          {container_roles.map((each) => (
-            <option key={each} value={each}>
-              {each}
-            </option>
-          ))}
-        </select>
       </FormRow>
       <FormRow label="Parent node" id="container-parent">
         <select id="container-parent" value={parent_id} onChange={(event) => set_parent_id(event.target.value)}>

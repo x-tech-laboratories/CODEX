@@ -22,13 +22,13 @@ function setup() {
   const database = new DatabaseSync(":memory:");
   open_store(database);
   const sync_calls = bind_methods(() => database, () => undefined);
-  const listeners = new Set<() => void>();
+  const listeners = new Set<(change: null) => void>();
   const wrapped = Object.fromEntries(
     Object.entries(sync_calls).map(([name, fn]) => [
       name,
       async (...args: unknown[]) => {
         const result = await (fn as (...a: unknown[]) => unknown)(...args);
-        if (!is_read_only(name)) for (const listener of listeners) listener();
+        if (!is_read_only(name)) for (const listener of listeners) listener(null);
         return result;
       },
     ]),
@@ -51,7 +51,7 @@ describe("Container RoutingPage and Container node widget", () => {
   it("renders RoutingPage, creates a container, previews rules, and approves pending moves", async () => {
     const { calls } = setup();
     const inbox = calls.add_context("Inbox");
-    const fun_id = calls.add_container("Fun", null, "area");
+    const fun_id = calls.add_container("Fun", null);
     calls.add_item([inbox], "links", {
       source_id: "yt-1",
       kind: "link",
@@ -89,9 +89,9 @@ describe("Container RoutingPage and Container node widget", () => {
     await waitFor(() => expect(calls.get_settings().routing_conflict_policy).toBe("priority"));
   });
 
-  it("renders Container node widget on NodePage with role selector and bindings", async () => {
+  it("renders Container node widget on NodePage with bindings", async () => {
     const { calls } = setup();
-    const fun_id = calls.add_container("Fun", null, "area");
+    const fun_id = calls.add_container("Fun", null);
     calls.add_container_binding(fun_id, "bookmarks", "folder:fun", "Bookmarks/Fun", "both");
 
     render(
@@ -103,11 +103,6 @@ describe("Container RoutingPage and Container node widget", () => {
     );
 
     await screen.findByLabelText("Remove binding Bookmarks/Fun");
-    const role_select = screen.getByLabelText("Container role") as HTMLSelectElement;
-    expect(role_select.value).toBe("area");
-    fireEvent.change(role_select, { target: { value: "project" } });
-    await waitFor(() => expect(calls.get_container(fun_id).role).toBe("project"));
-
     fireEvent.click(screen.getByLabelText("Remove binding Bookmarks/Fun"));
     await waitFor(() => expect(calls.get_container(fun_id).bindings).toHaveLength(0));
   });

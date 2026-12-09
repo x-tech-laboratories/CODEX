@@ -18,13 +18,11 @@ import { empty_tag_rule, type TagRule } from "../tags/model.ts";
 import { validate_tag_rule } from "../tags/rules.ts";
 import { container_attributes } from "./entry.ts";
 import {
-  container_roles,
   container_sync_directions,
   container_type,
   routing_rule_modes,
   type ContainerAttributes,
   type ContainerBinding,
-  type ContainerRole,
   type ContainerSummary,
   type ContainerSyncDirection,
   type PendingMove,
@@ -45,7 +43,7 @@ export function now_iso(): string {
 
 export function parse_container_attributes(raw: string): ContainerAttributes {
   const parsed = container_attributes.safeParse(parse_attributes(raw));
-  return parsed.success ? parsed.data : { role: "custom", bindings: [] };
+  return parsed.success ? parsed.data : { bindings: [] };
 }
 
 function parse_rule_json(raw: string): TagRule {
@@ -98,7 +96,7 @@ export function list_containers(database: SqlDatabase): ContainerSummary[] {
     .all();
   return rows.map((row) => {
     const attrs = parse_container_attributes(row.attributes);
-    return { id: row.id, name: row.name, parent_id: row.parent_id, role: attrs.role, bindings: attrs.bindings };
+    return { id: row.id, name: row.name, parent_id: row.parent_id, bindings: attrs.bindings };
   });
 }
 
@@ -107,12 +105,11 @@ export function get_container(database: SqlDatabase, id: string): ContainerSumma
   if (node.type !== container_type) throw new Error(`Node ${id} is not a container.`);
   const entry = drizzle_of(database).select({ attributes: entries.attributes }).from(entries).where(eq(entries.id, id)).get();
   const attrs = parse_container_attributes(entry?.attributes ?? "{}");
-  return { id: node.id, name: node.name, parent_id: node.parent_id, role: attrs.role, bindings: attrs.bindings };
+  return { id: node.id, name: node.name, parent_id: node.parent_id, bindings: attrs.bindings };
 }
 
-export function add_container(database: SqlDatabase, name: string, parent_id: string | null = null, role: ContainerRole = "custom"): string {
+export function add_container(database: SqlDatabase, name: string, parent_id: string | null = null): string {
   if (!String(name ?? "").trim()) throw new Error("Give the container a name.");
-  if (!(container_roles as readonly string[]).includes(role)) throw new Error(`Invalid container role "${String(role)}".`);
   const title = checked_title(name);
   const home = context_or_global(parent_id);
   context_row(database, home);
@@ -120,18 +117,12 @@ export function add_container(database: SqlDatabase, name: string, parent_id: st
     type: container_type,
     title,
     body: "",
-    attributes: { role, bindings: [] },
+    attributes: { bindings: [] },
     status: "accepted",
     made_by: "user",
   });
   set_home(database, id, home);
   return id;
-}
-
-export function set_container_role(database: SqlDatabase, id: string, role: ContainerRole): void {
-  if (!(container_roles as readonly string[]).includes(role)) throw new Error(`Invalid container role "${String(role)}".`);
-  get_container(database, id);
-  set_entry_attributes(database, id, { role });
 }
 
 // Keeps context_feeds in sync with pull/both container bindings so refreshing pulls items from bound containers.

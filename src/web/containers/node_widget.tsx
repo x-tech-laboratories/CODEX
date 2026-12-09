@@ -1,5 +1,5 @@
-// What a container node adds to its node page and to the unified table of nodes: its PARA role, bound external app
-// containers, and inbound routing rules.
+// What a container node adds to its node page and to the unified table of nodes: its bound external app containers and
+// inbound routing rules.
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
@@ -10,11 +10,9 @@ import { Trash2 } from "lucide-react";
 
 import type { ExternalContainer } from "../../shared/collectors/collector.ts";
 import {
-  container_roles,
   container_sync_directions,
   container_type,
   type ContainerBinding,
-  type ContainerRole,
   type ContainerSyncDirection,
 } from "../../shared/containers/model.ts";
 import type { Entry } from "../../shared/entries/model.ts";
@@ -22,19 +20,6 @@ import { calls, succeeds, use_data } from "../api.ts";
 import { register_node_type } from "../contexts/node_types.tsx";
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
-
-const role_labels: Record<ContainerRole, string> = {
-  project: "Project",
-  area: "Area",
-  resource: "Resource",
-  archive: "Archive",
-  custom: "Custom",
-};
-
-function role_of(entry: Entry): ContainerRole {
-  const raw = String(entry.attributes.role ?? "custom");
-  return (container_roles as readonly string[]).includes(raw) ? (raw as ContainerRole) : "custom";
-}
 
 function bindings_of(entry: Entry): ContainerBinding[] {
   return Array.isArray(entry.attributes.bindings) ? (entry.attributes.bindings as ContainerBinding[]) : [];
@@ -156,27 +141,12 @@ function AddBindingDialog({ node_id, on_close }: { node_id: string; on_close: ()
 // ── Widget ───────────────────────────────────────────────────────────────────
 
 function ContainerParts({ entry }: { entry: Entry }) {
-  const role = role_of(entry);
   const bindings = bindings_of(entry);
   const rules = (use_data((api) => api.list_routing_rules()).data ?? []).filter((rule) => rule.target_node_id === entry.id);
 
   return (
     <div className="node-type-parts stack gap-sm">
       <div className="row gap-sm">
-        <label className="row gap-xs">
-          <span className="muted small">Role</span>
-          <select
-            aria-label="Container role"
-            value={role}
-            onChange={(event) => void succeeds(() => calls().set_container_role(entry.id, event.target.value as ContainerRole), "Updated role.")}
-          >
-            {container_roles.map((each) => (
-              <option key={each} value={each}>
-                {role_labels[each]}
-              </option>
-            ))}
-          </select>
-        </label>
         <button type="button" onClick={() => open_dialog((close) => <AddBindingDialog node_id={entry.id} on_close={close} />)}>
           Bind app container
         </button>
@@ -212,8 +182,5 @@ function ContainerParts({ entry }: { entry: Entry }) {
 
 register_node_type(container_type, {
   widget: ({ entry }) => <ContainerParts entry={entry} />,
-  columns: [
-    { id: "role", label: "Role", value: (entry) => role_labels[role_of(entry)] },
-    { id: "bindings", label: "Bindings", value: (entry) => String(bindings_of(entry).length) },
-  ],
+  columns: [{ id: "bindings", label: "Bindings", value: (entry) => String(bindings_of(entry).length) }],
 });

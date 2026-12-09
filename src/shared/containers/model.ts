@@ -10,10 +10,6 @@ import type { TagRule } from "../tags/model.ts";
 // The entry type a container node is kept under in the tree.
 export const container_type = "container";
 
-// Optional PARA-style category role on a container node.
-export const container_roles = ["project", "area", "resource", "archive", "custom"] as const;
-export type ContainerRole = (typeof container_roles)[number];
-
 // How a container node synchronises with a bound external app container.
 export const container_sync_directions = ["pull", "push", "both"] as const;
 export type ContainerSyncDirection = (typeof container_sync_directions)[number];
@@ -28,7 +24,6 @@ export interface ContainerBinding {
 }
 
 export interface ContainerAttributes {
-  role: ContainerRole;
   bindings: ContainerBinding[];
 }
 
@@ -36,7 +31,6 @@ export interface ContainerSummary {
   id: string;
   name: string;
   parent_id: string | null;
-  role: ContainerRole;
   bindings: ContainerBinding[];
 }
 

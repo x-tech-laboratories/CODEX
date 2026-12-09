@@ -13,7 +13,6 @@ import "./entry.ts";
 import { approve_pending_move, preview_routing, register_routing_event_hook, run_routing } from "./engine.ts";
 import { migrations } from "./migrations/index.ts";
 import {
-  container_roles,
   container_sync_directions,
   pending_move_statuses,
   routing_conflict_policies,
@@ -31,7 +30,6 @@ import {
   move_routing_rule,
   remove_container_binding,
   remove_routing_rule,
-  set_container_role,
   update_routing_rule,
 } from "./records.ts";
 import { container_tables } from "./schema.ts";
@@ -58,7 +56,6 @@ export const containers_feature = define_feature({
     list_containers,
     get_container,
     add_container,
-    set_container_role,
     add_container_binding,
     remove_container_binding,
     list_collector_containers,
@@ -75,11 +72,11 @@ export const containers_feature = define_feature({
   },
   api: {
     list_containers: {
-      description: "Lists all live container nodes with their PARA role and cross-app container bindings.",
+      description: "Lists all live container nodes with their cross-app container bindings.",
       params: [],
     },
     get_container: {
-      description: "Reads one container node's role and cross-app container bindings.",
+      description: "Reads one container node's cross-app container bindings.",
       params: [{ name: "id", schema: id_of("container node") }],
     },
     add_container: {
@@ -87,14 +84,6 @@ export const containers_feature = define_feature({
       params: [
         { name: "name", schema: text("The container's display name.") },
         { name: "parent_id", schema: { type: ["string", "null"], description: "Parent node id, or null for Global." }, optional: true },
-        { name: "role", schema: { type: "string", enum: [...container_roles], description: "Optional PARA role." }, optional: true },
-      ],
-    },
-    set_container_role: {
-      description: "Updates a container node's PARA role.",
-      params: [
-        { name: "id", schema: id_of("container node") },
-        { name: "role", schema: { type: "string", enum: [...container_roles], description: "The container's PARA role." } },
       ],
     },
     add_container_binding: {

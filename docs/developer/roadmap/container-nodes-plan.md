@@ -44,9 +44,8 @@ Create a new feature module `src/shared/containers/` following the pattern of `s
 - **`model.ts`** (page-safe types & constants; no `node:` or DOM imports):
   - `export const container_type = "container";`
   - `export type ContainerSyncDirection = "pull" | "push" | "both";`
-  - `export type ContainerRole = "project" | "area" | "resource" | "archive" | "custom";` (optional PARA metadata, default `"custom"`).
   - `export interface ContainerBinding { id: string; collector: string; container_id: string; label: string; direction: ContainerSyncDirection; }`
-  - `export interface ContainerAttributes { role: ContainerRole; bindings: ContainerBinding[]; }`
+  - `export interface ContainerAttributes { bindings: ContainerBinding[]; }`
   - `export type RoutingRuleMode = "preview" | "auto";`
   - `export type RoutingConflictPolicy = "priority" | "pause_for_review";`
   - `export interface RoutingRule { id: string; name: string; position: number; enabled: boolean; condition: TagRule; target_node_id: string; mode: RoutingRuleMode; sync_external: boolean; created_at: string; updated_at: string; }`
@@ -159,7 +158,6 @@ Reuse CODEX's existing `TagRule` evaluator (`src/shared/tags/rules.ts` or wherev
 
 1. **Container Node Widget (`src/web/containers/node_widget.tsx`):**
    - Rendered on `NodePage` when `node.type === "container"` (following `src/web/blueprints/node_widget.tsx` and `src/web/jobs/node_widget.tsx`).
-   - Shows PARA role selector (`Project` / `Area` / `Resource` / `Archive` / `Custom`).
    - Shows **Bound App Containers** list with "Add Binding" picker (select collector → pick external container from `list_collector_containers` → select direction `Pull` / `Push` / `Both`).
    - Shows **Inbound Routing Rules** targeting this container with a quick link to the Routing page.
 2. **Container Creation:**

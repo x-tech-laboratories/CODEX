@@ -81,15 +81,12 @@ function start() {
 }
 
 describe("container nodes and cross-app routing", () => {
-  it("manages container nodes, PARA roles, and external container bindings synced with feeds", () => {
+  it("manages container nodes and external container bindings synced with feeds", () => {
     const { calls } = start();
-    const fun_id = calls.add_container("Fun", null, "area");
+    const fun_id = calls.add_container("Fun", null);
     const list = calls.list_containers();
     expect(list).toHaveLength(1);
-    expect(list[0]).toMatchObject({ id: fun_id, name: "Fun", role: "area", bindings: [] });
-
-    calls.set_container_role(fun_id, "resource");
-    expect(calls.get_container(fun_id).role).toBe("resource");
+    expect(list[0]).toMatchObject({ id: fun_id, name: "Fun", bindings: [] });
 
     const binding = calls.add_container_binding(fun_id, "test_single", "folder:fun", "Fun", "both");
     expect(calls.get_container(fun_id).bindings).toHaveLength(1);
@@ -112,7 +109,6 @@ describe("container nodes and cross-app routing", () => {
     const { calls } = start();
     const note_id = calls.add_context("Plain Note");
     expect(() => calls.add_container("   ")).toThrow(/name/i);
-    expect(() => calls.add_container("Bad", null, "nope" as never)).toThrow(/role/i);
     expect(() => calls.get_container(note_id)).toThrow(/not a container/i);
     const fun_id = calls.add_container("Fun");
     expect(() => calls.add_container_binding(fun_id, "", "x", "x")).toThrow(/required/i);
@@ -128,7 +124,7 @@ describe("container nodes and cross-app routing", () => {
   it("previews rules, queues pending moves in preview mode, and applies external write-back on approval", async () => {
     const { calls } = start();
     const inbox = calls.add_context("Inbox");
-    const fun_id = calls.add_container("Fun", null, "area");
+    const fun_id = calls.add_container("Fun", null);
     calls.add_container_binding(fun_id, "test_single", "folder:fun", "Fun", "push");
 
     const item_id = calls.add_item([inbox], "test_single", {
