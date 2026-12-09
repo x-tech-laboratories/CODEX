@@ -105,3 +105,13 @@ describe("custom field kinds", () => {
     expect(() => fixture.calls.add_entry("note", "Bad", "", { custom: { paid: 1 } })).toThrow("true or false");
   });
 });
+
+describe("listing by type", () => {
+  it("lists every node carrying a type's group, whatever decides its type", () => {
+    const fixture = start_fixture();
+    const office = fixture.calls.add_entry("guidance", "Course office", "Ask the office first.", { guidance: { kind: "instruction" }, entity: { kind: "organisation" } });
+    const ada = fixture.calls.add_entry("entity", "Ada", "", { kind: "person" });
+    expect(fixture.calls.list_entries({ type: "entity" }).map((each) => each.id).sort()).toEqual([ada, office].sort());
+    expect(fixture.calls.list_entries({ type: "guidance" }).map((each) => each.id)).toContain(office);
+  });
+});
