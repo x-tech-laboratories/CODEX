@@ -112,6 +112,28 @@ describe("a node's page", () => {
     expect(node_type_parts("note")).toEqual({});
   });
 
+  it("adds and removes attributes on a node, which change what it is", async () => {
+    const fixture = open_page();
+    const office = fixture.calls.add_context("Course office");
+    render(
+      <>
+        <NodePage id={office} />
+        <Dialogs />
+        <ContextMenus />
+      </>,
+    );
+    expect(await screen.findByText(/A plain note/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Add attribute" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Entity…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add entity" });
+    fireEvent.change(within(dialog).getByLabelText("Kind"), { target: { value: "organisation" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(fixture.calls.get_entry(office).entry).toMatchObject({ type: "entity", attributes: { entity: { kind: "organisation" } } }));
+
+    fireEvent.click(await screen.findByRole("button", { name: "Remove entity" }));
+    await waitFor(() => expect(fixture.calls.get_entry(office).entry.type).toBe("note"));
+  });
+
   it("changes a guidance node's kind from its page", async () => {
     const fixture = open_page();
     const kitchen = fixture.calls.add_context("Kitchen");

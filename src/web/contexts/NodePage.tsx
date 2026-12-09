@@ -39,6 +39,7 @@ import { ItemCards, KindCards, group_by_kind } from "./ContextCards.tsx";
 import { ItemRow } from "./ContextItems.tsx";
 import { report_text } from "./FeedDialogs.tsx";
 import { look_of } from "./kinds.tsx";
+import { AttributeSheet } from "./AttributeSheet.tsx";
 import { node_type_parts } from "./node_types.tsx";
 import { tree_rows, TypeDot, type TreeRow } from "./NodeTree.tsx";
 import { MissingItemsSection, TreeShapeSection, UnfiledTraySection } from "./TreeHealth.tsx";
@@ -501,6 +502,7 @@ function Page({
       )}
       <Body key={node.id} node={node} />
       {Widget && <Widget entry={detail.entry} />}
+      {!is_external_item && node.id !== global_context_id && <AttributeSheet entry={detail.entry} />}
       {!is_external_item && (node.feeds.length > 0 || node.type === container_type) && (
         <Section title="Bindings">
           <BindingsTable key={node.id} node_id={node.id} />
