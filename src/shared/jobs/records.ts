@@ -11,7 +11,7 @@ import { filed_items } from "../contexts/schema.ts";
 import { tree_nodes } from "../contexts/tree.ts";
 import { device_id_of } from "../devices.ts";
 import { group_of, longest_entry_body } from "../entries/model.ts";
-import { attributes_json, parse_attributes } from "../entries/records.ts";
+import { attributes_json, carries, parse_attributes } from "../entries/records.ts";
 import { entries, entry_links, entry_parents } from "../entries/schema.ts";
 import type { AppEvent } from "../events.ts";
 import { drizzle_of, new_id } from "../feature.ts";
@@ -129,7 +129,7 @@ export function job_rows(database: SqlDatabase): JobRow[] {
   const found = drizzle_of(database)
     .select()
     .from(entries)
-    .where(and(eq(entries.type, job_type), ne(entries.status, "rejected")))
+    .where(and(carries(job_type), ne(entries.status, "rejected")))
     .orderBy(asc(entries.created_at), asc(entries.id))
     .all();
   const parents = home_parents_of(database, found.map((row) => row.id));
@@ -140,7 +140,7 @@ export function job_row(database: SqlDatabase, id: string): JobRow {
   const row = drizzle_of(database)
     .select()
     .from(entries)
-    .where(and(eq(entries.id, id), eq(entries.type, job_type), ne(entries.status, "rejected")))
+    .where(and(eq(entries.id, id), carries(job_type), ne(entries.status, "rejected")))
     .get();
   if (!row) throw new Error(`There is no job ${id}.`);
   const parent = drizzle_of(database)
@@ -208,7 +208,7 @@ export function update_job_record(
   values: { checked?: JobFields; is_on?: boolean; conversation_id?: string; at: string },
 ): void {
   const db = drizzle_of(database);
-  const current = db.select().from(entries).where(and(eq(entries.id, id), eq(entries.type, job_type))).get();
+  const current = db.select().from(entries).where(and(eq(entries.id, id), carries(job_type))).get();
   if (!current) throw new Error(`There is no job ${id}.`);
   const all = parse_attributes(current.attributes);
   const attrs = group_of(all, job_type);
@@ -249,7 +249,7 @@ export function update_job_record(
 
 export function set_job_conversation(database: SqlDatabase, id: string, conversation_id: string): void {
   const db = drizzle_of(database);
-  const current = db.select().from(entries).where(and(eq(entries.id, id), eq(entries.type, job_type))).get();
+  const current = db.select().from(entries).where(and(eq(entries.id, id), carries(job_type))).get();
   if (!current) return;
   const all = parse_attributes(current.attributes);
   db.update(entries)

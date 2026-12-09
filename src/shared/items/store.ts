@@ -17,7 +17,7 @@ import { conversation_collector, conversation_item_id, conversation_kind } from 
 import { summaries_of } from "../conversations/records.ts";
 import { conversations } from "../conversations/schema.ts";
 import { define_feature, drizzle_of } from "../feature.ts";
-import { parse_attributes } from "../entries/records.ts";
+import { carries, parse_attributes } from "../entries/records.ts";
 import { note_type } from "../entries/model.ts";
 import { entries } from "../entries/schema.ts";
 import { entity_type } from "../graph/model.ts";
@@ -266,7 +266,7 @@ function search(database: SqlDatabase, query: string, limit: number): ItemFields
   const found_entities = db
     .select()
     .from(entries)
-    .where(and(eq(entries.type, entity_type), text_holds([entries.title, entries.attributes])))
+    .where(and(carries(entity_type), text_holds([entries.title, entries.attributes])))
     .all()
     .filter((row) => contains_all(words, [row.title, ...((group_of(parse_attributes(row.attributes), "entity").other_names as string[] | undefined) ?? [])].join(" ")));
   // A conversation's title may come from its first message, so titles are matched as they read, with the notes on it.
@@ -281,7 +281,7 @@ function search(database: SqlDatabase, query: string, limit: number): ItemFields
   const found_blueprints = db
     .select()
     .from(entries)
-    .where(and(eq(entries.type, blueprint_type), text_holds([entries.title, entries.body, entries.attributes])))
+    .where(and(carries(blueprint_type), text_holds([entries.title, entries.body, entries.attributes])))
     .all();
   const found = [...contexts_as_items(database, found_contexts), ...conversations_as_items(database, matching_conversations), ...entities_as_items(database, found_entities), ...blueprints_as_items(database, found_blueprints)];
   return found
@@ -303,8 +303,8 @@ function get(database: SqlDatabase, item_ids: string[]): ItemFields[] {
   const found = [
     ...contexts_as_items(database, wanted.context.length ? note_rows(database, wanted.context) : []),
     ...conversations_as_items(database, wanted.conversation),
-    ...entities_as_items(database, wanted.entity.length ? db.select().from(entries).where(and(eq(entries.type, entity_type), inArray(entries.id, wanted.entity))).all() : []),
-    ...blueprints_as_items(database, wanted.blueprint.length ? db.select().from(entries).where(and(eq(entries.type, blueprint_type), inArray(entries.id, wanted.blueprint))).all() : []),
+    ...entities_as_items(database, wanted.entity.length ? db.select().from(entries).where(and(carries(entity_type), inArray(entries.id, wanted.entity))).all() : []),
+    ...blueprints_as_items(database, wanted.blueprint.length ? db.select().from(entries).where(and(carries(blueprint_type), inArray(entries.id, wanted.blueprint))).all() : []),
   ];
   const by_id = new Map(found.map((item) => [item.id, item]));
   return item_ids.flatMap((id) => (by_id.has(id) ? [by_id.get(id)!] : []));
@@ -321,7 +321,7 @@ function texts(database: SqlDatabase, item_ids: string[]): ItemTextFields[] {
   }
   const db = drizzle_of(database);
   const found_contexts = wanted.context.length ? note_rows(database, wanted.context) : [];
-  const found_blueprints = wanted.blueprint.length ? db.select().from(entries).where(and(eq(entries.type, blueprint_type), inArray(entries.id, wanted.blueprint))).all() : [];
+  const found_blueprints = wanted.blueprint.length ? db.select().from(entries).where(and(carries(blueprint_type), inArray(entries.id, wanted.blueprint))).all() : [];
   return [
     ...found_contexts.map((row) => ({ id: own_item_id("context", row.id), text: guidance_of_context(database, row.id), format: "markdown" as const, changed_at: latest_version_at(database, "entry", row.id, row.created_at) })),
     ...found_blueprints.map((row) => {

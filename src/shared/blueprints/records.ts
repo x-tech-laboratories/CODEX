@@ -11,7 +11,7 @@ import { filed_items } from "../contexts/schema.ts";
 import { tree_nodes } from "../contexts/tree.ts";
 import { above } from "../entries/parents.ts";
 import { group_of } from "../entries/model.ts";
-import { attributes_json, parse_attributes } from "../entries/records.ts";
+import { attributes_json, carries, parse_attributes } from "../entries/records.ts";
 import { entries, entry_links, entry_parents } from "../entries/schema.ts";
 import { drizzle_of, new_id } from "../feature.ts";
 import { parse_sources } from "../privacy/sources.ts";
@@ -93,7 +93,7 @@ export function blueprint_row(database: SqlDatabase, id: string): BlueprintRow {
   const row = drizzle_of(database)
     .select()
     .from(entries)
-    .where(and(eq(entries.id, id), eq(entries.type, blueprint_type), ne(entries.status, "rejected")))
+    .where(and(eq(entries.id, id), carries(blueprint_type), ne(entries.status, "rejected")))
     .get();
   if (!row) throw new Error(`There is no blueprint ${id}.`);
   return from_entry(row);
@@ -104,7 +104,7 @@ export function has_blueprint(database: SqlDatabase, id: string): boolean {
     drizzle_of(database)
       .select({ id: entries.id })
       .from(entries)
-      .where(and(eq(entries.id, id), eq(entries.type, blueprint_type), ne(entries.status, "rejected")))
+      .where(and(eq(entries.id, id), carries(blueprint_type), ne(entries.status, "rejected")))
       .get() !== undefined
   );
 }
@@ -194,7 +194,7 @@ export function blueprint_ids_in(database: SqlDatabase, context_id: string | nul
     .select({ id: entries.id })
     .from(entry_parents)
     .innerJoin(entries, eq(entries.id, entry_parents.child_id))
-    .where(and(eq(entry_parents.parent_id, context_or_global(context_id)), eq(entries.type, blueprint_type), ne(entries.status, "rejected")))
+    .where(and(eq(entry_parents.parent_id, context_or_global(context_id)), carries(blueprint_type), ne(entries.status, "rejected")))
     .all();
   return rows.map((row) => row.id);
 }
@@ -216,7 +216,7 @@ export function blueprint_ids_applying(database: SqlDatabase, context_id: string
 
 export function rows_of(database: SqlDatabase, ids: string[] | null, status?: BlueprintStatus): BlueprintRow[] {
   if (ids !== null && ids.length === 0) return [];
-  const where = and(eq(entries.type, blueprint_type), ne(entries.status, "rejected"), ids === null ? undefined : inArray(entries.id, ids));
+  const where = and(carries(blueprint_type), ne(entries.status, "rejected"), ids === null ? undefined : inArray(entries.id, ids));
   const found = drizzle_of(database).select().from(entries).where(where).orderBy(asc(entries.title), asc(entries.id)).all().map(from_entry);
   return status ? found.filter((row) => row.status === status) : found;
 }
@@ -269,7 +269,7 @@ export function insert_blueprint(database: SqlDatabase, values: NewBlueprint, co
 
 export function update_blueprint(database: SqlDatabase, id: string, set: Partial<Omit<BlueprintRow, "id" | "created_at">>): void {
   const db = drizzle_of(database);
-  const current = db.select().from(entries).where(and(eq(entries.id, id), eq(entries.type, blueprint_type))).get();
+  const current = db.select().from(entries).where(and(eq(entries.id, id), carries(blueprint_type))).get();
   if (!current) throw new Error(`There is no blueprint ${id}.`);
   const at = now();
   const all = parse_attributes(current.attributes);

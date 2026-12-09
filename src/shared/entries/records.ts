@@ -3,7 +3,7 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { and, eq, inArray, or } from "@x-tech-laboratories/x-app/drizzle";
+import { and, eq, inArray, or, sql } from "@x-tech-laboratories/x-app/drizzle";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { filed_items, items } from "../contexts/schema.ts";
@@ -49,6 +49,11 @@ export function parse_sources(json: string): string[] {
 
 export function sources_json(...lists: string[][]): string {
   return JSON.stringify([...new Set(lists.flat())].sort());
+}
+
+// The nodes carrying the attribute group named, such as every entity, whatever else they are.
+export function carries(group: string): ReturnType<typeof sql> {
+  return sql`json_type(${entries.attributes}, ${`$.${group}`}) IS NOT NULL`;
 }
 
 // An entry's attributes as kept in its JSON column, keys in order; anything unreadable counts as none.

@@ -6,7 +6,7 @@
 import { and, eq, inArray } from "@x-tech-laboratories/x-app/drizzle";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
-import { parse_attributes, parse_sources, sources_json, title_key } from "../entries/records.ts";
+import { carries, parse_attributes, parse_sources, sources_json, title_key } from "../entries/records.ts";
 import { entries, entry_links } from "../entries/schema.ts";
 import { drizzle_of } from "../feature.ts";
 import { entity_type } from "../graph/model.ts";
@@ -33,7 +33,7 @@ export function likely_duplicates(database: SqlDatabase): [EntryRow, EntryRow][]
   const rows = db
     .select()
     .from(entries)
-    .where(and(eq(entries.type, entity_type), eq(entries.status, "accepted"), eq(entries.retired_at, "")))
+    .where(and(carries(entity_type), eq(entries.status, "accepted"), eq(entries.retired_at, "")))
     .all();
   if (rows.length < 2) return [];
   const ids = rows.map((row) => row.id);
