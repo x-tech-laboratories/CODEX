@@ -12,10 +12,12 @@ Connects Firefox's live `browser.bookmarks` API to a local or remote CODEX serve
 2. Click **Load Temporary Add-on…** and select `extensions/firefox/manifest.json`.
 3. Open the extension's **Settings**, enter your CODEX server URL (e.g. `https://codex.example.org` or `http://127.0.0.1:4173`) and an API token from CODEX, then click **Save**.
 
-## Packaging as `.xpi`
+## Packaging & CI Releases
 
 ```bash
 npm run build:firefox-ext
 ```
 
-This writes `out/extensions/codex-firefox.xpi`, which can be signed via Mozilla AMO or installed in Firefox Developer Edition / Nightly / ESR with `xpinstall.signatures.required = false`.
+This writes `out/extensions/codex-firefox.xpi`. Every push to `main` also builds and attaches `codex-firefox.xpi` to the GitHub Release (`v<version>.<run>`), and PR runs upload it as a downloadable workflow artifact.
+
+If `AMO_JWT_ISSUER` and `AMO_JWT_SECRET` GitHub Actions secrets are configured on the repository, the `main` release job signs the `.xpi` via Mozilla AMO (`web-ext sign --channel=unlisted`) so it can be installed directly in standard Firefox Release; otherwise it publishes an unsigned `.xpi` (usable via `about:debugging`, or permanently in Firefox Developer Edition / Nightly / ESR / LibreWolf with `xpinstall.signatures.required = false`).
