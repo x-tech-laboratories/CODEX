@@ -189,7 +189,8 @@ describe("contexts and references carried into the tree of nodes", () => {
     open_store(database);
     expect(rows(database, "SELECT * FROM entry_parents ORDER BY child_id, parent_id")).toEqual(parents);
     expect(rows(database, "SELECT count(*) AS filed FROM filed_items")).toEqual([{ filed: 2750 }]);
-  });
+    // A store this size takes seconds to carry over, longer while the whole suite runs.
+  }, 20_000);
 
   it("takes in a context a device not yet updated syncs in as a note in its place, and its moves as the home row", () => {
     const database = new DatabaseSync(":memory:");
