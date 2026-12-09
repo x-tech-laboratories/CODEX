@@ -10,7 +10,7 @@ import { context_or_global, global_context_id } from "../contexts/model.ts";
 import { filed_items } from "../contexts/schema.ts";
 import { tree_nodes } from "../contexts/tree.ts";
 import { device_id_of } from "../devices.ts";
-import { longest_entry_body } from "../entries/model.ts";
+import { group_of, longest_entry_body } from "../entries/model.ts";
 import { attributes_json, parse_attributes } from "../entries/records.ts";
 import { entries, entry_links, entry_parents } from "../entries/schema.ts";
 import type { AppEvent } from "../events.ts";
@@ -104,7 +104,7 @@ function home_parents_of(database: SqlDatabase, ids: string[]): Map<string, stri
 }
 
 function from_entry(row: typeof entries.$inferSelect, parent_id: string | undefined): JobRow {
-  const attrs = parse_attributes(row.attributes);
+  const attrs = group_of(parse_attributes(row.attributes), job_type);
   const context_id = parent_id && parent_id !== global_context_id ? parent_id : "";
   const schedule = attrs.schedule && typeof attrs.schedule === "object" ? JSON.stringify(attrs.schedule) : JSON.stringify({ kind: "every", every: 1, unit: "days" });
   return {
@@ -171,6 +171,7 @@ export function insert_job_record(
   const { checked, is_on, made_by, at } = values;
   const parent_id = context_or_global(checked.context_id);
   const attributes = attributes_json({
+    [job_type]: {
     instruction: checked.instruction,
     schedule: checked.schedule,
     only_when_changed: checked.only_when_changed,
@@ -178,7 +179,8 @@ export function insert_job_record(
     max_tokens: checked.limits.max_tokens,
     max_runs_per_day: checked.limits.max_runs_per_day,
     is_on,
-    conversation_id: "",
+      conversation_id: "",
+    },
   });
   in_transaction(database, () => {
     drizzle_of(database)
@@ -208,7 +210,8 @@ export function update_job_record(
   const db = drizzle_of(database);
   const current = db.select().from(entries).where(and(eq(entries.id, id), eq(entries.type, job_type))).get();
   if (!current) throw new Error(`There is no job ${id}.`);
-  const attrs = parse_attributes(current.attributes);
+  const all = parse_attributes(current.attributes);
+  const attrs = group_of(all, job_type);
   const next_attrs: Record<string, unknown> = {
     ...attrs,
     ...(values.checked
@@ -228,7 +231,7 @@ export function update_job_record(
     db.update(entries)
       .set({
         ...(values.checked ? { title: values.checked.title, body: values.checked.instruction.slice(0, longest_entry_body) } : {}),
-        attributes: attributes_json(next_attrs),
+        attributes: attributes_json({ ...all, [job_type]: next_attrs }),
         changed_at: values.at,
       })
       .where(eq(entries.id, id))
@@ -248,9 +251,9 @@ export function set_job_conversation(database: SqlDatabase, id: string, conversa
   const db = drizzle_of(database);
   const current = db.select().from(entries).where(and(eq(entries.id, id), eq(entries.type, job_type))).get();
   if (!current) return;
-  const attrs = parse_attributes(current.attributes);
+  const all = parse_attributes(current.attributes);
   db.update(entries)
-    .set({ attributes: attributes_json({ ...attrs, conversation_id }) })
+    .set({ attributes: attributes_json({ ...all, [job_type]: { ...group_of(all, job_type), conversation_id } }) })
     .where(eq(entries.id, id))
     .run();
 }

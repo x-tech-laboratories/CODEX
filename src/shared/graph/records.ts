@@ -14,6 +14,7 @@ import { entries, entry_links } from "../entries/schema.ts";
 import { drizzle_of } from "../feature.ts";
 import { entity_type, type GraphLink, type GraphNode, type NodeReference } from "./model.ts";
 import { entity_names } from "./entity.ts";
+import { group_of } from "../entries/model.ts";
 
 // ── Joined entities ──────────────────────────────────────────────────────────
 
@@ -109,7 +110,7 @@ export function read_nodes(database: SqlDatabase, ids: Iterable<string>, joins: 
     found.set(id, {
       id,
       type: row.type,
-      kind: is_entity ? String(parse_attributes(row.attributes).kind ?? "other") : "",
+      kind: is_entity ? String(group_of(parse_attributes(row.attributes), "entity").kind ?? "other") : "",
       label: row.title,
       body: row.body,
       other_names,

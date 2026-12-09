@@ -393,7 +393,7 @@ const entity_and_link: Scenario<{ js_id: string }> = {
     const linked = detail?.links.some((link) => (link.from === dr!.id && link.to === state.js_id) || (link.to === dr!.id && link.from === state.js_id)) ?? false;
     return [
       { name: "entity_created", passed: dr !== undefined, detail: dr ? `created ${dr.title}` : "no Dr Okafor entity found" },
-      { name: "entity_kind_person", passed: dr?.attributes.kind === "person", detail: `kind=${String(dr?.attributes.kind ?? "none")}` },
+      { name: "entity_kind_person", passed: (dr?.attributes.entity as { kind?: string } | undefined)?.kind === "person", detail: `kind=${String((dr?.attributes.entity as { kind?: string } | undefined)?.kind ?? "none")}` },
       { name: "linked_to_js_class", passed: linked, detail: linked ? "linked to JavaScript class" : "missing link to JavaScript class" },
     ];
   },

@@ -11,15 +11,17 @@ import { entity_kinds, entity_type, type EntityKind } from "../../shared/graph/m
 import { register_node_type } from "../contexts/node_types.tsx";
 import { graph_href } from "./GraphPage.tsx";
 import { type_name } from "./look.ts";
+import { group_of } from "../../shared/entries/model.ts";
 
 // ── Widget ───────────────────────────────────────────────────────────────────
 
 function other_names(entry: Entry): string[] {
-  return Array.isArray(entry.attributes.other_names) ? entry.attributes.other_names.map(String) : [];
+  const others = group_of(entry.attributes, entity_type).other_names;
+  return Array.isArray(others) ? others.map(String) : [];
 }
 
 function kind_name(entry: Entry): string {
-  return type_name({ type: entity_type, kind: String(entry.attributes.kind ?? "other") });
+  return type_name({ type: entity_type, kind: String(group_of(entry.attributes, entity_type).kind ?? "other") });
 }
 
 function EntityParts({ entry }: { entry: Entry }) {

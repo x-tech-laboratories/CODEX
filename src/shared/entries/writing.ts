@@ -10,7 +10,7 @@ import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 import { current_caller } from "../caller.ts";
 import { drizzle_of, new_id } from "../feature.ts";
 import { emit_app_event } from "../events.ts";
-import { current_type_name, note_type, symmetric_entry_link_types, type EntryChanges, type EntryDecisionReport, type EntryEvidenceInput, type EntryLinkType, type EntryMaker, type EntryMakerInput, type EntryStatus } from "./model.ts";
+import { attribute_groups, current_type_name, group_of, note_type, symmetric_entry_link_types, type EntryChanges, type EntryDecisionReport, type EntryEvidenceInput, type EntryLinkType, type EntryMaker, type EntryMakerInput, type EntryStatus } from "./model.ts";
 import {
   attributes_json,
   attributes_of,
@@ -38,7 +38,7 @@ import { global_context_id } from "../contexts/model.ts";
 import { context_feeds, filed_items } from "../contexts/schema.ts";
 import { home_of, remove_rows_of, removed_with, set_home } from "./parents.ts";
 import { entries, entry_decisions, entry_links, entry_parents } from "./schema.ts";
-import { checked_attributes, entry_type, entry_types, identity_of, type EntryType, type NodeDraft } from "./types.ts";
+import { checked_attributes, entry_type, entry_types, folded_attributes, identity_of, type EntryType, type NodeDraft } from "./types.ts";
 import { entity_type } from "../graph/model.ts";
 
 // ── Who decides ──────────────────────────────────────────────────────────────
@@ -310,9 +310,17 @@ export function change_entry(database: SqlDatabase, id: string, changes: EntryCh
     const place = Object.keys(given.attributes).find((key) => place_keys.has(key));
     if (place) throw new Error(`A node's place is not an attribute, so ${place} cannot be set here: move_node moves it under another node, add_node_parent puts it under a second one, and merge_nodes merges two nodes into one.`);
     const merged: Record<string, unknown> = { ...attributes_of(database, [row.id]).get(row.id) };
-    for (const [key, value] of Object.entries(given.attributes)) {
+    for (const [key, value] of Object.entries(folded_attributes(row.type, given.attributes as Record<string, unknown>))) {
       if (value === null) delete merged[key];
-      else merged[key] = value;
+      else if (attribute_groups.includes(key) && value && typeof value === "object" && !Array.isArray(value)) {
+        // A group is changed key by key too, a key given as null removed.
+        const group: Record<string, unknown> = { ...group_of(merged, key) };
+        for (const [inner, inner_value] of Object.entries(value as Record<string, unknown>)) {
+          if (inner_value === null) delete group[inner];
+          else group[inner] = inner_value;
+        }
+        merged[key] = group;
+      } else merged[key] = value;
     }
     attributes = checked_attributes(entry_type(row.type), merged);
   }

@@ -53,12 +53,12 @@ describe("the entity type", () => {
     const type = fixture.calls.list_entry_types().find((each) => each.name === entity_type)!;
     expect(type.attributes).toMatchObject({ type: "object", properties: { kind: { enum: ["person", "organisation", "topic", "place", "other"] }, other_names: { type: "array" } }, required: ["kind"] });
     const ada = entity(fixture, "Ada Lovelace", "person", ["Countess"]);
-    expect(fixture.calls.get_entry(ada).entry).toMatchObject({ type: entity_type, attributes: { kind: "person", other_names: ["Countess"] } });
+    expect(fixture.calls.get_entry(ada).entry).toMatchObject({ type: entity_type, attributes: { entity: { kind: "person", other_names: ["Countess"] } } });
     expect(() => fixture.calls.add_entry(entity_type, "Nobody")).toThrow("The attributes do not fit a entity entry: kind:");
     expect(() => fixture.calls.add_entry(entity_type, "Mars", "", { kind: "planet" })).toThrow("The attributes do not fit a entity entry");
     // An attribute a newer device writes, such as the moods it carries, is kept as given.
     fixture.calls.change_entry(ada, { attributes: { moods: [{ mood: "calm", strength: 0.5 }] } });
-    expect(fixture.calls.get_entry(ada).entry.attributes).toMatchObject({ kind: "person", moods: [{ mood: "calm", strength: 0.5 }] });
+    expect(fixture.calls.get_entry(ada).entry.attributes).toMatchObject({ entity: { kind: "person", moods: [{ mood: "calm", strength: 0.5 }] } });
   });
 
   it("gives back one already known by its name or another name, of the same kind, and refuses one the user rejected", () => {
@@ -83,7 +83,7 @@ describe("the entity type", () => {
     const bob = entity(fixture, "Bob");
     expect(() => fixture.calls.change_entry(bob, { title: "Ada Lovelace" })).toThrow("There is already a entity entry titled “Ada Lovelace”");
     fixture.calls.change_entry(bob, { title: "Bob Smith", attributes: { other_names: ["Robert"] } });
-    expect(fixture.calls.get_entry(bob).entry).toMatchObject({ title: "Bob Smith", attributes: { kind: "person", other_names: ["Robert"] } });
+    expect(fixture.calls.get_entry(bob).entry).toMatchObject({ title: "Bob Smith", attributes: { entity: { kind: "person", other_names: ["Robert"] } } });
     expect(() => fixture.calls.change_entry(bob, { attributes: { kind: "topic" }, title: "Ada Lovelace" })).toThrow("There is already a entity entry titled");
   });
 

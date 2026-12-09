@@ -7,6 +7,7 @@
 import { eq } from "@x-tech-laboratories/x-app/drizzle";
 import { z } from "zod";
 
+import { group_of } from "../entries/model.ts";
 import { drizzle_of } from "../feature.ts";
 
 import { register_entry_type } from "../entries/types.ts";
@@ -28,11 +29,12 @@ register_entry_type({
   attributes: blueprint_attributes,
   // A blueprint needs when it applies and its steps; its body mirrors when it applies, as its own calls write it.
   prepare: (_database, draft) => {
-    const applies_when = String(draft.attributes.applies_when || draft.body).replace(/\s+/g, " ").trim();
-    const steps = String(draft.attributes.steps ?? "").trim();
+    const blueprint = group_of(draft.attributes, blueprint_type);
+    const applies_when = String(blueprint.applies_when || draft.body).replace(/\s+/g, " ").trim();
+    const steps = String(blueprint.steps ?? "").trim();
     if (!applies_when) throw new Error("A blueprint needs when it applies.");
     if (!steps) throw new Error("A blueprint needs its rules and steps.");
-    return { title: draft.title, body: applies_when, attributes: { ...draft.attributes, applies_when, steps } };
+    return { title: draft.title, body: applies_when, attributes: { ...draft.attributes, [blueprint_type]: { ...blueprint, applies_when, steps } } };
   },
   removed: (database, id) => {
     drizzle_of(database).delete(blueprint_changes).where(eq(blueprint_changes.blueprint_id, id)).run();

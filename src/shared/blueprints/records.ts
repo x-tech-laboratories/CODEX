@@ -10,6 +10,7 @@ import { context_or_global, global_context_id } from "../contexts/model.ts";
 import { filed_items } from "../contexts/schema.ts";
 import { tree_nodes } from "../contexts/tree.ts";
 import { above } from "../entries/parents.ts";
+import { group_of } from "../entries/model.ts";
 import { attributes_json, parse_attributes } from "../entries/records.ts";
 import { entries, entry_links, entry_parents } from "../entries/schema.ts";
 import { drizzle_of, new_id } from "../feature.ts";
@@ -70,7 +71,7 @@ export interface BlueprintRow {
 }
 
 function from_entry(row: typeof entries.$inferSelect): BlueprintRow {
-  const attrs = parse_attributes(row.attributes);
+  const attrs = group_of(parse_attributes(row.attributes), blueprint_type);
   const status: BlueprintStatus = row.status === "proposed" ? "proposed" : row.retired_at ? "retired" : "active";
   return {
     id: row.id,
@@ -241,7 +242,7 @@ export function insert_blueprint(database: SqlDatabase, values: NewBlueprint, co
   const parent_id = context_or_global(context_id);
   const entry_status = values.status === "proposed" ? "proposed" : "accepted";
   const retired_at = values.status === "retired" ? at : "";
-  const attributes = attributes_json({ applies_when: values.applies_when, steps: values.body, conversation_id: values.conversation_id ?? "" });
+  const attributes = attributes_json({ [blueprint_type]: { applies_when: values.applies_when, steps: values.body, conversation_id: values.conversation_id ?? "" } });
   in_transaction(database, () => {
     drizzle_of(database)
       .insert(entries)
@@ -271,11 +272,12 @@ export function update_blueprint(database: SqlDatabase, id: string, set: Partial
   const current = db.select().from(entries).where(and(eq(entries.id, id), eq(entries.type, blueprint_type))).get();
   if (!current) throw new Error(`There is no blueprint ${id}.`);
   const at = now();
-  const attrs = parse_attributes(current.attributes);
+  const all = parse_attributes(current.attributes);
+  const attrs = group_of(all, blueprint_type);
   const next_applies_when = set.applies_when ?? (typeof attrs.applies_when === "string" ? attrs.applies_when : current.body);
   const next_steps = set.body ?? (typeof attrs.steps === "string" ? attrs.steps : "");
   const next_conversation = set.conversation_id ?? (typeof attrs.conversation_id === "string" ? attrs.conversation_id : "");
-  const next_attrs = attributes_json({ ...attrs, applies_when: next_applies_when, steps: next_steps, conversation_id: next_conversation });
+  const next_attrs = attributes_json({ ...all, [blueprint_type]: { ...attrs, applies_when: next_applies_when, steps: next_steps, conversation_id: next_conversation } });
   let next_status = current.status;
   let next_retired = current.retired_at;
   if (set.status === "proposed") {

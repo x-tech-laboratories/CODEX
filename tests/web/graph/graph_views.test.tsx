@@ -250,7 +250,7 @@ describe("working the graph by hand", () => {
     fireEvent.change(within(dialog).getByLabelText("Title"), { target: { value: "Allotment" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
     await waitFor(() =>
-      expect(fixture.calls.list_entries({ type: "entity" }).find((each) => each.title === "Allotment")!.attributes).toEqual({ kind: "place", other_names: [] }),
+      expect(fixture.calls.list_entries({ type: "entity" }).find((each) => each.title === "Allotment")!.attributes).toEqual({ entity: { kind: "place", other_names: [] } }),
     );
   });
 });

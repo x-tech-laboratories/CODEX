@@ -12,6 +12,7 @@ import { drizzle_of } from "../feature.ts";
 import { entity_type } from "../graph/model.ts";
 import { read_joins } from "../graph/records.ts";
 import { type MaintenanceJob, count_words, done } from "./work.ts";
+import { group_of } from "../entries/model.ts";
 
 // ── Likely duplicates ────────────────────────────────────────────────────────
 
@@ -47,7 +48,7 @@ export function likely_duplicates(database: SqlDatabase): [EntryRow, EntryRow][]
   const joins = read_joins(database);
   const by_name = new Map<string, EntryRow[]>();
   for (const row of rows) {
-    const attributes = parse_attributes(row.attributes);
+    const attributes = group_of(parse_attributes(row.attributes), "entity");
     const others = Array.isArray(attributes.other_names) ? attributes.other_names.map(String) : [];
     for (const name of new Set([row.title, ...others].map(title_key).filter(Boolean))) {
       const key = `${String(attributes.kind ?? "")}|${name}`;

@@ -101,11 +101,11 @@ describe("the guidance entries", () => {
     });
     expect(made.sort()).toEqual(
       [
-        ["Guidance everywhere", "Answer in English.", { kind: "instruction", target: "general" }, "user", ["global"]],
-        ["Guidance in the note “Kitchen”", "Recipes live in Trilium.", { kind: "instruction", target: "general" }, "user", [kitchen]],
-        ["Conventions in the note “Kitchen”", "Recipes are titled by dish.", { kind: "convention", target: "general" }, "user", [kitchen]],
-        ["How information is linked together and used", "A task naming a note is related_to it.", { kind: "instruction", target: "linking" }, "user", ["global"]],
-        [`Guidance for ${extra_source}`, "Look before you leap.", { kind: "instruction", target: `plugin:${extra_source}` }, "user", ["global"]],
+        ["Guidance everywhere", "Answer in English.", { guidance: { kind: "instruction", target: "general" } }, "user", ["global"]],
+        ["Guidance in the note “Kitchen”", "Recipes live in Trilium.", { guidance: { kind: "instruction", target: "general" } }, "user", [kitchen]],
+        ["Conventions in the note “Kitchen”", "Recipes are titled by dish.", { guidance: { kind: "convention", target: "general" } }, "user", [kitchen]],
+        ["How information is linked together and used", "A task naming a note is related_to it.", { guidance: { kind: "instruction", target: "linking" } }, "user", ["global"]],
+        [`Guidance for ${extra_source}`, "Look before you leap.", { guidance: { kind: "instruction", target: `plugin:${extra_source}` } }, "user", ["global"]],
       ].sort(),
     );
     expect(() => fixture.calls.add_entry("guidance", "Odd", "x", { target: "elsewhere" })).toThrow("the target is general, linking, or plugin:");
@@ -136,7 +136,7 @@ describe("the guidance entries", () => {
     fixture.calls.set_context_notes(home, "Keep receipts.");
     fixture.calls.set_context_notes(kitchen, "Tiles first.");
     // Made through the entries' own calls, with no link, it applies everywhere.
-    const loose = fixture.calls.add_entry("guidance", "Be brief", "Be brief.", { kind: "instruction", target: "general" });
+    const loose = fixture.calls.add_entry("guidance", "Be brief", "Be brief.", { guidance: { kind: "instruction", target: "general" } });
 
     expect(general_guidance_in(fixture.database, kitchen)).toEqual({ everywhere: { instruction: "Be brief.", convention: "" }, context: { instruction: "Keep receipts.\n\nTiles first.", convention: "" } });
     expect(general_guidance_in(fixture.database, work).context.instruction).toBe("");

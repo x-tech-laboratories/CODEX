@@ -12,7 +12,7 @@ import { id_of, text } from "../api_schemas.ts";
 import { define_feature } from "../feature.ts";
 import { migrations } from "./migrations/index.ts";
 import { entry_statuses, linkable_entry_link_types, longest_entry_body, longest_entry_title, longest_reference_note, type EntryDecisionReport } from "./model.ts";
-import { rename_entry_types, rename_stray_entry_types } from "./renames.ts";
+import { group_flat_attributes, rename_entry_types, rename_stray_entry_types } from "./renames.ts";
 import { default_entry_limit, get_entry, list_entries, list_entry_decision_counts, list_entry_proposals, list_entry_types, most_entries, search_entries } from "./reading.ts";
 import { entries_map_columns, entries_tables } from "./schema.ts";
 import { add_entry, add_entry_reference, change_entry, decide_entries, link_entries, remove_dangling, remove_entry, remove_entry_link, remove_entry_reference, restore_entry, retire_entry, unlink_entries } from "./writing.ts";
@@ -25,7 +25,11 @@ const link_type_schema = {
   enum: [...linkable_entry_link_types],
   description: "about, related_to, depends_on, or same_as for two entries found to be one. Where an entry belongs is its place in the tree, not a link.",
 } as const;
-const attributes_schema = { type: "object", description: "The type's own attributes, in the shape list_entry_types gives for it; leave out for a type with none." } as const;
+const attributes_schema = {
+  type: "object",
+  description:
+    "The type's own attributes, in the shape list_entry_types gives for it, given flat or under the type's name (an entity's {kind} or {entity: {kind}}); they are kept under the type's name, and a node may carry another type's group too, such as {entity: {kind}} on a note. Leave out for a type with none.",
+} as const;
 const moment_schema = (what: string) => ({ type: "string", description: `${what}, as a date or ISO 8601 moment; empty for none.` });
 const ids_schema = { type: "array", items: { type: "string" }, minItems: 1, description: "The ids of proposed entries or links, from list_entry_proposals." } as const;
 const limit_schema = (what: string) => ({ type: ["integer", "null"], minimum: 1, maximum: most_entries, description: `The most ${what} given; ${default_entry_limit} unless given.` });
@@ -53,9 +57,16 @@ const filter_schema = {
 // ── Feature ──────────────────────────────────────────────────────────────────
 
 // Drizzle's steps in order, with the step renaming the general type `memory` to `note` right after the last step of
-// the release that kept it.
+// the release that kept it, and the step moving each grouped type's flat attributes into its group after the release that kept them flat.
 const renamed_after = migrations.findIndex((migration) => migration.name === "20261130215214_reference_restates") + 1;
-const entries_steps: MigrationStep[] = [...migrations.slice(0, renamed_after).map((migration) => migration.statements), rename_entry_types, ...migrations.slice(renamed_after).map((migration) => migration.statements)];
+const grouped_after = migrations.findIndex((migration) => migration.name === "20261207191451_volatile_wild_child") + 1;
+const entries_steps: MigrationStep[] = [
+  ...migrations.slice(0, renamed_after).map((migration) => migration.statements),
+  rename_entry_types,
+  ...migrations.slice(renamed_after, grouped_after).map((migration) => migration.statements),
+  group_flat_attributes,
+  ...migrations.slice(grouped_after).map((migration) => migration.statements),
+];
 
 export const entries_feature = define_feature({
   id: "entries",
@@ -213,11 +224,15 @@ export const entries_feature = define_feature({
     },
   },
   // An entry of a renamed type synced in from a device not yet updated takes the new name.
-  on_open: (database) => rename_stray_entry_types(database),
+  on_open: (database) => {
+    rename_stray_entry_types(database);
+    group_flat_attributes(database);
+  },
   // An entry removed on another device takes its links, filed items and rows in the tree along here too, and one of a
   // renamed type its new name.
   after_write: (database) => {
     remove_dangling(database);
     rename_stray_entry_types(database);
+    group_flat_attributes(database);
   },
 });

@@ -7,7 +7,7 @@
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 import { z } from "zod";
 
-import { current_type_name, item_type, note_type, type EntryTypeInfo } from "./model.ts";
+import { attribute_groups, current_type_name, group_of, item_type, note_type, type EntryTypeInfo } from "./model.ts";
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -104,19 +104,44 @@ function problems_of(error: z.ZodError): string[] {
   return error.issues.map((issue) => (issue.path.length > 0 ? `${issue.path.join(".")}: ${issue.message}` : issue.message));
 }
 
-// The attributes given, the node's checked against the shape every node shares and the rest against the type's,
-// refused in plain words when they do not fit.
+// The attributes as a caller may give them, a grouped type's own keys given flat moved into its group, so
+// {kind: "person"} for an entity is kept as {entity: {kind: "person"}}.
+export function folded_attributes(type_name: string, given: Record<string, unknown>): Record<string, unknown> {
+  if (!attribute_groups.includes(type_name)) return given;
+  const kept: Record<string, unknown> = {};
+  const flat: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(given)) (node_keys.has(key) || attribute_groups.includes(key) ? kept : flat)[key] = value;
+  if (Object.keys(flat).length === 0) return kept;
+  return { ...kept, [type_name]: { ...group_of(kept, type_name), ...flat } };
+}
+
+// The attributes given, the node's checked against the shape every node shares, each group against its type's and,
+// for a type with no group, the rest against the type's; refused in plain words when they do not fit.
 export function checked_attributes(type: EntryType, given: unknown): Record<string, unknown> {
   const all = given && typeof given === "object" && !Array.isArray(given) ? (given as Record<string, unknown>) : given === undefined || given === null ? {} : given;
   if (typeof all !== "object" || Array.isArray(all)) throw new Error(`The attributes do not fit a ${type.name} entry: give them as an object.`);
+  const folded = folded_attributes(type.name, all as Record<string, unknown>);
+  const grouped = attribute_groups.includes(type.name);
   const node: Record<string, unknown> = {};
   const own: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(all as Record<string, unknown>)) (node_keys.has(key) ? node : own)[key] = value;
+  const groups: Record<string, unknown> = grouped ? { [type.name]: {} } : {};
+  for (const [key, value] of Object.entries(folded)) (node_keys.has(key) ? node : attribute_groups.includes(key) ? groups : own)[key] = value;
+  const problems: string[] = [];
   const node_result = node_attributes.safeParse(node);
-  const own_result = type.attributes.safeParse(own);
-  const problems = [...(node_result.success ? [] : problems_of(node_result.error)), ...(own_result.success ? [] : problems_of(own_result.error))];
+  if (!node_result.success) problems.push(...problems_of(node_result.error));
+  const own_result = type.attributes.safeParse(grouped ? groups[type.name] : own);
+  if (!own_result.success) problems.push(...problems_of(own_result.error));
+  const checked_groups: Record<string, unknown> = {};
+  for (const [name, value] of Object.entries(groups)) {
+    if (name === type.name) continue;
+    const group_type = registered.get(name);
+    const result = group_type ? group_type.attributes.safeParse(value) : null;
+    if (result?.success) checked_groups[name] = result.data;
+    else if (result) problems.push(...problems_of(result.error).map((problem) => `${name}: ${problem}`));
+  }
   if (problems.length > 0) throw new Error(`The attributes do not fit a ${type.name} entry: ${problems.join("; ")}.`);
-  return { ...own_result.data, ...node_result.data };
+  const own_data = own_result.success ? own_result.data : {};
+  return grouped ? { ...checked_groups, [type.name]: own_data, ...node_result.data } : { ...own_data, ...checked_groups, ...node_result.data };
 }
 
 // The shape as a caller gives it, so an attribute with a default is not required.

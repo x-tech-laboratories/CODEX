@@ -9,6 +9,7 @@ import type { Entry } from "../../shared/entries/model.ts";
 import { general_target, guidance_type, linking_target } from "../../shared/guidance/model.ts";
 import { calls, succeeds } from "../api.ts";
 import { register_node_type } from "../contexts/node_types.tsx";
+import { group_of } from "../../shared/entries/model.ts";
 
 // ── Widget ───────────────────────────────────────────────────────────────────
 
@@ -19,7 +20,8 @@ function target_words(target: unknown): string {
 }
 
 function GuidanceParts({ entry }: { entry: Entry }) {
-  const kind = entry.attributes.kind === "convention" ? "convention" : "instruction";
+  const own = group_of(entry.attributes, guidance_type);
+  const kind = own.kind === "convention" ? "convention" : "instruction";
   return (
     <div className="node-type-parts">
       <Select<"instruction" | "convention">
@@ -31,7 +33,7 @@ function GuidanceParts({ entry }: { entry: Entry }) {
         value={kind}
         on_change={(next) => void succeeds(() => calls().change_entry(entry.id, { attributes: { kind: next } }))}
       />
-      <span className="muted">{target_words(entry.attributes.target ?? general_target)}</span>
+      <span className="muted">{target_words(own.target ?? general_target)}</span>
     </div>
   );
 }
@@ -50,5 +52,5 @@ register_node_type(guidance_type, {
       on_change={(kind) => on_change({ ...attributes, kind })}
     />
   ),
-  columns: [{ id: "kind", label: "Kind", value: (entry) => (entry.attributes.kind === "convention" ? "Convention" : "Instruction") }],
+  columns: [{ id: "kind", label: "Kind", value: (entry) => (group_of(entry.attributes, guidance_type).kind === "convention" ? "Convention" : "Instruction") }],
 });
