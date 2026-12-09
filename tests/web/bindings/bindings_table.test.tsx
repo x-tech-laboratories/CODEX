@@ -271,4 +271,170 @@ describe("the bindings table", () => {
     await screen.findByText("Seeds");
     expect(screen.queryByRole("columnheader", { name: /App/ })).toBeNull();
   });
+
+  it("filters each column from its own filter, and clears them all", async () => {
+    const { calls } = setup();
+    const garden = calls.add_context("Garden", null);
+    await calls.add_binding(garden, "tasks", "tag:seeds", "Seeds");
+    await calls.add_binding(garden, "folders", "/srv/fun", "Fun", "push");
+    tags_down = true;
+    await calls.add_binding(garden, "tasks", "tag:tools", "Tools");
+
+    shell(<BindingsPage />);
+    await screen.findByText("Seeds");
+
+    fireEvent.click(screen.getByLabelText("Filter by App"));
+    fireEvent.click(await screen.findByLabelText("Folders"));
+    await waitFor(() => expect(screen.queryByText("Seeds")).toBeNull());
+    expect(screen.getByText("Fun")).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("Folders"));
+    await screen.findByText("Seeds");
+
+    fireEvent.click(screen.getByLabelText("Filter by Direction"));
+    fireEvent.click(await screen.findByLabelText("→ Push"));
+    await waitFor(() => expect(screen.queryByText("Tools")).toBeNull());
+    fireEvent.click(screen.getByLabelText("Clear filters"));
+    await screen.findByText("Tools");
+
+    fireEvent.click(screen.getByLabelText("Filter by Status"));
+    fireEvent.click(await screen.findByLabelText("Failed"));
+    await waitFor(() => expect(screen.queryByText("Seeds")).toBeNull());
+    fireEvent.click(screen.getByLabelText("Clear filters"));
+    await screen.findByText("Seeds");
+
+    fireEvent.click(screen.getByLabelText("Filter by Last sync"));
+    fireEvent.click(await screen.findByLabelText("Never"));
+    await waitFor(() => expect(screen.queryByText("Seeds")).toBeNull());
+    expect(screen.getByText("Fun")).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("Clear filters"));
+    await screen.findByText("Seeds");
+
+    fireEvent.click(screen.getByLabelText("Filter by Node"));
+    const picker = await screen.findByRole("combobox", { name: "Only this node" });
+    fireEvent.change(picker, { target: { value: "Garden" } });
+    fireEvent.keyDown(picker, { key: "Enter" });
+    await screen.findByText("Seeds");
+    expect(screen.getByLabelText("Clear filters")).toBeTruthy();
+  });
+
+  it("answers the keyboard, double-clicks and its menu on a row", async () => {
+    const { calls } = setup();
+    const garden = calls.add_context("Garden", null);
+    await calls.add_binding(garden, "tasks", "tag:seeds", "Seeds");
+    await calls.add_binding(garden, "tasks", "tag:tools", "Tools");
+
+    shell(<BindingsPage />);
+    await screen.findByText("Seeds");
+    const row = () => row_of("Seeds") as HTMLTableRowElement;
+
+    fireEvent.click(row());
+    fireEvent.keyDown(row(), { key: "Enter" });
+    expect(await screen.findByText("Change binding")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Seed tasks" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(calls.list_bindings(garden)[0]!.label).toBe("Seed tasks"));
+
+    await screen.findByText("Seed tasks");
+    const renamed = () => row_of("Seed tasks") as HTMLTableRowElement;
+    fireEvent.keyDown(renamed(), { key: " " });
+    await waitFor(() => expect((within(renamed()).getByRole("checkbox") as HTMLInputElement).checked).toBe(true));
+    fireEvent.keyDown(renamed(), { key: "s" });
+    expect(await screen.findByText(/Seed tasks: Nothing changed\./)).toBeTruthy();
+    fireEvent.keyDown(renamed(), { key: "x" });
+
+    fireEvent.doubleClick(renamed());
+    expect(await screen.findByText("Change binding")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    fireEvent.contextMenu(renamed());
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Show last report" }));
+    expect(await screen.findByText("Nothing changed.")).toBeTruthy();
+    fireEvent.contextMenu(renamed());
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Hide last report" }));
+    await waitFor(() => expect(screen.queryByText("Nothing changed.")).toBeNull());
+
+    fireEvent.contextMenu(renamed());
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Sync now" }));
+    fireEvent.contextMenu(renamed());
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Change…" }));
+    expect(await screen.findByText("Change binding")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    fireEvent.keyDown(renamed(), { key: "Delete" });
+    expect(await screen.findByText("Remove the binding to Seed tasks?")).toBeTruthy();
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(calls.list_bindings(garden).map((binding) => binding.label)).toEqual(["Tools"]));
+    expect(calls.get_context(garden).items.map((item) => item.id)).toEqual(["tasks:t3"]);
+
+    fireEvent.contextMenu(row_of("Tools"));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Open the node" }));
+    expect(window.location.hash).toContain(garden);
+  });
+
+  it("moves a binding dragged onto another node's group, asking when it brought items", async () => {
+    const { calls } = setup();
+    const garden = calls.add_context("Garden", null);
+    const shed = calls.add_context("Shed", null);
+    await calls.add_binding(garden, "tasks", "tag:seeds", "Seeds");
+    await calls.add_binding(shed, "folders", "/srv/fun", "Fun", "push");
+    const barn = calls.add_context("Barn", null);
+    await calls.add_binding(barn, "tasks", "tag:tools", "Tools");
+
+    shell(<BindingsPage />);
+    await screen.findByText("Seeds");
+    const data = { setData: () => undefined, effectAllowed: "", types: ["text/plain"] };
+    const group = (name: string) => [...document.querySelectorAll<HTMLTableRowElement>("tr.group-row")].find((row) => row.textContent?.includes(name))!;
+
+    fireEvent.dragStart(row_of("Seeds"), { dataTransfer: data });
+    fireEvent.dragOver(group("Shed"), { dataTransfer: data });
+    fireEvent.drop(group("Shed"), { dataTransfer: data });
+    expect(await screen.findByText("Move the binding to Seeds?")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Move" }));
+    await waitFor(() => expect(calls.list_bindings(shed).map((binding) => binding.label).sort()).toEqual(["Fun", "Seeds"]));
+
+    await waitFor(() => expect(group("Garden")).toBeUndefined());
+    fireEvent.dragStart(row_of("Fun"), { dataTransfer: data });
+    fireEvent.drop(group("Barn"), { dataTransfer: data });
+    await waitFor(() => expect(calls.list_bindings(barn).map((binding) => binding.label).sort()).toEqual(["Fun", "Tools"]));
+    fireEvent.dragEnd(row_of("Fun"));
+  });
+
+  it("regroups by another column and folds a group, keeping both", async () => {
+    const { calls } = setup();
+    const garden = calls.add_context("Garden", null);
+    await calls.add_binding(garden, "tasks", "tag:seeds", "Seeds");
+    await calls.add_binding(garden, "folders", "/srv/fun", "Fun", "push");
+
+    shell(<BindingsPage />);
+    await screen.findByText("Seeds");
+    fireEvent.click(screen.getByLabelText("Group rows"));
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: "App" }));
+    await waitFor(() => expect(JSON.parse(localStorage.getItem("codex-bindings-layout") ?? "{}").group_by).toBe("collector"));
+    fireEvent.click(screen.getAllByLabelText("Collapse")[0]!);
+    await waitFor(() => expect(JSON.parse(localStorage.getItem("codex-bindings-layout") ?? "{}").collapsed_groups).toHaveLength(1));
+  });
+
+  it("syncs, changes and removes the picked bindings together, and syncs every one shown", async () => {
+    const { calls } = setup();
+    const garden = calls.add_context("Garden", null);
+    await calls.add_binding(garden, "tasks", "tag:seeds", "Seeds");
+    await calls.add_binding(garden, "tasks", "tag:tools", "Tools");
+
+    shell(<BindingsTable node_id={garden} />);
+    await screen.findByText("Seeds");
+    fireEvent.click(screen.getByRole("button", { name: "Sync all shown" }));
+    expect(await screen.findByText("Synced 2 bindings.")).toBeTruthy();
+
+    fireEvent.click(within(row_of("Seeds")).getByRole("checkbox"));
+    fireEvent.click(within(row_of("Tools")).getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Sync now" }));
+    expect(await screen.findAllByText("Synced 2 bindings.")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove…" }));
+    expect(await screen.findByText("Remove 2 bindings?")).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("Also remove the 3 items they brought"));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(calls.list_bindings(garden)).toEqual([]));
+    expect(calls.get_context(garden).items).toHaveLength(3);
+  });
 });
