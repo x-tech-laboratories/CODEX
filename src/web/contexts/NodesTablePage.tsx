@@ -3,7 +3,7 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Badge } from "@x-tech-laboratories/x-app/web/react/badges";
 import { Select, Switch } from "@x-tech-laboratories/x-app/web/react/controls";
 import { confirm_dialog } from "@x-tech-laboratories/x-app/web/react/dialog";
@@ -11,7 +11,8 @@ import { Icon } from "@x-tech-laboratories/x-app/web/react/icons";
 import { PageHeading } from "@x-tech-laboratories/x-app/web/react/layout";
 import { use_pref } from "@x-tech-laboratories/x-app/web/react/prefs";
 import { Empty, Loaded } from "@x-tech-laboratories/x-app/web/react/states";
-import { DataTable, type Sorting, type TableColumn } from "@x-tech-laboratories/x-app/web/react/table";
+import { DataTable, use_table_layout, type TableColumn, type TableLayoutValue } from "@x-tech-laboratories/x-app/web/react/table";
+import { BulkActionBar, use_selection } from "@x-tech-laboratories/x-app/web/react/view_controls";
 import { Table2 } from "lucide-react";
 
 import { global_context_id, type ContextSummary, type TreeShapeIssue, type TreeShapeKind } from "../../shared/contexts/model.ts";
@@ -75,16 +76,10 @@ export interface NodesTableProps {
   empty_title?: string;
 }
 
-const nodes_widths_pref = "codex-nodes-table-widths";
-const nodes_order_pref = "codex-nodes-table-order";
-const nodes_hidden_pref = "codex-nodes-table-hidden";
+const nodes_layout_pref = "codex-nodes-table-layout";
 
-function is_width_map(value: unknown): value is Record<string, number> {
-  return Boolean(value && typeof value === "object" && !Array.isArray(value) && Object.values(value as Record<string, unknown>).every((v) => typeof v === "number"));
-}
-
-function is_string_list(value: unknown): value is string[] {
-  return Array.isArray(value) && value.every((entry) => typeof entry === "string");
+function is_table_layout(value: unknown): value is TableLayoutValue {
+  return Boolean(value && typeof value === "object" && !Array.isArray(value));
 }
 
 // ── Page ─────────────────────────────────────────────────────────────────────
@@ -101,13 +96,7 @@ export function NodesTablePage({
 }: NodesTableProps) {
   const [selected, set_selected] = useState<string | null>(focus);
   useEffect(() => set_selected(focus), [focus]);
-  const [picked, set_picked] = useState<Set<string>>(new Set());
-  const [sorting, set_sorting] = useState<Sorting[]>([]);
-  const [saved_widths, set_saved_widths] = use_pref<Record<string, number>>(nodes_widths_pref, {}, is_width_map);
-  const [widths, set_widths] = useState<Record<string, number>>(saved_widths);
-  useEffect(() => set_widths(saved_widths), [saved_widths]);
-  const [saved_order, set_saved_order] = use_pref<string[]>(nodes_order_pref, [], is_string_list);
-  const [hidden_columns, set_hidden_columns] = use_pref<string[]>(nodes_hidden_pref, [], is_string_list);
+  const [saved_layout, set_saved_layout] = use_pref<TableLayoutValue>(nodes_layout_pref, {}, is_table_layout);
   const [type_filter, set_type_filter] = useState(initial_type);
   const [flag_filter, set_flag_filter] = useState<NodeFlagFilter>("all");
   const [shape_filter, set_shape_filter] = useState<NodeShapeFilter>("all");
@@ -129,7 +118,50 @@ export function NodesTablePage({
     [type_filter, include_retired],
   );
 
-  const extra_columns = type_filter ? node_type_parts(type_filter).columns ?? [] : [];
+  const extra_columns = useMemo(() => (type_filter ? node_type_parts(type_filter).columns ?? [] : []), [type_filter]);
+  const all_column_ids = useMemo(
+    () => ["title", ...(!lock_type ? ["type"] : []), "path", ...extra_columns.map((col) => `extra:${col.id}`), "flags"],
+    [lock_type, extra_columns],
+  );
+  const table_layout = use_table_layout({
+    all_columns: all_column_ids,
+    pinned_start: ["title"],
+    value: saved_layout,
+    on_change: set_saved_layout,
+  });
+
+  const derived = useMemo(() => {
+    if (!data.data) return null;
+    const { entries, contexts, unfiled, shape } = data.data;
+    const paths = paths_by_id(contexts);
+    const context_by_id = new Map(contexts.map((each) => [each.id, each]));
+    const unfiled_ids = new Set(unfiled.entries.map((entry) => entry.id));
+    const shape_by_node = new Map<string, TreeShapeIssue[]>();
+    for (const issue of shape) shape_by_node.set(issue.node_id, [...(shape_by_node.get(issue.node_id) ?? []), issue]);
+    const q = query.trim().toLowerCase();
+
+    const filtered = entries.filter((entry: Entry) => {
+      const ctx = context_by_id.get(entry.id);
+      const issues = shape_by_node.get(entry.id) ?? [];
+      if (flag_filter === "proposed" && entry.status !== "proposed") return false;
+      if (flag_filter === "retired" && !entry.retired_at) return false;
+      if (flag_filter === "unfiled" && !unfiled_ids.has(entry.id)) return false;
+      if (flag_filter === "archived" && !ctx?.is_archived) return false;
+      if (flag_filter === "research" && entry.attributes.research_enabled !== true) return false;
+      if (shape_filter === "any_issue" && issues.length === 0) return false;
+      if (shape_filter !== "all" && shape_filter !== "any_issue" && !issues.some((issue) => issue.kind === shape_filter)) return false;
+      if (q) {
+        const hay = `${entry.title} ${entry.body} ${paths.get(entry.id) ?? ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    return { contexts, paths, context_by_id, unfiled_ids, shape_by_node, filtered };
+  }, [data.data, flag_filter, shape_filter, query]);
+
+  const visible_ids = useMemo(() => derived?.filtered.map((entry) => entry.id) ?? [], [derived]);
+  const selection = use_selection(visible_ids);
 
   return (
     <>
@@ -151,45 +183,14 @@ export function NodesTablePage({
             <Switch label="Show retired" show_label checked={with_retired} on_change={set_with_retired} />
           </div>
           <Loaded resource={data}>
-            {({ entries, contexts, unfiled, shape }) => {
-              const paths = paths_by_id(contexts);
-              const context_by_id = new Map(contexts.map((each) => [each.id, each]));
-              const unfiled_ids = new Set(unfiled.entries.map((entry) => entry.id));
-              const shape_by_node = new Map<string, TreeShapeIssue[]>();
-              for (const issue of shape) shape_by_node.set(issue.node_id, [...(shape_by_node.get(issue.node_id) ?? []), issue]);
-              const q = query.trim().toLowerCase();
-
-              const filtered = entries.filter((entry: Entry) => {
-                const ctx = context_by_id.get(entry.id);
-                const issues = shape_by_node.get(entry.id) ?? [];
-                if (flag_filter === "proposed" && entry.status !== "proposed") return false;
-                if (flag_filter === "retired" && !entry.retired_at) return false;
-                if (flag_filter === "unfiled" && !unfiled_ids.has(entry.id)) return false;
-                if (flag_filter === "archived" && !ctx?.is_archived) return false;
-                if (flag_filter === "research" && entry.attributes.research_enabled !== true) return false;
-                if (shape_filter === "any_issue" && issues.length === 0) return false;
-                if (shape_filter !== "all" && shape_filter !== "any_issue" && !issues.some((issue) => issue.kind === shape_filter)) return false;
-                if (q) {
-                  const hay = `${entry.title} ${entry.body} ${paths.get(entry.id) ?? ""}`.toLowerCase();
-                  if (!hay.includes(q)) return false;
-                }
-                return true;
-              });
+            {() => {
+              const { contexts, paths, context_by_id, unfiled_ids, shape_by_node, filtered } = derived!;
 
               if (filtered.length === 0) {
                 return <Empty title={empty_title ?? `No matching ${title.toLowerCase()}`} hint="Adjust the filters above, or add a new node." />;
               }
 
-              const picked_entries = filtered.filter((entry) => picked.has(entry.id));
-
-              const toggle_pick = (id: string) => {
-                set_picked((prev) => {
-                  const next = new Set(prev);
-                  if (next.has(id)) next.delete(id);
-                  else next.add(id);
-                  return next;
-                });
-              };
+              const picked_entries = filtered.filter((entry) => selection.selected.has(entry.id));
 
               const bulk_move = () => {
                 const excluded = new Set(picked_entries.map((entry) => entry.id));
@@ -201,7 +202,7 @@ export function NodesTablePage({
                     const ok = await succeeds(async () => {
                       for (const entry of picked_entries) await move_tree_node_raw(entry, parent_id, null);
                     }, `Moved ${picked_entries.length} ${picked_entries.length === 1 ? "node" : "nodes"}.`);
-                    if (ok) set_picked(new Set());
+                    if (ok) selection.clear();
                   },
                 });
               };
@@ -210,7 +211,7 @@ export function NodesTablePage({
                 void succeeds(async () => {
                   for (const entry of picked_entries) await calls().set_context_archived(entry.id, archive);
                 }, archive ? `Archived ${picked_entries.length} ${picked_entries.length === 1 ? "node" : "nodes"}.` : `Brought back ${picked_entries.length} ${picked_entries.length === 1 ? "node" : "nodes"}.`).then((ok) => {
-                  if (ok) set_picked(new Set());
+                  if (ok) selection.clear();
                 });
               };
 
@@ -225,8 +226,8 @@ export function NodesTablePage({
                       for (const entry of picked_entries) await remove_tree_node_raw(entry);
                     }, `Deleted ${picked_entries.length} ${picked_entries.length === 1 ? "node" : "nodes"}.`);
                     if (ok) {
-                      if (selected && picked.has(selected)) set_selected(null);
-                      set_picked(new Set());
+                      if (selected && selection.selected.has(selected)) set_selected(null);
+                      selection.clear();
                     }
                   },
                 });
@@ -236,25 +237,6 @@ export function NodesTablePage({
               const has_archived = picked_entries.some((entry) => context_by_id.get(entry.id)?.is_archived);
 
               const columns: TableColumn<Entry>[] = [
-                {
-                  id: "select",
-                  label: "Select",
-                  sortable: false,
-                  hideable: false,
-                  movable: false,
-                  width: 36,
-                  min_width: 36,
-                  max_width: 44,
-                  cell: (entry) => (
-                    <input
-                      type="checkbox"
-                      checked={picked.has(entry.id)}
-                      onChange={() => toggle_pick(entry.id)}
-                      onClick={(event) => event.stopPropagation()}
-                      aria-label={`Select ${entry.title}`}
-                    />
-                  ),
-                },
                 {
                   id: "title",
                   label: "Title",
@@ -344,57 +326,41 @@ export function NodesTablePage({
                 },
               ];
 
-              const col_ids = columns.map((col) => col.id!);
-              const movable_ids = col_ids.filter((id) => id !== "select" && id !== "title");
-              const ordered_movable = [...saved_order.filter((id) => movable_ids.includes(id)), ...movable_ids.filter((id) => !saved_order.includes(id))];
-              const column_order = ["select", "title", ...ordered_movable];
-
               return (
                 <>
-                  {picked_entries.length > 0 && (
-                    <div className="bulk-action-bar" role="region" aria-label="Bulk actions">
-                      <span className="bulk-action-count">{picked_entries.length} selected</span>
-                      <span className="row-actions">
-                        <button type="button" onClick={bulk_move}>
-                          Move under…
-                        </button>
-                        {has_unarchived && (
-                          <button type="button" onClick={() => bulk_archive(true)}>
-                            Archive
-                          </button>
-                        )}
-                        {has_archived && (
-                          <button type="button" onClick={() => bulk_archive(false)}>
-                            Bring back
-                          </button>
-                        )}
-                        <button type="button" className="danger" onClick={bulk_delete}>
-                          Delete…
-                        </button>
-                        <button type="button" className="quiet" onClick={() => set_picked(new Set())}>
-                          Clear
-                        </button>
-                      </span>
-                    </div>
-                  )}
+                  <BulkActionBar
+                    count={selection.count}
+                    total={filtered.length}
+                    on_select_all={selection.select_all}
+                    on_clear={selection.clear}
+                  >
+                    <button type="button" onClick={bulk_move}>
+                      Move under…
+                    </button>
+                    {has_unarchived && (
+                      <button type="button" onClick={() => bulk_archive(true)}>
+                        Archive
+                      </button>
+                    )}
+                    {has_archived && (
+                      <button type="button" onClick={() => bulk_archive(false)}>
+                        Bring back
+                      </button>
+                    )}
+                    <button type="button" className="danger" onClick={bulk_delete}>
+                      Delete…
+                    </button>
+                  </BulkActionBar>
                   <DataTable<Entry>
                     caption={title}
                     columns={columns}
                     rows={filtered}
                     row_key={(entry) => entry.id}
-                    sorting={sorting}
-                    on_sorting_change={set_sorting}
-                    column_order={column_order}
-                    on_column_order_change={(next) => set_saved_order(next.filter((id) => id !== "select" && id !== "title"))}
-                    column_widths={widths}
-                    on_column_widths_change={(next, done) => {
-                      set_widths(next);
-                      if (done) set_saved_widths(next);
-                    }}
+                    row_label={(entry) => entry.title}
                     column_hiding
-                    hidden_columns={hidden_columns.filter((id) => movable_ids.includes(id))}
-                    on_hidden_columns_change={set_hidden_columns}
-                    row_selected={(entry) => picked.has(entry.id)}
+                    {...table_layout}
+                    selected_keys={selection.selected}
+                    on_selected_keys_change={selection.set_selected}
                     row_class={(entry) => (entry.id === selected ? "picked" : undefined)}
                   />
                 </>

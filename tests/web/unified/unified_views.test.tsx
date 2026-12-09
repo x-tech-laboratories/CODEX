@@ -97,7 +97,7 @@ describe("unified model grouping and routing", () => {
     const filtered = build_table_rows(all_entries, true, null, dataset.tags, dataset.tag_groups, store.list_contexts(false));
     expect(filtered.all_parent_ids).toEqual([]);
     const grouped = build_table_rows(all_entries, false, "kind", dataset.tags, dataset.tag_groups, store.list_contexts(false));
-    expect(grouped.roots.some((r) => r.group !== null)).toBe(true);
+    expect((grouped.groups ?? []).length).toBeGreaterThan(0);
 
     expect(parse_tag_route(["a,b"])).toEqual(["a", "b"]);
     expect(parse_tag_route([])).toEqual([]);
