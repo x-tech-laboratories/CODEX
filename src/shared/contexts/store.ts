@@ -43,6 +43,7 @@ import { add_contexts_from_feed_group, add_contexts_from_feeds, follow_feed, get
 import { export_contexts, import_contexts } from "./transfer.ts";
 import { get_node_path, list_node_items, list_nodes, merge_nodes, node_page } from "./nodes.ts";
 import { check_tree_shape, list_unfiled } from "./shape.ts";
+import { list_missing_items, remove_missing_items } from "./missing.ts";
 
 // ── Feature ──────────────────────────────────────────────────────────────────
 
@@ -118,6 +119,8 @@ export const contexts_feature = define_feature({
     list_node_items,
     get_node_path,
     list_unfiled,
+    list_missing_items,
+    remove_missing_items,
     get_tree_shape: check_tree_shape,
     add_node: (database: SqlDatabase, name: string, parent_id?: string | null, maker?: EntryMakerInput): string => add_context(database, name, parent_id ?? null, maker),
     rename_node: (database: SqlDatabase, id: string, name: string, maker?: EntryMakerInput): void => rename_context(database, id, name, maker),
@@ -436,6 +439,15 @@ export const contexts_feature = define_feature({
         { name: "item_id", schema: id_of("item") },
         { name: "to_context_id", schema: node_id("The node it moves to.") },
       ],
+    },
+    list_missing_items: {
+      description: "Lists the items their apps no longer have, as refresh_items marks them missing, and the leftover items of deleted conversations, each with the nodes still filing it.",
+      params: [],
+    },
+    remove_missing_items: {
+      description: "Clears items marked missing out of CODEX: from every node filing them, with the item and its node, anything filed beneath an item moving up to its parent. Gives back how many went. Only missing items go; History cannot bring them back.",
+      params: [{ name: "item_ids", schema: { type: "array", items: { type: "string" }, description: "The missing items to clear, by id from list_missing_items; left out, every missing item goes." }, optional: true }],
+      destructive: true,
     },
     refresh_items: {
       description: "Asks each collector what became of its items, those filed under one node or, for Global or null, everywhere, keeping new titles and states and marking missing the ones gone.",

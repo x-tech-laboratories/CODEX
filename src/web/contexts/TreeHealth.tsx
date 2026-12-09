@@ -1,14 +1,16 @@
-// The unfiled tray and tree shape checks shown on Global: items and leaf entries sitting directly under Global offered
-// for filing, and structural issues (overcrowded nodes, redundant clones, empty branches) with quick actions.
+// The unfiled tray, missing items and tree shape checks shown on Global: items and leaf entries sitting directly under
+// Global offered for filing, items gone from their apps and deleted conversations' leftovers to clear, and structural
+// issues (overcrowded nodes, redundant clones, empty branches) with quick actions.
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
 import { useState } from "react";
 import { Badge } from "@x-tech-laboratories/x-app/web/react/badges";
 import { Select } from "@x-tech-laboratories/x-app/web/react/controls";
+import { confirm_dialog } from "@x-tech-laboratories/x-app/web/react/dialog";
 import { Section } from "@x-tech-laboratories/x-app/web/react/layout";
 
-import { global_context_id, type ContextSummary, type TreeShapeIssue, type TreeShapeKind } from "../../shared/contexts/model.ts";
+import { global_context_id, type ContextSummary, type MissingItem, type TreeShapeIssue, type TreeShapeKind } from "../../shared/contexts/model.ts";
 import { calls, succeeds, use_data } from "../api.ts";
 import { context_href } from "./actions.tsx";
 import { TypeDot } from "./NodeTree.tsx";
@@ -84,6 +86,63 @@ export function UnfiledTraySection({ all }: { all: ContextSummary[] }) {
                 }}
               />
             )}
+          </li>
+        ))}
+      </ul>
+    </Section>
+  );
+}
+
+// ── Missing items ────────────────────────────────────────────────────────────
+
+function count_items(total: number): string {
+  return total === 1 ? "1 item" : `${total} items`;
+}
+
+// Lists items their apps no longer have and deleted conversations' leftovers, to clear one by one or all at once.
+export function MissingItemsSection() {
+  const missing = use_data((api) => api.list_missing_items());
+  const rows: MissingItem[] = missing.data ?? [];
+  if (rows.length === 0) return null;
+  const clear = (ids: string[] | undefined, what: string) => {
+    confirm_dialog({
+      title: `Clear ${what}?`,
+      message: "They go from every node filing them, and anything filed beneath one moves up to its parent. Their apps are not touched, and History cannot bring them back.",
+      confirm_label: "Clear",
+      busy_label: "Clearing…",
+      danger: true,
+      run: async () => {
+        if (await succeeds(() => calls().remove_missing_items(ids), `Cleared ${what}.`)) void missing.reload(true);
+      },
+    });
+  };
+  return (
+    <Section
+      title={`Missing (${rows.length})`}
+      tools={
+        <button type="button" className="danger" onClick={() => clear(undefined, `all ${count_items(rows.length)}`)}>
+          Clear all
+        </button>
+      }
+    >
+      <p className="muted small">Items their apps no longer have, and what is left of deleted conversations.</p>
+      <ul className="item-list">
+        {rows.map((item) => (
+          <li key={item.id} className="item-row">
+            <div className="item-text">
+              <div className="item-title">
+                <span>{item.title}</span>
+                <Badge>{item.is_conversation ? "conversation" : item.kind}</Badge>
+                <Badge tone="bad">{item.is_conversation ? "Deleted" : "Missing"}</Badge>
+              </div>
+              <span className="muted small">
+                {item.is_conversation ? "CODEX" : item.collector}
+                {item.contexts.length > 0 ? ` — under ${item.contexts.map((context) => context.name).join(", ")}` : ""}
+              </span>
+            </div>
+            <button type="button" onClick={() => clear([item.id], `“${item.title}”`)}>
+              Clear
+            </button>
           </li>
         ))}
       </ul>

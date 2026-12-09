@@ -2,23 +2,24 @@
 import "@x-tech-laboratories/x-app/web/react/test_stubs";
 import { DatabaseSync } from "node:sqlite";
 
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { Client } from "@x-tech-laboratories/x-app/electron/bridge";
+import { Dialogs } from "@x-tech-laboratories/x-app/web/react/dialog";
 
 import { global_context_id } from "../../../src/shared/contexts/model.ts";
 import { set_page_api } from "../../../src/web/api.ts";
-import { TreeShapeSection, UnfiledTraySection } from "../../../src/web/contexts/TreeHealth.tsx";
+import { MissingItemsSection, TreeShapeSection, UnfiledTraySection } from "../../../src/web/contexts/TreeHealth.tsx";
 import { bind_methods, open_store, type ContextMethods } from "../../fixtures/store.ts";
 
-function fake_store(): ContextMethods {
+function fake_store(): ContextMethods & { database: DatabaseSync } {
   const database = new DatabaseSync(":memory:");
   open_store(database);
   const methods = bind_methods(() => database, () => undefined);
   const calls = Object.fromEntries(Object.entries(methods).map(([name, call]) => [name, async (...args: unknown[]) => (call as (...args: unknown[]) => unknown)(...args)]));
   set_page_api({ host: "desktop", calls: calls as unknown as Client<ContextMethods>, device: null, backups: null, on_change: () => () => undefined, on_event: () => () => undefined });
-  return methods;
+  return Object.assign(methods, { database });
 }
 
 afterEach(() => {
@@ -61,5 +62,37 @@ describe("TreeHealth", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Remove clone" }));
     await waitFor(() => expect(store.get_tree_shape().filter((issue) => issue.kind === "redundant_clone")).toEqual([]));
+  });
+
+  it("lists missing items and clears them, one or all, once agreed", async () => {
+    const store = fake_store();
+    const work = store.add_context("Work");
+    const gone = store.add_item([work], "x-tasks", { source_id: "t1", kind: "task", title: "Old task" });
+    const also = store.add_item([work], "links", { source_id: "https://gone.example", kind: "link", title: "Dead link" });
+    store.add_item([work], "x-tasks", { source_id: "t2", kind: "task", title: "Live task" });
+    store.database.prepare("UPDATE items SET status = 'missing' WHERE id IN (?, ?)").run(gone, also);
+
+    render(
+      <>
+        <MissingItemsSection />
+        <Dialogs />
+      </>,
+    );
+
+    expect(await screen.findByText("Old task")).toBeTruthy();
+    expect(screen.getByText("x-tasks — under Work")).toBeTruthy();
+    const agree = async () => {
+      const dialog = await screen.findByRole("dialog");
+      fireEvent.click(within(dialog).getByRole("button", { name: "Clear" }));
+    };
+    fireEvent.click(screen.getAllByRole("button", { name: "Clear" })[0]!);
+    await agree();
+    await waitFor(() => expect(store.list_missing_items()).toHaveLength(1));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
+    await agree();
+    await waitFor(() => expect(store.list_missing_items()).toEqual([]));
+    expect(store.list_filed_items().map((item) => item.title)).toEqual(["Live task"]);
   });
 });

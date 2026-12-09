@@ -30,6 +30,9 @@ you allow.
   there, and its links.
 - **Views.** See a node's items as a **List**, as **Cards** you drag and resize, as **Grouped** cards per kind, or as
   a **Graph**.
+- **Missing items.** An item its app no longer has is marked **Missing**, and a deleted conversation leaves its item
+  behind marked deleted, so History can still put a node back with it. Global's page lists them under **Missing**:
+  **Clear** one, or **Clear all**, to take them out of every node for good.
 - **Following.** A node can follow a group in another app, such as an X-Tasks tag, so new items join and finished ones
   leave on their own.
 - **Search.** The **Search** page searches everything kept: titles, your notes and, where it is cheap to read, the items'

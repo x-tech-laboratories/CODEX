@@ -9,7 +9,7 @@ import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 import { feed_key, item_id_of, type Feed, type FoundItem } from "../collectors/collector.ts";
 import type { Blueprint, BlueprintSummary } from "../blueprints/model.ts";
 import type { Interest } from "../interests/model.ts";
-import type { ContextDetail, ContextSummary, KeptItem, RefreshReport, TreeShapeIssue, UnfiledTray } from "../contexts/model.ts";
+import type { ContextDetail, ContextSummary, KeptItem, MissingItem, RefreshReport, TreeShapeIssue, UnfiledTray } from "../contexts/model.ts";
 import { contexts_feature } from "../contexts/store.ts";
 import type { NodeItemsPage, NodePage } from "../contexts/nodes.ts";
 import { items as items_table } from "../contexts/schema.ts";
@@ -253,6 +253,11 @@ function screen_unfiled_tray(database: SqlDatabase, screen: Screen, _args: unkno
   };
 }
 
+// Items gone from their apps, each on its own app as the tray's are.
+function screen_missing_items(_database: SqlDatabase, screen: Screen, _args: unknown[], value: unknown): Screened<unknown> {
+  return screen_entries(screen, value as MissingItem[], (item) => item.collector, (item) => item.id, () => "item");
+}
+
 function screen_tree_shape(database: SqlDatabase, screen: Screen, _args: unknown[], value: unknown): Screened<unknown> {
   const issues = value as TreeShapeIssue[];
   const ids = issues.flatMap((issue) => [issue.node_id, issue.clone_parent_id ?? "", issue.home_parent_id ?? ""]);
@@ -271,6 +276,7 @@ export const result_screeners: Record<string, Screener> = {
   list_nodes: screen_nodes_page,
   get_node_path: screen_node_path,
   list_unfiled: screen_unfiled_tray,
+  list_missing_items: screen_missing_items,
   get_tree_shape: screen_tree_shape,
   list_contexts: screen_context_list,
   get_context: screen_context,
