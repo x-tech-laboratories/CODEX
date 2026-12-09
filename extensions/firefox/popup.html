@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>CODEX Bookmarks</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main class="stack">
+      <header class="row spread">
+        <h1>CODEX Bookmarks</h1>
+        <button id="open-options" type="button" class="link-btn">Settings</button>
+      </header>
+
+      <div id="status-line" class="status muted">Checking connection…</div>
+
+      <section id="file-section" class="stack hidden">
+        <div id="tab-title" class="tab-title"></div>
+        <label class="stack-xs">
+          <span class="label">File into container</span>
+          <select id="container-select"></select>
+        </label>
+        <div class="row">
+          <button id="file-btn" type="button" class="primary">File page</button>
+          <button id="sync-btn" type="button">Sync now</button>
+        </div>
+      </section>
+
+      <div id="feedback" class="feedback muted"></div>
+    </main>
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>

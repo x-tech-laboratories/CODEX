@@ -20,6 +20,14 @@ import { define_plugin, type SettingValues } from "@x-tech-laboratories/x-app/pl
 import type { Feed, FoundItem } from "../../shared/collectors/collector.ts";
 import type { ContextPluginApi } from "../../shared/collectors/host.ts";
 import { bookmarks_manifest } from "../../shared/collectors/manifests.ts";
+import {
+  enqueue_bookmark_move,
+  is_bookmark_bridge_connected,
+  live_bookmark_folders,
+  live_bookmarks_in_folder,
+  live_resolve_bookmarks,
+  live_search_bookmarks,
+} from "../../shared/containers/bookmarks_bridge.ts";
 
 // ── Profile ──────────────────────────────────────────────────────────────────
 
@@ -77,11 +85,16 @@ export const bookmarks_plugin = define_plugin<ContextPluginApi>({
       label: "Firefox bookmarks",
       kinds: ["link"],
       own_words: true,
-      search: async (query) => find_bookmarks(await bookmarks(), query),
-      resolve: async (guids) => look_up_bookmarks(await bookmarks(), guids),
+      search: async (query) => (is_bookmark_bridge_connected() ? live_search_bookmarks(query) : find_bookmarks(await bookmarks(), query)),
+      resolve: async (guids) => (is_bookmark_bridge_connected() ? live_resolve_bookmarks(guids) : look_up_bookmarks(await bookmarks(), guids)),
       feeds: {
-        list: async () => bookmark_feeds(await bookmarks()),
-        items: async (feed_id) => bookmarks_in_feed(await bookmarks(), feed_id),
+        list: async () => (is_bookmark_bridge_connected() ? live_bookmark_folders() : bookmark_feeds(await bookmarks())),
+        items: async (feed_id) => (is_bookmark_bridge_connected() ? live_bookmarks_in_folder(feed_id) : bookmarks_in_feed(await bookmarks(), feed_id)),
+      },
+      containers: {
+        single_home: true,
+        list: async () => (is_bookmark_bridge_connected() ? live_bookmark_folders() : bookmark_feeds(await bookmarks())),
+        place: async (source_id, container_id) => enqueue_bookmark_move(source_id, container_id),
       },
     });
   },

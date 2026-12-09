@@ -16,6 +16,7 @@ import { read_backup_schedule } from "@x-tech-laboratories/x-app/backups";
 import { read_setting, write_setting } from "@x-tech-laboratories/x-app/settings";
 
 import type { RefreshReport } from "../shared/contexts/model.ts";
+import { set_bookmark_bridge_emitter } from "../shared/containers/bookmarks_bridge.ts";
 import { stop_all_runs } from "../shared/conversations/run.ts";
 import type { JobRun } from "../shared/jobs/model.ts";
 import { keep_running_jobs } from "../shared/jobs/runner.ts";
@@ -89,6 +90,8 @@ export async function codex_services(context: HostContext): Promise<HostServices
 
   // Replies run here, beside the database, and stream to every page as they are written.
   start_assistant({ database, announce, emit: (event) => context.emit(conversation_event, event) });
+  // Push Firefox bookmark move commands over the SSE event stream for immediate execution by the extension.
+  set_bookmark_bridge_emitter((command) => context.emit("codex:bookmark_command", command));
 
   await load_collectors(context.plugins_folder, context.kind === "desktop");
   // What this computer's configuration declares, read again when its file changes.
@@ -108,6 +111,7 @@ export async function codex_services(context: HostContext): Promise<HostServices
     // No run writes into the data a restore is about to replace.
     before_restore: () => stop_all_runs(),
     stop: async () => {
+      set_bookmark_bridge_emitter(null);
       stop_all_runs();
       declared.stop();
       await jobs.stop();

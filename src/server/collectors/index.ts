@@ -17,10 +17,10 @@ import { files_plugin } from "./files.ts";
 
 // ── Plugins ──────────────────────────────────────────────────────────────────
 
-export const bundled_plugins: ContextPlugin[] = [files_plugin, ...network_plugins, ...engine_plugins, ...embedder_plugins, ...tool_plugins];
+export const bundled_plugins: ContextPlugin[] = [files_plugin, bookmarks_plugin, ...network_plugins, ...engine_plugins, ...embedder_plugins, ...tool_plugins];
 
-// The ones that read what only the user's own computer has, such as Firefox's profile.
-export const desktop_plugins: ContextPlugin[] = [bookmarks_plugin];
+// Plugins that only run on the desktop app.
+export const desktop_plugins: ContextPlugin[] = [];
 
 // Hands the store the bundled plugins, the desktop's where asked, and the plugins folder's, if one is given, and the
 // connector its MCP servers are reached through; a broken plugin is reported and skipped.
