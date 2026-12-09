@@ -38,6 +38,7 @@ import { drawn, kinds_of, maker_text, type_name } from "../../../src/web/graph/l
 import { NodePanel, open_node } from "../../../src/web/graph/NodePanel.tsx";
 import { start_fixture, type Fixture } from "../../fixtures/assistant_fixture.ts";
 import { use_host } from "../../../src/shared/host.ts";
+import "../../../src/web/graph/node_widget.tsx";
 
 beforeEach(() => {
   drawings.length = 0;
@@ -246,7 +247,7 @@ describe("working the graph by hand", () => {
     fireEvent.click(screen.getByRole("button", { name: "New entity…" }));
     const dialog = await screen.findByRole("dialog");
     fireEvent.change(within(dialog).getByLabelText("Kind"), { target: { value: "place" } });
-    fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Allotment" } });
+    fireEvent.change(within(dialog).getByLabelText("Title"), { target: { value: "Allotment" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
     await waitFor(() =>
       expect(fixture.calls.list_entries({ type: "entity" }).find((each) => each.title === "Allotment")!.attributes).toEqual({ kind: "place", other_names: [] }),

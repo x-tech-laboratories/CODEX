@@ -58,7 +58,7 @@ function NewNodeDialog({ parent = null, type: first_type = note_type, on_made, o
   const where_name = places.find(([id]) => id === where)?.[1] ?? parent?.name ?? "Global";
   return (
     <Dialog
-      title={`New ${type_name({ type, kind: String(attributes.kind ?? "") }).toLowerCase()}`}
+      title={`New ${type_name({ type, kind: "" }).toLowerCase()}`}
       subtitle={`Beneath ${where_name}`}
       on_close={on_close}
       form={{
