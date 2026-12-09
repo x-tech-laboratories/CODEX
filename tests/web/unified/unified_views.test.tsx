@@ -450,5 +450,16 @@ describe("unified toolbar controls, grouped views, and item detail", () => {
     const bar3 = await within(main).findByRole("region", { name: "Bulk actions" });
     fireEvent.click(within(bar3).getByRole("button", { name: "Archive" }));
     await waitFor(() => expect(store.list_contexts(false).some((c) => c.id === home)).toBe(false));
+
+    // Toggle column visibility in Table view and click a row while selecting in grouped/filtered List views.
+    fireEvent.click(within(main).getByRole("radio", { name: "Table" }));
+    const col_btn = await within(main).findByRole("button", { name: "Show or hide columns" });
+    fireEvent.click(col_btn);
+    fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "Source" }));
+    fireEvent.click(within(main).getByRole("radio", { name: "List" }));
+    fireEvent.change(within(main).getByLabelText("Group by"), { target: { value: "kind" } });
+    fireEvent.click(await within(main).findByRole("checkbox", { name: "Select Work" }));
+    fireEvent.click(within(main).getByText("Work"));
+    fireEvent.change(within(main).getByLabelText("Group by"), { target: { value: "none" } });
   });
 });
