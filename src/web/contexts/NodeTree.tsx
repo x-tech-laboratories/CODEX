@@ -12,7 +12,7 @@ import { Tree } from "@x-tech-laboratories/x-app/web/react/tree";
 import { global_context_id, type ContextSummary } from "../../shared/contexts/model.ts";
 import { calls, succeeds, use_data } from "../api.ts";
 import { type_tone } from "../graph/look.ts";
-import { context_href, context_menu, new_context } from "./actions.tsx";
+import { context_href, context_menu, move_tree_node, new_context } from "./actions.tsx";
 
 // ── Rows ─────────────────────────────────────────────────────────────────────
 
@@ -84,7 +84,7 @@ export function NodeTree({ active_id }: { active_id: string | null }) {
         allow_inside
         // Global stays the root: it is never dragged and nothing goes beside it; a clone's row is moved from its home.
         can_drop={(dragged, target, placement) => dragged.id !== global_context_id && dragged.clone_under === null && (target.id !== global_context_id || placement === "inside") && (target.clone_under === null || placement !== "inside")}
-        on_move={(row, move) => void succeeds(() => calls().move_context(row.node.id, move.parent_id, move.position))}
+        on_move={(row, move) => void move_tree_node(row.node, move.parent_id, move.position)}
         on_context_menu={(event, row) =>
           open_context_menu(
             event,

@@ -6,11 +6,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Badge, Chip, Chips, ColorDot } from "@x-tech-laboratories/x-app/web/react/badges";
 import { Segmented } from "@x-tech-laboratories/x-app/web/react/controls";
+import { confirm_dialog } from "@x-tech-laboratories/x-app/web/react/dialog";
 import { Icon } from "@x-tech-laboratories/x-app/web/react/icons";
 import { PageHeading } from "@x-tech-laboratories/x-app/web/react/layout";
 import { MenuList, open_context_menu, Popover } from "@x-tech-laboratories/x-app/web/react/menus";
 import { use_pref } from "@x-tech-laboratories/x-app/web/react/prefs";
 import { Empty, Loaded } from "@x-tech-laboratories/x-app/web/react/states";
+import type { DropPlacement } from "@x-tech-laboratories/x-app/web/react/table";
 import { Tree } from "@x-tech-laboratories/x-app/web/react/tree";
 import { TreeFoldButtons } from "@x-tech-laboratories/x-app/web/react/view_controls";
 import { use_watch } from "@x-tech-laboratories/x-app/web/react/watch";
@@ -19,7 +21,7 @@ import { ChevronDown, ExternalLink, Plus, Tag as TagIcon } from "lucide-react";
 import { global_context_id, type ContextSummary } from "../../shared/contexts/model.ts";
 import { default_view_layout, type Tag, type TagGroup, type ViewLayout, type ViewLayoutMode } from "../../shared/tags/model.ts";
 import { calls, set_setting, succeeds, use_data, use_settings } from "../api.ts";
-import { context_href, context_menu, new_context } from "../contexts/actions.tsx";
+import { bulk_tag_dialog, context_href, context_menu, move_destination_dialog, move_filed_item_raw, move_tree_node_raw, new_context, remove_tree_node_raw } from "../contexts/actions.tsx";
 import { add_item_dialog } from "../contexts/AddItemDialog.tsx";
 import { look_of } from "../contexts/kinds.tsx";
 import { TypeDot } from "../contexts/NodeTree.tsx";
@@ -41,7 +43,7 @@ import {
   visible_tags_for_entry,
   type UnifiedEntry,
 } from "./model.ts";
-import { build_table_rows, TableView } from "./TableView.tsx";
+import { build_table_rows, TableView, type TableTreeRow } from "./TableView.tsx";
 
 // ── Hierarchy rows ───────────────────────────────────────────────────────────
 
@@ -132,6 +134,8 @@ function EntryRowContent({
   contexts,
   show_path,
   is_clone,
+  selected = false,
+  on_toggle_select,
 }: {
   entry: UnifiedEntry;
   tags: Tag[];
@@ -139,6 +143,8 @@ function EntryRowContent({
   contexts: ContextSummary[];
   show_path: boolean;
   is_clone: boolean;
+  selected?: boolean;
+  on_toggle_select?: (shift: boolean) => void;
 }) {
   const row_tags = visible_tags_for_entry(entry, tags);
   const path = show_path && entry.subject.parent_ids[0] ? context_path_names(entry.subject.parent_ids[0], contexts) : [];
@@ -146,6 +152,16 @@ function EntryRowContent({
   return (
     <div className={is_clone ? "unified-row is-clone" : "unified-row"}>
       <span className="unified-row-main">
+        {on_toggle_select && (
+          <input
+            type="checkbox"
+            className="unified-row-check"
+            checked={selected}
+            onChange={() => on_toggle_select(false)}
+            onClick={(event) => event.stopPropagation()}
+            aria-label={`Select ${entry.title}`}
+          />
+        )}
         {entry.target_kind === "node" ? <TypeDot type={entry.kind} /> : <Icon icon={look_of(entry.kind).icon} />}
         <span className="unified-row-title">{entry.title}</span>
         {is_clone && <span className="muted small">also here</span>}
@@ -356,6 +372,119 @@ export function UnifiedPage({ selected_tag_ids }: { selected_tag_ids: readonly s
 
   const [new_menu_open, set_new_menu_open] = useState(false);
   const new_button_ref = useRef<HTMLButtonElement>(null);
+  const [selected_keys, set_selected_keys] = useState<Set<string>>(new Set());
+  const anchor_key = useRef<string | null>(null);
+
+  const visible_key_order = useMemo(() => filtered_entries.map((entry) => entry.key), [filtered_entries]);
+  const selected_entries = useMemo(() => filtered_entries.filter((entry) => selected_keys.has(entry.key)), [filtered_entries, selected_keys]);
+  const selected_nodes = useMemo(() => selected_entries.filter((entry) => entry.target_kind === "node"), [selected_entries]);
+
+  const toggle_select = (key: string, shift: boolean) => {
+    set_selected_keys((prev) => {
+      const next = new Set(prev);
+      if (shift && anchor_key.current) {
+        const start = visible_key_order.indexOf(anchor_key.current);
+        const end = visible_key_order.indexOf(key);
+        if (start >= 0 && end >= 0) {
+          const [low, high] = start <= end ? [start, end] : [end, start];
+          for (let i = low; i <= high; i++) next.add(visible_key_order[i]!);
+          return next;
+        }
+      }
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      anchor_key.current = key;
+      return next;
+    });
+  };
+
+  const toggle_all_selected = () => {
+    if (selected_entries.length === filtered_entries.length && filtered_entries.length > 0) set_selected_keys(new Set());
+    else set_selected_keys(new Set(visible_key_order));
+  };
+
+  const move_one_entry_raw = async (entry: UnifiedEntry, from_parent: string | null, to_parent: string | null, position: number | null) => {
+    if (entry.target_kind === "node") {
+      if (entry.id === to_parent) return;
+      await move_tree_node_raw({ id: entry.id, type: entry.kind }, to_parent, position);
+      return;
+    }
+    if (entry.target_kind === "item" && entry.item) {
+      await move_filed_item_raw(entry.item, from_parent, to_parent);
+    }
+  };
+
+  const bulk_move_selected = () => {
+    const excluded = new Set(selected_nodes.map((entry) => entry.id));
+    move_destination_dialog({
+      title: `Move ${selected_entries.length} selected`,
+      contexts,
+      excluded_ids: excluded,
+      on_move: async (parent_id) => {
+        const ok = await succeeds(async () => {
+          for (const entry of selected_entries) await move_one_entry_raw(entry, null, parent_id, null);
+        }, `Moved ${selected_entries.length} selected.`);
+        if (ok) set_selected_keys(new Set());
+      },
+    });
+  };
+
+  const bulk_tag_selected = () => {
+    bulk_tag_dialog({
+      targets: selected_entries.map((entry) => ({ id: entry.id, tag_ids: entry.subject.tag_ids })),
+      groups: tag_groups,
+      tags,
+    });
+  };
+
+  const bulk_archive_selected = () => {
+    if (selected_nodes.length === 0) return;
+    void succeeds(async () => {
+      for (const entry of selected_nodes) await calls().set_context_archived(entry.id, true);
+    }, `Archived ${selected_nodes.length} ${selected_nodes.length === 1 ? "node" : "nodes"}.`).then((ok) => {
+      if (ok) set_selected_keys(new Set());
+    });
+  };
+
+  const bulk_delete_selected = () => {
+    const item_count = selected_entries.length - selected_nodes.length;
+    const parts = [
+      ...(selected_nodes.length > 0 ? [`delete ${selected_nodes.length} ${selected_nodes.length === 1 ? "node" : "nodes"}`] : []),
+      ...(item_count > 0 ? [`unfile ${item_count} ${item_count === 1 ? "item" : "items"}`] : []),
+    ];
+    confirm_dialog({
+      title: `Remove ${selected_entries.length} selected?`,
+      message: `This will ${parts.join(" and ")}. External items stay in their own apps.`,
+      confirm_label: "Remove",
+      danger: true,
+      run: async () => {
+        const ok = await succeeds(async () => {
+          for (const entry of selected_entries) {
+            if (entry.target_kind === "node") {
+              await remove_tree_node_raw({ id: entry.id, type: entry.kind });
+            } else if (entry.item) {
+              for (const node_id of entry.item.node_ids) await calls().remove_item(node_id, entry.id);
+            }
+          }
+        }, `Removed ${selected_entries.length} selected.`);
+        if (ok) set_selected_keys(new Set());
+      },
+    });
+  };
+
+  const handle_table_drop = (dragged: TableTreeRow, target: TableTreeRow, placement: DropPlacement) => {
+    if (!dragged.entry) return;
+    const to_parent = target.group ? (target.group.id === "__unfiled__" ? null : target.group.id) : placement === "inside" ? target.entry!.id : target.parent_id;
+    if (selected_keys.has(dragged.entry.key) && selected_entries.length > 1) {
+      void succeeds(async () => {
+        for (const entry of selected_entries) await move_one_entry_raw(entry, null, to_parent, null);
+      }, `Moved ${selected_entries.length} selected.`).then((ok) => {
+        if (ok) set_selected_keys(new Set());
+      });
+      return;
+    }
+    void succeeds(() => move_one_entry_raw(dragged.entry!, dragged.parent_id, to_parent, null));
+  };
 
   return (
     <div className="unified-page">
@@ -441,6 +570,36 @@ export function UnifiedPage({ selected_tag_ids }: { selected_tag_ids: readonly s
         )}
       </PageHeading>
 
+      {selected_entries.length > 0 && (
+        <div className="bulk-action-bar" role="region" aria-label="Bulk actions">
+          <span className="bulk-action-count">{selected_entries.length} selected</span>
+          <span className="row-actions">
+            <button type="button" onClick={bulk_move_selected}>
+              Move under…
+            </button>
+            <button type="button" onClick={bulk_tag_selected}>
+              Tags…
+            </button>
+            {selected_nodes.length > 0 && (
+              <button type="button" onClick={bulk_archive_selected}>
+                Archive
+              </button>
+            )}
+            <button type="button" className="danger" onClick={bulk_delete_selected}>
+              Delete…
+            </button>
+            <button type="button" className="quiet" onClick={toggle_all_selected}>
+              {selected_entries.length === filtered_entries.length ? "Clear" : "Select all"}
+            </button>
+            {selected_entries.length < filtered_entries.length && (
+              <button type="button" className="quiet" onClick={() => set_selected_keys(new Set())}>
+                Clear
+              </button>
+            )}
+          </span>
+        </div>
+      )}
+
       <Loaded resource={loaded}>
         {() => {
           if (active_layout.layout === "graph") {
@@ -474,6 +633,7 @@ export function UnifiedPage({ selected_tag_ids }: { selected_tag_ids: readonly s
                 expanded={table_expanded}
                 on_expanded_change={set_saved_table_expanded}
                 has_tree={!is_filtered || Boolean(group_by)}
+                group_by={group_by}
                 tags={tags}
                 groups={tag_groups}
                 contexts={contexts}
@@ -481,6 +641,11 @@ export function UnifiedPage({ selected_tag_ids }: { selected_tag_ids: readonly s
                 on_layout_change={save_layout}
                 on_open={open_entry_detail}
                 on_menu={open_entry_menu}
+                selected_keys={selected_keys}
+                total_selectable={filtered_entries.length}
+                on_toggle_select={toggle_select}
+                on_toggle_all={toggle_all_selected}
+                on_drop_row={handle_table_drop}
               />
             );
           }
@@ -514,11 +679,26 @@ export function UnifiedPage({ selected_tag_ids }: { selected_tag_ids: readonly s
                       {bucket.entries.map((entry) => (
                         <li
                           key={`${bucket.id}:${entry.key}`}
-                          className="unified-flat-item"
-                          onClick={() => open_entry_detail(entry)}
+                          className={selected_keys.has(entry.key) ? "unified-flat-item is-selected" : "unified-flat-item"}
+                          onClick={(event) => {
+                            if (event.ctrlKey || event.metaKey || event.shiftKey || selected_entries.length > 0) {
+                              toggle_select(entry.key, event.shiftKey);
+                              return;
+                            }
+                            open_entry_detail(entry);
+                          }}
                           onContextMenu={(event) => open_entry_menu(event, entry)}
                         >
-                          <EntryRowContent entry={entry} tags={tags} groups={tag_groups} contexts={contexts} show_path is_clone={false} />
+                          <EntryRowContent
+                            entry={entry}
+                            tags={tags}
+                            groups={tag_groups}
+                            contexts={contexts}
+                            show_path
+                            is_clone={false}
+                            selected={selected_keys.has(entry.key)}
+                            on_toggle_select={(shift) => toggle_select(entry.key, shift)}
+                          />
                         </li>
                       ))}
                     </ul>
@@ -535,11 +715,26 @@ export function UnifiedPage({ selected_tag_ids }: { selected_tag_ids: readonly s
                 {filtered_entries.map((entry) => (
                   <li
                     key={entry.key}
-                    className="unified-flat-item"
-                    onClick={() => open_entry_detail(entry)}
+                    className={selected_keys.has(entry.key) ? "unified-flat-item is-selected" : "unified-flat-item"}
+                    onClick={(event) => {
+                      if (event.ctrlKey || event.metaKey || event.shiftKey || selected_entries.length > 0) {
+                        toggle_select(entry.key, event.shiftKey);
+                        return;
+                      }
+                      open_entry_detail(entry);
+                    }}
                     onContextMenu={(event) => open_entry_menu(event, entry)}
                   >
-                    <EntryRowContent entry={entry} tags={tags} groups={tag_groups} contexts={contexts} show_path is_clone={false} />
+                    <EntryRowContent
+                      entry={entry}
+                      tags={tags}
+                      groups={tag_groups}
+                      contexts={contexts}
+                      show_path
+                      is_clone={false}
+                      selected={selected_keys.has(entry.key)}
+                      on_toggle_select={(shift) => toggle_select(entry.key, shift)}
+                    />
                   </li>
                 ))}
               </ul>
@@ -552,23 +747,46 @@ export function UnifiedPage({ selected_tag_ids }: { selected_tag_ids: readonly s
                 items={tree_rows}
                 label="All items"
                 render_item={(row) => (
-                  <EntryRowContent entry={row.entry} tags={tags} groups={tag_groups} contexts={contexts} show_path={false} is_clone={row.clone_under !== null} />
+                  <EntryRowContent
+                    entry={row.entry}
+                    tags={tags}
+                    groups={tag_groups}
+                    contexts={contexts}
+                    show_path={false}
+                    is_clone={row.clone_under !== null}
+                    selected={selected_keys.has(row.entry.key)}
+                    on_toggle_select={row.clone_under === null ? (shift) => toggle_select(row.entry.key, shift) : undefined}
+                  />
                 )}
                 name_of={(row) => row.entry.title}
                 collapsed={new Set(collapsed)}
                 on_collapsed_change={(next) => set_collapsed([...next])}
-                selected_id={null}
-                on_select={(row) => open_entry_detail(row.entry)}
+                selected_ids={selected_keys}
+                on_select={(row) => {
+                  if (selected_entries.length > 0) {
+                    toggle_select(row.entry.key, false);
+                    return;
+                  }
+                  open_entry_detail(row.entry);
+                }}
                 allow_inside
-                can_drop={(dragged, target) => {
-                  if (dragged.entry.target_kind !== "node" || dragged.clone_under !== null) return false;
-                  if (target.entry.target_kind !== "node" || target.clone_under !== null) return false;
+                can_drop={(dragged, target, placement) => {
+                  if (dragged.clone_under !== null) return false;
+                  if (placement === "inside" && (target.entry.target_kind !== "node" || target.clone_under !== null)) return false;
                   return true;
                 }}
                 on_move={(row, move) => {
-                  if (row.entry.target_kind !== "node") return;
-                  const parent_id = move.parent_id?.startsWith("node:") ? move.parent_id.slice(5) : null;
-                  void succeeds(() => calls().move_context(row.entry.id, parent_id, move.position));
+                  const to_parent = move.parent_id?.startsWith("node:") ? move.parent_id.slice(5) : null;
+                  if (selected_keys.has(row.entry.key) && selected_entries.length > 1) {
+                    void succeeds(async () => {
+                      for (const entry of selected_entries) await move_one_entry_raw(entry, null, to_parent, null);
+                    }, `Moved ${selected_entries.length} selected.`).then((ok) => {
+                      if (ok) set_selected_keys(new Set());
+                    });
+                    return;
+                  }
+                  const from_parent = row.parent_id?.startsWith("node:") ? row.parent_id.slice(5) : null;
+                  void succeeds(() => move_one_entry_raw(row.entry, from_parent, to_parent, move.position));
                 }}
                 on_context_menu={(event, row) => open_entry_menu(event, row.entry)}
               />

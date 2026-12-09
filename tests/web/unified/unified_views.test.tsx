@@ -317,4 +317,73 @@ describe("unified toolbar controls, grouped views, and item detail", () => {
     fireEvent.click(await screen.findByRole("menuitem", { name: "Delete group" }));
     await waitFor(() => expect(store.list_tag_groups().some((g) => g.id === group.id)).toBe(false));
   });
+
+  it("renders one resizable column per tag group, supports universal drag-and-drop, and runs bulk actions", async () => {
+    const store = fake_page();
+    const work = store.add_context("Work", null);
+    const home = store.add_context("Home", null);
+    const bp = store.add_blueprint("Release checklist", "Before shipping", "1. Tag release", null);
+    const job = store.add_job({ title: "Nightly check", instruction: "Inspect status", schedule: { kind: "every", every: 1, unit: "hours" }, context_id: null, only_when_changed: false, limits: { max_rounds: 6, max_tokens: 4000, max_runs_per_day: 24 } });
+    const item_id = store.add_item([work], "links", { source_id: "https://spec.example", kind: "link", title: "Spec Doc", uri: "https://spec.example" });
+    const priority = store.add_tag_group("Priority", false, true);
+    const team = store.add_tag_group("Team", false, true);
+    const high = store.add_tag({ name: "High", group_id: priority.id });
+    const eng = store.add_tag({ name: "Eng", group_id: team.id });
+    store.tag_target(work, high.id);
+    store.tag_target(work, eng.id);
+
+    go("#/all");
+    render(<App />);
+    const main = document.querySelector<HTMLElement>(".main-pane")!;
+
+    // Switch to Table view: each tag group is its own column with resize handles.
+    fireEvent.click(await within(main).findByRole("radio", { name: "Table" }));
+    const table = await within(main).findByRole("table");
+    expect(within(table).getByRole("columnheader", { name: /^Priority/ })).toBeTruthy();
+    expect(within(table).getByRole("columnheader", { name: /^Team/ })).toBeTruthy();
+    expect(within(table).getByRole("separator", { name: "Resize the Priority column" })).toBeTruthy();
+    expect(within(table).getByRole("separator", { name: "Resize the Team column" })).toBeTruthy();
+    expect(within(table).getByText("High")).toBeTruthy();
+    expect(within(table).getByText("Eng")).toBeTruthy();
+
+    // Drag-and-drop in Table view: move blueprint, job, and external item onto Home.
+    const row_for = (label: string) => within(table).getAllByText(label).find((el) => el.classList.contains("unified-row-title"))!.closest("tr")!;
+    const drop_inside = (source_label: string, target_label: string) => {
+      const src = row_for(source_label);
+      const dst = row_for(target_label);
+      dst.getBoundingClientRect = () => ({ top: 0, bottom: 40, left: 0, right: 200, width: 200, height: 40, x: 0, y: 0, toJSON: () => ({}) });
+      fireEvent.dragStart(src);
+      fireEvent.dragOver(dst, { clientY: 20 });
+      fireEvent.drop(dst, { clientY: 20 });
+      fireEvent.dragEnd(src);
+    };
+
+    drop_inside("Release checklist", "Home");
+    await waitFor(() => expect(store.list_contexts(false).find((c) => c.id === bp)?.parent_id).toBe(home));
+
+    drop_inside("Nightly check", "Home");
+    await waitFor(() => expect(store.list_contexts(false).find((c) => c.id === job)?.parent_id).toBe(home));
+
+    drop_inside("Spec Doc", "Home");
+    await waitFor(() => expect(store.list_filed_items().find((i) => i.id === item_id)?.node_ids).toContain(home));
+
+    // Multi-select + bulk tag and bulk move in List view.
+    fireEvent.click(within(main).getByRole("radio", { name: "List" }));
+    const tree = await within(main).findByRole("tree", { name: "All items" });
+    fireEvent.click(within(tree).getByRole("checkbox", { name: "Select Home" }));
+    const bar = await within(main).findByRole("region", { name: "Bulk actions" });
+    expect(bar.textContent).toContain("1 selected");
+
+    fireEvent.click(within(bar).getByRole("button", { name: "Tags…" }));
+    const tag_dialog = await screen.findByRole("dialog", { name: "Tags for 1 selected" });
+    const add_buttons = within(tag_dialog).getAllByRole("button", { name: "Add" });
+    fireEvent.click(add_buttons[0]!);
+    await waitFor(() => expect(store.list_tag_assignments(home).length).toBeGreaterThan(0));
+
+    fireEvent.click(within(bar).getByRole("button", { name: "Move under…" }));
+    const move_dialog = await screen.findByRole("dialog", { name: "Move 1 selected" });
+    fireEvent.change(within(move_dialog).getByLabelText("Move under"), { target: { value: work } });
+    fireEvent.click(within(move_dialog).getByRole("button", { name: "Move" }));
+    await waitFor(() => expect(store.list_contexts(false).find((c) => c.id === home)?.parent_id).toBe(work));
+  });
 });
