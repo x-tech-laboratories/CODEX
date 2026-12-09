@@ -8,13 +8,15 @@ import { eq } from "@x-tech-laboratories/x-app/drizzle";
 import { type SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { item_id_of, type ExternalContainer, type FoundItem } from "../collectors/collector.ts";
+import { list_bindings } from "../contexts/bindings.ts";
+import { pulls } from "../contexts/model.ts";
 import { add_item, add_item_to_contexts } from "../contexts/records.ts";
 import { items } from "../contexts/schema.ts";
 import { emit_app_event } from "../events.ts";
 import { drizzle_of } from "../feature.ts";
 import { list_tags } from "../tags/records.ts";
 import { rule_matches, type RuleSubject } from "../tags/rules.ts";
-import { list_containers, list_routing_rules, now_iso } from "./records.ts";
+import { list_routing_rules, now_iso } from "./records.ts";
 import { read_auto_on_refresh, run_routing } from "./engine.ts";
 
 // ── Types ────────────────────────────────────────────────────────────────────
@@ -215,18 +217,11 @@ export async function bookmark_bridge_event(
   const parent_id = event.parent_id ?? (typeof bookmark.detail?.parent_id === "string" ? bookmark.detail.parent_id : "");
   const folder_feed_id = parent_id ? `folder:${parent_id}` : "";
 
-  // Find container nodes bound to pull from this Firefox bookmark folder.
+  // Find the nodes bound to pull from this Firefox bookmark folder.
   const bound_node_ids = folder_feed_id
-    ? list_containers(database)
-        .filter((container) =>
-          container.bindings.some(
-            (binding) =>
-              binding.collector === "bookmarks" &&
-              (binding.direction === "pull" || binding.direction === "both") &&
-              binding.container_id === folder_feed_id,
-          ),
-        )
-        .map((container) => container.id)
+    ? list_bindings(database, null, "bookmarks")
+        .filter((binding) => pulls(binding.direction) && binding.external_id === folder_feed_id)
+        .map((binding) => binding.node_id)
     : [];
 
   if (existing) {

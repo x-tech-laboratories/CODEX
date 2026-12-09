@@ -7,7 +7,6 @@ import { synced_tables } from "@x-tech-laboratories/x-app/drizzle";
 import { settings_of } from "@x-tech-laboratories/x-app/settings";
 
 import { id_of, text } from "../api_schemas.ts";
-import { list_collector_containers } from "../contexts/feeds.ts";
 import { define_feature } from "../feature.ts";
 import "./entry.ts";
 import {
@@ -17,25 +16,23 @@ import {
   bookmark_bridge_status,
   bookmark_bridge_sync,
 } from "./bookmarks_bridge.ts";
-import { approve_pending_move, preview_routing, register_routing_event_hook, run_routing } from "./engine.ts";
+import { approve_pending_move, preview_binding_sync, preview_routing, register_routing_event_hook, run_routing, sync_bindings } from "./engine.ts";
 import { migrations } from "./migrations/index.ts";
 import {
-  container_sync_directions,
   pending_move_statuses,
   routing_conflict_policies,
   type RoutingConflictPolicy,
 } from "./model.ts";
 import {
   add_container,
-  add_container_binding,
   add_routing_rule,
+  adopt_attribute_bindings,
   dismiss_pending_move,
   get_container,
   list_containers,
   list_pending_moves,
   list_routing_rules,
   move_routing_rule,
-  remove_container_binding,
   remove_routing_rule,
   update_routing_rule,
 } from "./records.ts";
@@ -59,13 +56,14 @@ export const containers_feature = define_feature({
   migrations: migrations.map((migration) => migration.statements),
   tables: synced_tables(container_tables),
   settings: routing_settings,
+  on_open: adopt_attribute_bindings,
+  after_write: adopt_attribute_bindings,
   methods: {
     list_containers,
     get_container,
     add_container,
-    add_container_binding,
-    remove_container_binding,
-    list_collector_containers,
+    sync_bindings,
+    preview_binding_sync,
     list_routing_rules,
     add_routing_rule,
     update_routing_rule,
@@ -84,11 +82,11 @@ export const containers_feature = define_feature({
   },
   api: {
     list_containers: {
-      description: "Lists all live container nodes with their cross-app container bindings.",
+      description: "Lists all live container nodes with their bindings to other apps, as list_bindings gives them.",
       params: [],
     },
     get_container: {
-      description: "Reads one container node's cross-app container bindings.",
+      description: "Reads one container node with its bindings to other apps.",
       params: [{ name: "id", schema: id_of("container node") }],
     },
     add_container: {
@@ -98,26 +96,14 @@ export const containers_feature = define_feature({
         { name: "parent_id", schema: { type: ["string", "null"], description: "Parent node id, or null for Global." }, optional: true },
       ],
     },
-    add_container_binding: {
-      description: "Correlates a CODEX container node with an external app container (folder, tag, or group).",
-      params: [
-        { name: "node_id", schema: id_of("container node") },
-        { name: "collector", schema: text("The collector id, such as files, bookmarks, or x-tasks.") },
-        { name: "container_id", schema: text("The external container's stable id in that collector.") },
-        { name: "label", schema: text("Human-readable label for the external container.") },
-        { name: "direction", schema: { type: "string", enum: [...container_sync_directions], description: "Sync direction: pull, push, or both." }, optional: true },
-      ],
+    sync_bindings: {
+      description:
+        "Syncs bindings now, from list_bindings: one that pulls brings its group's items in and lets those gone from it leave; one that pushes places the items filed under its node from its app into its container, moving them there in that app. Keeps how each went and gives the bindings back with their last sync.",
+      params: [{ name: "ids", schema: { type: "array", minItems: 1, items: { type: "string" }, description: "The bindings' ids, from list_bindings." } }],
     },
-    remove_container_binding: {
-      description: "Removes an external container binding from a CODEX container node.",
-      params: [
-        { name: "node_id", schema: id_of("container node") },
-        { name: "binding_id", schema: id_of("container binding") },
-      ],
-    },
-    list_collector_containers: {
-      description: "Lists available external containers for a collector so they can be bound to a container node.",
-      params: [{ name: "collector", schema: text("The collector id.") }],
+    preview_binding_sync: {
+      description: "Lists the items sync_bindings would place in a pushing binding's container, without moving anything: each by its item id and title. Empty for a binding that only pulls.",
+      params: [{ name: "id", schema: text("The binding's id, from list_bindings.") }],
     },
     list_routing_rules: {
       description: "Lists all central routing rules in priority order.",

@@ -98,6 +98,91 @@ export interface FollowedFeed {
   feed_id: string;
   label: string;
   added_at: string;
+  direction: BindingDirection;
+}
+
+// ── Bindings ─────────────────────────────────────────────────────────────────
+
+// Which way a binding carries items: pull brings the group's items in, push places the node's items in the container.
+export const binding_directions = ["pull", "push", "both"] as const;
+export type BindingDirection = (typeof binding_directions)[number];
+
+// How a binding's last sync went; empty before its first.
+export const binding_statuses = ["ok", "partial", "failed"] as const;
+export type BindingStatus = (typeof binding_statuses)[number] | "";
+
+// What one binding's sync did.
+export interface BindingReport {
+  joined: number;
+  left: number;
+  placed: number;
+  problems: string[];
+}
+
+// A node bound to a group or container in another app, with how its last sync went.
+export interface Binding {
+  // The node, collector and external id joined, as binding_id makes it.
+  id: string;
+  node_id: string;
+  node_name: string;
+  node_type: string;
+  collector: string;
+  // The group's or container's id in the collector's app, such as "tag:<id>", "folder:<guid>" or a path.
+  external_id: string;
+  label: string;
+  direction: BindingDirection;
+  added_at: string;
+  last_sync_at: string;
+  last_status: BindingStatus;
+  last_error: string;
+  last_report: BindingReport;
+  // How many items it brought that are still filed under the node.
+  items: number;
+}
+
+// Something in a collector's app a node can bind to, and which ways.
+export interface BindingTarget {
+  id: string;
+  label: string;
+  kind: string;
+  group?: { id: string; label: string };
+  can_pull: boolean;
+  can_push: boolean;
+}
+
+// What update_bindings changes; keep_items keeps what a binding brought when it stops pulling or moves.
+export interface BindingPatch {
+  label?: string;
+  direction?: BindingDirection;
+  node_id?: string;
+  keep_items?: boolean;
+}
+
+const binding_separator = "|";
+
+// A binding's id: its node, collector and external id, which together are unique.
+export function binding_id(node_id: string, collector: string, external_id: string): string {
+  return [node_id, collector, external_id].join(binding_separator);
+}
+
+// The node, collector and external id a binding's id names.
+export function parse_binding_id(id: string): { node_id: string; collector: string; external_id: string } {
+  const first = id.indexOf(binding_separator);
+  const second = first < 0 ? -1 : id.indexOf(binding_separator, first + 1);
+  if (first <= 0 || second <= first + 1 || second === id.length - 1) throw new Error(`"${id}" is not a binding id; take one from list_bindings.`);
+  return { node_id: id.slice(0, first), collector: id.slice(first + 1, second), external_id: id.slice(second + 1) };
+}
+
+export function pulls(direction: BindingDirection): boolean {
+  return direction === "pull" || direction === "both";
+}
+
+export function pushes(direction: BindingDirection): boolean {
+  return direction === "push" || direction === "both";
+}
+
+export function as_direction(value: string): BindingDirection {
+  return (binding_directions as readonly string[]).includes(value) ? (value as BindingDirection) : "pull";
 }
 
 // ── Items ────────────────────────────────────────────────────────────────────

@@ -33,8 +33,12 @@ you allow.
 - **Missing items.** An item its app no longer has is marked **Missing**, and a deleted conversation leaves its item
   behind marked deleted, so History can still put a node back with it. Global's page lists them under **Missing**:
   **Clear** one, or **Clear all**, to take them out of every node for good.
-- **Following.** A node can follow a group in another app, such as an X-Tasks tag, so new items join and finished ones
-  leave on their own.
+- **Bindings.** Tie a node to a group or container in another app, such as an X-Tasks tag, a folder or a Firefox
+  bookmark folder. **Pull** brings its items in, so new ones join and finished ones leave on their own; **Push** places
+  the node's items there; **Both** does each. Add one from a node's **More** menu (**Add binding…**). The **Bindings**
+  page lists them all, grouped by node, with when and how each last synced: sort, filter and group the table, pick
+  rows to sync, change or remove several at once, and drag a binding onto another node's group to move it. Removing
+  one asks whether the items it brought go too.
 - **Search.** The **Search** page searches everything kept: titles, your notes and, where it is cheap to read, the items'
   own text. Add an embedding model under **Settings → Index** and it finds by meaning too.
 - **Knowledge graph.** What CODEX remembers, its notes and the people, organisations, topics and places
@@ -83,7 +87,7 @@ you allow.
 
 | App or service | What it gives CODEX | Set up under |
 | -------------- | ------------------- | ------------ |
-| X-Tasks | Tasks and subtasks; follow tags or tasks | Settings → Plugins → X-Tasks |
+| X-Tasks | Tasks and subtasks; bind a node to tags or tasks | Settings → Plugins → X-Tasks |
 | Trilium | Notes | Settings → Plugins → Trilium |
 | Thunderbird (X-Mail add-on) | Emails you add with **Add to context** | the add-on's own options |
 | Firefox | Bookmarks and bookmark folders (desktop app only) | Settings → Plugins → Firefox bookmarks |

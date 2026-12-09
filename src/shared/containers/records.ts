@@ -7,24 +7,22 @@ import { in_transaction, type SqlDatabase } from "@x-tech-laboratories/x-app/sql
 
 import { context_or_global } from "../contexts/model.ts";
 import { context_row } from "../contexts/records.ts";
+import { list_bindings } from "../contexts/bindings.ts";
 import { context_feeds, items } from "../contexts/schema.ts";
 import { tree_nodes } from "../contexts/tree.ts";
 import { set_home } from "../entries/parents.ts";
 import { checked_title, parse_attributes } from "../entries/records.ts";
-import { entries } from "../entries/schema.ts";
 import { insert_entry, set_entry_attributes } from "../entries/writing.ts";
 import { drizzle_of, new_id } from "../feature.ts";
 import { empty_tag_rule, type TagRule } from "../tags/model.ts";
 import { validate_tag_rule } from "../tags/rules.ts";
 import { container_attributes } from "./entry.ts";
 import {
-  container_sync_directions,
   container_type,
   routing_rule_modes,
   type ContainerAttributes,
   type ContainerBinding,
   type ContainerSummary,
-  type ContainerSyncDirection,
   type PendingMove,
   type PendingMoveReason,
   type PendingMoveStatus,
@@ -80,32 +78,31 @@ function to_routing_rule(row: typeof routing_rules.$inferSelect): RoutingRule {
 
 // ── Container nodes ──────────────────────────────────────────────────────────
 
+// A node's bindings in the shape a container hands the routing engine and the Firefox extension.
+function container_bindings(database: SqlDatabase, node_id: string | null): Map<string, ContainerBinding[]> {
+  const by_node = new Map<string, ContainerBinding[]>();
+  for (const binding of list_bindings(database, node_id)) {
+    const entry: ContainerBinding = { id: binding.id, collector: binding.collector, container_id: binding.external_id, label: binding.label, direction: binding.direction };
+    by_node.set(binding.node_id, [...(by_node.get(binding.node_id) ?? []), entry]);
+  }
+  return by_node;
+}
+
 export function list_containers(database: SqlDatabase): ContainerSummary[] {
-  const db = drizzle_of(database);
-  const rows = db
-    .select({
-      id: tree_nodes.id,
-      name: tree_nodes.name,
-      parent_id: tree_nodes.parent_id,
-      attributes: entries.attributes,
-    })
+  const rows = drizzle_of(database)
+    .select({ id: tree_nodes.id, name: tree_nodes.name, parent_id: tree_nodes.parent_id })
     .from(tree_nodes)
-    .innerJoin(entries, eq(entries.id, tree_nodes.id))
     .where(and(eq(tree_nodes.type, container_type), eq(tree_nodes.is_archived, 0)))
     .orderBy(asc(tree_nodes.position), asc(tree_nodes.name))
     .all();
-  return rows.map((row) => {
-    const attrs = parse_container_attributes(row.attributes);
-    return { id: row.id, name: row.name, parent_id: row.parent_id, bindings: attrs.bindings };
-  });
+  const bindings = container_bindings(database, null);
+  return rows.map((row) => ({ id: row.id, name: row.name, parent_id: row.parent_id, bindings: bindings.get(row.id) ?? [] }));
 }
 
 export function get_container(database: SqlDatabase, id: string): ContainerSummary {
   const node = context_row(database, id);
   if (node.type !== container_type) throw new Error(`Node ${id} is not a container.`);
-  const entry = drizzle_of(database).select({ attributes: entries.attributes }).from(entries).where(eq(entries.id, id)).get();
-  const attrs = parse_container_attributes(entry?.attributes ?? "{}");
-  return { id: node.id, name: node.name, parent_id: node.parent_id, bindings: attrs.bindings };
+  return { id: node.id, name: node.name, parent_id: node.parent_id, bindings: container_bindings(database, id).get(id) ?? [] };
 }
 
 export function add_container(database: SqlDatabase, name: string, parent_id: string | null = null): string {
@@ -125,57 +122,25 @@ export function add_container(database: SqlDatabase, name: string, parent_id: st
   return id;
 }
 
-// Keeps context_feeds in sync with pull/both container bindings so refreshing pulls items from bound containers.
-function sync_pull_feed(database: SqlDatabase, node_id: string, binding: ContainerBinding, active: boolean): void {
+// Moves bindings a container kept in its attributes, as containers did before bindings had their own table or as a
+// device not yet updated sends them, into the bindings table, and empties the attribute.
+export function adopt_attribute_bindings(database: SqlDatabase): void {
+  const strays = database
+    .prepare(`SELECT id, attributes FROM entries WHERE type = ? AND json_array_length(json_extract(attributes, '$.bindings')) > 0`)
+    .all(container_type) as { id: string; attributes: string }[];
+  if (strays.length === 0) return;
   const db = drizzle_of(database);
-  const match = and(eq(context_feeds.context_id, node_id), eq(context_feeds.collector, binding.collector), eq(context_feeds.feed_id, binding.container_id));
-  if (active) {
-    db.insert(context_feeds)
-      .values({ context_id: node_id, collector: binding.collector, feed_id: binding.container_id, label: binding.label || binding.container_id, added_at: now_iso() })
-      .onConflictDoUpdate({ target: [context_feeds.context_id, context_feeds.collector, context_feeds.feed_id], set: { label: binding.label || binding.container_id } })
-      .run();
-  } else {
-    db.delete(context_feeds).where(match).run();
-  }
-}
-
-export function add_container_binding(
-  database: SqlDatabase,
-  node_id: string,
-  collector: string,
-  container_id: string,
-  label: string,
-  direction: ContainerSyncDirection = "both",
-): ContainerBinding {
-  if (!(container_sync_directions as readonly string[]).includes(direction)) throw new Error(`Invalid sync direction "${String(direction)}".`);
-  const clean_collector = collector.trim();
-  const clean_container = container_id.trim();
-  if (!clean_collector || !clean_container) throw new Error("Collector and container id are required.");
-  const container = get_container(database, node_id);
-  const existing = container.bindings.find((each) => each.collector === clean_collector && each.container_id === clean_container);
-  const binding: ContainerBinding = {
-    id: existing?.id ?? new_id(),
-    collector: clean_collector,
-    container_id: clean_container,
-    label: label.trim() || clean_container,
-    direction,
-  };
-  const next = existing ? container.bindings.map((each) => (each.id === existing.id ? binding : each)) : [...container.bindings, binding];
   in_transaction(database, () => {
-    set_entry_attributes(database, node_id, { bindings: next });
-    sync_pull_feed(database, node_id, binding, direction === "pull" || direction === "both");
-  });
-  return binding;
-}
-
-export function remove_container_binding(database: SqlDatabase, node_id: string, binding_id: string): void {
-  const container = get_container(database, node_id);
-  const target = container.bindings.find((each) => each.id === binding_id);
-  if (!target) throw new Error(`Container binding ${binding_id} not found.`);
-  const next = container.bindings.filter((each) => each.id !== binding_id);
-  in_transaction(database, () => {
-    set_entry_attributes(database, node_id, { bindings: next });
-    sync_pull_feed(database, node_id, target, false);
+    for (const stray of strays) {
+      for (const binding of parse_container_attributes(stray.attributes).bindings) {
+        const label = binding.label || binding.container_id;
+        db.insert(context_feeds)
+          .values({ context_id: stray.id, collector: binding.collector, feed_id: binding.container_id, label, added_at: now_iso(), direction: binding.direction })
+          .onConflictDoUpdate({ target: [context_feeds.context_id, context_feeds.collector, context_feeds.feed_id], set: { label, direction: binding.direction } })
+          .run();
+      }
+      set_entry_attributes(database, stray.id, { bindings: [] });
+    }
   });
 }
 

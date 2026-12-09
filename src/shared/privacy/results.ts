@@ -9,7 +9,7 @@ import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 import { feed_key, item_id_of, type Feed, type FoundItem } from "../collectors/collector.ts";
 import type { Blueprint, BlueprintSummary } from "../blueprints/model.ts";
 import type { Interest } from "../interests/model.ts";
-import type { ContextDetail, ContextSummary, KeptItem, MissingItem, RefreshReport, TreeShapeIssue, UnfiledTray } from "../contexts/model.ts";
+import type { Binding, BindingTarget, ContextDetail, ContextSummary, KeptItem, MissingItem, RefreshReport, TreeShapeIssue, UnfiledTray } from "../contexts/model.ts";
 import { contexts_feature } from "../contexts/store.ts";
 import type { NodeItemsPage, NodePage } from "../contexts/nodes.ts";
 import { items as items_table } from "../contexts/schema.ts";
@@ -184,6 +184,16 @@ function screen_group_news(database: SqlDatabase, screen: Screen, args: unknown[
   return screen_entries(screen, value as Feed[], () => collector, (feed) => feed_entry_key(collector, feed.id), () => "feed");
 }
 
+// Each binding carries the label and sync problems its collector's app gave; one or a list, as the call answers.
+function screen_bindings(_database: SqlDatabase, screen: Screen, _args: unknown[], value: unknown): Screened<unknown> {
+  const single = !Array.isArray(value);
+  const list = (single ? [value] : value) as Binding[];
+  const screened = screen_entries(screen, list, (binding) => binding.collector, (binding) => feed_entry_key(binding.collector, binding.external_id), () => "binding");
+  if (!single) return screened;
+  const binding = list[0]!;
+  return { ...screened, value: screened.value[0] ?? { id: binding.id, withheld: true } };
+}
+
 // A refresh answers with counts, which are CODEX's own, and a line from each collector that could not answer, whose
 // words may come from its app; a hosted engine is not sent the line of a source not marked for it.
 function screen_report(_database: SqlDatabase, screen: Screen, _args: unknown[], value: unknown): Screened<unknown> {
@@ -288,10 +298,12 @@ export const result_screeners: Record<string, Screener> = {
   search_collector: from_collector<FoundItem>("item", (collector, item) => item_id_of(collector, item.source_id)),
   get_source_item: screen_source_item,
   get_source_content: screen_source_item,
-  list_collector_feeds: from_collector<Feed>("feed", (collector, feed) => feed_entry_key(collector, feed.id)),
+  list_bindings: screen_bindings,
+  list_binding_targets: from_collector<BindingTarget>("binding target", (collector, target) => feed_entry_key(collector, target.id)),
   list_feed_group_news: screen_group_news,
   refresh_items: screen_report,
-  follow_feed: screen_report,
+  add_binding: screen_bindings,
+  update_bindings: screen_bindings,
   search_index: screen_hits,
   list_blueprints: screen_blueprints,
   get_blueprint: screen_blueprint,

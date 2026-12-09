@@ -10,7 +10,7 @@ import { SearchBox } from "@x-tech-laboratories/x-app/web/react/controls";
 import { HistoryIcon } from "@x-tech-laboratories/x-app/web/react/icons";
 import { use_side_pane } from "@x-tech-laboratories/x-app/web/react/shell";
 import { use_watch } from "@x-tech-laboratories/x-app/web/react/watch";
-import { Bot, Brain, CalendarClock, Compass, FolderSync, Inbox, Layers, ScrollText, Search, StickyNote, Table2, Waypoints } from "lucide-react";
+import { Bot, Brain, CalendarClock, Compass, FolderSync, Inbox, Layers, Link2, ScrollText, Search, StickyNote, Table2, Waypoints } from "lucide-react";
 
 import { app } from "../app.ts";
 import { global_context_id } from "../shared/contexts/model.ts";
@@ -28,6 +28,7 @@ import "./graph/node_widget.tsx";
 import "./guidance/node_widget.tsx";
 import "./jobs/node_widget.tsx";
 import { RoutingPage } from "./containers/RoutingPage.tsx";
+import { BindingsPage, use_failed_bindings } from "./bindings/BindingsPage.tsx";
 import { SearchPage } from "./search/SearchPage.tsx";
 import { GraphPage } from "./graph/GraphPage.tsx";
 import { GuidancePage } from "./guidance/GuidancePage.tsx";
@@ -62,6 +63,7 @@ export const pages: readonly AppPage[] = [
   { id: "all", label: "All", icon: Layers, view: all_page },
   { id: "inbox", label: "Inbox", icon: Inbox, use_badge: use_waiting, view: () => <InboxPage /> },
   { id: "routing", label: "Routing", icon: FolderSync, use_badge: use_pending_moves, view: () => <RoutingPage /> },
+  { id: "bindings", label: "Bindings", icon: Link2, use_badge: use_failed_bindings, view: (parts) => <BindingsPage state={focus_of(parts)} /> },
   { id: "history", label: "History", icon: HistoryIcon, view: () => <HistoryView /> },
   // Tag and rule-tag filtered unified views.
   { id: "tag", label: "Tag", in_sidebar: false, view: (parts) => <UnifiedPage selected_tag_ids={parse_tag_route(parts)} /> },

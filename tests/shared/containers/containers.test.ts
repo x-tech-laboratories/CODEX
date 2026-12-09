@@ -81,38 +81,64 @@ function start() {
 }
 
 describe("container nodes and cross-app routing", () => {
-  it("manages container nodes and external container bindings synced with feeds", () => {
+  it("lists container nodes with their bindings from the one bindings table", async () => {
     const { calls } = start();
     const fun_id = calls.add_container("Fun", null);
     const list = calls.list_containers();
     expect(list).toHaveLength(1);
     expect(list[0]).toMatchObject({ id: fun_id, name: "Fun", bindings: [] });
 
-    const binding = calls.add_container_binding(fun_id, "test_single", "folder:fun", "Fun", "both");
-    expect(calls.get_container(fun_id).bindings).toHaveLength(1);
-    // "both" direction follows the feed on the node.
-    expect(calls.get_context(fun_id).feeds.some((f) => f.collector === "test_single" && f.feed_id === "folder:fun")).toBe(true);
+    const binding = await calls.add_binding(fun_id, "test_single", "folder:fun", "Fun", "push");
+    expect(calls.get_container(fun_id).bindings).toEqual([{ id: binding.id, collector: "test_single", container_id: "folder:fun", label: "Fun", direction: "push" }]);
+    expect(calls.get_context(fun_id).feeds).toEqual([expect.objectContaining({ collector: "test_single", feed_id: "folder:fun", direction: "push" })]);
 
-    // Updating to push-only removes the pull feed while keeping the binding.
-    calls.add_container_binding(fun_id, "test_single", "folder:fun", "Fun Push", "push");
-    expect(calls.get_container(fun_id).bindings[0]).toMatchObject({ id: binding.id, label: "Fun Push", direction: "push" });
-    expect(calls.get_context(fun_id).feeds).toHaveLength(0);
+    await calls.update_bindings([binding.id], { label: "Fun Push" });
+    expect(calls.list_containers()[0]!.bindings[0]).toMatchObject({ id: binding.id, label: "Fun Push", direction: "push" });
 
-    calls.remove_container_binding(fun_id, binding.id);
+    calls.remove_bindings([binding.id]);
     expect(calls.get_container(fun_id).bindings).toHaveLength(0);
 
     // Preset Containers type tag is seeded.
     expect(calls.list_tags().some((tag) => tag.id === "type_container")).toBe(true);
   });
 
-  it("validates container and routing rule inputs", () => {
+  it("moves bindings kept in a container's attributes into the bindings table", () => {
+    const { database, calls } = start();
+    const fun_id = calls.add_container("Fun", null);
+    const legacy = [{ id: "old", collector: "test_single", container_id: "folder:fun", label: "Fun", direction: "both" }];
+    database.prepare("UPDATE entries SET attributes = ? WHERE id = ?").run(JSON.stringify({ bindings: legacy }), fun_id);
+
+    calls.rename_context(fun_id, "Fun stuff");
+
+    expect(calls.list_bindings(fun_id)).toEqual([expect.objectContaining({ collector: "test_single", external_id: "folder:fun", label: "Fun", direction: "both" })]);
+    const attributes = (database.prepare("SELECT attributes FROM entries WHERE id = ?").get(fun_id) as { attributes: string }).attributes;
+    expect(JSON.parse(attributes).bindings ?? []).toEqual([]);
+  });
+
+  it("syncs a pushing binding by placing the node's items in its container, keeping how it went", async () => {
+    const { calls } = start();
+    const fun_id = calls.add_container("Fun", null);
+    const binding = await calls.add_binding(fun_id, "test_single", "folder:fun", "Fun", "push");
+    const item_id = calls.add_item([fun_id], "test_single", { source_id: "bm-1", kind: "link", title: "YouTube video", uri: "https://youtube.com/watch?v=123" });
+
+    expect(calls.preview_binding_sync(binding.id)).toEqual([{ item_id, title: "YouTube video" }]);
+    const [synced] = await calls.sync_bindings([binding.id]);
+
+    expect(placed_calls).toEqual([{ collector: "test_single", source_id: "bm-1", container_id: "folder:fun" }]);
+    expect(synced).toMatchObject({ last_status: "ok", last_report: { placed: 1, problems: [] } });
+    expect(calls.preview_binding_sync(binding.id)).toEqual([]);
+    expect(calls.get_context(fun_id).items.map((item) => item.id)).toEqual(["test_single:folder:fun/bm-1"]);
+    await expect(calls.sync_bindings([])).rejects.toThrow("at least one");
+  });
+
+  it("validates container and routing rule inputs", async () => {
     const { calls } = start();
     const note_id = calls.add_context("Plain Note");
     expect(() => calls.add_container("   ")).toThrow(/name/i);
     expect(() => calls.get_container(note_id)).toThrow(/not a container/i);
     const fun_id = calls.add_container("Fun");
-    expect(() => calls.add_container_binding(fun_id, "", "x", "x")).toThrow(/required/i);
-    expect(() => calls.remove_container_binding(fun_id, "missing")).toThrow(/not found/i);
+    await expect(calls.add_binding(fun_id, "", "x", "x")).rejects.toThrow(/needs a collector/i);
+    expect(() => calls.remove_bindings([`${fun_id}|test_single|missing`])).toThrow(/no binding/i);
     expect(() =>
       calls.add_routing_rule({ name: "  ", target_node_id: fun_id, condition: { match: "all", conditions: [] } }),
     ).toThrow(/empty/i);
@@ -125,7 +151,7 @@ describe("container nodes and cross-app routing", () => {
     const { calls } = start();
     const inbox = calls.add_context("Inbox");
     const fun_id = calls.add_container("Fun", null);
-    calls.add_container_binding(fun_id, "test_single", "folder:fun", "Fun", "push");
+    await calls.add_binding(fun_id, "test_single", "folder:fun", "Fun", "push");
 
     const item_id = calls.add_item([inbox], "test_single", {
       source_id: "bm-1",
@@ -235,8 +261,8 @@ describe("container nodes and cross-app routing", () => {
     const inbox = calls.add_context("Inbox");
     const c1 = calls.add_container("Area A");
     const c2 = calls.add_container("Area B");
-    calls.add_container_binding(c1, "test_multi", "tag:a", "Tag A", "push");
-    calls.add_container_binding(c2, "test_multi", "tag:b", "Tag B", "push");
+    await calls.add_binding(c1, "test_multi", "tag:a", "Tag A", "push");
+    await calls.add_binding(c2, "test_multi", "tag:b", "Tag B", "push");
 
     const r1 = calls.add_routing_rule({
       name: "All tasks → A",
@@ -277,9 +303,12 @@ describe("container nodes and cross-app routing", () => {
     expect(calls.list_routing_rules()).toHaveLength(1);
   });
 
-  it("lists external containers from a collector", async () => {
+  it("lists what a node can bind to in a collector, with the ways each can go", async () => {
     const { calls } = start();
-    const list = await calls.list_collector_containers("test_single");
-    expect(list.map((c) => c.id)).toEqual(["folder:fun", "folder:work"]);
+    const list = await calls.list_binding_targets("test_single");
+    expect(list).toEqual([
+      { id: "folder:fun", label: "Fun", kind: "Folder", can_pull: false, can_push: true },
+      { id: "folder:work", label: "Work", kind: "Folder", can_pull: false, can_push: true },
+    ]);
   });
 });

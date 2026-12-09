@@ -1,5 +1,5 @@
-// Following other apps' groups, such as X-Tasks tags: a context follows one from its page, and the first page makes a
-// context for each one picked, or for every one in a larger group such as an X-Tasks filter group.
+// Notes from other apps' groups, such as X-Tasks tags: a note bound to pull each one picked, or to every one in a
+// larger group such as an X-Tasks filter group. A node's own bindings are added from the Bindings table.
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
@@ -58,7 +58,7 @@ interface FeedListProps {
 // The feeds a collector offers, a tab for each kind and one for its groups where they can be picked, narrowed as the
 // filter is typed; each feed is ticked to pick it, or one group chosen.
 function FeedList({ collector, followed, picked, on_picked, on_group, on_tab }: FeedListProps) {
-  const feeds = use_data((api) => api.list_collector_feeds(collector.id), [collector.id]);
+  const feeds = use_data(async (api) => (await api.list_binding_targets(collector.id)).filter((target) => target.can_pull), [collector.id]);
   const [filter, set_filter] = useState("");
   const [tab, set_tab] = useState<string | null>(null);
   const [group, set_group] = useState("");
@@ -197,51 +197,11 @@ function FeedPicker({ followed_by_collector, on_ready, on_group, on_tab }: FeedP
   );
 }
 
-// ── Following from a context ─────────────────────────────────────────────────
+// ── Reports ──────────────────────────────────────────────────────────────────
 
 export function report_text(report: RefreshReport): string {
   const said = `${report.joined} joined, ${report.left} left.`;
   return report.problems.length ? `${said} ${report.problems.join(" ")}` : said;
-}
-
-function FollowDialog({ context_id, context_name, followed, on_close }: { context_id: string; context_name: string; followed: { collector: string; feed_id: string }[]; on_close: () => void }) {
-  const [choice, set_choice] = useState<{ collector: CollectorSummary; picked: Map<string, Feed> } | null>(null);
-  const [busy, set_busy] = useState(false);
-  const follow = async () => {
-    if (!choice) return;
-    set_busy(true);
-    for (const feed of choice.picked.values()) {
-      const report = await attempt(() => calls().follow_feed(context_id, choice.collector.id, feed.id, feed.label));
-      if (report) toast(`${feed.label}: ${report_text(report)}`, { tone: report.problems.length ? "bad" : "good" });
-    }
-    on_close();
-  };
-  return (
-    <Dialog
-      title="Follow"
-      subtitle={`${context_name} gathers what each one holds, now and as it changes.`}
-      on_close={on_close}
-      wide
-      form={{
-        submit_label: busy ? "Following…" : "Follow",
-        submit_disabled: busy || !choice || choice.picked.size === 0,
-        on_submit: (event) => {
-          event.preventDefault();
-          void follow();
-        },
-      }}
-      buttons={<button type="button" onClick={on_close}>Cancel</button>}
-    >
-      <FeedPicker
-        followed_by_collector={(collector) => new Set(followed.filter((feed) => feed.collector === collector).map((feed) => feed.feed_id))}
-        on_ready={(collector, picked) => set_choice({ collector, picked })}
-      />
-    </Dialog>
-  );
-}
-
-export function follow_dialog(context_id: string, context_name: string, followed: { collector: string; feed_id: string }[]): void {
-  open_dialog((close) => <FollowDialog context_id={context_id} context_name={context_name} followed={followed} on_close={close} />);
 }
 
 // ── Contexts from feeds ──────────────────────────────────────────────────────
@@ -277,7 +237,7 @@ function SeedDialog({ parent_id, on_close }: { parent_id: string | null; on_clos
   return (
     <Dialog
       title="Notes from another app"
-      subtitle={way === "feeds" ? "Each one ticked becomes a note that follows it." : "The group becomes a note, with a note beneath it following each of its tags."}
+      subtitle={way === "feeds" ? "Each one ticked becomes a note bound to pull its items in." : "The group becomes a note, with a note beneath it bound to pull each of its tags."}
       on_close={on_close}
       wide
       form={{

@@ -59,7 +59,7 @@ export function guidance_part(entries: GuidanceEntry[]): string {
 // ── Groups ───────────────────────────────────────────────────────────────────
 
 // The read calls a source app's specialist may be given, each taking its collector's id first, which is bound for it.
-export const collector_reads = { search: "search_collector", resolve: "get_source_item", read: "get_source_content", feeds: "list_collector_feeds" } as const;
+export const collector_reads = { search: "search_collector", resolve: "get_source_item", read: "get_source_content", feeds: "list_binding_targets" } as const;
 
 export const collector_read_calls: ReadonlySet<string> = new Set(Object.values(collector_reads));
 
@@ -248,7 +248,7 @@ const read_words: Record<string, string> = {
   [collector_reads.search]: "search it",
   [collector_reads.resolve]: "read one item by its id there",
   [collector_reads.read]: "read an item's whole current content and attributes",
-  [collector_reads.feeds]: "list what a context can follow in it",
+  [collector_reads.feeds]: "list what a node can bind to in it",
 };
 
 function in_words(parts: string[]): string {
@@ -276,8 +276,8 @@ function collector_description(group: SpecialistGroup, own: string, adder: strin
   const calls = group.collector!.calls;
   const can = in_words(calls.map((call) => read_words[call] ?? call));
   const feeds = calls.includes(collector_reads.feeds);
-  const adding = adder ? `ask ${adder} to add what it reports to contexts${feeds ? " or follow a feed" : ""}` : `add what it reports to contexts yourself with add_item${feeds ? ", or follow a feed with follow_feed" : ""}`;
-  const reports = `answers with what it found${group.tools.length > 0 ? " or did" : ""}: each item's source_id, kind, title and other details as add_item takes them${feeds ? ", and each feed's id and label" : ""}`;
+  const adding = adder ? `ask ${adder} to add what it reports to contexts${feeds ? " or bind a node to a group" : ""}` : `add what it reports to contexts yourself with add_item${feeds ? ", or bind a node to a group with add_binding" : ""}`;
+  const reports = `answers with what it found${group.tools.length > 0 ? " or did" : ""}: each item's source_id, kind, title and other details as add_item takes them${feeds ? ", and each group's id and label" : ""}`;
   if (group.tools.length === 0) {
     return [`Asks the ${group.label} specialist: an assistant that can only read ${group.label}, a source app, with calls to ${can}, and ${reports}.`, own, `It changes nothing: ${adding}.`].filter(Boolean).join(" ");
   }

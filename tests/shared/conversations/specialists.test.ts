@@ -511,24 +511,24 @@ describe("a source app's ask_ tool", () => {
     // X-Tasks and Trilium are bundled and running; links and email answer no read call.
     expect(asks(tools.specialists!.definitions)).toEqual(["ask_x_tasks", "ask_trilium", "ask_notes"]);
     expect(asks(tools.specialists!.core!)).toEqual(["ask_x_tasks", "ask_trilium", "ask_notes"]);
-    for (const read of ["search_collector", "get_source_item", "list_collector_feeds"]) {
+    for (const read of ["search_collector", "get_source_item", "list_binding_targets"]) {
       expect(tools.definitions.some((each) => each.name === read)).toBe(true);
       expect(tools.specialists!.definitions.some((each) => each.name === read)).toBe(false);
       expect(tools.specialists!.core!.some((each) => each.name === read)).toBe(false);
     }
-    expect(tools.specialists!.delegated.map((each) => each.name)).toEqual(expect.arrayContaining(["search_collector", "get_source_item", "list_collector_feeds"]));
+    expect(tools.specialists!.delegated.map((each) => each.name)).toEqual(expect.arrayContaining(["search_collector", "get_source_item", "list_binding_targets"]));
     // The changes go to the tree's specialist, which the app's ask names, and the reads do not.
     expect(tools.specialists!.definitions.some((each) => each.name === "add_item")).toBe(false);
     const tree = tools.specialists!.definitions.find((each) => each.name === "ask_tree")!;
     expect(tree.description).toContain("put under nodes what a source app's specialist found");
     expect(tree.description).not.toContain("search_collector");
     const ask = tools.specialists!.definitions.find((each) => each.name === "ask_notes")!;
-    expect(ask.description).toContain("calls to search it, read one item by its id there and list what a context can follow in it");
+    expect(ask.description).toContain("calls to search it, read one item by its id there and list what a node can bind to in it");
     expect(ask.description).toContain("Finds the user's notes.");
-    expect(ask.description).toContain("It changes nothing: ask ask_tree to add what it reports to contexts or follow a feed.");
+    expect(ask.description).toContain("It changes nothing: ask ask_tree to add what it reports to contexts or bind a node to a group.");
     const trilium = tools.specialists!.definitions.find((each) => each.name === "ask_trilium")!;
     expect(trilium.description).toContain("calls to search it, read one item by its id there and read an item's whole current content and attributes, and answers");
-    expect(trilium.description).not.toContain("follow_feed");
+    expect(trilium.description).not.toContain("add_binding");
     // A plugin of the same label keeps its name, and the source app's is told apart.
     const taken = new Set(["ask_notes"]);
     expect(collector_groups(await open_collector_sources(fixture.database), () => true, taken).find((group) => group.label === "Notes")!.name).toMatch(/^ask_notes_[0-9a-f]{8}$/);
@@ -548,8 +548,8 @@ describe("a source app's ask_ tool", () => {
       async function* (request) {
         yield* call_tool(request, "s1", "search_collector", { collector: "trilium", query: "tiles" }, seen);
         yield* call_tool(request, "s2", "get_source_item", { source_id: "n1" }, seen);
-        yield* call_tool(request, "s3", "list_collector_feeds", {}, seen);
-        for (const name of ["add_item", "follow_feed", "list_contexts", "ask_notes", "ask_trilium"]) yield* call_tool(request, `s-${name}`, name, { collector: "notes", request: "x" }, seen);
+        yield* call_tool(request, "s3", "list_binding_targets", {}, seen);
+        for (const name of ["add_item", "add_binding", "list_contexts", "ask_notes", "ask_trilium"]) yield* call_tool(request, `s-${name}`, name, { collector: "notes", request: "x" }, seen);
         yield { type: "done", text: "Found n1, Tiles n1." };
       },
       async function* (request) {
@@ -561,7 +561,7 @@ describe("a source app's ask_ tool", () => {
     await wait_for_runs();
 
     const inner = fixture.requests.find(is_specialist)!;
-    expect(inner.tools.definitions.map((each) => each.name)).toEqual(["search_collector", "get_source_item", "list_collector_feeds", "write_task", "write_note", "read_tool_result"]);
+    expect(inner.tools.definitions.map((each) => each.name)).toEqual(["search_collector", "get_source_item", "list_binding_targets", "write_task", "write_note", "read_tool_result"]);
     for (const definition of inner.tools.definitions.slice(0, 3)) expect(Object.keys((definition.parameters.properties ?? {}) as object)).not.toContain("collector");
     expect(inner.instructions).toContain("You are the Notes specialist");
     expect(inner.instructions).toContain("How Notes works, from its author: Notes are kept by room.");
@@ -575,9 +575,9 @@ describe("a source app's ask_ tool", () => {
     expect(answer.tool_calls[0]!.calls!.map((call) => `${call.name}:${call.outcome}`)).toEqual([
       "search_collector:ran",
       "get_source_item:ran",
-      "list_collector_feeds:ran",
+      "list_binding_targets:ran",
       "add_item:refused",
-      "follow_feed:refused",
+      "add_binding:refused",
       "list_contexts:refused",
       "ask_notes:refused",
       "ask_trilium:refused",
@@ -1004,7 +1004,7 @@ describe("a source app with its MCP server linked", () => {
     const tools = await tools_of(fixture, { collectors: sources });
     expect(outside_asks(tools.specialists!.definitions)).toEqual(["ask_x_tasks", "ask_trilium", "ask_notes"]);
     const ask = tools.specialists!.definitions.find((each) => each.name === "ask_notes")!;
-    expect(ask.description).toContain("with calls to search it, read one item by its id there, read an item's whole current content and attributes and list what a context can follow in it");
+    expect(ask.description).toContain("with calls to search it, read one item by its id there, read an item's whole current content and attributes and list what a node can bind to in it");
     expect(ask.description).toContain("with every tool of its MCP server Notes server: get_note, edit_note.");
     expect(ask.description).toContain("a change may wait for the user's approval");
     expect(ask.description).not.toContain("It changes nothing");
@@ -1029,7 +1029,7 @@ describe("a source app with its MCP server linked", () => {
       "search_collector",
       "get_source_item",
       "get_source_content",
-      "list_collector_feeds",
+      "list_binding_targets",
       "mcp_cfg-notes-mcp__get_note",
       "mcp_cfg-notes-mcp__edit_note",
       "write_task",

@@ -78,5 +78,12 @@ export const migrations: DrizzleMigration[] = [
       "DROP TABLE `context_items`;",
       "-- The tree is read through the view `node_tree`, which the entries' step `nodes` makes beside the parents' table.\nDROP VIEW IF EXISTS `context_tree`;"
     ]
+  },
+  {
+    "name": "20261209054815_bindings",
+    "statements": [
+      "CREATE TABLE `binding_runs` (\n\t`context_id` text NOT NULL,\n\t`collector` text NOT NULL,\n\t`feed_id` text NOT NULL,\n\t`synced_at` text NOT NULL,\n\t`status` text NOT NULL,\n\t`error` text DEFAULT '' NOT NULL,\n\t`report` text DEFAULT '{}' NOT NULL,\n\tCONSTRAINT `binding_runs_pk` PRIMARY KEY(`context_id`, `collector`, `feed_id`)\n);",
+      "ALTER TABLE `context_feeds` ADD `direction` text DEFAULT 'pull' NOT NULL;"
+    ]
   }
 ];

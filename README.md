@@ -223,7 +223,7 @@ SmartHarness's. The pane's Thinking row shows each step as it runs, and a note u
 what was asked and how many model calls it took. Each model call counts as a round toward a background job's limit.
 No real model has answered through it yet.
 
-**What it can do:** read and change contexts and their items, search the collectors and follow feeds, through the same
+**What it can do:** read and change contexts and their items, search the collectors and bind nodes to their groups, through the same
 calls the API and MCP serve; never your settings, plugins, accounts, sync, backups or History. Each kind of change has
 a level under **Settings → Assistant → Action policy**: **Never**, **Ask me first** (the default for every change),
 **Allowed while I'm in the conversation**, or **Allowed, even in the background** (for its jobs, below). A change that has to ask shows as a card in the conversation with **Approve** and **Reject**, and under
@@ -441,7 +441,7 @@ commands.
 | Files     | files and folders found by name, as `file://` links | the folders searched, one per line, and how deep |
 | X-Tasks   | tasks, with whether each is done, as `x-tasks://task/<id>` links | the X-Tasks server's address and a read-only token from its account page |
 | Trilium   | notes through Trilium's ETAPI, linked into its page | the Trilium server's address and an ETAPI token |
-| Firefox bookmarks | bookmarks found by title or address, and each bookmark folder to follow | the Firefox profile folder, or nothing for Firefox's default profile |
+| Firefox bookmarks | bookmarks found by title or address, and each bookmark folder to bind to | the Firefox profile folder, or nothing for Firefox's default profile |
 | Web links | web pages typed in by address and title | nothing |
 | Email     | emails sent from Thunderbird with the X-Mail add-on, as `mid:` links keyed by their Message-ID | nothing here; the add-on has its own options |
 | Connections' items | the items of any connection that answers the X-Tech item calls, such as any X-app, opening by the app's own links | each app under **Connections**: its MCP address and a token |
@@ -476,22 +476,35 @@ A collector of your own is a plugin in a subfolder of the plugins folder (`plugi
 `src/shared/engines/engine.ts` does, or an `embedder` as `src/shared/embedders/embedder.ts` does.
 Plugins run with the app's full rights and are not sandboxed, so install only plugins you trust.
 
-## Following
+## Bindings
 
-A context can follow a group in another app, such as an X-Tasks tag (with the tags inside it) or an X-Tasks task with
-its subtasks: **Follow…** on the context's page. What the group holds joins the context, and on every refresh new items
-join and items that left the group leave. An item you added by hand, or gave a note, stays. **From another app…** on
-the first page makes a context for each group you tick, already following it. Both list tags and tasks with subtasks on
-tabs of their own, and what you tick stays ticked as you switch. The other apps know nothing of this; CODEX only reads
-them.
+A node can be bound to a group or container in another app: an X-Tasks tag (with the tags inside it) or task with its
+subtasks, a Files folder, a Firefox bookmark folder. **Add binding…** in a node's **More** menu picks the app, what in
+it to bind to, and a direction:
+
+- **Pull** files what the group holds under the node; on every refresh new items join and items that left the group
+  leave. An item you added by hand, or gave a note, stays.
+- **Push** places the items filed under the node into the container, moving them there in their app (a file into the
+  folder, a bookmark into the bookmark folder), when you sync the binding or a routing rule files them there.
+- **Both** does each.
+
+The node's page lists its bindings in a table, and the **Bindings** page lists every node's, grouped by node, with the
+app, what each binds to, its direction, how many items it brought and when and how it last synced. Sort, filter and
+group by any column, show and hide columns, and the table keeps how you left it. Tick rows to sync, change or remove
+several at once; drag a binding onto another node's group to move it there; double-click a row to change it. **Sync
+now** pulls and pushes at once, asking first when pushing would move items in other apps. Removing a binding asks
+whether the items it brought go too. A red badge beside **Bindings** counts those whose last sync failed.
+
+**From another app…** on the first page makes a note for each group you tick, already bound to pull it. It lists tags
+and tasks with subtasks on tabs of their own, and what you tick stays ticked as you switch.
 
 Its **Filter groups** tab makes contexts from a whole X-Tasks filter group: the group becomes a context, with a context
-inside it following each of its tags (a tag under another tag of the group is left to its parent's context). A tag
+inside it bound to each of its tags (a tag under another tag of the group is left to its parent's context). A tag
 added to the group later shows on that context's page under **New in …**, to add as a context with one click or to
 stop suggesting.
 
 X-Tasks offers the tags given by hand (not those it gives by a rule) and the open tasks that have subtasks. Done tasks
-leave a followed context unless **Include done tasks** is on in the X-Tasks plugin's settings.
+leave a bound node unless **Include done tasks** is on in the X-Tasks plugin's settings.
 
 ## The Thunderbird add-on
 

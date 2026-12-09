@@ -156,8 +156,8 @@ export function split_key(key: string): { method: string; type: string | null } 
 // derived from other apps (items, sourced nodes/guidance, or feeds) and passes through privacy screening.
 const own_reads = new Set(["list_collectors", "list_jobs", "list_entry_types"]);
 
-// Changes whose answer carries text from other apps: what a refresh found, or the items a feed brought.
-const changes_with_outside_content = new Set(["refresh_items", "follow_feed"]);
+// Changes whose answer carries text from other apps: what a refresh found, or the bindings with what their sync said.
+const changes_with_outside_content = new Set(["refresh_items", "add_binding", "update_bindings"]);
 
 export function brings_outside_content(method: string): boolean {
   return is_read_only(method) ? !own_reads.has(method) : changes_with_outside_content.has(method);

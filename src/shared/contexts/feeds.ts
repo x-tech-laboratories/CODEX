@@ -1,22 +1,22 @@
-// What the collectors say: searching and reading their apps, the feeds a node follows, and the refresh that asks
-// each collector what became of its items.
+// What the collectors say: searching and reading their apps, the bindings that pull their groups into nodes, and the
+// refresh that asks each collector what became of its items.
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { and, eq, inArray } from "@x-tech-laboratories/x-app/drizzle";
+import { and, eq, ne } from "@x-tech-laboratories/x-app/drizzle";
 import { in_transaction, type SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
-import { feed_key, item_id_of, type CollectorSummary, type ExternalContainer, type Feed, type FoundItem, type ReadItem } from "../collectors/collector.ts";
+import { feed_key, item_id_of, type CollectorSummary, type FoundItem, type ReadItem } from "../collectors/collector.ts";
 import { open_plugin_host } from "../collectors/host.ts";
 import { drizzle_of } from "../feature.ts";
 import { emit_app_event } from "../events.ts";
-import { scope_of, type RefreshReport } from "./model.ts";
-import { context_feeds, filed_items, items } from "./schema.ts";
-import { add_context, context_row, feeds_of, holders_of, keep_item, now, seed_of, set_seed, subtree_of, sync_item_parent, unsync_item_parent } from "./records.ts";
+import { pulls, scope_of, type BindingReport, type RefreshReport } from "./model.ts";
+import { binding_runs, context_feeds, filed_items, items } from "./schema.ts";
+import { feeds_of, holders_of, keep_item, now, sync_item_parent, unsync_item_parent } from "./records.ts";
 
 // ── Collectors ───────────────────────────────────────────────────────────────
 
-async function running_collectors(database: SqlDatabase) {
+export async function running_collectors(database: SqlDatabase) {
   return (await open_plugin_host(database)).providers("collector");
 }
 
@@ -73,43 +73,52 @@ export async function get_source_content(database: SqlDatabase, collector: strin
   return { ...found, kept_in: (holders.get(item_id_of(collector, found.source_id)) ?? []).map((holder) => holder.id) };
 }
 
-export async function list_collector_feeds(database: SqlDatabase, collector: string): Promise<Feed[]> {
-  const source = await collector_of(database, collector);
-  if (!source.feeds) throw new Error(`The ${source.label} collector has nothing to follow.`);
-  return source.feeds.list();
-}
-
-export async function list_collector_containers(database: SqlDatabase, collector: string): Promise<ExternalContainer[]> {
-  const source = await collector_of(database, collector);
-  if (source.containers?.list) return source.containers.list();
-  if (source.feeds) return (await source.feeds.list()).map((feed) => ({ id: feed.id, label: feed.label, kind: feed.kind }));
-  throw new Error(`The ${source.label} collector has no containers to bind.`);
-}
-
 // ── Feeds ──────────────────────────────────────────────────────────────────
 
-type Collectors = Awaited<ReturnType<typeof running_collectors>>;
+export type Collectors = Awaited<ReturnType<typeof running_collectors>>;
 
-// Brings each feed the context follows in step: items now in a feed join, and items a feed brought that are in none of
-// them now leave, unless the user has since made them their own.
-async function sync_feeds(database: SqlDatabase, context_id: string, collectors: Collectors, report: RefreshReport): Promise<void> {
-  const followed = feeds_of(database, context_id);
+export function empty_binding_report(): BindingReport {
+  return { joined: 0, left: 0, placed: 0, problems: [] };
+}
+
+// Keeps how a binding's sync went on this device: failed when it could not run, partial when it ran with problems.
+export function record_binding_run(database: SqlDatabase, context_id: string, collector: string, feed_id: string, report: BindingReport, error = ""): void {
+  const status = error ? "failed" : report.problems.length > 0 ? "partial" : "ok";
+  const values = { context_id, collector, feed_id, synced_at: now(), status, error, report: JSON.stringify(report) };
+  drizzle_of(database)
+    .insert(binding_runs)
+    .values(values)
+    .onConflictDoUpdate({ target: [binding_runs.context_id, binding_runs.collector, binding_runs.feed_id], set: values })
+    .run();
+}
+
+// Brings each binding that pulls into the node in step: items now in its group join, and items it brought that are in
+// none of them now leave, unless the user has since made them their own. Only the bindings named in only, when given.
+export async function sync_feeds(database: SqlDatabase, context_id: string, collectors: Collectors, report: RefreshReport, only?: ReadonlySet<string>): Promise<Map<string, BindingReport>> {
+  const followed = feeds_of(database, context_id).filter((feed) => pulls(feed.direction) && (!only || only.has(feed_key(feed.collector, feed.feed_id))));
   const wanted = new Map<string, { collector: string; item: FoundItem; via: string }>();
   const answered = new Set<string>();
+  const reports = new Map<string, BindingReport>();
+  const failed = new Map<string, string>();
   for (const feed of followed) {
+    const key = feed_key(feed.collector, feed.feed_id);
+    reports.set(key, empty_binding_report());
     const source = collectors.find((provided) => provided.id === feed.collector)?.value;
     if (!source?.feeds) {
-      report.problems.push(`${feed.label}: the ${feed.collector} collector is off or cannot follow.`);
+      const problem = `the ${feed.collector} collector is off or cannot pull.`;
+      report.problems.push(`${feed.label}: ${problem}`);
+      failed.set(key, problem);
       continue;
     }
     try {
       for (const item of await source.feeds.items(feed.feed_id)) {
         const id = item_id_of(feed.collector, item.source_id);
-        if (!wanted.has(id)) wanted.set(id, { collector: feed.collector, item, via: feed_key(feed.collector, feed.feed_id) });
+        if (!wanted.has(id)) wanted.set(id, { collector: feed.collector, item, via: key });
       }
-      answered.add(feed_key(feed.collector, feed.feed_id));
+      answered.add(key);
     } catch (error) {
       report.problems.push(`${feed.label}: ${(error as Error).message}`);
+      failed.set(key, (error as Error).message);
     }
   }
   const appeared: { collector: string; item_id: string }[] = [];
@@ -122,100 +131,30 @@ async function sync_feeds(database: SqlDatabase, context_id: string, collectors:
       db.insert(filed_items).values({ node_id: context_id, item_id: id, note: "", added_at: now(), via }).run();
       sync_item_parent(database, id, context_id, "", via);
       report.joined++;
+      reports.get(via)!.joined++;
       appeared.push({ collector, item_id: id });
     }
-    // A feed that could not answer keeps what it brought until it can.
+    // A binding that could not answer keeps what it brought until it can.
     for (const row of held.values()) {
       if (!row.via || !answered.has(row.via) || wanted.has(row.item_id)) continue;
       db.delete(filed_items).where(and(eq(filed_items.node_id, context_id), eq(filed_items.item_id, row.item_id))).run();
       unsync_item_parent(database, row.item_id, context_id);
       report.left++;
+      reports.get(row.via)!.left++;
+    }
+    for (const feed of followed) {
+      const key = feed_key(feed.collector, feed.feed_id);
+      record_binding_run(database, context_id, feed.collector, feed.feed_id, reports.get(key)!, failed.get(key) ?? "");
     }
   });
   for (const { collector, item_id } of appeared) {
     emit_app_event(database, { source: "source_app", event: "item_appeared", collector, node_id: context_id, ref_id: item_id });
   }
+  return reports;
 }
 
-function empty_report(): RefreshReport {
+export function empty_report(): RefreshReport {
   return { checked: 0, updated: 0, missing: 0, joined: 0, left: 0, problems: [] };
-}
-
-export async function follow_feed(database: SqlDatabase, context_id: string, collector: string, feed_id: string, label: string): Promise<RefreshReport> {
-  context_row(database, context_id);
-  const collectors = await running_collectors(database);
-  const source = collectors.find((provided) => provided.id === collector)?.value;
-  if (!source?.feeds) throw new Error(`The ${collector} collector is not running or has nothing to follow.`);
-  drizzle_of(database)
-    .insert(context_feeds)
-    .values({ context_id, collector, feed_id, label: label.trim() || feed_id, added_at: now() })
-    .onConflictDoUpdate({ target: [context_feeds.context_id, context_feeds.collector, context_feeds.feed_id], set: { label: label.trim() || feed_id } })
-    .run();
-  const report = empty_report();
-  await sync_feeds(database, context_id, collectors, report);
-  return report;
-}
-
-// Stops following; what the feed brought leaves, but for items the user made their own.
-export function unfollow_feed(database: SqlDatabase, context_id: string, collector: string, feed_id: string): void {
-  in_transaction(database, () => {
-    const db = drizzle_of(database);
-    const via = feed_key(collector, feed_id);
-    const leaving = db.select({ item_id: filed_items.item_id }).from(filed_items).where(and(eq(filed_items.node_id, context_id), eq(filed_items.via, via))).all();
-    db.delete(context_feeds).where(and(eq(context_feeds.context_id, context_id), eq(context_feeds.collector, collector), eq(context_feeds.feed_id, feed_id))).run();
-    db.delete(filed_items).where(and(eq(filed_items.node_id, context_id), eq(filed_items.via, via))).run();
-    for (const row of leaving) unsync_item_parent(database, row.item_id, context_id);
-  });
-}
-
-// Makes a context for each feed, named for it and following it, under the parent given; gives back their ids.
-export async function add_contexts_from_feeds(database: SqlDatabase, collector: string, feeds: { id: string; label: string }[], parent_id: string | null = null): Promise<string[]> {
-  if (feeds.length === 0) throw new Error("Pick at least one to follow.");
-  const ids: string[] = [];
-  for (const feed of feeds) {
-    const id = add_context(database, feed.label, parent_id);
-    await follow_feed(database, id, collector, feed.id, feed.label);
-    ids.push(id);
-  }
-  return ids;
-}
-
-// The feeds of a group worth a context each: a feed inside another of the group, such as a tag under another, is
-// left out, since the outer one's context already holds what it does.
-function outer_feeds_of(feeds: Feed[], group_id: string): Feed[] {
-  const in_group = feeds.filter((feed) => feed.group?.id === group_id);
-  return in_group.filter((feed) => !in_group.some((other) => other !== feed && feed.label.startsWith(`${other.label}/`)));
-}
-
-// Makes a context named for a group in another app, such as an X-Tasks filter group, with a context inside it for
-// each of the group's feeds, following it; remembers the group so feeds added to it later are offered. Gives back the
-// new context's id.
-export async function add_contexts_from_feed_group(database: SqlDatabase, collector: string, group_id: string, parent_id: string | null = null): Promise<string> {
-  const feeds = outer_feeds_of(await list_collector_feeds(database, collector), group_id);
-  const group = feeds[0]?.group;
-  if (!group) throw new Error("That group has nothing to follow.");
-  const id = add_context(database, group.label, parent_id);
-  set_seed(database, id, { collector, group_id, label: group.label, added_at: now() });
-  await add_contexts_from_feeds(database, collector, feeds.map((feed) => ({ id: feed.id, label: feed.label })), id);
-  return id;
-}
-
-// The feeds of the group a context was made from that no context inside it follows yet, such as a tag added later.
-export async function list_feed_group_news(database: SqlDatabase, context_id: string): Promise<Feed[]> {
-  context_row(database, context_id);
-  const seed = seed_of(database, context_id);
-  if (!seed) return [];
-  const inside = subtree_of(database, context_id);
-  const followed = new Set(
-    drizzle_of(database)
-      .select({ feed_id: context_feeds.feed_id })
-      .from(context_feeds)
-      .where(and(inArray(context_feeds.context_id, inside), eq(context_feeds.collector, seed.collector)))
-      .all()
-      .map((row) => row.feed_id),
-  );
-  const feeds = await list_collector_feeds(database, seed.collector);
-  return outer_feeds_of(feeds, seed.group_id).filter((feed) => !followed.has(feed.id));
 }
 
 // Brings followed feeds in step, then asks each collector what became of its items, in one context or everywhere: new
@@ -225,7 +164,7 @@ export async function refresh_items(database: SqlDatabase, given_context: string
   const db = drizzle_of(database);
   const report = empty_report();
   const collectors = await running_collectors(database);
-  const following = context_id === null ? [...new Set(db.select({ id: context_feeds.context_id }).from(context_feeds).all().map((row) => row.id))] : [context_id];
+  const following = context_id === null ? [...new Set(db.select({ id: context_feeds.context_id }).from(context_feeds).where(ne(context_feeds.direction, "push")).all().map((row) => row.id))] : [context_id];
   for (const id of following) await sync_feeds(database, id, collectors, report);
   const rows =
     context_id === null
