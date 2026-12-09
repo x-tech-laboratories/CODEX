@@ -9,7 +9,7 @@ import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 import { items } from "../contexts/schema.ts";
 import { conversation_messages } from "../conversations/schema.ts";
 import type { EntryStatus } from "../entries/model.ts";
-import { as_link as as_entry_link, as_reference, is_open, parse_attributes, parse_sources, type EntryLinkRow, type FiledItemRow, type EntryRow } from "../entries/records.ts";
+import { type EntryLinkRow, type EntryRow, type FiledItemRow, as_link as as_entry_link, as_reference, carries, is_open, parse_attributes, parse_sources } from "../entries/records.ts";
 import { entries, entry_links } from "../entries/schema.ts";
 import { drizzle_of } from "../feature.ts";
 import { entity_type, type GraphLink, type GraphNode, type NodeReference } from "./model.ts";
@@ -42,7 +42,7 @@ export function read_joins(database: SqlDatabase): Joins {
       ? db
           .select({ id: entries.id, created_at: entries.created_at })
           .from(entries)
-          .where(and(inArray(entries.id, involved), eq(entries.type, entity_type)))
+          .where(and(inArray(entries.id, involved), carries(entity_type)))
           .all()
           .map((row) => [row.id, row.created_at])
       : [],
@@ -102,7 +102,7 @@ export function read_nodes(database: SqlDatabase, ids: Iterable<string>, joins: 
   for (const id of wanted) {
     const row = rows.get(id);
     if (!row) continue;
-    const is_entity = row.type === entity_type;
+    const is_entity = group_of(parse_attributes(row.attributes), entity_type).kind !== undefined;
     const members = is_entity ? joins.members_of(id).filter((member) => member !== id && rows.has(member)) : [];
     const names = is_entity ? [...others_of(row), ...members.flatMap((member) => [rows.get(member)!.title, ...others_of(rows.get(member)!)])] : [];
     const fold = (name: string) => name.replace(/\s+/g, " ").trim().toLowerCase();

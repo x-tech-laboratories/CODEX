@@ -42,3 +42,17 @@ describe("attribute groups", () => {
     expect(fixture.calls.get_entry(ada).entry.attributes).toEqual({ archived: false, entity: { kind: "place", other_names: ["Countess"] } });
   });
 });
+
+describe("nodes found by what they carry", () => {
+  it("count a guidance node that is also an entity as an entity, and a job that is also a blueprint as a blueprint", () => {
+    const fixture = start_fixture();
+    const office = fixture.calls.add_entry("guidance", "Course office", "Ask the office first.", { guidance: { kind: "instruction" }, entity: { kind: "organisation" } });
+    expect(fixture.calls.get_entry(office).entry.type).toBe("guidance");
+    const node = fixture.calls.get_graph(null).nodes.find((each) => each.id === office);
+    expect(node).toMatchObject({ kind: "organisation" });
+    const both = fixture.calls.add_entry("job", "Sort the post", "", { job: { instruction: "Sort the post." }, blueprint: { applies_when: "When sorting the post.", steps: "1. Open it." } });
+    expect(fixture.calls.get_entry(both).entry.type).toBe("job");
+    expect(fixture.calls.list_blueprints().map((each) => each.id)).toContain(both);
+    expect(fixture.calls.list_jobs().map((each) => each.id)).toContain(both);
+  });
+});

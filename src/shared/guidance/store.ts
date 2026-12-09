@@ -20,7 +20,7 @@ import { contexts_feature } from "../contexts/store.ts";
 import { conversation_collector } from "../conversations/model.ts";
 import { note_type, type EntryMakerInput, type EntryWriteCall } from "../entries/model.ts";
 import { above } from "../entries/parents.ts";
-import { as_entries } from "../entries/records.ts";
+import { as_entries, carries } from "../entries/records.ts";
 import { entries, entry_parents } from "../entries/schema.ts";
 import { add_entry, change_entry, remove_entry } from "../entries/writing.ts";
 import { define_feature, drizzle_of } from "../feature.ts";
@@ -69,7 +69,7 @@ function guidance_rows(database: SqlDatabase): GuidanceRow[] {
     db
       .select()
       .from(entries)
-      .where(and(eq(entries.type, guidance_type), eq(entries.status, "accepted"), eq(entries.retired_at, "")))
+      .where(and(carries(guidance_type), eq(entries.status, "accepted"), eq(entries.retired_at, "")))
       .orderBy(asc(entries.created_at), asc(entries.id))
       .all(),
   );
@@ -331,7 +331,7 @@ function checked_text(guidance: unknown): string {
 // The title a new entry of the place takes: its label, numbered after the first, and never one a guidance entry of any
 // status already has.
 function free_title(database: SqlDatabase, label: string, part: number): string {
-  const taken = new Set(drizzle_of(database).select({ title: entries.title }).from(entries).where(eq(entries.type, guidance_type)).all().map((row) => row.title.trim().toLowerCase()));
+  const taken = new Set(drizzle_of(database).select({ title: entries.title }).from(entries).where(carries(guidance_type)).all().map((row) => row.title.trim().toLowerCase()));
   for (let number = part; ; number++) {
     const title = number === 1 ? label : `${label} (${number})`;
     if (!taken.has(title.toLowerCase())) return title;

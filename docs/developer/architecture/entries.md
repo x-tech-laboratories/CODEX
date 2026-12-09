@@ -97,7 +97,10 @@ its attributes as a [Zod](https://zod.dev) schema. Adding a type never edits thi
 - **The attributes decide the type.** A node's `type` is the first attribute group it carries in deciding order (job,
   blueprint, guidance, entity), or a note when it carries none (`type_from_attributes`, `types.ts`). `add_entry` and
   `change_entry` set it, so a note given an entity's group becomes an entity and one whose group is removed becomes a
-  note again, running the new type's `prepare` on the way. The column stays as the index every query reads.
+  note again, running the new type's `prepare` on the way. The column stays as the index lists by type read.
+- **Found by what they carry.** Jobs, blueprints, guidance and entities are found with `carries(group)` (`records.ts`),
+  not by type, so a guidance node that is also an entity is in the graph as an entity, and a job that is also a
+  blueprint is listed among both.
 - **The attribute sheet** on a node's page (`src/web/contexts/AttributeSheet.tsx`) lists the groups the node carries,
   each removable, shows the widgets of those besides its type's, and adds another through the fields that group's
   `form` asks.
