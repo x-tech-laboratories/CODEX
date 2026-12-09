@@ -64,5 +64,14 @@ export const migrations: DrizzleMigration[] = [
       "ALTER TABLE `entry_parents` ADD `note` text DEFAULT '' NOT NULL;",
       "ALTER TABLE `entry_parents` ADD `via` text DEFAULT '' NOT NULL;"
     ]
+  },
+  {
+    "name": "20261209164709_wandering_doorman",
+    "statements": [
+      "ALTER TABLE `entry_parents` ADD `found` integer;",
+      "ALTER TABLE `entry_parents` ADD `checked_at` text DEFAULT '' NOT NULL;",
+      "ALTER TABLE `entry_parents` ADD `restates` text DEFAULT '' NOT NULL;;",
+      "UPDATE `entry_parents` SET `found` = `f`.`found`, `checked_at` = `f`.`checked_at`, `restates` = `f`.`restates` FROM `filed_items` AS `f` WHERE `f`.`item_id` = `entry_parents`.`child_id` AND `f`.`node_id` = `entry_parents`.`parent_id`;"
+    ]
   }
 ];

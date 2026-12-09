@@ -88,6 +88,11 @@ export const entry_parents = sqliteTable(
     note: text().notNull().default(""),
     // Optional feed id (such as "x-tasks:tag:<id>") when placed by a followed feed; empty when placed by hand.
     via: text().notNull().default(""),
+    // For an item node: 1 when its app still had it when last checked, 0 when not; null until checked.
+    found: integer(),
+    checked_at: text().notNull().default(""),
+    // For an item node: what the parent's body restates of what its app last said; empty when nothing.
+    restates: text().notNull().default(""),
   },
   (table) => [primaryKey({ columns: [table.child_id, table.parent_id] }), index("entry_parents_by_parent").on(table.parent_id)],
 );
