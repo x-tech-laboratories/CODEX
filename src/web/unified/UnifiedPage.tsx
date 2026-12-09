@@ -642,9 +642,7 @@ export function UnifiedPage({ selected_tag_ids }: { selected_tag_ids: readonly s
                 on_open={open_entry_detail}
                 on_menu={open_entry_menu}
                 selected_keys={selected_keys}
-                total_selectable={filtered_entries.length}
                 on_toggle_select={toggle_select}
-                on_toggle_all={toggle_all_selected}
                 on_drop_row={handle_table_drop}
               />
             );

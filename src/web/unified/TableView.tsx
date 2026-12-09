@@ -166,9 +166,7 @@ export function TableView({
   on_open,
   on_menu,
   selected_keys,
-  total_selectable = 0,
   on_toggle_select,
-  on_toggle_all,
   on_drop_row,
 }: {
   roots: TableTreeRow[];
@@ -184,9 +182,7 @@ export function TableView({
   on_open: (entry: UnifiedEntry) => void;
   on_menu: (event: React.MouseEvent<HTMLElement>, entry: UnifiedEntry) => void;
   selected_keys?: ReadonlySet<string>;
-  total_selectable?: number;
   on_toggle_select?: (key: string, shift: boolean) => void;
-  on_toggle_all?: () => void;
   on_drop_row?: (dragged: TableTreeRow, target: TableTreeRow, placement: DropPlacement) => void;
 }) {
   const [widths, set_widths] = useState<Record<string, number>>(layout.column_widths ?? {});
@@ -213,7 +209,6 @@ export function TableView({
   const column_order = ["title", ...ordered_movable, "actions"];
 
   const sorting: Sorting[] = layout.sort_by ? [{ key: layout.sort_by, descending: layout.sort_dir === "desc" }] : [];
-  const all_selected = Boolean(selected_keys && total_selectable > 0 && selected_keys.size === total_selectable);
 
   const group_columns: TableColumn<TableTreeRow>[] = groups.map((group) => ({
     id: `group:${group.id}`,
@@ -246,19 +241,6 @@ export function TableView({
     {
       id: "title",
       label: "Title",
-      header: on_toggle_select ? (
-        <span className="unified-title-header">
-          <input
-            type="checkbox"
-            className="unified-row-check"
-            checked={all_selected}
-            onChange={() => on_toggle_all?.()}
-            onClick={(event) => event.stopPropagation()}
-            aria-label={all_selected ? "Clear selection" : "Select all"}
-          />
-          <span>Title</span>
-        </span>
-      ) : undefined,
       hideable: false,
       movable: false,
       width: 280,

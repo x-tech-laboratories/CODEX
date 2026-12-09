@@ -346,6 +346,14 @@ describe("unified toolbar controls, grouped views, and item detail", () => {
     expect(within(table).getByText("High")).toBeTruthy();
     expect(within(table).getByText("Eng")).toBeTruthy();
 
+    // Sort and resize a tag-group column, and select all / clear in Table view.
+    fireEvent.click(within(table).getByRole("button", { name: "Priority" }));
+    fireEvent.keyDown(within(table).getByRole("separator", { name: "Resize the Priority column" }), { key: "ArrowRight" });
+    fireEvent.click(within(table).getByRole("checkbox", { name: "Select Home" }));
+    const table_bar = await within(main).findByRole("region", { name: "Bulk actions" });
+    fireEvent.click(within(table_bar).getByRole("button", { name: "Select all" }));
+    fireEvent.click(within(table_bar).getByRole("button", { name: "Clear" }));
+
     // Drag-and-drop in Table view: move blueprint, job, and external item onto Home.
     const row_for = (label: string) => within(table).getAllByText(label).find((el) => el.classList.contains("unified-row-title"))!.closest("tr")!;
     const drop_inside = (source_label: string, target_label: string) => {
@@ -367,23 +375,56 @@ describe("unified toolbar controls, grouped views, and item detail", () => {
     drop_inside("Spec Doc", "Home");
     await waitFor(() => expect(store.list_filed_items().find((i) => i.id === item_id)?.node_ids).toContain(home));
 
-    // Multi-select + bulk tag and bulk move in List view.
+    // Multi-select + bulk tag (add + remove), bulk move, bulk archive, and bulk delete in List view.
     fireEvent.click(within(main).getByRole("radio", { name: "List" }));
     const tree = await within(main).findByRole("tree", { name: "All items" });
+
+    // Drag-and-drop in List view: move Home under Work.
+    const list_row_for = (label: string) => within(tree).getAllByText(label).find((el) => el.classList.contains("unified-row-title"))!.closest(".tree-row")!;
+    const src_tree = list_row_for("Home");
+    const dst_tree = list_row_for("Work");
+    dst_tree.getBoundingClientRect = () => ({ top: 0, bottom: 40, left: 0, right: 200, width: 200, height: 40, x: 0, y: 0, toJSON: () => ({}) });
+    fireEvent.dragStart(src_tree);
+    fireEvent.dragOver(dst_tree, { clientY: 20 });
+    fireEvent.drop(dst_tree, { clientY: 20 });
+    fireEvent.dragEnd(src_tree);
+    await waitFor(() => expect(store.list_contexts(false).find((c) => c.id === home)?.parent_id).toBe(work));
+
     fireEvent.click(within(tree).getByRole("checkbox", { name: "Select Home" }));
     const bar = await within(main).findByRole("region", { name: "Bulk actions" });
     expect(bar.textContent).toContain("1 selected");
 
+    // Bulk add and remove a tag.
     fireEvent.click(within(bar).getByRole("button", { name: "Tags…" }));
     const tag_dialog = await screen.findByRole("dialog", { name: "Tags for 1 selected" });
     const add_buttons = within(tag_dialog).getAllByRole("button", { name: "Add" });
     fireEvent.click(add_buttons[0]!);
     await waitFor(() => expect(store.list_tag_assignments(home).length).toBeGreaterThan(0));
 
+    fireEvent.click(within(bar).getByRole("button", { name: "Tags…" }));
+    const tag_dialog_remove = await screen.findByRole("dialog", { name: "Tags for 1 selected" });
+    fireEvent.click(within(tag_dialog_remove).getAllByRole("button", { name: "Remove" })[0]!);
+    await waitFor(() => expect(store.list_tag_assignments(home).length).toBe(0));
+
+    // Bulk move Home back to Global.
     fireEvent.click(within(bar).getByRole("button", { name: "Move under…" }));
     const move_dialog = await screen.findByRole("dialog", { name: "Move 1 selected" });
-    fireEvent.change(within(move_dialog).getByLabelText("Move under"), { target: { value: work } });
     fireEvent.click(within(move_dialog).getByRole("button", { name: "Move" }));
-    await waitFor(() => expect(store.list_contexts(false).find((c) => c.id === home)?.parent_id).toBe(work));
+    await waitFor(() => expect(store.list_contexts(false).find((c) => c.id === home)?.parent_id).toBe("global"));
+
+    // Bulk delete a job and an item together.
+    fireEvent.click(within(tree).getByRole("checkbox", { name: "Select Nightly check" }));
+    fireEvent.click(within(tree).getByRole("checkbox", { name: "Select Spec Doc" }));
+    const bar2 = await within(main).findByRole("region", { name: "Bulk actions" });
+    fireEvent.click(within(bar2).getByRole("button", { name: "Delete…" }));
+    const del_dialog = await screen.findByRole("dialog", { name: "Remove 2 selected?" });
+    fireEvent.click(within(del_dialog).getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(store.list_contexts(false).some((c) => c.id === job)).toBe(false));
+
+    // Bulk archive Home.
+    fireEvent.click(within(tree).getByRole("checkbox", { name: "Select Home" }));
+    const bar3 = await within(main).findByRole("region", { name: "Bulk actions" });
+    fireEvent.click(within(bar3).getByRole("button", { name: "Archive" }));
+    await waitFor(() => expect(store.list_contexts(false).some((c) => c.id === home)).toBe(false));
   });
 });

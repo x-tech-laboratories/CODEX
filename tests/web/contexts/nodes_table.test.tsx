@@ -94,16 +94,29 @@ describe("NodesTablePage", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Alex" }).getAttribute("aria-current")).toBe("true"));
     expect(alex).toBeTruthy();
 
-    // Multi-select + bulk actions: archive, bring back, move, and delete.
+    // Multi-select + bulk actions: select, clear, archive, bring back, move, delete, and column sort/resize.
     fireEvent.change(screen.getByLabelText("Filter nodes"), { target: { value: "" } });
+    fireEvent.keyDown(screen.getByRole("separator", { name: "Resize the Path column" }), { key: "ArrowRight" });
+    fireEvent.click(screen.getByRole("button", { name: "Path" }));
+
     const kitchen_cb = await screen.findByRole("checkbox", { name: "Select Kitchen" });
     fireEvent.click(kitchen_cb);
     const bar = await screen.findByRole("region", { name: "Bulk actions" });
     expect(bar.textContent).toContain("1 selected");
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    expect(screen.queryByRole("region", { name: "Bulk actions" })).toBeNull();
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Select Kitchen" }));
     fireEvent.click(screen.getByRole("button", { name: "Archive" }));
     await waitFor(() => expect(methods.list_contexts(true).find((c) => c.id === kitchen)?.is_archived).toBe(true));
 
-    // Bulk move a blueprint under Home.
+    // Bring back archived node via bulk action.
+    fireEvent.change(screen.getByLabelText("Flag"), { target: { value: "archived" } });
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Select Kitchen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Bring back" }));
+    await waitFor(() => expect(methods.list_contexts(true).find((c) => c.id === kitchen)?.is_archived).toBe(false));
+    fireEvent.change(screen.getByLabelText("Flag"), { target: { value: "all" } });
+
+    // Bulk move and bulk delete a blueprint.
     const bp = methods.add_blueprint("Deploy flow", "When shipping", "1. Push", null);
     fireEvent.change(screen.getAllByLabelText("Type")[0]!, { target: { value: "blueprint" } });
     fireEvent.click(await screen.findByRole("checkbox", { name: "Select Deploy flow" }));
@@ -113,5 +126,11 @@ describe("NodesTablePage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Move" }));
     await waitFor(() => expect(methods.list_contexts(true).find((c) => c.id === bp)?.parent_id).toBe(home));
     expect(move_dialog).toBeTruthy();
+
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Select Deploy flow" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete…" }));
+    const del_dialog = await screen.findByRole("dialog", { name: "Delete 1 node?" });
+    fireEvent.click(del_dialog.querySelector("button.danger")!);
+    await waitFor(() => expect(methods.list_contexts(true).some((c) => c.id === bp)).toBe(false));
   });
 });

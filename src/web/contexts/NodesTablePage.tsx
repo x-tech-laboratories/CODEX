@@ -180,9 +180,7 @@ export function NodesTablePage({
                 return <Empty title={empty_title ?? `No matching ${title.toLowerCase()}`} hint="Adjust the filters above, or add a new node." />;
               }
 
-              const visible_ids = new Set(filtered.map((entry) => entry.id));
               const picked_entries = filtered.filter((entry) => picked.has(entry.id));
-              const all_picked = filtered.length > 0 && picked_entries.length === filtered.length;
 
               const toggle_pick = (id: string) => {
                 set_picked((prev) => {
@@ -191,10 +189,6 @@ export function NodesTablePage({
                   else next.add(id);
                   return next;
                 });
-              };
-
-              const toggle_all = () => {
-                set_picked(all_picked ? new Set() : new Set(visible_ids));
               };
 
               const bulk_move = () => {
@@ -245,15 +239,6 @@ export function NodesTablePage({
                 {
                   id: "select",
                   label: "Select",
-                  header: (
-                    <input
-                      type="checkbox"
-                      checked={all_picked}
-                      onChange={toggle_all}
-                      aria-label={all_picked ? "Clear selection" : "Select all nodes"}
-                      onClick={(event) => event.stopPropagation()}
-                    />
-                  ),
                   sortable: false,
                   hideable: false,
                   movable: false,
