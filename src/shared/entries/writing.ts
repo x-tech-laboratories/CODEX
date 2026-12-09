@@ -38,7 +38,7 @@ import { global_context_id } from "../contexts/model.ts";
 import { context_feeds, filed_items } from "../contexts/schema.ts";
 import { home_of, remove_rows_of, removed_with, set_home } from "./parents.ts";
 import { entries, entry_decisions, entry_links, entry_parents } from "./schema.ts";
-import { checked_attributes, entry_type, entry_types, folded_attributes, identity_of, type EntryType, type NodeDraft } from "./types.ts";
+import { checked_attributes, entry_type, entry_types, folded_attributes, identity_of, type_from_attributes, with_own_group, type EntryType, type NodeDraft } from "./types.ts";
 import { entity_type } from "../graph/model.ts";
 
 // ── Who decides ──────────────────────────────────────────────────────────────
@@ -250,14 +250,17 @@ export function ensure_fixed_entry(database: SqlDatabase, entry: { id: string; t
 // refused. For a type with an identity of its own, such as an entity, one in use already known by a name it goes by is
 // given back to an engine or a program instead of a second.
 export function add_entry(database: SqlDatabase, type: string, title: string, body = "", attributes: Record<string, unknown> = {}, evidence: EntryEvidenceInput | null = null, parent_id: string | null = null, maker?: EntryMakerInput): string {
-  const kind = entry_type(type);
+  const given_type = entry_type(type);
+  const given_attributes = with_own_group(given_type.name, attributes && typeof attributes === "object" && !Array.isArray(attributes) ? attributes : {});
+  // Its attributes decide what it is, so a note given an entity's group is an entity.
+  const kind = entry_type(type_from_attributes(given_type.name, given_attributes));
   const parent = parent_id ? entry_row(database, parent_id).id : null;
   const placed = (id: string): string => {
     if (parent) set_home(database, id, parent);
     else if (!drizzle_of(database).select({ id: entry_parents.child_id }).from(entry_parents).where(eq(entry_parents.child_id, id)).get()) set_home(database, id, global_context_id);
     return id;
   };
-  const checked = prepared(database, kind, { title: checked_title(title), body: checked_body(body), attributes: checked_attributes(kind, attributes) }, null);
+  const checked = prepared(database, kind, { title: checked_title(title), body: checked_body(body), attributes: checked_attributes(kind, given_attributes) }, null);
   const same = same_entries(database, kind, checked, parent);
   const in_use = same.find((row) => row.status === "accepted" && row.retired_at === "");
   const made = made_now(maker);
@@ -322,10 +325,13 @@ export function change_entry(database: SqlDatabase, id: string, changes: EntryCh
         merged[key] = group;
       } else merged[key] = value;
     }
-    attributes = checked_attributes(entry_type(row.type), merged);
+    // A group added or removed may change what the node is, such as a note given a job's group becoming a job.
+    const next_type = type_from_attributes(row.type, merged);
+    if (next_type !== row.type) set.type = next_type;
+    attributes = checked_attributes(entry_type(next_type), merged);
   }
   // A type that shapes its nodes sees the whole change, so a job's instruction and body stay one.
-  const type = entry_type(row.type);
+  const type = entry_type(set.type ?? row.type);
   if (type.prepare && (set.title !== undefined || set.body !== undefined || attributes !== null)) {
     const shaped = prepared(database, type, { title: set.title ?? row.title, body: set.body ?? row.body, attributes: attributes ?? parse_attributes(row.attributes) }, { id: row.id });
     if (shaped.title !== row.title || set.title !== undefined) set.title = shaped.title;
@@ -334,8 +340,8 @@ export function change_entry(database: SqlDatabase, id: string, changes: EntryCh
   }
   // A new title, or attributes moving it to another group, such as an entity's kind, may not clash with one in use.
   if (set.title !== undefined || attributes !== null) {
-    const clash = title_taken(database, entry_type(row.type), set.title ?? row.title, attributes ?? parse_attributes(row.attributes), row.id);
-    if (clash) throw new Error(`There is already a ${row.type} entry titled “${clash.title}” (${clash.id}).`);
+    const clash = title_taken(database, type, set.title ?? row.title, attributes ?? parse_attributes(row.attributes), row.id);
+    if (clash) throw new Error(`There is already a ${type.name} entry titled “${clash.title}” (${clash.id}).`);
   }
   if (Object.keys(set).length === 0 && attributes === null) return;
   drizzle_of(database)
@@ -344,7 +350,7 @@ export function change_entry(database: SqlDatabase, id: string, changes: EntryCh
     .where(eq(entries.id, row.id))
     .run();
   if (attributes !== null) write_attributes(database, row.id, attributes);
-  emit_app_event(database, { source: "codex", event: "entry_changed", entry_type: row.type, node_id: row.id, ref_id: row.id });
+  emit_app_event(database, { source: "codex", event: "entry_changed", entry_type: type.name, node_id: row.id, ref_id: row.id });
 }
 
 // A retired entry is kept but no longer in use: lists and searches leave it out unless asked.

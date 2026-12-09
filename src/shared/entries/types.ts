@@ -115,6 +115,24 @@ export function folded_attributes(type_name: string, given: Record<string, unkno
   return { ...kept, [type_name]: { ...group_of(kept, type_name), ...flat } };
 }
 
+// The order a node's attribute groups decide its type in when it carries several: what runs or applies before what
+// it is about.
+const deciding_order = ["job", "blueprint", "guidance", "entity"];
+
+// The attributes a node of the type starts from, its own group there even when given empty.
+export function with_own_group(type_name: string, attributes: Record<string, unknown>): Record<string, unknown> {
+  const folded = folded_attributes(type_name, attributes);
+  return attribute_groups.includes(type_name) && !(type_name in folded) ? { ...folded, [type_name]: {} } : folded;
+}
+
+// The type a node's attributes make it: its first attribute group in deciding order, or else the type it had, unless
+// that type's group is gone, which leaves a note.
+export function type_from_attributes(type_name: string, attributes: Record<string, unknown>): string {
+  const deciding = deciding_order.find((name) => registered.has(name) && attributes[name] !== undefined && attributes[name] !== null);
+  if (deciding) return deciding;
+  return attribute_groups.includes(type_name) ? note_type : type_name;
+}
+
 // The attributes given, the node's checked against the shape every node shares, each group against its type's and,
 // for a type with no group, the rest against the type's; refused in plain words when they do not fit.
 export function checked_attributes(type: EntryType, given: unknown): Record<string, unknown> {

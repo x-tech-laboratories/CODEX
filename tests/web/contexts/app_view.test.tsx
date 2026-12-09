@@ -98,7 +98,7 @@ describe("the page", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Garden" })).toBeTruthy();
     const main = document.querySelector<HTMLElement>(".main-pane")!;
     const headings = within(main).getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent);
-    expect(headings).toEqual(["Body", "Items filed here · 2", "Links · 0"]);
+    expect(headings).toEqual(["Body", "Attributes", "Items filed here · 2", "Links · 0"]);
     expect(screen.getByRole("link", { name: "Order seeds" }).getAttribute("href")).toBe("x-tasks://task/t1");
     expect(screen.getByText("Done")).toBeTruthy();
     expect(screen.getByText("Cheapest")).toBeTruthy();

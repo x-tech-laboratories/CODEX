@@ -94,6 +94,13 @@ its attributes as a [Zod](https://zod.dev) schema. Adding a type never edits thi
   `group_of` (`model.ts`). The migration step `group_flat_attributes` (`renames.ts`) moved the flat keys into groups,
   and runs again on open and after each sync for rows a device not yet updated sends flat. A container's attributes stay
   flat while its bindings move to their own table.
+- **The attributes decide the type.** A node's `type` is the first attribute group it carries in deciding order (job,
+  blueprint, guidance, entity), or a note when it carries none (`type_from_attributes`, `types.ts`). `add_entry` and
+  `change_entry` set it, so a note given an entity's group becomes an entity and one whose group is removed becomes a
+  note again, running the new type's `prepare` on the way. The column stays as the index every query reads.
+- **The attribute sheet** on a node's page (`src/web/contexts/AttributeSheet.tsx`) lists the groups the node carries,
+  each removable, shows the widgets of those besides its type's, and adds another through the fields that group's
+  `form` asks.
 - Every create button opens one New dialog (`src/web/contexts/NewNodeDialog.tsx`): a title, where the node goes, its
   type, and the fields the type registers as `form` with `register_node_type` (an entity's kind, guidance's kind, a
   job's instruction and schedule, a blueprint's applies-when and steps). **From an app…** files an item instead. `set_entry_attributes`, `insert_entry`, `delete_entry_rows` and

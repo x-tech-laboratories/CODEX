@@ -15,13 +15,23 @@ describe("attribute groups", () => {
     expect(fixture.calls.get_entry(ada).entry.attributes).toEqual({ entity: { kind: "topic", other_names: [] } });
   });
 
-  it("let one node carry another type's group, checked against that type", () => {
+  it("decide what a node is: a group added or removed changes its type, and a node may carry several", () => {
     const fixture = start_fixture();
     const office = fixture.calls.add_entry("note", "Course office", "", { entity: { kind: "organisation" } });
-    expect(fixture.calls.get_entry(office).entry.attributes).toEqual({ entity: { kind: "organisation", other_names: [] } });
-    expect(() => fixture.calls.add_entry("note", "Mars", "", { entity: { kind: "planet" } })).toThrow("entity: kind");
+    expect(fixture.calls.get_entry(office).entry).toMatchObject({ type: "entity", attributes: { entity: { kind: "organisation", other_names: [] } } });
+    expect(() => fixture.calls.add_entry("note", "Mars", "", { entity: { kind: "planet" } })).toThrow("kind");
+
+    // Guidance decides before an entity, and the entity's group stays.
     fixture.calls.change_entry(office, { attributes: { guidance: { kind: "convention" } } });
-    expect(fixture.calls.get_entry(office).entry.attributes).toMatchObject({ guidance: { kind: "convention", target: "general" } });
+    expect(fixture.calls.get_entry(office).entry).toMatchObject({ type: "guidance", attributes: { guidance: { kind: "convention", target: "general" }, entity: { kind: "organisation" } } });
+
+    // A job needs what it does even when added to a node that is something else.
+    expect(() => fixture.calls.change_entry(office, { attributes: { job: {} } })).toThrow("needs an instruction");
+
+    fixture.calls.change_entry(office, { attributes: { guidance: null } });
+    expect(fixture.calls.get_entry(office).entry.type).toBe("entity");
+    fixture.calls.change_entry(office, { attributes: { entity: null } });
+    expect(fixture.calls.get_entry(office).entry).toMatchObject({ type: "note", attributes: {} });
   });
 
   it("move flat attributes kept before groups, or synced in from a device not yet updated, into their group", () => {
