@@ -5,9 +5,10 @@
 import { and, eq } from "@x-tech-laboratories/x-app/drizzle";
 import { in_transaction, type SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
-import { item_id_of, type FoundItem } from "../collectors/collector.ts";
-import { collector_of, list_collectors } from "../contexts/feeds.ts";
-import { type FiledItemEntry } from "../contexts/model.ts";
+import { feed_key, item_id_of, type FoundItem } from "../collectors/collector.ts";
+import { get_binding, pull_bindings } from "../contexts/bindings.ts";
+import { collector_of, empty_binding_report, list_collectors, record_binding_run } from "../contexts/feeds.ts";
+import { pulls, pushes, type Binding, type FiledItemEntry } from "../contexts/model.ts";
 import { add_item_to_contexts, keep_item, list_contexts, list_filed_items } from "../contexts/records.ts";
 import { filed_items, items } from "../contexts/schema.ts";
 import { entry_parents, entries } from "../entries/schema.ts";
@@ -102,7 +103,7 @@ function push_binding_for(container: ContainerSummary, collector: string): Conta
   return container.bindings.find((binding) => binding.collector === collector && (binding.direction === "push" || binding.direction === "both")) ?? null;
 }
 
-function is_already_externally_placed(item: FiledItemEntry, binding: ContainerBinding): boolean {
+function is_already_externally_placed(item: FiledItemEntry, binding: Pick<ContainerBinding, "container_id" | "label">): boolean {
   if (item.collector === "files") {
     return item.snippet === binding.container_id;
   }
@@ -316,4 +317,53 @@ export function register_routing_event_hook(): void {
     if (!event.ref_id || !read_auto_on_refresh(database)) return;
     void run_routing(database, { item_ids: [event.ref_id] }).catch(() => {});
   });
+}
+
+// ── Binding sync ─────────────────────────────────────────────────────────────
+
+// The items a binding that pushes would place in its container: those filed under its node from its collector that it
+// did not bring and that are not there already.
+export function preview_binding_sync(database: SqlDatabase, id: string): { item_id: string; title: string }[] {
+  const binding = get_binding(database, id);
+  if (!pushes(binding.direction)) return [];
+  const brought = new Set(
+    drizzle_of(database)
+      .select({ item_id: filed_items.item_id })
+      .from(filed_items)
+      .where(and(eq(filed_items.node_id, binding.node_id), eq(filed_items.via, feed_key(binding.collector, binding.external_id))))
+      .all()
+      .map((row) => row.item_id),
+  );
+  const target = { container_id: binding.external_id, label: binding.label };
+  return list_filed_items(database)
+    .filter((item) => item.collector === binding.collector && item.node_ids.includes(binding.node_id) && !brought.has(item.id) && !is_already_externally_placed(item, target))
+    .map((item) => ({ item_id: item.id, title: item.title }));
+}
+
+// Syncs bindings now: those that pull bring their group's items in, those that push place the node's items in their
+// container. Keeps how each went and gives the bindings back as they are now.
+export async function sync_bindings(database: SqlDatabase, ids: string[]): Promise<Binding[]> {
+  if (!Array.isArray(ids) || ids.length === 0) throw new Error("Name at least one binding to sync.");
+  const bindings = ids.map((id) => get_binding(database, id));
+  const reports = await pull_bindings(database, bindings.filter((binding) => pulls(binding.direction)).map((binding) => binding.id));
+  for (const binding of bindings.filter((each) => pushes(each.direction))) {
+    const report = reports.get(binding.id) ?? empty_binding_report();
+    let error = "";
+    try {
+      const source = await collector_of(database, binding.collector);
+      if (!source.containers?.place) throw new Error(`${source.label} cannot place items.`);
+      for (const candidate of preview_binding_sync(database, binding.id)) {
+        try {
+          await apply_move(database, candidate.item_id, binding.node_id, { collector: binding.collector, container_id: binding.external_id, label: binding.label });
+          report.placed++;
+        } catch (failure) {
+          report.problems.push(`${candidate.title}: ${(failure as Error).message}`);
+        }
+      }
+    } catch (failure) {
+      error = (failure as Error).message;
+    }
+    record_binding_run(database, binding.node_id, binding.collector, binding.external_id, report, error);
+  }
+  return bindings.map((binding) => get_binding(database, binding.id));
 }

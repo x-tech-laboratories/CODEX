@@ -17,7 +17,7 @@ import { entries, entry_parents } from "../entries/schema.ts";
 import { node_attributes } from "../entries/types.ts";
 import { ensure_fixed_entry, guard_node_write, insert_entry, remove_node, set_entry_attributes, when_items_left, with_maker_sources } from "../entries/writing.ts";
 import { drizzle_of } from "../feature.ts";
-import { context_or_global, global_context_id, old_context_type, type CardPlace, type ContextDetail, type ContextItem, type ContextSummary, type ContextView, type FiledItemEntry, type FollowedFeed, type Item, type KeptItem, type NodeParent, type NodeResearch, type SeededFrom } from "./model.ts";
+import { as_direction, context_or_global, global_context_id, old_context_type, type CardPlace, type ContextDetail, type ContextItem, type ContextSummary, type ContextView, type FiledItemEntry, type FollowedFeed, type Item, type KeptItem, type NodeParent, type NodeResearch, type SeededFrom } from "./model.ts";
 import { context_feeds, filed_items, items } from "./schema.ts";
 import { tree_nodes, type TreeNodeRow } from "./tree.ts";
 import { collector_of } from "./feeds.ts";
@@ -253,11 +253,12 @@ export function checked_places(places: CardPlace[]): CardPlace[] {
 
 export function feeds_of(database: SqlDatabase, context_id: string): FollowedFeed[] {
   return drizzle_of(database)
-    .select({ collector: context_feeds.collector, feed_id: context_feeds.feed_id, label: context_feeds.label, added_at: context_feeds.added_at })
+    .select({ collector: context_feeds.collector, feed_id: context_feeds.feed_id, label: context_feeds.label, added_at: context_feeds.added_at, direction: context_feeds.direction })
     .from(context_feeds)
     .where(eq(context_feeds.context_id, context_id))
     .orderBy(asc(context_feeds.added_at))
-    .all();
+    .all()
+    .map((row) => ({ ...row, direction: as_direction(row.direction) }));
 }
 
 // Items already kept whose title, snippet or address holds the text, with the nodes each is filed under.

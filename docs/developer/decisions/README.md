@@ -60,6 +60,9 @@ Add a row when something is decided. Never delete one: mark it replaced.
 | 2026-11-26 | Tools belong to CODEX: every engine reaches data through CODEX's own calls, and approval and the policy are enforced there once. Tools come from CODEX's calls, the sources' MCP servers, tool plugins, and tools the engine writes. | stands; engine-written tools not built | [Tool plugins](../architecture/tool-plugins.md) |
 | 2026-11-30 | Collectors and MCP servers are merged: an app is connected once, by its MCP server; its item calls give its items, its other tools go to the assistant. | stands | [Collectors](../architecture/collectors.md) |
 | 2026-11-30 | A reference to an app that answers the item calls is checked through the connection, without a kept item; every referenced item is refreshed. | stands; the refresh not built | [Self-maintenance](../architecture/self-maintenance.md) |
+| 2026-12-09 | Following a feed and binding a container are one thing, a binding: a node tied to a group or container in another app, pulling its items in, pushing the node's out, or both. Any node can bind, in any direction. | stands | [The tree and its items](../architecture/contexts-and-items.md#bindings) |
+| 2026-12-09 | Removing a binding, or turning its pull off, asks whether the items it brought leave too; they leave unless the user keeps them. | stands | [The tree and its items](../architecture/contexts-and-items.md#bindings) |
+| 2026-12-09 | Bindings are managed in one table, on a Bindings page for every node and on each node's page for its own, showing each binding's app, what it binds to, its direction and how its last sync went. | stands | [The tree and its items](../architecture/contexts-and-items.md#bindings) |
 
 ## Engines and the harness
 

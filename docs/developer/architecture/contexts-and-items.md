@@ -95,13 +95,14 @@ summary:
 | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `items`         | One row per thing in another app, keeping only what the collector last said: title, snippet, where it opens, a state and a few facts.                                  |
 | `filed_items`   | An item filed under a node: the node's id, the item's id, a few words on what it is to the node, its place, the feed that brought it, `found`, `checked_at` and `restates` |
-| `context_feeds` | The groups in another app a node follows, such as an X-Tasks tag, by the node's id.                                                                                     |
+| `context_feeds` | A node's bindings: the groups or containers in another app it is tied to, such as an X-Tasks tag or a Files folder, by the node's id, each with its direction.                |
+| `binding_runs`  | How each binding last synced on this device: when, ok, partial or failed, the error and its counts. Not synced and not in History.                                     |
 
 An item's id is the collector's id plus the source's own id, such as `x-tasks:<task id>` or `email:<Message-ID>`. Two
 devices adding the same item therefore make the same row, and sync merges them.
 
 - **One relation.** What a context kept and what an entry referenced are both a row of `filed_items`. Filing an item
-  by hand (`add_item`, `add_item_to_contexts`, `add_entry_reference`) or through a feed writes the same row.
+  by hand (`add_item`, `add_item_to_contexts`, `add_entry_reference`) or through a binding writes the same row.
 - **The item need not be kept.** An item filed by its id alone, with no row in `items`, shows by its id and stays not
   checked; refresh covers the items CODEX keeps a pointer to.
 - **What the checks found** is kept on the filed row: `found` (missing when 0), `checked_at`, and `restates`, what of the
@@ -217,3 +218,28 @@ Sync carries rows of the tables both devices know and leaves out the rest, so un
   `ensure_tree` takes in as a note in that place and sends back as a change. The old device then sees that context as a
   `note` with no parent of its own, under Global, a type it does not know, until it updates.
 - **Update every device** before relying on the tree; then each converges on the same one.
+
+## Bindings
+
+A binding ties a node to a group or container in another app: an X-Tasks tag, a Files folder, a Firefox bookmark
+folder. It is a row of `context_feeds`, named by its node, collector and external id joined with `|`, which is the id
+`list_bindings` gives.
+
+- **Direction.** `pull` files the group's items under the node now and on every refresh, and lets them leave when they
+  leave the group, unless the user filed them by hand or gave them a note; `filed_items.via` says which binding
+  brought each. `push` places items filed under the node into the container, moving them there in their app, when the
+  binding is synced or a routing rule files them there. `both` does each. Any node can bind in any direction the
+  collector allows: pulling needs its `feeds`, pushing its `containers.place`.
+- **Calls.** `list_bindings`, `list_binding_targets`, `add_binding`, `update_bindings` and `remove_bindings` belong to
+  the contexts feature, which owns pulling; `sync_bindings` and `preview_binding_sync` belong to the containers
+  feature, which owns placing items in other apps. Adding a binding that pulls pulls straight away.
+- **Removing.** `remove_bindings`, and `update_bindings` turning pull off or moving a binding to another node, let the
+  items it brought leave its node, unless `keep_items`, when they stay as filed by hand.
+- **Last sync.** Every pull, by refresh or by `sync_bindings`, and every push by `sync_bindings`, writes the binding's
+  row in `binding_runs`. It is kept apart from `context_feeds` because that table is synced and watched by History,
+  and a refresh every half hour would make a version each time.
+- **Before bindings had a table** a container kept them in its `bindings` attribute. The containers feature moves any
+  it finds, from an old database or a device not yet updated, into `context_feeds` when the store opens and after each
+  write.
+- **The page.** The Bindings page lists every binding in X-App's `DataTable`, grouped by node; a node's page shows its
+  own in the same table. Drag a row onto another node's group to move the binding there.

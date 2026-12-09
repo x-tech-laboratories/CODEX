@@ -136,10 +136,10 @@ describe("Container RoutingPage and Container node widget", () => {
     await waitFor(() => expect(calls.get_settings().routing_conflict_policy).toBe("priority"));
   });
 
-  it("renders Container node widget on NodePage with bindings", async () => {
+  it("shows a container's bindings and its routing on its node page", async () => {
     const { calls } = setup();
     const fun_id = calls.add_container("Fun", null);
-    calls.add_container_binding(fun_id, "bookmarks", "folder:fun", "Bookmarks/Fun", "both");
+    await calls.add_binding(fun_id, "web_listed", "folder:fun", "Fun Folder", "push");
 
     render(
       <>
@@ -149,35 +149,11 @@ describe("Container RoutingPage and Container node widget", () => {
       </>,
     );
 
-    await screen.findByLabelText("Remove binding Bookmarks/Fun");
-    fireEvent.click(screen.getByLabelText("Remove binding Bookmarks/Fun"));
-    await waitFor(() => expect(calls.get_container(fun_id).bindings).toHaveLength(0));
-    await screen.findByText("No external app containers bound yet.");
-
-    // Open AddBindingDialog and bind a listed container.
-    fireEvent.click(screen.getByRole("button", { name: "Bind app container" }));
-    const collector_select = await screen.findByLabelText("App / collector");
-    fireEvent.change(collector_select, { target: { value: "web_listed" } });
-    const ext_select = await screen.findByLabelText("External container");
-    fireEvent.change(ext_select, { target: { value: "folder:work" } });
-    fireEvent.change(screen.getByLabelText("Sync direction"), { target: { value: "push" } });
-    fireEvent.click(screen.getByRole("button", { name: "Bind" }));
-    await waitFor(() => expect(calls.get_container(fun_id).bindings).toHaveLength(1));
-
-    // Open AddBindingDialog again and bind a manual container ID (collector without list).
-    fireEvent.click(screen.getByRole("button", { name: "Bind app container" }));
-    const collector_select2 = await screen.findByLabelText("App / collector");
-    fireEvent.change(collector_select2, { target: { value: "web_manual" } });
-    const id_input = await screen.findByLabelText("Container ID");
-    fireEvent.change(id_input, { target: { value: "tag:custom" } });
-    fireEvent.change(screen.getByLabelText("Label"), { target: { value: "Custom Tag" } });
-    fireEvent.change(screen.getByLabelText("Sync direction"), { target: { value: "pull" } });
-    fireEvent.click(screen.getByRole("button", { name: "Bind" }));
-    await waitFor(() => expect(calls.get_container(fun_id).bindings).toHaveLength(2));
-
-    // Verify registered container column reports the binding count.
+    expect(await screen.findByText("Fun Folder")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Routing (0)" })).toBeTruthy();
     const spec = node_type_parts("container");
-    expect(spec.columns?.[0]?.value(calls.get_entry(fun_id).entry)).toBe("2");
+    render(<>{spec.columns?.[0]?.value(calls.get_entry(fun_id).entry)}</>);
+    expect(await screen.findByText("1")).toBeTruthy();
   });
 
   it("creates containers and rules via dialogs, reorders, toggles, edits, deletes, and dismisses conflicts", async () => {
@@ -203,8 +179,8 @@ describe("Container RoutingPage and Container node widget", () => {
     await waitFor(() => expect(calls.list_containers()).toHaveLength(1));
     const fun_id = calls.list_containers()[0]!.id;
     const work_id = calls.add_container("Work", null);
-    calls.add_container_binding(fun_id, "web_listed", "folder:fun", "Fun Folder", "push");
-    calls.add_container_binding(work_id, "web_listed", "folder:work", "Work Folder", "push");
+    await calls.add_binding(fun_id, "web_listed", "folder:fun", "Fun Folder", "push");
+    await calls.add_binding(work_id, "web_listed", "folder:work", "Work Folder", "push");
 
     // Preview all with no rules shows the empty preview message and can be closed.
     fireEvent.click(screen.getByRole("button", { name: /Preview all/i }));

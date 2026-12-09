@@ -93,6 +93,7 @@ describe("the levels", () => {
 
 // Every call an engine may be offered, written out, so a new call becomes a tool only by being added here.
 const allowed_tools = [
+  "add_binding",
   "add_contexts_from_feed_group",
   "add_contexts_from_feeds",
   "add_entry",
@@ -106,7 +107,6 @@ const allowed_tools = [
   "archive_node",
   "change_entry",
   "change_job",
-  "follow_feed",
   "get_blueprint",
   "get_entry",
   "get_guidance",
@@ -116,8 +116,9 @@ const allowed_tools = [
   "get_source_item",
   "get_tree_shape",
   "link_entries",
+  "list_binding_targets",
+  "list_bindings",
   "list_blueprints",
-  "list_collector_feeds",
   "list_collectors",
   "list_entries",
   "list_entry_proposals",
@@ -139,6 +140,7 @@ const allowed_tools = [
   "propose_interest",
   "read_tool_result",
   "refresh_items",
+  "remove_bindings",
   "remove_entry",
   "remove_entry_reference",
   "remove_item",
@@ -158,8 +160,8 @@ const allowed_tools = [
   "set_item_note",
   "set_mood",
   "stop_feed_group_news",
-  "unfollow_feed",
   "unlink_entries",
+  "update_bindings",
 ];
 
 // The core set a model with a small window is offered, written out the same way.
@@ -493,9 +495,16 @@ describe("proposals", () => {
     fixture.database.prepare("INSERT INTO items (id, collector, source_id, kind, title, created_at) VALUES ('conversation:c1', 'conversation', 'c1', 'conversation', 'Plans', '')").run();
     expect(said("add_item_to_contexts", { item_id: "conversation:c1", context_ids: [kitchen] })).toBe("File the conversation “Plans” under the note “Kitchen”.");
     expect(said("refresh_items", {})).toBe("Ask the apps what became of the items in every node.");
-    expect(said("follow_feed", { context_id: kitchen, collector: "x-tasks", feed_id: "tag:1", label: "Renovation" })).toBe("Make the note “Kitchen” follow “Renovation” in x-tasks.");
-    expect(said("unfollow_feed", { context_id: kitchen, collector: "x-tasks", feed_id: "tag:1" })).toBe("Stop the note “Kitchen” following tag:1 in x-tasks.");
-    expect(said("add_contexts_from_feeds", { collector: "x-tasks", feeds: [{ id: "a", label: "A" }] })).toBe("Make a note following each of “A” in x-tasks, directly under Global.");
+    expect(said("add_binding", { node_id: kitchen, collector: "x-tasks", external_id: "tag:1", label: "Renovation" })).toBe("Bind the note “Kitchen” to “Renovation” in x-tasks, pulling its items in.");
+    expect(said("add_binding", { node_id: kitchen, collector: "files", external_id: "/srv/k", direction: "both" })).toBe("Bind the note “Kitchen” to “/srv/k” in files, pulling its items in and pushing the node's items there.");
+    fixture.database.prepare("INSERT INTO context_feeds (context_id, collector, feed_id, label, added_at) VALUES (?, 'x-tasks', 'tag:1', 'Renovation', '')").run(kitchen);
+    expect(said("update_bindings", { ids: [`${kitchen}|x-tasks|tag:1`], patch: { direction: "push", node_id: home, keep_items: true } })).toBe(
+      "Change the binding of the note “Kitchen” to “Renovation” in x-tasks: pushing the node's items there, move it to the note “Home”, keeping the items it brought.",
+    );
+    expect(said("remove_bindings", { ids: [`${kitchen}|x-tasks|tag:1`, "nonsense"] })).toBe(
+      "Remove the binding of the note “Kitchen” to “Renovation” in x-tasks, a binding that does not exist (nonsense); the items they brought leave.",
+    );
+    expect(said("add_contexts_from_feeds", { collector: "x-tasks", feeds: [{ id: "a", label: "A" }] })).toBe("Make a note bound to pull each of “A” in x-tasks, directly under Global.");
     expect(said("add_contexts_from_feed_group", { collector: "x-tasks", group_id: "g" })).toBe("Make notes from the group g in x-tasks, directly under Global.");
     expect(said("stop_feed_group_news", { id: kitchen })).toBe("Stop offering the note “Kitchen” the feeds added to the group it was made from.");
     expect(said("set_context_notes", { id: 7, notes: "x".repeat(300) })).toMatch(/^Replace the guidance in a node with “x+…”\.$/);

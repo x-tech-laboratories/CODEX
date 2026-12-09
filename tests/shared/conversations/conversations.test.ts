@@ -491,7 +491,7 @@ describe("what the engine is told", () => {
     expect(offered).toContain("get_context");
     expect(offered).toContain("rename_context");
     expect(offered).toContain("search_collector");
-    expect(offered).toContain("follow_feed");
+    expect(offered).toContain("add_binding");
     for (const hidden of ["get_settings", "set_setting", "export_contexts", "import_contexts", "restore_item_version", "send_message", "list_conversations", "get_conversation", "rename_conversation", "delete_conversation", "stop_reply", "set_action_level", "resolve_proposal", "set_card_places"]) {
       expect(offered).not.toContain(hidden);
     }

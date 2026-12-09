@@ -115,7 +115,7 @@ describe("withholding from a hosted engine", () => {
     expect(one).toMatchObject({ value: { source_id: "https://example.org/a", withheld: true }, withheld: new Map([["links", 1]]) });
     const local = screen_result(fixture.database, local_screen(), "get_source_item", ["links", "https://example.org/a"], { source_id: "https://example.org/a", kind: "link", title: "A" });
     expect(local.value).toMatchObject({ title: "A" });
-    const feeds = screen_result(fixture.database, screen, "list_collector_feeds", ["x-tasks"], [{ id: "tag:1", label: "Kitchen", kind: "Tag" }]);
+    const feeds = screen_result(fixture.database, screen, "list_binding_targets", ["x-tasks"], [{ id: "tag:1", label: "Kitchen", kind: "Tag" }]);
     expect(feeds.value).toEqual([]);
     const home = fixture.calls.add_context("Home");
     expect(screen_result(fixture.database, screen, "list_feed_group_news", [home], []).value).toEqual([]);

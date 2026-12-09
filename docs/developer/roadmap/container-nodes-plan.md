@@ -86,8 +86,9 @@ Add Drizzle tables in `src/shared/containers/schema.ts` and generate SQL migrati
    - `error` (text)
    - `created_at` (text), `decided_at` (text)
 
-> **Note on bindings vs. `context_feeds`:**
-> Container bindings with `direction: "pull"` or `"both"` should stay in sync with `context_feeds` (or `sync_feeds` in `src/shared/contexts/feeds.ts` can read pull/both container bindings) so refreshing a container node pulls items from its bound external containers without duplicating feed sync logic.
+> **Bindings now have one table (2026-12-09):** container bindings and followed feeds were unified: every binding,
+> on any node, is a row of `context_feeds` with its direction, and the container `bindings` attribute is moved there.
+> See [Bindings](../architecture/contexts-and-items.md#bindings).
 
 ### 3.3 Collector Write-Back Hook (`src/shared/collectors/collector.ts`)
 

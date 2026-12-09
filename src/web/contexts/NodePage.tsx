@@ -20,6 +20,7 @@ import { BackArrowButton, use_escape_back } from "@x-tech-laboratories/x-app/web
 import { ExternalLink, Plus } from "lucide-react";
 
 import { global_context_id, type ContextDetail, type ContextItem, type ContextSummary, type ContextView as ViewName } from "../../shared/contexts/model.ts";
+import { container_type } from "../../shared/containers/model.ts";
 import { item_type, longest_entry_body, note_type, type EntryDetail } from "../../shared/entries/model.ts";
 import type { Tag, TagAssignment, TagGroup } from "../../shared/tags/model.ts";
 import { attempt, calls, succeeds, use_data } from "../api.ts";
@@ -28,13 +29,15 @@ import { type_text } from "../graph/look.ts";
 import { open_item_history } from "../history/HistoryView.tsx";
 import { open_node_research_dialog } from "../interests/InterestSettings.tsx";
 import { ContextJobs } from "../jobs/JobsPage.tsx";
+import { add_binding_dialog } from "../bindings/BindingDialog.tsx";
+import { BindingsTable } from "../bindings/BindingsTable.tsx";
 import { open_tag_picker_dialog } from "../tags/TagDialogs.tsx";
 import { return_list_hash } from "../unified/model.ts";
 import { context_href, context_menu, move_filed_item_raw, move_tree_node } from "./actions.tsx";
 import { add_item_dialog } from "./AddItemDialog.tsx";
 import { ItemCards, KindCards, group_by_kind } from "./ContextCards.tsx";
 import { ItemRow } from "./ContextItems.tsx";
-import { follow_dialog, report_text } from "./FeedDialogs.tsx";
+import { report_text } from "./FeedDialogs.tsx";
 import { look_of } from "./kinds.tsx";
 import { node_type_parts } from "./node_types.tsx";
 import { tree_rows, TypeDot, type TreeRow } from "./NodeTree.tsx";
@@ -93,7 +96,7 @@ function GroupNews({ node }: { node: ContextDetail }) {
 async function refresh(node_id: string): Promise<void> {
   const report = await attempt(() => calls().refresh_items(node_id));
   if (!report) return;
-  const followed = report.joined || report.left ? ` From followed: ${report_text({ ...report, problems: [] })}` : "";
+  const followed = report.joined || report.left ? ` From bindings: ${report_text({ ...report, problems: [] })}` : "";
   const said = `Checked ${report.checked}; ${report.updated} changed, ${report.missing} newly missing.${followed}`;
   toast(report.problems.length ? `${said} ${report.problems.join(" ")}` : said, { tone: report.problems.length ? "bad" : "good" });
 }
@@ -437,7 +440,7 @@ function Page({
             <button type="button" className="icon" aria-label="History" title="History" onClick={() => open_item_history("entry", node.id, node.name)}>
               <Icon icon={HistoryIcon} />
             </button>
-            <button type="button" className="icon" aria-label="More" onClick={(event) => open_context_menu(event, [{ label: "Follow a tag or project…", run: () => follow_dialog(node.id, node.name, node.feeds) }, ...context_menu(summary, go_home)])}>
+            <button type="button" className="icon" aria-label="More" onClick={(event) => open_context_menu(event, [{ label: "Add binding…", run: () => add_binding_dialog(node.id) }, ...context_menu(summary, go_home)])}>
               <Icon icon={MoreIcon} />
             </button>
           </>
@@ -515,23 +518,6 @@ function Page({
             </button>
           </div>
         </div>
-        {node.feeds.length > 0 && (
-          <div className="context-feeds">
-            <span className="muted">Follows</span>
-            <Chips inline>
-              {node.feeds.map((feed) => (
-                <Chip
-                  key={`${feed.collector}:${feed.feed_id}`}
-                  title={`From ${feed.collector}`}
-                  on_remove={() => void succeeds(() => calls().unfollow_feed(node.id, feed.collector, feed.feed_id), `Stopped following ${feed.label}.`)}
-                  remove_label={`Stop following ${feed.label}`}
-                >
-                  {feed.label}
-                </Chip>
-              ))}
-            </Chips>
-          </div>
-        )}
         {node.seeded_from && <GroupNews key={node.id} node={node} />}
       </PageHeading>
       {external?.snippet && (
@@ -553,6 +539,11 @@ function Page({
       )}
       <Body key={node.id} node={node} />
       {Widget && <Widget entry={detail.entry} />}
+      {!is_external_item && (node.feeds.length > 0 || node.type === container_type) && (
+        <Section title="Bindings">
+          <BindingsTable key={node.id} node_id={node.id} />
+        </Section>
+      )}
       {node.id === global_context_id && <UnfiledTraySection all={all} />}
       {node.id === global_context_id && <MissingItemsSection />}
       {node.id === global_context_id && <TreeShapeSection />}

@@ -69,9 +69,12 @@ describe("Firefox live bookmarks bridge", () => {
   });
 
   it("ingests created, changed, and removed bookmark events into pull-bound containers and auto-routing", async () => {
-    const { calls } = setup();
+    const { database, calls } = setup();
     const fun_id = calls.add_container("Fun", null);
-    calls.add_container_binding(fun_id, "bookmarks", "folder:fun123", "Bookmarks Menu / Fun", "both");
+    // A binding made where the bookmarks collector runs, as sync brings it here.
+    database
+      .prepare("INSERT INTO context_feeds (context_id, collector, feed_id, label, added_at, direction) VALUES (?, 'bookmarks', 'folder:fun123', 'Bookmarks Menu / Fun', ?, 'both')")
+      .run(fun_id, new Date().toISOString());
 
     // 1. Created inside a pull-bound folder files directly into the container.
     const created = await calls.bookmark_bridge_event({

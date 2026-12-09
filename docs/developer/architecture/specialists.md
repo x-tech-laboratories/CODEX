@@ -97,12 +97,12 @@ CODEX's own conversations, blueprints and findings are left out. The collectors 
 
 - **Name:** after the plugins' asks, so a plugin of the same label keeps its name and the app's takes the hash.
 - **Group:** the read calls the app answers and the run is offered (`collector_reads`): `search_collector`,
-  `get_source_item`, `get_source_content` and `list_collector_feeds`. Nothing lists a feed's items without following it.
+  `get_source_item`, `get_source_content` and `list_binding_targets`. Nothing lists a group's items without binding to it.
 - **Leaving the view.** Once any app has an ask, those calls leave the `specialists` view's full and core sets and join
   `delegated`, so the Automatic rule weighs them as it weighs plugin tools. With the view not chosen nothing changes.
 - **Description:** what it can read; that it answers with each item's `source_id`, kind, title and details as
   `add_item` takes them; that it changes nothing.
-- **Changes stay with the orchestrator:** `add_item`, `follow_feed` and every other change. The orchestrator adds what
+- **Changes stay with the orchestrator:** `add_item`, `add_binding` and every other change. The orchestrator adds what
   the specialist reported.
 - **The specialist's child context** has `only` those calls and `bound_collector` set, so their schemas lose
   `collector` and every call reads that app whatever it names. `add_item`, other calls and every `ask_` answer "There is

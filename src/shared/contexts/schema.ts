@@ -75,16 +75,37 @@ export const filed_items = sqliteTable(
   (table) => [primaryKey({ columns: [table.node_id, table.item_id] }), index("filed_items_by_item").on(table.item_id)],
 );
 
-// A group in another app that a node follows, such as an X-Tasks tag, whose items come and go with it.
+// A node's binding to a group or container in another app, such as an X-Tasks tag or a bookmark folder: pull brings its
+// items in and lets them leave with it, push places the node's items there, both does each.
 export const context_feeds = sqliteTable(
   "context_feeds",
   {
-    // The node's entry id; removing a node removes its feeds.
+    // The node's entry id; removing a node removes its bindings.
     context_id: text().notNull(),
     collector: text().notNull(),
+    // The group's or container's id in the collector's app, such as "tag:<id>", "folder:<guid>" or a path.
     feed_id: text().notNull(),
     label: text().notNull(),
     added_at: text().notNull(),
+    // "pull", "push" or "both".
+    direction: text().notNull().default("pull"),
+  },
+  (table) => [primaryKey({ columns: [table.context_id, table.collector, table.feed_id] })],
+);
+
+// How each binding's last sync went on this device; not synced and not in History, since every refresh rewrites it.
+export const binding_runs = sqliteTable(
+  "binding_runs",
+  {
+    context_id: text().notNull(),
+    collector: text().notNull(),
+    feed_id: text().notNull(),
+    synced_at: text().notNull(),
+    // "ok", "partial" or "failed".
+    status: text().notNull(),
+    error: text().notNull().default(""),
+    // The sync's counts as JSON: { joined, left, placed, problems }.
+    report: text().notNull().default("{}"),
   },
   (table) => [primaryKey({ columns: [table.context_id, table.collector, table.feed_id] })],
 );

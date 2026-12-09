@@ -39,7 +39,8 @@ import {
   set_item_note,
   set_seed,
 } from "./records.ts";
-import { add_contexts_from_feed_group, add_contexts_from_feeds, follow_feed, get_source_content, get_source_item, list_collector_feeds, list_collectors, list_feed_group_news, refresh_items, search_collector, unfollow_feed } from "./feeds.ts";
+import { get_source_content, get_source_item, list_collectors, refresh_items, search_collector } from "./feeds.ts";
+import { add_binding, add_contexts_from_feed_group, add_contexts_from_feeds, list_binding_targets, list_bindings, list_feed_group_news, remove_bindings, update_bindings } from "./bindings.ts";
 import { export_contexts, import_contexts } from "./transfer.ts";
 import { get_node_path, list_node_items, list_nodes, merge_nodes, node_page } from "./nodes.ts";
 import { check_tree_shape, list_unfiled } from "./shape.ts";
@@ -87,7 +88,8 @@ export const contexts_feature = define_feature({
     search_collector,
     get_source_item,
     get_source_content,
-    list_collector_feeds,
+    list_bindings: (database: SqlDatabase, node_id?: string | null, collector?: string | null) => list_bindings(database, node_id ?? null, collector ?? null),
+    list_binding_targets,
     list_feed_group_news,
     export_contexts,
     add_context,
@@ -109,8 +111,9 @@ export const contexts_feature = define_feature({
       save_view(database, id, { view });
     },
     set_card_places: (database: SqlDatabase, id: string, places: CardPlace[]): void => save_view(database, id, { card_places: checked_places(Array.isArray(places) ? places : []) }),
-    follow_feed,
-    unfollow_feed,
+    add_binding,
+    update_bindings,
+    remove_bindings: (database: SqlDatabase, ids: string[], keep_items?: boolean): void => remove_bindings(database, ids, keep_items === true),
     add_contexts_from_feeds,
     add_contexts_from_feed_group,
     stop_feed_group_news: (database: SqlDatabase, id: string): void => set_seed(database, id, null),
@@ -287,30 +290,58 @@ export const contexts_feature = define_feature({
         },
       ],
     },
-    list_collector_feeds: {
-      description: "Lists what a node can follow in one collector's app, such as X-Tasks tags and tasks with subtasks, each with an id to pass to follow_feed and, for a tag, the filter group it is in.",
-      params: [{ name: "collector", schema: collector_schema }],
-    },
-    follow_feed: {
+    list_bindings: {
       description:
-        "Makes a node follow a feed: its items are filed under it now and on every refresh, and leave when they leave the feed, unless they were filed by hand or given a note. Gives back what joined.",
+        "Lists bindings: nodes tied to a group or container in another app, such as an X-Tasks tag, a Files folder or a Firefox bookmark folder. Each has an id, its node, collector, the external id and label, its direction (pull brings the group's items in, push places the node's items there, both does each), how many items it brought, and when and how it last synced on this device (status ok, partial or failed, with the error and counts).",
       params: [
-        { name: "context_id", schema: node_id() },
-        { name: "collector", schema: collector_schema },
-        { name: "feed_id", schema: text("The feed's id from list_collector_feeds.") },
-        { name: "label", schema: text("The feed's name, as list_collector_feeds gives it.") },
+        { name: "node_id", schema: { type: ["string", "null"], description: "Only this node's bindings, by its id from list_nodes; null or left out for every node's." }, optional: true },
+        { name: "collector", schema: { type: ["string", "null"], description: "Only bindings to this collector's app, such as x-tasks or files; null or left out for all." }, optional: true },
       ],
     },
-    unfollow_feed: {
-      description: "Stops a node following a feed; the items it brought leave, but for those filed by hand or given a note.",
+    list_binding_targets: {
+      description: "Lists what a node can bind to in one collector's app, such as X-Tasks tags, Files folders or bookmark folders: each with an id to pass to add_binding, its label and kind, its group when it has one, and whether it can pull (can_pull) and push (can_push).",
+      params: [{ name: "collector", schema: collector_schema }],
+    },
+    add_binding: {
+      description:
+        "Binds a node to a group or container in another app. Pull files the group's items under the node now and on every refresh, and lets them leave when they leave it, unless they were filed by hand or given a note; push places items filed under the node into the container when they are synced or routed; both does each. Binding the same node and target again changes its label and direction. Gives back the binding.",
       params: [
-        { name: "context_id", schema: node_id() },
+        { name: "node_id", schema: node_id() },
         { name: "collector", schema: collector_schema },
-        { name: "feed_id", schema: text("The feed's id.") },
+        { name: "external_id", schema: text("The group's or container's id, from list_binding_targets.") },
+        { name: "label", schema: text("Its name, as list_binding_targets gives it.") },
+        { name: "direction", schema: { type: "string", enum: ["pull", "push", "both"], description: 'Which way items go; "pull" when left out.' }, optional: true },
+      ],
+    },
+    update_bindings: {
+      description:
+        "Changes bindings: their label, their direction, or the node they belong to. A binding that stops pulling or moves to another node lets the items it brought leave its old node, unless keep_items is true, when they stay as filed by hand; one that moves and pulls brings its items into the new node straight away. Gives back the bindings as they are now.",
+      params: [
+        { name: "ids", schema: { type: "array", minItems: 1, items: { type: "string" }, description: "The bindings' ids, from list_bindings." } },
+        {
+          name: "patch",
+          schema: {
+            type: "object",
+            properties: {
+              label: text("A new name."),
+              direction: { type: "string", enum: ["pull", "push", "both"], description: "Which way items go now." },
+              node_id: text("The node to move the bindings to, from list_nodes."),
+              keep_items: { type: "boolean", description: "Keep what the bindings brought under their old node when they stop pulling or move." },
+            },
+            description: "What to change; what is left out stays.",
+          },
+        },
+      ],
+    },
+    remove_bindings: {
+      description: "Removes bindings. The items each brought leave its node, unless keep_items is true, when they stay under it as filed by hand.",
+      params: [
+        { name: "ids", schema: { type: "array", minItems: 1, items: { type: "string" }, description: "The bindings' ids, from list_bindings." } },
+        { name: "keep_items", schema: { type: "boolean", description: "Keep the items the bindings brought; false when left out." }, optional: true },
       ],
     },
     add_contexts_from_feeds: {
-      description: "Makes a note for each feed given, named for it and following it, such as one per X-Tasks tag, under the parent given; gives back their ids.",
+      description: "Makes a note for each feed given, named for it and bound to pull it, such as one per X-Tasks tag, under the parent given; gives back their ids.",
       params: [
         { name: "collector", schema: collector_schema },
         {
@@ -319,7 +350,7 @@ export const contexts_feature = define_feature({
             type: "array",
             minItems: 1,
             items: { type: "object", required: ["id", "label"], properties: { id: text("The feed's id."), label: text("The feed's name, which the note takes.") } },
-            description: "The feeds from list_collector_feeds.",
+            description: "The groups to pull from, from list_binding_targets.",
           },
         },
         { name: "parent_id", schema: nullable_context, optional: true },
@@ -327,15 +358,15 @@ export const contexts_feature = define_feature({
     },
     add_contexts_from_feed_group: {
       description:
-        "Makes a note named for a group in a collector's app, such as an X-Tasks filter group, with a note beneath it for each of the group's feeds, such as one per tag, each following it; gives back the new note's id. Feeds added to the group later are offered by list_feed_group_news.",
+        "Makes a note named for a group in a collector's app, such as an X-Tasks filter group, with a note beneath it for each of the group's feeds, such as one per tag, each bound to pull it; gives back the new note's id. Feeds added to the group later are offered by list_feed_group_news.",
       params: [
         { name: "collector", schema: collector_schema },
-        { name: "group_id", schema: text("The group's id, from the group of a feed in list_collector_feeds.") },
+        { name: "group_id", schema: text("The group's id, from the group of a target in list_binding_targets.") },
         { name: "parent_id", schema: nullable_context, optional: true },
       ],
     },
     list_feed_group_news: {
-      description: "Lists the feeds of the group a node was made from that no node beneath it follows yet, such as a tag added to an X-Tasks filter group since; empty for a node not made from a group.",
+      description: "Lists the feeds of the group a node was made from that no node beneath it is bound to yet, such as a tag added to an X-Tasks filter group since; empty for a node not made from a group.",
       params: [{ name: "id", schema: node_id() }],
     },
     stop_feed_group_news: {

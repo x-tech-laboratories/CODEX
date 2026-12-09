@@ -264,28 +264,31 @@ describe("import and export", () => {
 
 // ── Feeds ────────────────────────────────────────────────────────────────────
 
-describe("following a feed", () => {
-  it("brings in what the feed holds now, and lists the feed on the context with where each item came from", async () => {
+describe("bindings that pull", () => {
+  it("bring in what the group holds now, and list the binding on the node with where each item came from", async () => {
     const store = open_methods();
     const garden = store.add_context("Garden", null);
-    expect(await store.list_collector_feeds("fake")).toEqual([{ id: "tag:seeds", label: "Seeds", kind: "Tag" }]);
+    expect(await store.list_binding_targets("fake")).toEqual([expect.objectContaining({ id: "tag:seeds", label: "Seeds", kind: "Tag", can_pull: true, can_push: false })]);
 
-    const report = await store.follow_feed(garden, "fake", "tag:seeds", "Seeds");
+    const binding = await store.add_binding(garden, "fake", "tag:seeds", "Seeds");
 
-    expect(report).toMatchObject({ joined: 2, left: 0, problems: [] });
+    expect(binding).toMatchObject({ node_id: garden, collector: "fake", external_id: "tag:seeds", direction: "pull", items: 2, last_status: "ok", last_report: { joined: 2, left: 0, placed: 0, problems: [] } });
     const context = store.get_context(garden);
-    expect(context.feeds).toEqual([expect.objectContaining({ collector: "fake", feed_id: "tag:seeds", label: "Seeds" })]);
+    expect(context.feeds).toEqual([expect.objectContaining({ collector: "fake", feed_id: "tag:seeds", label: "Seeds", direction: "pull" })]);
     expect(context.items.map((item) => [item.id, item.via_label])).toEqual(expect.arrayContaining([["fake:t1", "Seeds"], ["fake:t2", "Seeds"]]));
-    await expect(store.list_collector_feeds("links")).rejects.toThrow("nothing to follow");
+    expect(store.list_bindings(garden)).toEqual([binding]);
+    await expect(store.list_binding_targets("links")).rejects.toThrow("nothing to bind to");
+    await expect(store.add_binding(garden, "fake", "tag:seeds", "Seeds", "push")).rejects.toThrow("cannot place items");
+    await expect(store.add_binding(garden, "fake", "tag:seeds", "Seeds", "sideways" as never)).rejects.toThrow('"pull", "push" or "both"');
   });
 
-  it("keeps in step on refresh, but keeps items added by hand or given a note", async () => {
+  it("keep in step on refresh, but keep items added by hand or given a note", async () => {
     const store = open_methods();
     const garden = store.add_context("Garden", null);
     held.t3 = { source_id: "t3", kind: "task", title: "Water beds" };
     held.t4 = { source_id: "t4", kind: "task", title: "Buy compost" };
     tagged["tag:seeds"] = ["t1", "t2", "t4"];
-    await store.follow_feed(garden, "fake", "tag:seeds", "Seeds");
+    await store.add_binding(garden, "fake", "tag:seeds", "Seeds");
     store.set_item_note(garden, "fake:t2", "Keep this one");
     store.add_item([garden], "fake", held.t4!, "");
 
@@ -294,35 +297,66 @@ describe("following a feed", () => {
 
     expect(report).toMatchObject({ joined: 1, left: 1 });
     expect(store.get_context(garden).items.map((item) => item.id).sort()).toEqual(["fake:t2", "fake:t3", "fake:t4"]);
+    expect(store.list_bindings(garden)[0]).toMatchObject({ last_status: "ok", last_report: { joined: 1, left: 1 } });
   });
 
-  it("leaves what a feed brought while the feed cannot answer, and says so", async () => {
+  it("leave what a binding brought while its group cannot answer, and keep that it failed", async () => {
     const store = open_methods();
     const garden = store.add_context("Garden", null);
     tagged["tag:broken"] = [];
-    await store.follow_feed(garden, "fake", "tag:seeds", "Seeds");
-    await store.follow_feed(garden, "fake", "tag:broken", "Broken tag");
+    await store.add_binding(garden, "fake", "tag:seeds", "Seeds");
+    await store.add_binding(garden, "fake", "tag:broken", "Broken tag");
 
     const report = await store.refresh_items(null);
 
     expect(report.problems).toEqual(["Broken tag: X-Tasks is down."]);
     expect(store.get_context(garden).items).toHaveLength(2);
+    expect(Object.fromEntries(store.list_bindings(garden).map((binding) => [binding.label, [binding.last_status, binding.last_error]]))).toEqual({
+      "Broken tag": ["failed", "X-Tasks is down."],
+      Seeds: ["ok", ""],
+    });
   });
 
-  it("stops: the feed's items leave, but for the ones given a note", async () => {
+  it("are removed with what they brought, but for the items given a note, or keep it all when asked", async () => {
     const store = open_methods();
     const garden = store.add_context("Garden", null);
-    await store.follow_feed(garden, "fake", "tag:seeds", "Seeds");
+    const seeds = await store.add_binding(garden, "fake", "tag:seeds", "Seeds");
     store.set_item_note(garden, "fake:t1", "Mine now");
 
-    store.unfollow_feed(garden, "fake", "tag:seeds");
+    store.remove_bindings([seeds.id]);
 
     const context = store.get_context(garden);
     expect(context.feeds).toEqual([]);
     expect(context.items.map((item) => [item.id, item.via_label])).toEqual([["fake:t1", ""]]);
+
+    const again = await store.add_binding(garden, "fake", "tag:seeds", "Seeds");
+    store.remove_bindings([again.id], true);
+    expect(store.get_context(garden).items.map((item) => [item.id, item.via_label]).sort()).toEqual([["fake:t1", ""], ["fake:t2", ""]]);
+    expect(() => store.remove_bindings(["nonsense"])).toThrow("not a binding id");
   });
 
-  it("makes a context for each feed picked, following it, and carries feeds through export", async () => {
+  it("change name and direction, and move to another node taking what they brought", async () => {
+    const store = open_methods();
+    const garden = store.add_context("Garden", null);
+    const shed = store.add_context("Shed", null);
+    const seeds = await store.add_binding(garden, "fake", "tag:seeds", "Seeds");
+
+    const [renamed] = await store.update_bindings([seeds.id], { label: "Seed tasks" });
+    expect(renamed).toMatchObject({ id: seeds.id, label: "Seed tasks", items: 2 });
+
+    const [moved] = await store.update_bindings([seeds.id], { node_id: shed });
+    expect(moved).toMatchObject({ node_id: shed, node_name: "Shed", items: 2 });
+    expect(store.get_context(garden).items).toEqual([]);
+    expect(store.get_context(shed).items.map((item) => item.id).sort()).toEqual(["fake:t1", "fake:t2"]);
+
+    const [kept] = await store.update_bindings([moved!.id], { node_id: garden, keep_items: true });
+    expect(store.get_context(shed).items.map((item) => [item.id, item.via_label]).sort()).toEqual([["fake:t1", ""], ["fake:t2", ""]]);
+    expect(kept).toMatchObject({ node_id: garden, items: 2 });
+    await expect(store.update_bindings([kept!.id], { direction: "both" })).rejects.toThrow("cannot place items");
+    await expect(store.update_bindings([], {})).rejects.toThrow("at least one");
+  });
+
+  it("make a note for each feed picked, bound to it, and come through export", async () => {
     const store = open_methods();
     const home = store.add_context("Home", null);
     const ids = await store.add_contexts_from_feeds("fake", [{ id: "tag:seeds", label: "Seeds" }], home);
@@ -396,7 +430,7 @@ describe("contexts from a feed group", () => {
 
   it("refuses a group with nothing in it, and carries the group through export", async () => {
     const store = open_methods();
-    await expect(store.add_contexts_from_feed_group("fake", "nothing", null)).rejects.toThrow("nothing to follow");
+    await expect(store.add_contexts_from_feed_group("fake", "nothing", null)).rejects.toThrow("nothing to pull from");
 
     grouped = [tag("work", "Work")];
     const id = await store.add_contexts_from_feed_group("fake", "area", null);

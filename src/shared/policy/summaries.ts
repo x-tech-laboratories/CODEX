@@ -6,10 +6,10 @@
 import { and, eq, inArray } from "@x-tech-laboratories/x-app/drizzle";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
-import { filed_items, items } from "../contexts/schema.ts";
+import { context_feeds, filed_items, items } from "../contexts/schema.ts";
 import { tree_nodes } from "../contexts/tree.ts";
 import { conversation_collector } from "../conversations/model.ts";
-import { context_or_global } from "../contexts/model.ts";
+import { context_or_global, parse_binding_id } from "../contexts/model.ts";
 import { entries, entry_links } from "../entries/schema.ts";
 import { drizzle_of } from "../feature.ts";
 import { parse_target } from "../guidance/model.ts";
@@ -32,6 +32,33 @@ function context_name(database: SqlDatabase, id: unknown): string {
   if (typeof id !== "string") return "a node";
   const row = drizzle_of(database).select({ name: tree_nodes.name, type: tree_nodes.type }).from(tree_nodes).where(eq(tree_nodes.id, id)).get();
   return row ? `the ${row.type} ${quote(row.name)}` : `a node that does not exist (${id})`;
+}
+
+// Which way a binding goes, in words.
+function direction_words(direction: unknown): string {
+  if (direction === "push") return "pushing the node's items there";
+  if (direction === "both") return "pulling its items in and pushing the node's items there";
+  return "pulling its items in";
+}
+
+// Bindings in words, by their label and node, in the order the engine gave them.
+function binding_names(database: SqlDatabase, ids: unknown): string {
+  const list = Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string") : [];
+  if (list.length === 0) return "no binding";
+  const names = list.map((id) => {
+    try {
+      const { node_id, collector, external_id } = parse_binding_id(id);
+      const label = drizzle_of(database)
+        .select({ label: context_feeds.label })
+        .from(context_feeds)
+        .where(and(eq(context_feeds.context_id, node_id), eq(context_feeds.collector, collector), eq(context_feeds.feed_id, external_id)))
+        .get()?.label;
+      return `the binding of ${context_name(database, node_id)} to ${quote(label ?? external_id)} in ${collector}`;
+    } catch {
+      return `a binding that does not exist (${id})`;
+    }
+  });
+  return names.join(", ");
 }
 
 function context_names(database: SqlDatabase, ids: unknown): string {
@@ -81,11 +108,20 @@ const summaries: Record<string, (database: SqlDatabase, args: Args) => string> =
   add_item_to_contexts: (database, args) => `File ${item_name(database, args.item_id)} under ${context_names(database, args.context_ids)}${args.note ? ` with the note ${quote(args.note)}` : ""}.`,
   move_item: (database, args) => `Move ${item_name(database, args.item_id)} from ${context_name(database, args.context_id)} to ${context_name(database, args.to_context_id)}.`,
   refresh_items: (database, args) => `Ask the apps what became of the items in ${args.context_id ? context_name(database, args.context_id) : "every node"}.`,
-  follow_feed: (database, args) => `Make ${context_name(database, args.context_id)} follow ${quote(args.label)} in ${String(args.collector)}.`,
-  unfollow_feed: (database, args) => `Stop ${context_name(database, args.context_id)} following ${String(args.feed_id)} in ${String(args.collector)}.`,
+  add_binding: (database, args) => `Bind ${context_name(database, args.node_id)} to ${quote(args.label || args.external_id)} in ${String(args.collector)}, ${direction_words(args.direction)}.`,
+  update_bindings: (database, args) => {
+    const patch = (args.patch ?? {}) as Args;
+    const parts = [
+      ...(patch.label !== undefined ? [`rename it ${quote(patch.label)}`] : []),
+      ...(patch.direction !== undefined ? [direction_words(patch.direction)] : []),
+      ...(patch.node_id !== undefined ? [`move it to ${context_name(database, patch.node_id)}`] : []),
+    ];
+    return `Change ${binding_names(database, args.ids)}: ${parts.join(", ") || "nothing"}${patch.keep_items ? ", keeping the items it brought" : ""}.`;
+  },
+  remove_bindings: (database, args) => `Remove ${binding_names(database, args.ids)}; ${args.keep_items ? "the items they brought stay, as filed by hand" : "the items they brought leave"}.`,
   add_contexts_from_feeds: (database, args) => {
     const labels = Array.isArray(args.feeds) ? args.feeds.map((feed) => quote((feed as Args).label)).join(", ") : "";
-    return `Make a note following each of ${labels || "no feed"} in ${String(args.collector)}, ${parent_place(database, args.parent_id)}.`;
+    return `Make a note bound to pull each of ${labels || "no feed"} in ${String(args.collector)}, ${parent_place(database, args.parent_id)}.`;
   },
   add_contexts_from_feed_group: (database, args) => `Make notes from the group ${String(args.group_id)} in ${String(args.collector)}, ${parent_place(database, args.parent_id)}.`,
   stop_feed_group_news: (database, args) => `Stop offering ${context_name(database, args.id)} the feeds added to the group it was made from.`,
