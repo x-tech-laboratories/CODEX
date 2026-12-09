@@ -12,10 +12,12 @@ import { use_host } from "../../../src/shared/host.ts";
 import { set_page_api } from "../../../src/web/api.ts";
 import { App } from "../../../src/web/App.tsx";
 import { forget_page_plugins } from "../../../src/web/plugins/plugins.tsx";
+import { move_filed_item_raw, move_tree_node_raw, remove_tree_node_raw } from "../../../src/web/contexts/actions.tsx";
 import { move_kanban_entry } from "../../../src/web/unified/KanbanView.tsx";
 import { build_table_rows } from "../../../src/web/unified/TableView.tsx";
 import {
   build_unified_entries,
+  group_tags_for_entry,
   group_unified_entries,
   grouping_options,
   parse_tag_route,
@@ -52,7 +54,7 @@ afterEach(() => {
 });
 
 describe("unified model grouping and routing", () => {
-  it("groups entries by tag group, collector, context, and kind", () => {
+  it("groups entries by tag group, collector, context, and kind", async () => {
     const store = fake_page();
     const work = store.add_context("Work", null);
     const sub = store.add_context("Sub", work);
@@ -101,6 +103,41 @@ describe("unified model grouping and routing", () => {
     expect(parse_tag_route([])).toEqual([]);
     remember_list_hash("#/graph");
     expect(return_list_hash()).toBe("#/graph");
+
+    // group_tags_for_entry matches both manual and rule tag groups.
+    const rule_group = store.add_tag_group("Auto", true, true);
+    const link_rule = store.add_tag({ name: "Is Link", group_id: rule_group.id, rule: { match: "all", conditions: [{ kind: "target", target_kind: "item" }] } });
+    const with_rule_tags = store.list_tags();
+    const link_entry = all_entries.find((e) => e.target_kind === "item")!;
+    expect(group_tags_for_entry(link_entry, rule_group.id, with_rule_tags).map((t) => t.id)).toEqual([link_rule.id]);
+    expect(group_tags_for_entry(all_entries.find((e) => e.id === work)!, status.id, with_rule_tags).map((t) => t.id)).toEqual([open.id]);
+
+    // Universal move/remove helpers handle global no-ops, ordinary nodes, blueprints, jobs, and unfiled items.
+    await move_tree_node_raw({ id: "global", type: "note" }, work, null);
+    await remove_tree_node_raw({ id: "global", type: "note" });
+    const note_id = store.add_context("Temp note", null);
+    await move_tree_node_raw({ id: note_id, type: "note" }, work, 0);
+    expect(store.list_contexts(false).find((c) => c.id === note_id)?.parent_id).toBe(work);
+    await remove_tree_node_raw({ id: note_id, type: "note" });
+    expect(store.list_contexts(false).some((c) => c.id === note_id)).toBe(false);
+
+    const bp_id = store.add_blueprint("Temp bp", "When testing", "1. Run", null);
+    await move_tree_node_raw({ id: bp_id, type: "blueprint" }, work, null);
+    await remove_tree_node_raw({ id: bp_id, type: "blueprint" });
+    expect(store.list_contexts(false).some((c) => c.id === bp_id)).toBe(false);
+
+    const job_id = store.add_job({ title: "Temp job", instruction: "Run", schedule: { kind: "every", every: 1, unit: "hours" }, context_id: null, only_when_changed: false, limits: { max_rounds: 6, max_tokens: 4000, max_runs_per_day: 24 } });
+    await move_tree_node_raw({ id: job_id, type: "job" }, work, null);
+    await remove_tree_node_raw({ id: job_id, type: "job" });
+    expect(store.list_contexts(false).some((c) => c.id === job_id)).toBe(false);
+
+    const unfiled_item = store.add_item(["global"], "links", { source_id: "https://u.example", kind: "link", title: "Unfiled", uri: "https://u.example" });
+    await move_filed_item_raw({ id: unfiled_item, node_ids: [] }, null, work);
+    expect(store.list_filed_items().find((i) => i.id === unfiled_item)?.node_ids).toContain(work);
+    await move_filed_item_raw({ id: unfiled_item, node_ids: [work] }, null, sub);
+    expect(store.list_filed_items().find((i) => i.id === unfiled_item)?.node_ids).toContain(sub);
+    await move_filed_item_raw({ id: unfiled_item, node_ids: [sub] }, sub, null);
+    expect(store.list_filed_items().find((i) => i.id === unfiled_item)?.node_ids).toContain("global");
   });
 });
 
