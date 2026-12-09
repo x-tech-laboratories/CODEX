@@ -144,6 +144,18 @@ export interface FiledItemEntry extends Item {
   added_at: string;
 }
 
+// An item its app no longer has, or a deleted conversation's item, with the nodes still filing it.
+export interface MissingItem {
+  id: string;
+  collector: string;
+  kind: string;
+  title: string;
+  is_conversation: boolean;
+  // When a refresh last looked for it.
+  seen_at: string;
+  contexts: { id: string; name: string }[];
+}
+
 // What a refresh did.
 export interface RefreshReport {
   checked: number;
