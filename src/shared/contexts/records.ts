@@ -395,13 +395,9 @@ function item_title(title: string): string {
   return trimmed.length > longest_entry_title ? `${trimmed.slice(0, longest_entry_title - 1)}…` : trimmed;
 }
 
-// Internal CODEX collectors whose rows already have their own dedicated tables, routes and lifecycles.
-const internal_item_collectors = new Set<string>([conversation_collector]);
-
 // Mirrors a kept external item into `entries` with `type: "item"` and `attributes.external`, leaving user-owned fields untouched.
 function ensure_item_entry(database: SqlDatabase, collector: string, found: Pick<FoundItem, "source_id" | "kind" | "title" | "uri">, created_at?: string): string {
   const id = item_id_of(collector, found.source_id);
-  if (internal_item_collectors.has(collector)) return id;
   const title = item_title(found.title) || id;
   const external: ExternalRef = { collector, source_id: found.source_id, kind: found.kind, ...(found.uri ? { uri: found.uri } : {}) };
   const db = drizzle_of(database);
@@ -417,7 +413,8 @@ function ensure_item_entry(database: SqlDatabase, collector: string, found: Pick
       made_by: "user",
       engine: "",
       model: "",
-      sources: [collector],
+      // CODEX's own conversations carry no app's content.
+      sources: collector === conversation_collector ? [] : [collector],
       ...(created_at ? { created_at } : {}),
     });
     return id;
@@ -667,26 +664,40 @@ function tidy_parents(database: SqlDatabase): void {
   }
 }
 
-// Ensures every kept external item has a matching `item` entry and mirrors its filed_items rows into entry_parents.
+// Keeps every item a node: an `item` entry for each kept item and each bare id filed under a node (its collector and
+// source read from the id), its entry_parents rows following filed_items, a conversation's title following it, and a
+// deleted conversation's node gone once nothing holds it.
 function sync_item_entries(database: SqlDatabase): void {
   const missing_entries = database
-    .prepare("SELECT i.id, i.collector, i.source_id, i.kind, i.title, i.uri, i.created_at FROM items AS i LEFT JOIN entries AS e ON e.id = i.id WHERE e.id IS NULL AND i.collector != ?")
+    .prepare(
+      "SELECT i.id, i.collector, i.source_id, i.kind, i.title, i.uri, i.created_at FROM items AS i LEFT JOIN entries AS e ON e.id = i.id WHERE e.id IS NULL AND NOT (i.collector = ? AND i.status = 'missing') " +
+        "UNION SELECT f.item_id, '', '', 'link', f.item_id, '', min(f.added_at) FROM filed_items AS f LEFT JOIN items AS i ON i.id = f.item_id LEFT JOIN entries AS e ON e.id = f.item_id WHERE i.id IS NULL AND e.id IS NULL GROUP BY f.item_id",
+    )
     .all(conversation_collector) as { id: string; collector: string; source_id: string; kind: string; title: string; uri: string; created_at: string }[];
-  const missing_parents = database
-    .prepare("SELECT f.item_id, f.node_id, f.note, f.via FROM filed_items AS f INNER JOIN items AS i ON i.id = f.item_id INNER JOIN entries AS p ON p.id = f.node_id LEFT JOIN entry_parents AS ep ON ep.child_id = f.item_id AND ep.parent_id = f.node_id WHERE ep.child_id IS NULL AND i.collector != ? ORDER BY f.added_at ASC, f.node_id ASC")
-    .all(conversation_collector) as { item_id: string; node_id: string; note: string; via: string }[];
-  if (missing_entries.length === 0 && missing_parents.length === 0) return;
-  in_transaction(database, () => {
-    const at = now();
+  const renamed = (
+    database.prepare("SELECT e.id, e.title AS was, i.title FROM items AS i INNER JOIN entries AS e ON e.id = i.id WHERE i.collector = ? AND i.title != ''").all(conversation_collector) as { id: string; was: string; title: string }[]
+  ).filter((row) => item_title(row.title) && item_title(row.title) !== row.was);
+  const gone = database
+    .prepare("SELECT e.id FROM entries AS e INNER JOIN items AS i ON i.id = e.id WHERE i.collector = ? AND i.status = 'missing' AND NOT EXISTS (SELECT 1 FROM filed_items AS f WHERE f.item_id = e.id)")
+    .all(conversation_collector) as { id: string }[];
+  const at = now();
+  if (missing_entries.length > 0) in_transaction(database, () => {
     const insert_item_entry = database.prepare(
       "INSERT OR IGNORE INTO entries (id, type, title, body, attributes, status, made_by, engine, model, sources, created_at, changed_at, retired_at, is_fixed) VALUES (?, ?, ?, '', ?, 'accepted', 'user', '', '', ?, ?, ?, '', 0)",
     );
     for (const row of missing_entries) {
-      const title = item_title(row.title) || row.id;
-      const external: ExternalRef = { collector: row.collector, source_id: row.source_id, kind: row.kind, ...(row.uri ? { uri: row.uri } : {}) };
+      const pointer = row.collector ? row : { ...row, ...pointer_item(row.id, row.created_at) };
+      const title = item_title(pointer.title) || row.id;
+      const external: ExternalRef = { collector: pointer.collector, source_id: pointer.source_id, kind: pointer.kind, ...(pointer.uri ? { uri: pointer.uri } : {}) };
       const created = row.created_at || at;
-      insert_item_entry.run(row.id, item_type, title, attributes_json({ external }), JSON.stringify([row.collector]), created, created);
+      insert_item_entry.run(row.id, item_type, title, attributes_json({ external }), JSON.stringify(pointer.collector && pointer.collector !== conversation_collector ? [pointer.collector] : []), created, created);
     }
+  });
+  const missing_parents = database
+    .prepare("SELECT f.item_id, f.node_id, f.note, f.via FROM filed_items AS f INNER JOIN entries AS c ON c.id = f.item_id AND c.type = ? INNER JOIN entries AS p ON p.id = f.node_id LEFT JOIN entry_parents AS ep ON ep.child_id = f.item_id AND ep.parent_id = f.node_id WHERE ep.child_id IS NULL ORDER BY f.added_at ASC, f.node_id ASC")
+    .all(item_type) as { item_id: string; node_id: string; note: string; via: string }[];
+  if (missing_parents.length === 0 && renamed.length === 0 && gone.length === 0) return;
+  in_transaction(database, () => {
     const has_home = new Set(
       (database.prepare("SELECT child_id FROM entry_parents WHERE is_home = 1").all() as { child_id: string }[]).map((row) => row.child_id),
     );
@@ -695,6 +706,11 @@ function sync_item_entries(database: SqlDatabase): void {
       const is_home = has_home.has(row.item_id) ? 0 : 1;
       insert_parent.run(row.item_id, row.node_id, is_home, at, row.note, row.via);
       if (is_home === 1) has_home.add(row.item_id);
+    }
+    for (const row of renamed) touch(database, row.id, { title: item_title(row.title) });
+    for (const row of gone) {
+      database.prepare("DELETE FROM entry_parents WHERE child_id = ?").run(row.id);
+      database.prepare("DELETE FROM entries WHERE id = ?").run(row.id);
     }
   });
 }

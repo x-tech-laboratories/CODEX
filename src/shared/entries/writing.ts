@@ -10,7 +10,7 @@ import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 import { current_caller } from "../caller.ts";
 import { drizzle_of, new_id } from "../feature.ts";
 import { emit_app_event } from "../events.ts";
-import { attribute_groups, current_type_name, group_of, note_type, symmetric_entry_link_types, type EntryChanges, type EntryDecisionReport, type EntryEvidenceInput, type EntryLinkType, type EntryMaker, type EntryMakerInput, type EntryStatus } from "./model.ts";
+import { attribute_groups, current_type_name, group_of, item_type, longest_entry_title, note_type, symmetric_entry_link_types, type EntryChanges, type EntryDecisionReport, type EntryEvidenceInput, type EntryLinkType, type EntryMaker, type EntryMakerInput, type EntryStatus } from "./model.ts";
 import {
   attributes_json,
   field_definitions,
@@ -37,7 +37,7 @@ import {
 } from "./records.ts";
 import { global_context_id } from "../contexts/model.ts";
 import { context_feeds, filed_items } from "../contexts/schema.ts";
-import { home_of, remove_rows_of, removed_with, set_home } from "./parents.ts";
+import { add_clone, home_of, parents_of, remove_parent_row, remove_rows_of, removed_with, set_home } from "./parents.ts";
 import { entries, entry_decisions, entry_links, entry_parents } from "./schema.ts";
 import { checked_attributes, entry_type, entry_types, folded_attributes, identity_of, type_from_attributes, with_own_group, type EntryType, type NodeDraft } from "./types.ts";
 import { entity_type } from "../graph/model.ts";
@@ -534,7 +534,22 @@ export function add_entry_reference(database: SqlDatabase, entry_id: string, ite
     return filed_id(row.id, item);
   }
   db.insert(filed_items).values({ node_id: row.id, item_id: item, note: words, added_at: at }).run();
+  item_node_under(database, item, row.id, words);
   return filed_id(row.id, item);
+}
+
+// The item's node filed under the entry, made from its id when CODEX has none, so the item sits in the tree at once.
+function item_node_under(database: SqlDatabase, item: string, parent_id: string, note: string): void {
+  const db = drizzle_of(database);
+  if (!db.select({ id: entries.id }).from(entries).where(eq(entries.id, item)).get()) {
+    const at = item.indexOf(":");
+    const collector = at > 0 ? item.slice(0, at) : "";
+    const external = { collector, source_id: at > 0 ? item.slice(at + 1) : item, kind: "link" };
+    insert_entry(database, { id: item, type: item_type, title: item.slice(0, longest_entry_title), body: "", attributes: { external }, status: "accepted", made_by: "user", engine: "", model: "", sources: collector ? [collector] : [] });
+  }
+  if (home_of(database, item) === null) set_home(database, item, parent_id);
+  else add_clone(database, item, parent_id);
+  db.update(entry_parents).set({ note }).where(and(eq(entry_parents.child_id, item), eq(entry_parents.parent_id, parent_id))).run();
 }
 
 export function remove_entry_reference(database: SqlDatabase, id: string): void {
@@ -542,6 +557,11 @@ export function remove_entry_reference(database: SqlDatabase, id: string): void 
   const row = entry_row(database, reference.node_id);
   guard_program(row, "an entry");
   drizzle_of(database).delete(filed_items).where(and(eq(filed_items.node_id, reference.node_id), eq(filed_items.item_id, reference.item_id))).run();
+  remove_parent_row(database, reference.item_id, reference.node_id);
+  if (home_of(database, reference.item_id) === null && drizzle_of(database).select({ id: entries.id }).from(entries).where(eq(entries.id, reference.item_id)).get()) {
+    const left = parents_of(database, reference.item_id)[0];
+    set_home(database, reference.item_id, left ? left.parent_id : global_context_id);
+  }
 }
 
 // ── Decisions ────────────────────────────────────────────────────────────────
