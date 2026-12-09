@@ -134,6 +134,174 @@ export function open_tag_dialog(options: {
   open_dialog((close) => <TagDialog {...options} on_close={close} />);
 }
 
+export function TagRuleEditor({
+  rule,
+  on_change,
+  tags,
+  groups,
+  contexts,
+}: {
+  rule: TagRule;
+  on_change: (next: TagRule) => void;
+  tags: Tag[];
+  groups: TagGroup[];
+  contexts: ContextSummary[];
+}) {
+  const plain_tags = tags.filter((each) => each.rule === null);
+  const plain_groups = groups.filter((each) => !each.is_rule);
+  const update_condition = (index: number, next: TagRuleCondition) => {
+    on_change({ ...rule, conditions: rule.conditions.map((item, at) => (at === index ? next : item)) });
+  };
+  const remove_condition = (index: number) => {
+    on_change({ ...rule, conditions: rule.conditions.filter((_, at) => at !== index) });
+  };
+  const add_condition = () => {
+    on_change({ ...rule, conditions: [...rule.conditions, default_condition("kind", tags, groups, contexts)] });
+  };
+
+  return (
+    <div className="rule-editor">
+      <div className="rule-editor-head">
+        <Select<"all" | "any">
+          label="Match"
+          options={[
+            ["all", "All conditions"],
+            ["any", "Any condition"],
+          ]}
+          value={rule.match}
+          on_change={(match) => on_change({ ...rule, match })}
+        />
+        <button type="button" onClick={add_condition}>
+          Add condition
+        </button>
+      </div>
+      {rule.conditions.length === 0 && <p className="muted small">No conditions — matches everything.</p>}
+      {rule.conditions.map((condition, index) => (
+        <div key={index} className="rule-condition-row">
+          <select
+            aria-label="Condition kind"
+            value={condition.kind}
+            onChange={(event) => update_condition(index, default_condition(event.target.value as TagRuleCondition["kind"], tags, groups, contexts))}
+          >
+            {condition_kinds.map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+
+          {condition.kind === "target" && (
+            <select value={condition.target_kind} onChange={(event) => update_condition(index, { ...condition, target_kind: event.target.value as TagTargetKind })}>
+              <option value="item">Filed item</option>
+              <option value="node">Context node</option>
+            </select>
+          )}
+
+          {(condition.kind === "kind" || condition.kind === "collector" || condition.kind === "status") && (
+            <>
+              <select value={condition.matches ? "is" : "not"} onChange={(event) => update_condition(index, { ...condition, matches: event.target.value === "is" })}>
+                <option value="is">is</option>
+                <option value="not">is not</option>
+              </select>
+              <input value={condition.value} onChange={(event) => update_condition(index, { ...condition, value: event.target.value })} placeholder="value" />
+            </>
+          )}
+
+          {(condition.kind === "title" || condition.kind === "uri") && (
+            <>
+              <select value={condition.matches ? "yes" : "no"} onChange={(event) => update_condition(index, { ...condition, matches: event.target.value === "yes" })}>
+                <option value="yes">contains</option>
+                <option value="no">does not contain</option>
+              </select>
+              <input value={condition.text} onChange={(event) => update_condition(index, { ...condition, text: event.target.value })} placeholder="text" />
+            </>
+          )}
+
+          {condition.kind === "detail" && (
+            <>
+              <input value={condition.key} onChange={(event) => update_condition(index, { ...condition, key: event.target.value })} placeholder="key (e.g. from)" />
+              <input value={condition.text} onChange={(event) => update_condition(index, { ...condition, text: event.target.value })} placeholder="contains" />
+            </>
+          )}
+
+          {condition.kind === "unfiled" && (
+            <select value={condition.is_unfiled ? "yes" : "no"} onChange={(event) => update_condition(index, { ...condition, is_unfiled: event.target.value === "yes" })}>
+              <option value="yes">is unfiled</option>
+              <option value="no">is filed</option>
+            </select>
+          )}
+
+          {condition.kind === "tagged" && (
+            <select value={condition.is_tagged ? "yes" : "no"} onChange={(event) => update_condition(index, { ...condition, is_tagged: event.target.value === "yes" })}>
+              <option value="yes">has any tag</option>
+              <option value="no">has no tags</option>
+            </select>
+          )}
+
+          {condition.kind === "has_children" && (
+            <select value={condition.has_children ? "yes" : "no"} onChange={(event) => update_condition(index, { ...condition, has_children: event.target.value === "yes" })}>
+              <option value="yes">has children</option>
+              <option value="no">has no children</option>
+            </select>
+          )}
+
+          {condition.kind === "tag" && (
+            <>
+              <select value={condition.has_tag ? "yes" : "no"} onChange={(event) => update_condition(index, { ...condition, has_tag: event.target.value === "yes" })}>
+                <option value="yes">has</option>
+                <option value="no">lacks</option>
+              </select>
+              <select value={condition.tag_id} onChange={(event) => update_condition(index, { ...condition, tag_id: event.target.value })}>
+                {plain_tags.map((each) => (
+                  <option key={each.id} value={each.id}>
+                    {each.name}
+                  </option>
+                ))}
+              </select>
+            </>
+          )}
+
+          {condition.kind === "group" && (
+            <>
+              <select value={condition.has_tag ? "yes" : "no"} onChange={(event) => update_condition(index, { ...condition, has_tag: event.target.value === "yes" })}>
+                <option value="yes">has</option>
+                <option value="no">lacks</option>
+              </select>
+              <select value={condition.group_id} onChange={(event) => update_condition(index, { ...condition, group_id: event.target.value })}>
+                {plain_groups.map((each) => (
+                  <option key={each.id} value={each.id}>
+                    {each.name}
+                  </option>
+                ))}
+              </select>
+            </>
+          )}
+
+          {condition.kind === "context" && (
+            <>
+              <select value={condition.in_context ? "yes" : "no"} onChange={(event) => update_condition(index, { ...condition, in_context: event.target.value === "yes" })}>
+                <option value="yes">is in</option>
+                <option value="no">is not in</option>
+              </select>
+              <select value={condition.context_id} onChange={(event) => update_condition(index, { ...condition, context_id: event.target.value })}>
+                {contexts.map((each) => (
+                  <option key={each.id} value={each.id}>
+                    {each.name}
+                  </option>
+                ))}
+              </select>
+            </>
+          )}
+
+          <button type="button" className="icon" aria-label="Remove condition" onClick={() => remove_condition(index)}>
+            <Trash2 size={14} />
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function TagDialog({
   tag,
   group_id,
@@ -160,18 +328,6 @@ function TagDialog({
   const [shows_on_rows, set_shows_on_rows] = useState(tag?.shows_on_rows ?? !is_rule);
   const [rule, set_rule] = useState<TagRule>(tag?.rule ?? empty_tag_rule);
 
-  const update_condition = (index: number, next: TagRuleCondition) => {
-    set_rule((current) => ({ ...current, conditions: current.conditions.map((item, at) => (at === index ? next : item)) }));
-  };
-
-  const remove_condition = (index: number) => {
-    set_rule((current) => ({ ...current, conditions: current.conditions.filter((_, at) => at !== index) }));
-  };
-
-  const add_condition = () => {
-    set_rule((current) => ({ ...current, conditions: [...current.conditions, default_condition("kind", tags, groups, contexts)] }));
-  };
-
   const submit = async () => {
     const trimmed = name.trim();
     if (!trimmed) return;
@@ -184,9 +340,6 @@ function TagDialog({
         );
     if (ok) on_close();
   };
-
-  const plain_tags = tags.filter((each) => each.rule === null);
-  const plain_groups = groups.filter((each) => !each.is_rule);
 
   return (
     <Dialog
@@ -222,147 +375,7 @@ function TagDialog({
         <span>Show chip on rows</span>
       </label>
 
-      {is_rule && (
-        <div className="rule-editor">
-          <div className="rule-editor-head">
-            <Select<"all" | "any">
-              label="Match"
-              options={[
-                ["all", "All conditions"],
-                ["any", "Any condition"],
-              ]}
-              value={rule.match}
-              on_change={(match) => set_rule((current) => ({ ...current, match }))}
-            />
-            <button type="button" onClick={add_condition}>
-              Add condition
-            </button>
-          </div>
-          {rule.conditions.length === 0 && <p className="muted small">No conditions — matches everything.</p>}
-          {rule.conditions.map((condition, index) => (
-            <div key={index} className="rule-condition-row">
-              <select
-                aria-label="Condition kind"
-                value={condition.kind}
-                onChange={(event) => update_condition(index, default_condition(event.target.value as TagRuleCondition["kind"], tags, groups, contexts))}
-              >
-                {condition_kinds.map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-
-              {condition.kind === "target" && (
-                <select value={condition.target_kind} onChange={(event) => update_condition(index, { ...condition, target_kind: event.target.value as TagTargetKind })}>
-                  <option value="item">Filed item</option>
-                  <option value="node">Context node</option>
-                </select>
-              )}
-
-              {(condition.kind === "kind" || condition.kind === "collector" || condition.kind === "status") && (
-                <>
-                  <select value={condition.matches ? "is" : "not"} onChange={(event) => update_condition(index, { ...condition, matches: event.target.value === "is" })}>
-                    <option value="is">is</option>
-                    <option value="not">is not</option>
-                  </select>
-                  <input value={condition.value} onChange={(event) => update_condition(index, { ...condition, value: event.target.value })} placeholder="value" />
-                </>
-              )}
-
-              {(condition.kind === "title" || condition.kind === "uri") && (
-                <>
-                  <select value={condition.matches ? "yes" : "no"} onChange={(event) => update_condition(index, { ...condition, matches: event.target.value === "yes" })}>
-                    <option value="yes">contains</option>
-                    <option value="no">does not contain</option>
-                  </select>
-                  <input value={condition.text} onChange={(event) => update_condition(index, { ...condition, text: event.target.value })} placeholder="text" />
-                </>
-              )}
-
-              {condition.kind === "detail" && (
-                <>
-                  <input value={condition.key} onChange={(event) => update_condition(index, { ...condition, key: event.target.value })} placeholder="key (e.g. from)" />
-                  <input value={condition.text} onChange={(event) => update_condition(index, { ...condition, text: event.target.value })} placeholder="contains" />
-                </>
-              )}
-
-              {condition.kind === "unfiled" && (
-                <select value={condition.is_unfiled ? "yes" : "no"} onChange={(event) => update_condition(index, { ...condition, is_unfiled: event.target.value === "yes" })}>
-                  <option value="yes">is unfiled</option>
-                  <option value="no">is filed</option>
-                </select>
-              )}
-
-              {condition.kind === "tagged" && (
-                <select value={condition.is_tagged ? "yes" : "no"} onChange={(event) => update_condition(index, { ...condition, is_tagged: event.target.value === "yes" })}>
-                  <option value="yes">has any tag</option>
-                  <option value="no">has no tags</option>
-                </select>
-              )}
-
-              {condition.kind === "has_children" && (
-                <select value={condition.has_children ? "yes" : "no"} onChange={(event) => update_condition(index, { ...condition, has_children: event.target.value === "yes" })}>
-                  <option value="yes">has children</option>
-                  <option value="no">has no children</option>
-                </select>
-              )}
-
-              {condition.kind === "tag" && (
-                <>
-                  <select value={condition.has_tag ? "yes" : "no"} onChange={(event) => update_condition(index, { ...condition, has_tag: event.target.value === "yes" })}>
-                    <option value="yes">has</option>
-                    <option value="no">lacks</option>
-                  </select>
-                  <select value={condition.tag_id} onChange={(event) => update_condition(index, { ...condition, tag_id: event.target.value })}>
-                    {plain_tags.map((each) => (
-                      <option key={each.id} value={each.id}>
-                        {each.name}
-                      </option>
-                    ))}
-                  </select>
-                </>
-              )}
-
-              {condition.kind === "group" && (
-                <>
-                  <select value={condition.has_tag ? "yes" : "no"} onChange={(event) => update_condition(index, { ...condition, has_tag: event.target.value === "yes" })}>
-                    <option value="yes">has</option>
-                    <option value="no">lacks</option>
-                  </select>
-                  <select value={condition.group_id} onChange={(event) => update_condition(index, { ...condition, group_id: event.target.value })}>
-                    {plain_groups.map((each) => (
-                      <option key={each.id} value={each.id}>
-                        {each.name}
-                      </option>
-                    ))}
-                  </select>
-                </>
-              )}
-
-              {condition.kind === "context" && (
-                <>
-                  <select value={condition.in_context ? "yes" : "no"} onChange={(event) => update_condition(index, { ...condition, in_context: event.target.value === "yes" })}>
-                    <option value="yes">is in</option>
-                    <option value="no">is not in</option>
-                  </select>
-                  <select value={condition.context_id} onChange={(event) => update_condition(index, { ...condition, context_id: event.target.value })}>
-                    {contexts.map((each) => (
-                      <option key={each.id} value={each.id}>
-                        {each.name}
-                      </option>
-                    ))}
-                  </select>
-                </>
-              )}
-
-              <button type="button" className="icon" aria-label="Remove condition" onClick={() => remove_condition(index)}>
-                <Trash2 size={14} />
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
+      {is_rule && <TagRuleEditor rule={rule} on_change={set_rule} tags={tags} groups={groups} contexts={contexts} />}
     </Dialog>
   );
 }

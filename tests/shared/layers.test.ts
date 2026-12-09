@@ -8,7 +8,7 @@ const layers = [
   ["prompts"],
   ["contexts", "declared", "collectors", "embedders", "engines", "entries"],
   ["privacy", "search", "blueprints", "interests", "mcp", "sources", "guidance", "tags"],
-  ["history", "mood"],
+  ["history", "mood", "containers"],
   ["policy", "conversations", "jobs"],
   ["tools", "graph", "inbox", "items"],
   ["maintenance"],

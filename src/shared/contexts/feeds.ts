@@ -6,7 +6,7 @@
 import { and, eq, inArray } from "@x-tech-laboratories/x-app/drizzle";
 import { in_transaction, type SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
-import { feed_key, item_id_of, type CollectorSummary, type Feed, type FoundItem, type ReadItem } from "../collectors/collector.ts";
+import { feed_key, item_id_of, type CollectorSummary, type ExternalContainer, type Feed, type FoundItem, type ReadItem } from "../collectors/collector.ts";
 import { open_plugin_host } from "../collectors/host.ts";
 import { drizzle_of } from "../feature.ts";
 import { emit_app_event } from "../events.ts";
@@ -35,6 +35,8 @@ export async function list_collectors(database: SqlDatabase): Promise<CollectorS
     can_search: value.search !== undefined,
     can_refresh: value.resolve !== undefined,
     can_follow: value.feeds !== undefined,
+    can_place: value.containers !== undefined,
+    single_home: value.containers?.single_home ?? true,
     manual_fields: value.manual?.fields ?? [],
     pushed_from: value.pushed_from ?? "",
   }));
@@ -75,6 +77,13 @@ export async function list_collector_feeds(database: SqlDatabase, collector: str
   const source = await collector_of(database, collector);
   if (!source.feeds) throw new Error(`The ${source.label} collector has nothing to follow.`);
   return source.feeds.list();
+}
+
+export async function list_collector_containers(database: SqlDatabase, collector: string): Promise<ExternalContainer[]> {
+  const source = await collector_of(database, collector);
+  if (source.containers?.list) return source.containers.list();
+  if (source.feeds) return (await source.feeds.list()).map((feed) => ({ id: feed.id, label: feed.label, kind: feed.kind }));
+  throw new Error(`The ${source.label} collector has no containers to bind.`);
 }
 
 // ── Feeds ──────────────────────────────────────────────────────────────────

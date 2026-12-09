@@ -7,6 +7,7 @@ import {
   empty_tag_rule,
   preset_area_group_id,
   preset_blueprints_tag_id,
+  preset_containers_tag_id,
   preset_filters_group_id,
   preset_guidance_tag_id,
   preset_jobs_tag_id,
@@ -43,6 +44,7 @@ describe("tags feature", () => {
       { id: preset_blueprints_tag_id, name: "Blueprints", shows_on_rows: false },
       { id: preset_guidance_tag_id, name: "Guidance", shows_on_rows: false },
       { id: preset_jobs_tag_id, name: "Jobs", shows_on_rows: false },
+      { id: preset_containers_tag_id, name: "Containers", shows_on_rows: false },
     ]);
     expect(tags.filter((tag) => tag.group_id === preset_area_group_id)).toHaveLength(13);
   });
