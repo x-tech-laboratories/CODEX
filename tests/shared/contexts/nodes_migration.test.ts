@@ -112,6 +112,8 @@ describe("contexts and references carried into the tree of nodes", () => {
       { child_id: "loose", parent_id: "global", position: 0, is_home: 1 },
       { child_id: "qualifications", parent_id: "career", position: 2, is_home: 1 },
       { child_id: "semester", parent_id: "qualifications", position: 1, is_home: 1 },
+      // A reference to an item CODEX keeps no pointer to is a node too, under the node it was filed under.
+      { child_id: "trilium:n9", parent_id: "cleaning", position: 0, is_home: 1 },
       { child_id: "x-tasks:t1", parent_id: "qualifications", position: 0, is_home: 1 },
       { child_id: "x-tasks:t2", parent_id: "cleaning", position: 0, is_home: 1 },
       { child_id: "x-tasks:t2", parent_id: "home", position: 0, is_home: 0 },

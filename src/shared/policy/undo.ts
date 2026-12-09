@@ -5,6 +5,7 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
+import { conversation_collector } from "../conversations/model.ts";
 import { eq } from "@x-tech-laboratories/x-app/drizzle";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
@@ -70,7 +71,8 @@ export function undo_of_change(database: SqlDatabase, mark: ChangeMark, summary:
     const made = database.prepare(`SELECT item_id, uid FROM ${versions_of(kind)} WHERE id > ? AND changed_at >= ? AND site = ? ORDER BY id`).all(last_id, mark.at, site) as { item_id: string; uid: string }[];
     const latest = new Map<string, string>();
     for (const row of made) latest.set(row.item_id, row.uid);
-    for (const [item_id, uid] of latest) steps.push({ item_id, made: uid, before: newest_version(database, kind, item_id, last_id), ...(kind === "context" ? {} : { kind }) });
+    // A conversation's node follows the conversation, whose own lifecycle undoing a call leaves alone.
+    for (const [item_id, uid] of latest) if (!item_id.startsWith(`${conversation_collector}:`)) steps.push({ item_id, made: uid, before: newest_version(database, kind, item_id, last_id), ...(kind === "context" ? {} : { kind }) });
   }
   return { summary, steps };
 }
