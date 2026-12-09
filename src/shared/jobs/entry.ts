@@ -4,10 +4,17 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
+import { eq } from "@x-tech-laboratories/x-app/drizzle";
 import { z } from "zod";
+
+import { current_caller } from "../caller.ts";
+import { longest_entry_body } from "../entries/model.ts";
+import { drizzle_of } from "../feature.ts";
 
 import { register_entry_type } from "../entries/types.ts";
 import { default_limits, job_type } from "./model.ts";
+import { checked_job_schedule } from "./schedule.ts";
+import { job_events } from "./schema.ts";
 
 // ── Type ─────────────────────────────────────────────────────────────────────
 
@@ -27,5 +34,15 @@ register_entry_type({
   description:
     "The assistant's own background job: an instruction run on a trigger in a conversation of its own, within limits on rounds, tokens and runs a day. It sits beneath the node it is about, or directly under Global.",
   attributes: job_attributes,
-  own_calls: "add_job, change_job, remove_job, and set_job_on",
+  // A job needs an instruction, taken from its body when none is given, which its body then mirrors; its schedule is
+  // checked, and one a program adds starts off for the user to turn on.
+  prepare: (_database, draft, before) => {
+    const instruction = String(draft.attributes.instruction || (before ? "" : draft.body)).trim();
+    if (!instruction) throw new Error("A job needs an instruction: what the assistant is to do each time.");
+    const is_on = before === null && current_caller() === "program" ? false : draft.attributes.is_on;
+    return { title: draft.title, body: instruction.slice(0, longest_entry_body), attributes: { ...draft.attributes, instruction, is_on, schedule: checked_job_schedule(draft.attributes.schedule) } };
+  },
+  removed: (database, id) => {
+    drizzle_of(database).delete(job_events).where(eq(job_events.job_id, id)).run();
+  },
 });

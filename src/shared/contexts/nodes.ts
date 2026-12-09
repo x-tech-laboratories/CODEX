@@ -140,8 +140,8 @@ export function merge_nodes(database: SqlDatabase, id: string, into_id: string):
   if (from.id === global_context_id) throw new Error(global_fixed);
   if (from.id === into.id) throw new Error("A node cannot be merged into itself.");
   if (subtree_of(database, from.id).includes(into.id)) throw new Error(`“${into.name}” sits beneath “${from.name}”; move it out with move_node first, or merge the other way round.`);
-  const from_entry = guard_node_write(database, from.id, "remove_entry");
-  const into_entry = guard_node_write(database, into.id, "change_entry");
+  const from_entry = guard_node_write(database, from.id);
+  const into_entry = guard_node_write(database, into.id);
   if (from_entry.is_fixed === 1) throw new Error(`“${from.name}” is one CODEX keeps, so it cannot be merged away.`);
   const merged_body = from_entry.body.trim()
     ? checked_body(into_entry.body.trim() ? `${into_entry.body.trim()}\n\n${from_entry.body.trim()}` : from_entry.body.trim())

@@ -4,9 +4,10 @@
 // ── Imports ──────────────────────────────────────────────────────────────────
 
 import { Chip, Chips } from "@x-tech-laboratories/x-app/web/react/badges";
+import { Select } from "@x-tech-laboratories/x-app/web/react/controls";
 
 import type { Entry } from "../../shared/entries/model.ts";
-import { entity_type } from "../../shared/graph/model.ts";
+import { entity_kinds, entity_type, type EntityKind } from "../../shared/graph/model.ts";
 import { register_node_type } from "../contexts/node_types.tsx";
 import { graph_href } from "./GraphPage.tsx";
 import { type_name } from "./look.ts";
@@ -40,6 +41,10 @@ function EntityParts({ entry }: { entry: Entry }) {
 
 register_node_type(entity_type, {
   widget: ({ entry }) => <EntityParts entry={entry} />,
+  initial: () => ({ kind: "person" }),
+  form: ({ attributes, on_change }) => (
+    <Select<EntityKind> label="Kind" options={entity_kinds.map((each) => [each, type_name({ type: entity_type, kind: each })])} value={(attributes.kind as EntityKind) ?? "person"} on_change={(kind) => on_change({ ...attributes, kind })} />
+  ),
   columns: [
     { id: "kind", label: "Kind", value: kind_name },
     { id: "other_names", label: "Other names", value: (entry) => other_names(entry).join(", ") },

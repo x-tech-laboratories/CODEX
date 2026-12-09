@@ -3,6 +3,9 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
+import { FormRow } from "@x-tech-laboratories/x-app/web/react/layout";
+import { RichText } from "@x-tech-laboratories/x-app/web/react/rich_text";
+
 import { blueprint_route, blueprint_type } from "../../shared/blueprints/model.ts";
 import type { Entry } from "../../shared/entries/model.ts";
 import { register_node_type } from "../contexts/node_types.tsx";
@@ -42,6 +45,16 @@ function BlueprintParts({ entry }: { entry: Entry }) {
 
 register_node_type(blueprint_type, {
   widget: ({ entry }) => <BlueprintParts entry={entry} />,
+  initial: () => ({ applies_when: "", steps: "" }),
+  ready: (attributes) => String(attributes.applies_when ?? "").trim() !== "" && String(attributes.steps ?? "").trim() !== "",
+  form: ({ attributes, on_change }) => (
+    <>
+      <FormRow label="Applies when" id="new-blueprint-applies" hint="One sentence naming the task; the assistant is given this blueprint when your message matches it.">
+        <textarea id="new-blueprint-applies" rows={2} maxLength={400} value={String(attributes.applies_when ?? "")} onChange={(event) => on_change({ ...attributes, applies_when: event.target.value })} />
+      </FormRow>
+      <RichText label="Rules and steps" placeholder="The rules to keep, then the steps in order." value={String(attributes.steps ?? "")} on_change={(steps) => on_change({ ...attributes, steps })} />
+    </>
+  ),
   columns: [
     { id: "applies_when", label: "Applies when", value: (entry) => applies_when_of(entry) },
     { id: "status", label: "Status", value: (entry) => status_label(entry) },

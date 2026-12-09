@@ -8,8 +8,9 @@ import { Dialog, open_dialog } from "@x-tech-laboratories/x-app/web/react/dialog
 import { FormGroup, FormRow } from "@x-tech-laboratories/x-app/web/react/layout";
 
 import { global_context_id, global_first } from "../../shared/contexts/model.ts";
-import { codex_events, default_limits, source_app_events, type IntervalUnit, type Job, type JobEventKind, type JobEventSource, type JobFields } from "../../shared/jobs/model.ts";
+import { codex_events, default_limits, job_type, source_app_events, type IntervalUnit, type Job, type JobEventKind, type JobEventSource, type JobFields, type JobSchedule } from "../../shared/jobs/model.ts";
 import { attempt, calls, succeeds, use_data } from "../api.ts";
+import { new_node } from "../contexts/NewNodeDialog.tsx";
 
 // ── Dialog ───────────────────────────────────────────────────────────────────
 
@@ -26,6 +27,7 @@ const blank = (context_id: string | null): JobFields => ({
 
 // Opens the dialog for a new job in the context given, or to change the job given.
 export function job_dialog(given: { job?: Job; context_id?: string | null } = {}): void {
+  if (!given.job) return new_node({ parent: given.context_id ? { id: given.context_id, name: "" } : null, type: job_type });
   open_dialog((close) => <JobDialog job={given.job ?? null} context_id={given.context_id ?? null} on_close={close} />);
 }
 
@@ -61,107 +63,7 @@ function JobDialog({ job, context_id, on_close }: { job: Job | null; context_id:
       <FormRow label="Works in" id="job-context">
         <Select<string> bare id="job-context" label="Works in" value={fields.context_id ?? global_context_id} options={global_first(contexts.data ?? []).map((context): [string, string] => [context.id, context.name])} on_change={(value) => change({ context_id: value })} />
       </FormRow>
-      <FormRow label="Runs" id="job-when">
-        <Segmented<"every" | "at" | "once" | "event">
-          label="Runs"
-          choices={[
-            { value: "every", label: "Every so often" },
-            { value: "at", label: "At a time" },
-            { value: "once", label: "Once" },
-            { value: "event", label: "On an event" },
-          ]}
-          value={schedule.kind}
-          on_change={(kind) =>
-            change({
-              schedule:
-                kind === "every"
-                  ? { kind, every: 1, unit: "days" }
-                  : kind === "at"
-                    ? { kind, time: "08:00", weekdays: [1, 2, 3, 4, 5] }
-                    : kind === "once"
-                      ? { kind, at: new Date(Date.now() + 3_600_000).toISOString().slice(0, 16) + ":00.000Z" }
-                      : { kind, source: "source_app", event: "item_appeared" },
-            })
-          }
-        />
-      </FormRow>
-      {schedule.kind === "every" ? (
-        <FormRow label="Every" id="job-every" hint="At least every 5 minutes.">
-          <div className="job-every">
-            <NumberField label="Every" bare min={1} value={schedule.every} on_change={(every) => change({ schedule: { ...schedule, every: every ?? 1 } })} />
-            <Select<IntervalUnit> bare label="Unit" value={schedule.unit} options={[["minutes", "minutes"], ["hours", "hours"], ["days", "days"]]} on_change={(unit) => change({ schedule: { ...schedule, unit } })} />
-          </div>
-        </FormRow>
-      ) : schedule.kind === "at" ? (
-        <>
-          <FormRow label="At" id="job-time" hint="This device's local time.">
-            <input id="job-time" type="time" value={schedule.time} onChange={(event) => change({ schedule: { ...schedule, time: event.target.value } })} />
-          </FormRow>
-          <FormRow label="On" id="job-days">
-            <div className="job-days" role="group" aria-label="On these days">
-              {weekdays.map((day, at) => (
-                <label key={day}>
-                  <input
-                    type="checkbox"
-                    checked={schedule.weekdays.includes(at)}
-                    onChange={(event) => change({ schedule: { ...schedule, weekdays: event.target.checked ? [...schedule.weekdays, at].sort() : schedule.weekdays.filter((each) => each !== at) } })}
-                  />{" "}
-                  {day}
-                </label>
-              ))}
-            </div>
-          </FormRow>
-        </>
-      ) : schedule.kind === "once" ? (
-        <FormRow label="Date and time (UTC)" id="job-once" hint="ISO date and time, such as 2026-12-10T09:00:00Z.">
-          <input id="job-once" type="text" value={schedule.at} onChange={(event) => change({ schedule: { kind: "once", at: event.target.value } })} />
-        </FormRow>
-      ) : (
-        <>
-          <FormRow label="Event source" id="job-event-source">
-            <Select<JobEventSource>
-              bare
-              id="job-event-source"
-              label="Event source"
-              value={schedule.source}
-              options={[
-                ["source_app", "Source app (at refresh)"],
-                ["codex", "CODEX"],
-              ]}
-              on_change={(source) => change({ schedule: { kind: "event", source, event: source === "source_app" ? source_app_events[0] : codex_events[0], filter: schedule.filter } })}
-            />
-          </FormRow>
-          <FormRow label="Event" id="job-event-kind">
-            <Select<JobEventKind>
-              bare
-              id="job-event-kind"
-              label="Event"
-              value={schedule.event}
-              options={(schedule.source === "source_app" ? source_app_events : codex_events).map((each): [JobEventKind, string] => [each, each.replace(/_/g, " ")])}
-              on_change={(event) => change({ schedule: { ...schedule, event } })}
-            />
-          </FormRow>
-          {schedule.source === "source_app" ? (
-            <FormRow label="Collector filter (optional)" id="job-event-collector" hint="Leave empty for any collector.">
-              <input
-                id="job-event-collector"
-                type="text"
-                value={schedule.filter?.collector ?? ""}
-                onChange={(event) => change({ schedule: { ...schedule, filter: { ...schedule.filter, collector: event.target.value || undefined } } })}
-              />
-            </FormRow>
-          ) : (
-            <FormRow label="Entry type filter (optional)" id="job-event-entry-type" hint="Leave empty for any entry type.">
-              <input
-                id="job-event-entry-type"
-                type="text"
-                value={schedule.filter?.entry_type ?? ""}
-                onChange={(event) => change({ schedule: { ...schedule, filter: { ...schedule.filter, entry_type: event.target.value || undefined } } })}
-              />
-            </FormRow>
-          )}
-        </>
-      )}
+      <JobScheduleFields schedule={schedule} on_change={(next) => change({ schedule: next })} />
       <FormRow label="Only when something changed" id="job-changed" hint="Skips a run, with no call to the engine, when nothing in its context changed since the last.">
         <Switch label="Only when something changed" checked={fields.only_when_changed} on_change={(on) => change({ only_when_changed: on })} />
       </FormRow>
@@ -177,5 +79,113 @@ function JobDialog({ job, context_id, on_close }: { job: Job | null; context_id:
         </FormRow>
       </FormGroup>
     </Dialog>
+  );
+}
+
+// When a job runs: every so often, at a time on chosen days, once, or on an event; shared with the New dialog.
+export function JobScheduleFields({ schedule, on_change }: { schedule: JobSchedule; on_change: (schedule: JobSchedule) => void }) {
+  return (
+    <>
+        <FormRow label="Runs" id="job-when">
+          <Segmented<"every" | "at" | "once" | "event">
+            label="Runs"
+            choices={[
+              { value: "every", label: "Every so often" },
+              { value: "at", label: "At a time" },
+              { value: "once", label: "Once" },
+              { value: "event", label: "On an event" },
+            ]}
+            value={schedule.kind}
+            on_change={(kind) =>
+              on_change(
+                  kind === "every"
+                    ? { kind, every: 1, unit: "days" }
+                    : kind === "at"
+                      ? { kind, time: "08:00", weekdays: [1, 2, 3, 4, 5] }
+                      : kind === "once"
+                        ? { kind, at: new Date(Date.now() + 3_600_000).toISOString().slice(0, 16) + ":00.000Z" }
+                        : { kind, source: "source_app", event: "item_appeared" },
+              )
+            }
+          />
+        </FormRow>
+        {schedule.kind === "every" ? (
+          <FormRow label="Every" id="job-every" hint="At least every 5 minutes.">
+            <div className="job-every">
+              <NumberField label="Every" bare min={1} value={schedule.every} on_change={(every) => on_change({ ...schedule, every: every ?? 1 })} />
+              <Select<IntervalUnit> bare label="Unit" value={schedule.unit} options={[["minutes", "minutes"], ["hours", "hours"], ["days", "days"]]} on_change={(unit) => on_change({ ...schedule, unit })} />
+            </div>
+          </FormRow>
+        ) : schedule.kind === "at" ? (
+          <>
+            <FormRow label="At" id="job-time" hint="This device's local time.">
+              <input id="job-time" type="time" value={schedule.time} onChange={(event) => on_change({ ...schedule, time: event.target.value })} />
+            </FormRow>
+            <FormRow label="On" id="job-days">
+              <div className="job-days" role="group" aria-label="On these days">
+                {weekdays.map((day, at) => (
+                  <label key={day}>
+                    <input
+                      type="checkbox"
+                      checked={schedule.weekdays.includes(at)}
+                      onChange={(event) => on_change({ ...schedule, weekdays: event.target.checked ? [...schedule.weekdays, at].sort() : schedule.weekdays.filter((each) => each !== at) })}
+                    />{" "}
+                    {day}
+                  </label>
+                ))}
+              </div>
+            </FormRow>
+          </>
+        ) : schedule.kind === "once" ? (
+          <FormRow label="Date and time (UTC)" id="job-once" hint="ISO date and time, such as 2026-12-10T09:00:00Z.">
+            <input id="job-once" type="text" value={schedule.at} onChange={(event) => on_change({ kind: "once", at: event.target.value })} />
+          </FormRow>
+        ) : (
+          <>
+            <FormRow label="Event source" id="job-event-source">
+              <Select<JobEventSource>
+                bare
+                id="job-event-source"
+                label="Event source"
+                value={schedule.source}
+                options={[
+                  ["source_app", "Source app (at refresh)"],
+                  ["codex", "CODEX"],
+                ]}
+                on_change={(source) => on_change({ kind: "event", source, event: source === "source_app" ? source_app_events[0] : codex_events[0], filter: schedule.filter })}
+              />
+            </FormRow>
+            <FormRow label="Event" id="job-event-kind">
+              <Select<JobEventKind>
+                bare
+                id="job-event-kind"
+                label="Event"
+                value={schedule.event}
+                options={(schedule.source === "source_app" ? source_app_events : codex_events).map((each): [JobEventKind, string] => [each, each.replace(/_/g, " ")])}
+                on_change={(event) => on_change({ ...schedule, event })}
+              />
+            </FormRow>
+            {schedule.source === "source_app" ? (
+              <FormRow label="Collector filter (optional)" id="job-event-collector" hint="Leave empty for any collector.">
+                <input
+                  id="job-event-collector"
+                  type="text"
+                  value={schedule.filter?.collector ?? ""}
+                  onChange={(event) => on_change({ ...schedule, filter: { ...schedule.filter, collector: event.target.value || undefined } })}
+                />
+              </FormRow>
+            ) : (
+              <FormRow label="Entry type filter (optional)" id="job-event-entry-type" hint="Leave empty for any entry type.">
+                <input
+                  id="job-event-entry-type"
+                  type="text"
+                  value={schedule.filter?.entry_type ?? ""}
+                  onChange={(event) => on_change({ ...schedule, filter: { ...schedule.filter, entry_type: event.target.value || undefined } })}
+                />
+              </FormRow>
+            )}
+          </>
+        )}
+    </>
   );
 }

@@ -10,7 +10,7 @@ import { blueprints_feature } from "../blueprints/store.ts";
 import { contexts_feature } from "../contexts/store.ts";
 import { entry_write_calls, note_type, renamed_entry_types } from "../entries/model.ts";
 import { entries_feature } from "../entries/store.ts";
-import { entry_types, takes_type } from "../entries/types.ts";
+import { entry_types } from "../entries/types.ts";
 import { type_of_write } from "../entries/writing.ts";
 import { jobs_feature } from "../jobs/store.ts";
 import { guidance_feature, guidance_writes } from "../guidance/store.ts";
@@ -143,7 +143,7 @@ export function typed_key(method: string, type: string): string {
 // the guidance calls have the entries' levels instead.
 export function leveled_calls(): string[] {
   const types = entry_types().map((type) => type.name);
-  return changing_calls().filter((method) => !guidance_calls.has(method) && !Object.hasOwn(node_call_aliases, method)).flatMap((method) => (typed_calls.has(method) ? types.filter((type) => takes_type(method, type)).map((type) => typed_key(method, type)) : [method]));
+  return changing_calls().filter((method) => !guidance_calls.has(method) && !Object.hasOwn(node_call_aliases, method)).flatMap((method) => (typed_calls.has(method) ? types.map((type) => typed_key(method, type)) : [method]));
 }
 
 // The call a level's key is for, and the entry type for an entries change.

@@ -90,10 +90,9 @@ describe("blueprints the user writes", () => {
     fixture.calls.place_blueprint(in_garden, kitchen);
     expect(fixture.calls.get_blueprint(in_garden).contexts).toEqual([{ id: kitchen, name: "Kitchen" }]);
 
-    // Generic entry write calls and move_context refuse blueprints so their proposal/approval and placement rules cannot be bypassed.
-    expect(() => fixture.calls.change_entry(in_garden, { title: "Bypass" })).toThrow("written only with");
-    expect(() => fixture.calls.move_context(in_garden, garden)).toThrow("written only with");
-    fixture.calls.place_blueprint(in_garden, garden);
+    // The generic calls write a blueprint too, under the same rules: its steps stay required.
+    expect(() => fixture.calls.change_entry(in_garden, { attributes: { steps: "" } })).toThrow("needs its rules and steps");
+    fixture.calls.move_context(in_garden, garden);
     expect(fixture.calls.get_blueprint(in_garden).contexts).toEqual([{ id: garden, name: "Garden" }]);
 
     fixture.calls.remove_blueprint(in_garden);

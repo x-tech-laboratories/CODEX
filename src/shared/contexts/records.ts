@@ -329,14 +329,14 @@ export function add_context(database: SqlDatabase, name: string, given_parent: s
 export function rename_context(database: SqlDatabase, id: string, name: string, maker?: EntryMakerInput): void {
   const title = checked_name(name);
   const row = context_row(database, id);
-  const entry = guard_node_write(database, id, "change_entry");
+  const entry = guard_node_write(database, id);
   if (row.name !== title) touch(database, id, { title, sources: with_maker_sources(entry, maker) });
 }
 
 export function set_context_archived(database: SqlDatabase, id: string, is_archived: boolean): void {
   context_row(database, id);
   if (id === global_context_id) throw new Error(global_fixed);
-  guard_node_write(database, id, "retire_entry");
+  guard_node_write(database, id);
   if (set_entry_attributes(database, id, { archived: is_archived === true })) touch(database, id);
 }
 
@@ -351,7 +351,7 @@ function guard_no_cycle(database: SqlDatabase, id: string, parent_id: string): v
 export function move_context(database: SqlDatabase, id: string, given_parent: string | null, position: number | null = null): void {
   context_row(database, id);
   if (id === global_context_id) throw new Error(global_fixed);
-  guard_node_write(database, id, "change_entry");
+  guard_node_write(database, id);
   const parent_id = context_or_global(given_parent);
   guard_no_cycle(database, id, parent_id);
   context_row(database, parent_id);
@@ -362,7 +362,7 @@ export function move_context(database: SqlDatabase, id: string, given_parent: st
 export function add_node_parent(database: SqlDatabase, id: string, parent_id: string): void {
   context_row(database, id);
   if (id === global_context_id) throw new Error(global_fixed);
-  guard_node_write(database, id, "change_entry");
+  guard_node_write(database, id);
   context_row(database, parent_id);
   guard_no_cycle(database, id, parent_id);
   if (parents_of(database, id).some((row) => row.parent_id === parent_id)) throw new Error("It is already under that node.");
@@ -372,7 +372,7 @@ export function add_node_parent(database: SqlDatabase, id: string, parent_id: st
 // Takes a node out from under one of its second parents; its home stays, and moving it changes that.
 export function remove_node_parent(database: SqlDatabase, id: string, parent_id: string): void {
   context_row(database, id);
-  guard_node_write(database, id, "change_entry");
+  guard_node_write(database, id);
   const row = parents_of(database, id).find((each) => each.parent_id === parent_id);
   if (!row) throw new Error("It is not under that node.");
   if (row.is_home === 1) throw new Error("That is its home parent, which its path follows; move it to another home instead.");
@@ -384,7 +384,7 @@ export function remove_node_parent(database: SqlDatabase, id: string, parent_id:
 export function remove_context(database: SqlDatabase, id: string): void {
   const row = context_row(database, id);
   if (id === global_context_id) throw new Error(global_fixed);
-  const entry = guard_node_write(database, id, "remove_entry");
+  const entry = guard_node_write(database, id);
   if (entry.is_fixed === 1) throw new Error(`“${row.name}” is one CODEX keeps, so it cannot be removed.`);
   remove_node(database, id);
 }

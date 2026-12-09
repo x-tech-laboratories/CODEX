@@ -21,6 +21,12 @@ export interface NodeTypeParts {
   widget?: (props: { entry: Entry }) => ReactNode;
   // What a table of nodes shows of the type beside the columns every node has.
   columns?: NodeColumn[];
+  // The fields the New dialog asks for a node of the type beside its title, such as an entity's kind.
+  form?: (props: { attributes: Record<string, unknown>; on_change: (attributes: Record<string, unknown>) => void }) => ReactNode;
+  // The attributes a new node of the type starts with in the New dialog.
+  initial?: () => Record<string, unknown>;
+  // Whether the attributes given are enough for the New dialog to make the node.
+  ready?: (attributes: Record<string, unknown>) => boolean;
 }
 
 const registered = new Map<string, NodeTypeParts>();

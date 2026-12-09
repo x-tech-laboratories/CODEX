@@ -82,9 +82,14 @@ its attributes as a [Zod](https://zod.dev) schema. Adding a type never edits thi
   ([Guidance](guidance.md)). Later steps register `blueprint`, `interest`, `job` and `summary` from their own
   features. The type `context` was registered by the contexts feature until every context became a note
   ([Upgrading](#upgrading)).
-- A type may name its own calls (`own_calls`). The generic `add_entry`, `change_entry`, `retire_entry`,
-  `restore_entry`, `remove_entry`, `add_entry_reference` and `remove_entry_reference` then refuse its entries, naming
-  those calls; no type registered now does. `set_entry_attributes`, `insert_entry`, `delete_entry_rows` and
+- Every generic call takes every type. A type keeps its rules in hooks instead: `prepare` checks and shapes a node
+  after its attributes are checked and before `add_entry` or `change_entry` writes it (a job's instruction is required
+  and mirrored as its body; a blueprint needs when it applies and its steps), and `removed` clears what the type keeps
+  beside the node as `remove_node` removes it (a job's queued events; a blueprint's changes and uses). A feature's own
+  calls, such as `add_job`, remain as shortcuts.
+- Every create button opens one New dialog (`src/web/contexts/NewNodeDialog.tsx`): a title, where the node goes, its
+  type, and the fields the type registers as `form` with `register_node_type` (an entity's kind, guidance's kind, a
+  job's instruction and schedule, a blueprint's applies-when and steps). **From an app…** files an item instead. `set_entry_attributes`, `insert_entry`, `delete_entry_rows` and
   `remove_node` (`writing.ts`) are what a feature writes with.
 
 ## Who decides

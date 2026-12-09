@@ -11,6 +11,7 @@ import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
 import { use_host } from "../../../src/shared/host.ts";
 import { set_page_api } from "../../../src/web/api.ts";
 import { NodePage } from "../../../src/web/contexts/NodePage.tsx";
+import "../../../src/web/jobs/node_widget.tsx";
 import { node_type_parts } from "../../../src/web/contexts/node_types.tsx";
 import { NodeTree, tree_rows } from "../../../src/web/contexts/NodeTree.tsx";
 import "../../../src/web/graph/node_widget.tsx";
@@ -59,10 +60,36 @@ describe("a node's page", () => {
     expect(await within(beneath).findByRole("link", { name: "Room B12" })).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Add beneath" }));
-    const dialog = await screen.findByRole("dialog", { name: "Add beneath" });
+    const dialog = await screen.findByRole("dialog", { name: "New note" });
     fireEvent.change(within(dialog).getByLabelText("Title"), { target: { value: "Lecture notes" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
     await waitFor(() => expect(fixture.calls.list_entries({ context_id: course }).map((entry) => entry.title).sort()).toEqual(["Lecture notes", "Test on Monday"]));
+
+    // The same dialog asks what a type needs, such as an entity's kind.
+    fireEvent.click(await screen.findByRole("button", { name: "Add beneath" }));
+    const again = await screen.findByRole("dialog", { name: "New note" });
+    fireEvent.change(within(again).getByLabelText("Title"), { target: { value: "Course office" } });
+    fireEvent.change(within(again).getByLabelText("Type"), { target: { value: "entity" } });
+    fireEvent.change(await within(again).findByLabelText("Kind"), { target: { value: "organisation" } });
+    fireEvent.click(within(again).getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(fixture.calls.list_entries({ context_id: course }).find((entry) => entry.title === "Course office")?.attributes.kind).toBe("organisation"));
+
+    // A job is not made until it says what it does.
+    fireEvent.click(await screen.findByRole("button", { name: "Add beneath" }));
+    const job = await screen.findByRole("dialog", { name: "New note" });
+    fireEvent.change(within(job).getByLabelText("Title"), { target: { value: "Check the room" } });
+    fireEvent.change(within(job).getByLabelText("Type"), { target: { value: "job" } });
+    expect((within(job).getByRole("button", { name: "Add" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(await within(job).findByLabelText("What it does"), { target: { value: "Look for room changes." } });
+    fireEvent.click(within(job).getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(fixture.calls.list_jobs().map((each) => each.title)).toContain("Check the room"));
+
+    // From an app… files an item instead.
+    fireEvent.click(await screen.findByRole("button", { name: "Add beneath" }));
+    const filing = await screen.findByRole("dialog", { name: "New note" });
+    fireEvent.click(within(filing).getByRole("button", { name: "From an app…" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "New note" })).toBeNull());
+    expect(await screen.findByRole("dialog")).toBeTruthy();
   });
 
   it("shows an entity's kind and other names, its links and the parents it is cloned under", async () => {

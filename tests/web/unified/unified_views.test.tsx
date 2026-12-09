@@ -9,6 +9,7 @@ import type { Client } from "@x-tech-laboratories/x-app/electron/bridge";
 
 import { links_plugin } from "../../../src/shared/collectors/bundled.ts";
 import { use_host } from "../../../src/shared/host.ts";
+import "../../../src/web/graph/node_widget.tsx";
 import { set_page_api } from "../../../src/web/api.ts";
 import { App } from "../../../src/web/App.tsx";
 import { forget_page_plugins } from "../../../src/web/plugins/plugins.tsx";
@@ -190,7 +191,7 @@ describe("unified toolbar controls, grouped views, and item detail", () => {
     fireEvent.click(within(main).getByRole("button", { name: "New" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "New entity" }));
     const entity_dialog = await screen.findByRole("dialog", { name: "New entity" });
-    fireEvent.change(within(entity_dialog).getByLabelText("Name"), { target: { value: "Grace" } });
+    fireEvent.change(within(entity_dialog).getByLabelText("Title"), { target: { value: "Grace" } });
     fireEvent.click(within(entity_dialog).getByRole("button", { name: "Add" }));
     await waitFor(() => expect(store.list_entries({ type: "entity" }).some((e) => e.title === "Grace")).toBe(true));
 

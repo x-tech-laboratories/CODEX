@@ -15,9 +15,8 @@ import { global_context_id, global_first } from "../../shared/contexts/model.ts"
 import type { ContextSummary } from "../../shared/contexts/model.ts";
 import { job_type } from "../../shared/jobs/model.ts";
 import type { Tag, TagGroup } from "../../shared/tags/model.ts";
-import { new_blueprint } from "../blueprints/BlueprintView.tsx";
-import { job_dialog } from "../jobs/JobDialog.tsx";
 import { seed_dialog } from "./FeedDialogs.tsx";
+import { new_node } from "./NewNodeDialog.tsx";
 import { attempt, calls, succeeds } from "../api.ts";
 
 // ── Routes ───────────────────────────────────────────────────────────────────
@@ -370,10 +369,10 @@ export function delete_context(context: { id: string; name: string; type?: strin
 // The menu a node shows on a right-click or its More button; Global, the root, can only be renamed.
 export function context_menu(context: ContextSummary, on_deleted?: () => void): MenuItem[] {
   const shared: MenuItem[] = [
-    { label: "New note beneath", run: () => new_context(context.id) },
+    { label: "New beneath…", run: () => new_node({ parent: context }) },
     { label: "Notes from another app…", run: () => seed_dialog(context.id === global_context_id ? null : context.id) },
-    { label: "New blueprint…", run: () => new_blueprint(context) },
-    { label: "New job…", run: () => job_dialog({ context_id: context.id }) },
+    { label: "New blueprint…", run: () => new_node({ parent: context, type: blueprint_type }) },
+    { label: "New job…", run: () => new_node({ parent: context, type: job_type }) },
     { label: "Rename…", run: () => rename_context(context) },
   ];
   if (context.id === global_context_id) return shared;

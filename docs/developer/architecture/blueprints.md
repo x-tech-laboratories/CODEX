@@ -24,7 +24,7 @@ Blueprints themselves live in `entries` (`type = "blueprint"`) and `entry_parent
 ## A blueprint is an entry
 
 - **Its place in `entry_parents` says where it applies:** under a node and everything beneath it, or directly under Global to apply everywhere.
-- `blueprint` registers `own_calls` with `entries`, so generic `add_entry`/`change_entry`/`remove_entry`/`move_context` refuse to bypass blueprint proposal/approval and placement rules, while graph links (`link_entries`/`unlink_entries`) and tree reads work uniformly.
+- `blueprint` registers `prepare` and `removed` hooks with `entries`, so the generic `add_entry`, `change_entry`, `remove_entry` and `move_context` write a blueprint under its own rules (when it applies and its steps are required; its changes and uses go with it); a program's blueprint is still only proposed.
 - History keeps its versions under the unified `entry` kind (`entry_history`).
 - The X-App `items` calls (`list_item_kinds`, `search_items`, `get_items`, `list_item_changes`, `get_item_texts`) still expose `blueprint` entries for external apps.
 
