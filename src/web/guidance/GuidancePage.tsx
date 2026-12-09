@@ -6,15 +6,16 @@
 
 import { useEffect, useState, type CSSProperties } from "react";
 import { AddIcon, Icon } from "@x-tech-laboratories/x-app/web/react/icons";
-import { PageHeading, Section } from "@x-tech-laboratories/x-app/web/react/layout";
+import { Section } from "@x-tech-laboratories/x-app/web/react/layout";
 import { Empty, Loaded } from "@x-tech-laboratories/x-app/web/react/states";
 import { Compass, ScrollText } from "lucide-react";
 
 import { blueprint_route } from "../../shared/blueprints/model.ts";
 import { global_context_id } from "../../shared/contexts/model.ts";
-import { guidance_anchor, guidance_key, longest_guidance, type GuidanceEntry, type WorkflowEntry } from "../../shared/guidance/model.ts";
+import { guidance_anchor, guidance_key, guidance_type, longest_guidance, type GuidanceEntry, type WorkflowEntry } from "../../shared/guidance/model.ts";
 import { use_data } from "../api.ts";
 import { context_href } from "../contexts/actions.tsx";
+import { NodesTablePage } from "../contexts/NodesTablePage.tsx";
 import { GuidanceEditor } from "./GuidanceField.tsx";
 
 // ── Entries ──────────────────────────────────────────────────────────────────
@@ -81,8 +82,8 @@ function WorkflowRow({ workflow }: { workflow: WorkflowEntry }) {
 
 // ── Page ─────────────────────────────────────────────────────────────────────
 
-// The page, scrolled to the entry its route names, which is marked.
-export function GuidancePage({ focus = null }: { focus?: string | null }) {
+// Each place's guidance, edited whole, and the blueprints, scrolled to the entry the route names, which is marked.
+function GuidancePlaces({ focus }: { focus: string | null }) {
   const overview = use_data((api) => api.list_guidance());
   const loaded = overview.data !== undefined && overview.data !== null;
   useEffect(() => {
@@ -90,13 +91,7 @@ export function GuidancePage({ focus = null }: { focus?: string | null }) {
     document.getElementById(guidance_anchor(focus))?.scrollIntoView({ block: "start" });
   }, [focus, loaded]);
   return (
-    <>
-      <PageHeading
-        title="Guidance"
-        icon={<Icon icon={Compass} />}
-        subtitle={`How you want the assistant to work and the conventions you keep, in one place, each up to ${longest_guidance.toLocaleString("en")} characters and kept as guidance entries given where they take effect: editing here or on a context's page or under Plugins changes the same entries. The assistant may propose changes from your conversations, which wait in the Inbox.`}
-      />
-      <Loaded resource={overview}>
+    <Loaded resource={overview}>
         {(all) => (
           <>
             <Section title="Global">
@@ -153,7 +148,23 @@ export function GuidancePage({ focus = null }: { focus?: string | null }) {
             </Section>
           </>
         )}
-      </Loaded>
-    </>
+    </Loaded>
+  );
+}
+
+// ── Page ─────────────────────────────────────────────────────────────────────
+
+// The page: each place's guidance above every guidance node in the nodes table.
+export function GuidancePage({ focus = null }: { focus?: string | null }) {
+  return (
+    <NodesTablePage
+      initial_type={guidance_type}
+      lock_type
+      title="Guidance"
+      empty_title="No guidance yet"
+      icon={<Icon icon={Compass} />}
+      subtitle={`How you want the assistant to work and the conventions you keep, in one place, each up to ${longest_guidance.toLocaleString("en")} characters and kept as guidance entries given where they take effect: editing here or on a context's page or under Plugins changes the same entries. The assistant may propose changes from your conversations, which wait in the Inbox.`}
+      panel={<GuidancePlaces focus={focus} />}
+    />
   );
 }

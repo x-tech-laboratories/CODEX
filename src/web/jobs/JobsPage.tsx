@@ -1,5 +1,5 @@
-// The Jobs page: the assistant's own recurring work, each with when it runs, where, whether it is on, its last run and
-// the device that ran it, and Run now; one job's runs below it when opened. Also the Jobs list a context's page shows.
+// The Jobs page: whether background work runs here, one job's runs when opened, and every job as a row of the nodes
+// table. Also the Jobs list a context's page shows.
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
@@ -8,18 +8,19 @@ import { Chip, Chips, StateBadge } from "@x-tech-laboratories/x-app/web/react/ba
 import { Switch } from "@x-tech-laboratories/x-app/web/react/controls";
 import { confirm_dialog } from "@x-tech-laboratories/x-app/web/react/dialog";
 import { AddIcon, HistoryIcon, Icon, MoreIcon } from "@x-tech-laboratories/x-app/web/react/icons";
-import { PageHeading, Section } from "@x-tech-laboratories/x-app/web/react/layout";
+import { Section } from "@x-tech-laboratories/x-app/web/react/layout";
 import { open_context_menu } from "@x-tech-laboratories/x-app/web/react/menus";
-import { Empty, Loaded } from "@x-tech-laboratories/x-app/web/react/states";
+import { Loaded } from "@x-tech-laboratories/x-app/web/react/states";
 import { stamp, until } from "@x-tech-laboratories/x-app/web/format";
 import { Age } from "@x-tech-laboratories/x-app/web/react/time";
 
 import { conversation_route } from "../../shared/conversations/model.ts";
-import type { BackgroundState, Job, JobRun, JobRunOutcome } from "../../shared/jobs/model.ts";
+import { job_type, type BackgroundState, type Job, type JobRun, type JobRunOutcome } from "../../shared/jobs/model.ts";
 import { open_conversation } from "../assistant/selection.ts";
 import { attempt, calls, succeeds, use_data } from "../api.ts";
 import { context_href } from "../contexts/actions.tsx";
 import { open_item_history } from "../history/HistoryView.tsx";
+import { NodesTablePage } from "../contexts/NodesTablePage.tsx";
 import { job_dialog } from "./JobDialog.tsx";
 
 // ── Runs ─────────────────────────────────────────────────────────────────────
@@ -202,44 +203,35 @@ function OneJob({ id }: { id: string }) {
   );
 }
 
+// The Jobs page: whether background work runs here, one job's runs when its route names it, and every job in the
+// nodes table, each turned on or off and run from its row.
 export function JobsPage({ focus }: { focus: string | null }) {
-  const data = use_data(async (api) => ({ jobs: await api.list_jobs(), state: await api.get_background_state() }));
+  const state = use_data((api) => api.get_background_state());
   return (
-    <>
-      <PageHeading
-        title="Jobs"
-        icon={<Icon icon={CalendarClock} />}
-        subtitle="The assistant's own recurring work, done with nobody present: only changes you allow in the background are made, and the rest wait in the Inbox. Your own recurring tasks belong in X-Tasks."
-        actions={
-          <>
-            <button type="button" className="icon" aria-label="History" title="History" onClick={() => (window.location.hash = "/history")}>
-              <Icon icon={HistoryIcon} />
-            </button>
-            <button type="button" className="accent solid" onClick={() => job_dialog()}>
-              <Icon icon={AddIcon} /> New job
-            </button>
-          </>
-        }
-      />
-      <Loaded resource={data}>
-        {({ jobs, state }) => (
-          <>
-            <StateLine state={state} />
-            {focus && <OneJob key={focus} id={focus} />}
-            <Section title={`All jobs · ${jobs.length}`}>
-              {jobs.length === 0 ? (
-                <Empty title="No jobs yet" hint="Make one here, or ask the assistant in a conversation to do something every so often." />
-              ) : (
-                <ul className="item-list">
-                  {jobs.map((job) => (
-                    <JobRow key={job.id} job={job} />
-                  ))}
-                </ul>
-              )}
-            </Section>
-          </>
-        )}
-      </Loaded>
-    </>
+    <NodesTablePage
+      initial_type={job_type}
+      lock_type
+      focus={focus}
+      title="Jobs"
+      empty_title="No jobs yet"
+      icon={<Icon icon={CalendarClock} />}
+      subtitle="The assistant's own recurring work, done with nobody present: only changes you allow in the background are made, and the rest wait in the Inbox. Your own recurring tasks belong in X-Tasks."
+      actions={
+        <>
+          <button type="button" className="icon" aria-label="History" title="History" onClick={() => (window.location.hash = "/history")}>
+            <Icon icon={HistoryIcon} />
+          </button>
+          <button type="button" className="accent solid" onClick={() => job_dialog()}>
+            <Icon icon={AddIcon} /> New job
+          </button>
+        </>
+      }
+      panel={
+        <>
+          {state.data && <StateLine state={state.data} />}
+          {focus && <OneJob key={focus} id={focus} />}
+        </>
+      }
+    />
   );
 }

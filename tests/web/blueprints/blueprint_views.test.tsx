@@ -67,7 +67,7 @@ describe("the Blueprints page", () => {
     expect(within(card).getByText("Receipts")).toBeTruthy();
     expect(screen.getByText("Weekly review")).toBeTruthy();
     expect(screen.getByText("Dishes")).toBeTruthy();
-    expect(screen.getByText("In contexts · 1")).toBeTruthy();
+    expect(within(screen.getByText("Dishes").closest("tr")!).getByText("Kitchen")).toBeTruthy();
 
     fireEvent.click(within(card).getByRole("button", { name: "Accept" }));
     await waitFor(() => expect(fixture.calls.get_blueprint(proposed.id).status).toBe("active"));
