@@ -429,8 +429,8 @@ describe("unified toolbar controls, grouped views, and item detail", () => {
     const home_group_row = within(grouped_table).getAllByText("Home").find((el) => el.tagName === "STRONG")!.closest("tr")!;
     fireEvent.click(home_group_row);
     for (const col_name of ["Kind", "Source", "Context", "Status", "Updated", "Priority"]) {
-      const sort_btn = within(grouped_table).queryByRole("button", { name: new RegExp(`^${col_name}`, "i") });
-      if (sort_btn) fireEvent.click(sort_btn);
+      const header_el = within(grouped_table).queryByText(col_name, { selector: "th *" });
+      if (header_el) fireEvent.click(header_el);
     }
     home_group_row.getBoundingClientRect = () => ({ top: 0, bottom: 40, left: 0, right: 200, width: 200, height: 40, x: 0, y: 0, toJSON: () => ({}) });
     fireEvent.dragStart(bp_grouped_row);
@@ -444,8 +444,8 @@ describe("unified toolbar controls, grouped views, and item detail", () => {
     // Ungrouped Table view: sort by each remaining column and verify dropping onto an item inside is ignored.
     const ungrouped_table = await within(main).findByRole("table");
     for (const col_name of ["Kind", "Source", "Context", "Status", "Updated"]) {
-      const sort_btn = within(ungrouped_table).queryByRole("button", { name: new RegExp(`^${col_name}`, "i") });
-      if (sort_btn) fireEvent.click(sort_btn);
+      const header_el = within(ungrouped_table).queryByText(col_name, { selector: "th *" });
+      if (header_el) fireEvent.click(header_el);
     }
     drop_inside("Home", "Spec Doc");
 

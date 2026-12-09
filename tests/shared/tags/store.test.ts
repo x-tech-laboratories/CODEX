@@ -175,4 +175,26 @@ describe("tags feature", () => {
     expect(server.api.list_tags().some((t) => t.id === movies.id && t.icon === "🎬")).toBe(true);
     expect(server.api.list_tag_assignments("tmdb:123")).toEqual([{ target_id: "tmdb:123", tag_id: movies.id }]);
   });
+
+  it("rebuilds legacy tag_assignments tables that still carry target_kind at schema version 4", () => {
+    const database = new DatabaseSync(":memory:");
+    database.exec(`
+      CREATE TABLE schema_versions (owner TEXT PRIMARY KEY, version INTEGER NOT NULL);
+      CREATE TABLE tag_groups (id text PRIMARY KEY, name text NOT NULL, created_at text NOT NULL, position real DEFAULT 0 NOT NULL, is_single_choice integer DEFAULT 0 NOT NULL, is_rule integer DEFAULT 0 NOT NULL);
+      CREATE TABLE tags (id text PRIMARY KEY, name text NOT NULL, created_at text NOT NULL, group_id text NOT NULL, parent_id text, position real DEFAULT 0 NOT NULL, rule text, color text, icon text, shows_on_rows integer DEFAULT 1 NOT NULL, CONSTRAINT fk_tags_group_id_tag_groups_id_fk FOREIGN KEY (group_id) REFERENCES tag_groups(id) ON DELETE CASCADE);
+      CREATE TABLE tag_assignments (target_kind text NOT NULL, target_id text NOT NULL, tag_id text NOT NULL, CONSTRAINT tag_assignments_pk PRIMARY KEY(target_kind, target_id, tag_id), CONSTRAINT fk_tag_assignments_tag_id_tags_id_fk FOREIGN KEY (tag_id) REFERENCES tags(id) ON DELETE CASCADE);
+      INSERT INTO tag_groups (id, name, created_at, position, is_single_choice, is_rule) VALUES ('preset_area', 'Area', '2026-01-01T00:00:00Z', 0, 1, 0);
+      INSERT INTO tags (id, name, created_at, group_id, parent_id, position, rule, color, icon, shows_on_rows) VALUES ('area_work', 'Work', '2026-01-01T00:00:00Z', 'preset_area', NULL, 1, NULL, NULL, NULL, 1);
+      INSERT INTO tags (id, name, created_at, group_id, parent_id, position, rule, color, icon, shows_on_rows) VALUES ('area_home', 'Home', '2026-01-01T00:00:00Z', 'preset_area', NULL, 2, NULL, NULL, NULL, 1);
+      INSERT INTO tag_assignments (target_kind, target_id, tag_id) VALUES ('node', 'node-1', 'area_work');
+      INSERT INTO schema_versions (owner, version) VALUES ('tags', 4);
+    `);
+
+    open_store(database);
+    const api = bind_methods(() => database, () => undefined);
+
+    expect(api.list_tag_assignments("node-1")).toEqual([{ target_id: "node-1", tag_id: "area_work" }]);
+    api.tag_target("node-2", "area_home");
+    expect(api.list_tag_assignments("node-2")).toEqual([{ target_id: "node-2", tag_id: "area_home" }]);
+  });
 });

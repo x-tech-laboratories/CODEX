@@ -365,3 +365,23 @@ export function tag_target(database: SqlDatabase, target_id: string, tag_id: str
 export function untag_target(database: SqlDatabase, target_id: string, tag_id: string): void {
   database.prepare("DELETE FROM tag_assignments WHERE target_id = ? AND tag_id = ?").run(target_id, tag_id);
 }
+
+// Rebuilds legacy tag_assignments tables that still carry target_kind because earlier databases reached version 3 or 4
+// before migration 20261207191458_sudden_wind_dancer was appended after the preset seed steps.
+export function ensure_tag_assignments_unified(database: SqlDatabase): void {
+  const columns = database.prepare("PRAGMA table_info(tag_assignments)").all() as { name: string }[];
+  if (!columns.some((column) => column.name === "target_kind")) return;
+  database.exec(`
+    CREATE TABLE __new_tag_assignments (
+      target_id text NOT NULL,
+      tag_id text NOT NULL,
+      CONSTRAINT tag_assignments_pk PRIMARY KEY(target_id, tag_id),
+      CONSTRAINT fk_tag_assignments_tag_id_tags_id_fk FOREIGN KEY (tag_id) REFERENCES tags(id) ON DELETE CASCADE
+    );
+    INSERT OR IGNORE INTO __new_tag_assignments(target_id, tag_id) SELECT target_id, tag_id FROM tag_assignments;
+    DROP TABLE tag_assignments;
+    ALTER TABLE __new_tag_assignments RENAME TO tag_assignments;
+    CREATE INDEX tag_assignments_by_tag ON tag_assignments (tag_id);
+    CREATE INDEX tag_assignments_by_target ON tag_assignments (target_id);
+  `);
+}
