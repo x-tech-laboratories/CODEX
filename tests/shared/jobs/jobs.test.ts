@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { checked_schedule, describe_schedule, is_due, next_due } from "@x-tech-laboratories/x-app/cron";
 
 import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
+import { emit_app_event } from "../../../src/shared/events.ts";
 import { job_schedule_limits, type JobFields } from "../../../src/shared/jobs/model.ts";
 import { check_jobs, context_mark, job_running, keep_running_jobs, wait_for_job } from "../../../src/shared/jobs/runner.ts";
 import { register_device } from "../../../src/shared/jobs/records.ts";
@@ -450,4 +451,81 @@ describe("a run that cannot start", () => {
     expect(fixture.calls.get_conversation(conversation_id).messages.at(-1)!.text).toBe("Here.");
   });
 });
+
+describe("one-shot and event-triggered jobs", () => {
+  it("runs a one-shot job once at or after its timestamp and validates trigger shapes", async () => {
+    const fixture = with_jobs();
+    turn_on(fixture);
+    const due_at = new Date(fixture.clock.now + hour).toISOString();
+    const id = fixture.calls.add_job(job_of(null, { title: "One-off check", schedule: { kind: "once", at: due_at } }));
+    expect(fixture.calls.get_job(id)).toMatchObject({ when: `once at ${due_at.slice(0, 16).replace("T", " ")} UTC`, next_due_at: due_at });
+    expect(check_jobs()).toBeNull();
+
+    fixture.clock.now += hour;
+    await check_jobs();
+    await wait_for_job();
+    expect(fixture.calls.list_job_runs(id)).toHaveLength(1);
+    expect(fixture.calls.get_job(id).next_due_at).toBe("");
+
+    // Does not run a second time after finishing.
+    fixture.clock.now += 2 * hour;
+    expect(check_jobs()).toBeNull();
+
+    expect(() => fixture.calls.add_job(job_of(null, { schedule: { kind: "once", at: "not-a-date" } }))).toThrow("valid ISO date");
+    expect(() => fixture.calls.add_job(job_of(null, { schedule: { kind: "event", source: "other" as never, event: "item_appeared" } }))).toThrow('source is "source_app" or "codex"');
+    expect(() => fixture.calls.add_job(job_of(null, { schedule: { kind: "event", source: "codex", event: "item_appeared" } }))).toThrow("event must be one of");
+    expect(() => fixture.calls.add_job(job_of(null, { schedule: { kind: "event", source: "codex", event: "entry_added", filter: "bad" as never } }))).toThrow("filter is an object");
+  });
+
+  it("wakes event-triggered jobs on matching CODEX and source-app events within branch and filter scope", async () => {
+    const fixture = with_jobs();
+    turn_on(fixture);
+    const home = fixture.calls.add_context("Home");
+    const kitchen = fixture.calls.add_context("Kitchen", home);
+    const garden = fixture.calls.add_context("Garden");
+
+    const on_note = fixture.calls.add_job(
+      job_of(home, {
+        title: "React to Home notes",
+        schedule: { kind: "event", source: "codex", event: "entry_added", filter: { entry_type: "note" } },
+      }),
+    );
+    const on_item = fixture.calls.add_job(
+      job_of(null, {
+        title: "React to new tasks",
+        schedule: { kind: "event", source: "source_app", event: "item_appeared", filter: { collector: "x-tasks" } },
+      }),
+    );
+    expect(fixture.calls.get_job(on_note)).toMatchObject({ when: "when an entry is added (note)", next_due_at: "" });
+    expect(fixture.calls.get_job(on_item)).toMatchObject({ when: "when an item appears (x-tasks)", next_due_at: "" });
+
+    // Adding a note in an unrelated branch (Garden) or a different entry type in Kitchen does not trigger on_note.
+    fixture.calls.add_entry("note", "Compost", "Garden note.", {}, null, garden);
+    fixture.calls.add_entry("entity", "Fridge", "", { kind: "other" }, null, kitchen);
+    expect(check_jobs()).toBeNull();
+
+    // Adding a note under Kitchen (beneath Home) queues and runs on_note once.
+    const meal_note = fixture.calls.add_entry("note", "Meals", "Weekly menu.", {}, null, kitchen);
+    await check_jobs();
+    await wait_for_job();
+    expect(fixture.calls.list_job_runs(on_note)).toHaveLength(1);
+    expect(check_jobs()).toBeNull();
+
+    // Unrelated collector does not trigger on_item; matching collector does.
+    emit_app_event(fixture.database, { source: "source_app", event: "item_appeared", collector: "email", node_id: kitchen, ref_id: "email:1" });
+    expect(check_jobs()).toBeNull();
+    emit_app_event(fixture.database, { source: "source_app", event: "item_appeared", collector: "x-tasks", node_id: kitchen, ref_id: "x-tasks:1" });
+    await check_jobs();
+    await wait_for_job();
+    expect(fixture.calls.list_job_runs(on_item)).toHaveLength(1);
+
+    // entry_changed triggers an entry_changed job.
+    const on_edit = fixture.calls.add_job(job_of(null, { title: "On edit", schedule: { kind: "event", source: "codex", event: "entry_changed" } }));
+    fixture.calls.change_entry(meal_note, { body: "Updated menu." });
+    await check_jobs();
+    await wait_for_job();
+    expect(fixture.calls.list_job_runs(on_edit)).toHaveLength(1);
+  });
+});
+
 

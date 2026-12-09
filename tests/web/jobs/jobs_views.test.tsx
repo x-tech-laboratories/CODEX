@@ -301,13 +301,31 @@ describe("one job with no runs", () => {
     expect(screen.getByText(/The assistant's jobs run on this device \(Test laptop\)/)).toBeTruthy();
   });
 
-  it("renders a job node widget on NodePage", async () => {
+  it("renders a job node widget on NodePage and creates once and event-triggered jobs in JobDialog", async () => {
     const fixture = open_page();
     const id = fixture.calls.add_job({ title: "Morning review", instruction: "Check tasks.", context_id: null, schedule: every_day, only_when_changed: false, limits: { max_rounds: 4, max_tokens: 10_000, max_runs_per_day: 2 } });
     render(<NodePage id={id} />);
     expect(await screen.findByRole("link", { name: "Open job" })).toBeTruthy();
     expect(screen.getByText("On")).toBeTruthy();
     expect(screen.getByText("every day")).toBeTruthy();
+    cleanup();
+
+    render(
+      <>
+        <JobsPage focus={null} />
+        <Dialogs />
+      </>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "New job" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Title"), { target: { value: "Watch tasks" } });
+    fireEvent.change(within(dialog).getByLabelText("What it does"), { target: { value: "Review new tasks." } });
+    fireEvent.click(within(dialog).getByRole("radio", { name: "Once" }));
+    expect(within(dialog).getByLabelText("Date and time (UTC)")).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("radio", { name: "On an event" }));
+    fireEvent.change(within(dialog).getByLabelText("Collector filter (optional)"), { target: { value: "x-tasks" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Make" }));
+    await waitFor(() => expect(fixture.calls.list_jobs().find((job) => job.title === "Watch tasks")?.when).toBe("when an item appears (x-tasks)"));
   });
 });
 

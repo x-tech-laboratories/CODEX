@@ -13,6 +13,7 @@ import { untrusted_block } from "@x-tech-laboratories/x-app/untrusted_text";
 import { id_of, text } from "../api_schemas.ts";
 import { entries_feature } from "../entries/store.ts";
 import { assistant_host } from "../host.ts";
+import { emit_app_event } from "../events.ts";
 import { add_message, call_at, list_messages, message_of, update_tool_call, type NewMessage } from "../conversations/messages.ts";
 import { has_conversation } from "../conversations/records.ts";
 import { set_task_status, update_working_memory, type TaskStatus } from "../conversations/working_memory.ts";
@@ -103,6 +104,7 @@ async function resolve_proposal(database: SqlDatabase, id: string, decision: "ap
     settle_proposal(database, id, "rejected", "");
     add_event(database, { conversation_id: proposal.conversation_id, role: "event", text: `Rejected: ${proposal.summary}`, tool_calls: [{ ...call_record, result: "", is_error: false, outcome: "rejected" }], sources: proposal.sources });
     settle_waiting_tasks(database, proposal.conversation_id, "skipped", `Rejected: ${proposal.summary}`);
+    emit_app_event(database, { source: "codex", event: "proposal_decided", ref_id: id, detail: "rejected" });
     return proposal_of(database, id);
   }
   const host = assistant_host();
@@ -125,6 +127,7 @@ async function resolve_proposal(database: SqlDatabase, id: string, decision: "ap
       sources: plugin ? [...new Set([...proposal.sources, plugin.source])].sort() : proposal.sources,
     });
     settle_waiting_tasks(host.database(), proposal.conversation_id, "done", `Approved and done: ${proposal.summary}`);
+    emit_app_event(host.database(), { source: "codex", event: "proposal_decided", ref_id: id, detail: "approved" });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     settle_proposal(host.database(), id, "failed", message);

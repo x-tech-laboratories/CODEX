@@ -2,7 +2,6 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { checked_schedule, describe_schedule, next_due } from "@x-tech-laboratories/x-app/cron";
 import { start_of_day } from "@x-tech-laboratories/x-app/dates";
 import { and, asc, desc, eq, gte, inArray, like, ne, not, or } from "@x-tech-laboratories/x-app/drizzle";
 import { in_transaction, type SqlDatabase } from "@x-tech-laboratories/x-app/sql";
@@ -14,13 +13,13 @@ import { device_id_of } from "../devices.ts";
 import { longest_entry_body } from "../entries/model.ts";
 import { attributes_json, parse_attributes } from "../entries/records.ts";
 import { entries, entry_links, entry_parents } from "../entries/schema.ts";
+import type { AppEvent } from "../events.ts";
 import { drizzle_of, new_id } from "../feature.ts";
 import { read_setting, write_setting } from "../settings.ts";
 import {
   background_defaults,
   background_settings,
   default_limits,
-  job_schedule_limits,
   job_type,
   maintenance_prefix,
   type BackgroundDevice,
@@ -32,7 +31,8 @@ import {
   type JobRunOutcome,
   type JobSchedule,
 } from "./model.ts";
-import { background_devices, job_checks, job_runs } from "./schema.ts";
+import { checked_job_schedule, describe_job_schedule, next_job_due } from "./schedule.ts";
+import { background_devices, job_checks, job_events, job_runs } from "./schema.ts";
 
 // ── Checking ─────────────────────────────────────────────────────────────────
 
@@ -66,7 +66,7 @@ export function checked_fields(database: SqlDatabase, given: Partial<JobFields>,
     title,
     instruction,
     context_id,
-    schedule: checked_schedule(given.schedule ?? base?.schedule, job_schedule_limits),
+    schedule: checked_job_schedule(given.schedule ?? base?.schedule),
     only_when_changed: Boolean(given.only_when_changed ?? base?.only_when_changed ?? false),
     limits: checked_limits(given.limits, base?.limits ?? default_limits),
   };
@@ -258,6 +258,7 @@ export function set_job_conversation(database: SqlDatabase, id: string, conversa
 export function delete_job_record(database: SqlDatabase, id: string): void {
   in_transaction(database, () => {
     const db = drizzle_of(database);
+    db.delete(job_events).where(eq(job_events.job_id, id)).run();
     db.delete(entry_parents).where(or(eq(entry_parents.child_id, id), eq(entry_parents.parent_id, id))).run();
     db.delete(entry_links).where(or(eq(entry_links.from_id, id), eq(entry_links.to_id, id))).run();
     db.delete(filed_items).where(eq(filed_items.node_id, id)).run();
@@ -265,9 +266,31 @@ export function delete_job_record(database: SqlDatabase, id: string): void {
   });
 }
 
+export function queue_job_event(database: SqlDatabase, job_id: string, event: AppEvent, at: string): void {
+  drizzle_of(database)
+    .insert(job_events)
+    .values({ job_id, event: JSON.stringify(event), queued_at: at })
+    .onConflictDoUpdate({ target: job_events.job_id, set: { event: JSON.stringify(event), queued_at: at } })
+    .run();
+}
+
+export function pending_job_event(database: SqlDatabase, job_id: string): AppEvent | null {
+  const row = drizzle_of(database).select().from(job_events).where(eq(job_events.job_id, job_id)).get();
+  if (!row) return null;
+  try {
+    return JSON.parse(row.event) as AppEvent;
+  } catch {
+    return null;
+  }
+}
+
+export function clear_job_event(database: SqlDatabase, job_id: string): void {
+  drizzle_of(database).delete(job_events).where(eq(job_events.job_id, job_id)).run();
+}
+
 export function schedule_of(row: JobRow): JobSchedule {
   try {
-    return checked_schedule(JSON.parse(row.schedule), job_schedule_limits);
+    return checked_job_schedule(JSON.parse(row.schedule));
   } catch {
     return { kind: "every", every: 1, unit: "days" };
   }
@@ -349,9 +372,9 @@ export function as_job(database: SqlDatabase, row: JobRow, now: number): Job {
     conversation_id: row.conversation_id,
     created_at: row.created_at,
     updated_at: row.updated_at,
-    when: describe_schedule(fields.schedule),
+    when: describe_job_schedule(fields.schedule),
     last_run: runs_of(database, row.id, 1)[0] ?? null,
-    next_due_at: new Date(next_due(fields.schedule, last_turn_at(database, row))).toISOString(),
+    next_due_at: next_job_due(fields.schedule, last_turn_at(database, row), Date.parse(row.created_at)),
     runs_today: counted_today(database, now, row.id).runs,
   };
 }

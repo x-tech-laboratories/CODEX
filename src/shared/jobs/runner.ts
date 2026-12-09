@@ -6,7 +6,6 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { is_due } from "@x-tech-laboratories/x-app/cron";
 import { asc, eq, inArray } from "@x-tech-laboratories/x-app/drizzle";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 import { text_hash } from "@x-tech-laboratories/x-app/text_index";
@@ -17,13 +16,15 @@ import { assistant_host } from "../host.ts";
 import { conversation_item_id } from "../conversations/model.ts";
 import { add_conversation_record, has_conversation, rename_conversation_record } from "../conversations/records.ts";
 import { has_live_runs, start_run, type RunEnd } from "../conversations/run.ts";
+import { on_app_event } from "../events.ts";
 import { drizzle_of, new_id } from "../feature.ts";
 import { host_part, use_host } from "../host.ts";
 import { note_event_mood } from "../mood/mood.ts";
 import { proposal_of } from "../policy/proposals.ts";
 import { with_beneath } from "../entries/parents.ts";
 import type { JobRun } from "./model.ts";
-import { as_run, background_setting, counted_today, fields_of, is_paused, job_rows, last_mark, last_turn_at, note_check, rows_with_ids, runs_here, set_job_conversation, type JobRow } from "./records.ts";
+import { as_run, background_setting, clear_job_event, counted_today, fields_of, is_paused, job_rows, last_mark, last_turn_at, note_check, pending_job_event, queue_job_event, rows_with_ids, runs_here, set_job_conversation, type JobRow } from "./records.ts";
+import { is_job_due, matches_event_trigger } from "./schedule.ts";
 import { job_runs } from "./schema.ts";
 
 // ── Host ─────────────────────────────────────────────────────────────────────
@@ -170,6 +171,17 @@ export function run_now(row: JobRow): Promise<JobRun> {
   return run_job(host, row, context_mark(host.database(), row.context_id || null, row.conversation_id ? conversation_item_id(row.conversation_id) : ""));
 }
 
+// Records matching event triggers in device-local job_events so the next runner tick wakes them within daily caps.
+on_app_event((database, event) => {
+  const at = event.at ?? new Date().toISOString();
+  for (const row of job_rows(database)) {
+    if (row.is_on !== 1) continue;
+    const schedule = fields_of(row).schedule;
+    if (schedule.kind !== "event") continue;
+    if (matches_event_trigger(database, row, schedule, event)) queue_job_event(database, row.id, event, at);
+  }
+});
+
 // Looks once for a job that is due and starts it, if this device runs background work; gives back the run started.
 export function check_jobs(): Promise<JobRun> | null {
   const host = job_host();
@@ -177,7 +189,15 @@ export function check_jobs(): Promise<JobRun> | null {
   if (running || !runs_here(database) || !background_setting(database, "enabled") || is_paused(database) || has_live_runs()) return null;
   const now = host.now();
   for (const row of job_rows(database).filter((each) => each.is_on === 1)) {
-    if (!is_due(fields_of(row).schedule, last_turn_at(database, row), now)) continue;
+    const schedule = fields_of(row).schedule;
+    if (schedule.kind === "event") {
+      if (!pending_job_event(database, row.id)) continue;
+      if (why_not(database, row, now)) continue;
+      clear_job_event(database, row.id);
+      const mark = context_mark(database, row.context_id || null, row.conversation_id ? conversation_item_id(row.conversation_id) : "");
+      return run_job(host, row, mark);
+    }
+    if (!is_job_due(schedule, last_turn_at(database, row), Date.parse(row.created_at), now)) continue;
     if (why_not(database, row, now)) continue;
     const mark = context_mark(database, row.context_id || null, row.conversation_id ? conversation_item_id(row.conversation_id) : "");
     if (row.only_when_changed === 1 && last_mark(database, row.id) === mark) {

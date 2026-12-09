@@ -135,13 +135,25 @@ function dismiss_job_runs(database: SqlDatabase, ids: string[]): number {
 
 const schedule_schema = {
   type: "object",
-  description: 'When it runs: { "kind": "every", "every": 2, "unit": "hours" } (minutes, at least 5; hours; or days), or { "kind": "at", "time": "07:30", "weekdays": [1, 2, 3, 4, 5] } in local time, 0 being Sunday.',
+  description:
+    'When it runs: repeating ({ "kind": "every", "every": 2, "unit": "hours" } or { "kind": "at", "time": "07:30", "weekdays": [1, 2, 3, 4, 5] }), once ({ "kind": "once", "at": "2026-12-10T09:00:00Z" }), or on an event ({ "kind": "event", "source": "source_app"|"codex", "event": "item_appeared"|"item_changed"|"item_missing"|"conversation_ended"|"entry_added"|"entry_changed"|"proposal_decided", "filter": { "collector"?, "node_id"?, "entry_type"? } }).',
   properties: {
-    kind: { type: "string", enum: ["every", "at"] },
+    kind: { type: "string", enum: ["every", "at", "once", "event"] },
     every: { type: "integer", minimum: 1 },
     unit: { type: "string", enum: ["minutes", "hours", "days"] },
     time: { type: "string" },
     weekdays: { type: "array", items: { type: "integer", minimum: 0, maximum: 6 } },
+    at: { type: "string" },
+    source: { type: "string", enum: ["source_app", "codex"] },
+    event: { type: "string" },
+    filter: {
+      type: "object",
+      properties: {
+        collector: { type: "string" },
+        node_id: { type: "string" },
+        entry_type: { type: "string" },
+      },
+    },
   },
 } as const;
 

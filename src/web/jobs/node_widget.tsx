@@ -3,10 +3,9 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { checked_schedule, describe_schedule } from "@x-tech-laboratories/x-app/cron";
-
 import type { Entry } from "../../shared/entries/model.ts";
-import { job_schedule_limits, job_type } from "../../shared/jobs/model.ts";
+import { job_type } from "../../shared/jobs/model.ts";
+import { checked_job_schedule, describe_job_schedule } from "../../shared/jobs/schedule.ts";
 import { register_node_type } from "../contexts/node_types.tsx";
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -17,7 +16,7 @@ function status_label(entry: Entry): string {
 
 function schedule_label(entry: Entry): string {
   try {
-    return describe_schedule(checked_schedule(entry.attributes.schedule, job_schedule_limits));
+    return describe_job_schedule(checked_job_schedule(entry.attributes.schedule));
   } catch {
     return "Scheduled";
   }
