@@ -157,6 +157,35 @@ describe("a node's page", () => {
     await waitFor(() => expect(fixture.calls.list_entries({ type: "field" })[0]?.attributes).toEqual({ field: { key: "stage", kind: "choice", choices: ["Idea", "Doing"], column: true } }));
   });
 
+  it("edits yes-or-no, node, date and text fields with the control each kind asks", async () => {
+    const fixture = open_page();
+    fixture.calls.add_entry("field", "Paid", "", { kind: "yes_no" });
+    fixture.calls.add_entry("field", "Owner", "", { kind: "node" });
+    fixture.calls.add_entry("field", "Due", "", { kind: "date" });
+    fixture.calls.add_entry("field", "Summary", "", {});
+    const home = fixture.calls.add_context("Home");
+    const trip = fixture.calls.add_context("Trip");
+    fixture.calls.change_entry(trip, { attributes: { custom: { paid: false, owner: "", due: "", summary: "" } } });
+    render(
+      <>
+        <NodePage id={trip} />
+        <Dialogs />
+        <ContextMenus />
+      </>,
+    );
+    fireEvent.click(await screen.findByRole("switch", { name: "Paid" }));
+    await waitFor(() => expect(fixture.calls.get_entry(trip).entry.attributes.custom).toMatchObject({ paid: true }));
+    await screen.findByRole("option", { name: "Home" });
+    fireEvent.change(screen.getByLabelText("Owner"), { target: { value: home } });
+    await waitFor(() => expect(fixture.calls.get_entry(trip).entry.attributes.custom).toMatchObject({ owner: home }));
+    fireEvent.change(screen.getByLabelText("Due"), { target: { value: "2027-03-01" } });
+    await waitFor(() => expect(fixture.calls.get_entry(trip).entry.attributes.custom).toMatchObject({ due: "2027-03-01" }));
+    const summary = screen.getByLabelText("Summary");
+    fireEvent.change(summary, { target: { value: "A week away." } });
+    fireEvent.blur(summary);
+    await waitFor(() => expect(fixture.calls.get_entry(trip).entry.attributes.custom).toMatchObject({ summary: "A week away." }));
+  });
+
   it("adds a custom field to a node, changes it in place and removes it", async () => {
     const fixture = open_page();
     fixture.calls.add_entry("field", "Stage", "", { kind: "choice", choices: ["Idea", "Doing"] });

@@ -82,3 +82,26 @@ describe("custom fields", () => {
     expect(fixture.calls.get_entry(due).entry.attributes).toMatchObject({ field: { key: "due_date" } });
   });
 });
+
+describe("custom field kinds", () => {
+  it("take only a value of their kind, and an empty text as unfilled", () => {
+    const fixture = start_fixture();
+    fixture.calls.add_entry("field", "2027 budget", "", { kind: "number" });
+    fixture.calls.add_entry("field", "Paid", "", { kind: "yes_no" });
+    fixture.calls.add_entry("field", "Owner", "", { kind: "node" });
+    fixture.calls.add_entry("field", "Summary", "", {});
+    const home = fixture.calls.add_context("Home");
+    const trip = fixture.calls.add_context("Trip");
+    expect(fixture.calls.list_entries({ type: "field" }).map((each) => (each.attributes.field as { key: string }).key).sort()).toEqual(["f_2027_budget", "owner", "paid", "summary"]);
+
+    expect(() => fixture.calls.change_entry(trip, { attributes: { custom: { f_2027_budget: "lots" } } })).toThrow("a number");
+    expect(() => fixture.calls.change_entry(trip, { attributes: { custom: { paid: "yes" } } })).toThrow("true or false");
+    expect(() => fixture.calls.change_entry(trip, { attributes: { custom: { owner: "nowhere" } } })).toThrow("a node's id");
+    expect(() => fixture.calls.change_entry(trip, { attributes: { custom: { summary: 3 } } })).toThrow("a text");
+    fixture.calls.change_entry(trip, { attributes: { custom: { f_2027_budget: 1200, paid: false, owner: home, summary: "", } } });
+    expect(fixture.calls.get_entry(trip).entry.attributes.custom).toEqual({ f_2027_budget: 1200, paid: false, owner: home, summary: "" });
+
+    // A note made with its custom fields at once is checked the same way.
+    expect(() => fixture.calls.add_entry("note", "Bad", "", { custom: { paid: 1 } })).toThrow("true or false");
+  });
+});
