@@ -14,6 +14,7 @@ import { recall_blueprints, recalled_part } from "../blueprints/recall.ts";
 import { record_uses } from "../blueprints/records.ts";
 import { recall_entries, recalled_entries_part } from "./recall.ts";
 import { new_id } from "../feature.ts";
+import { emit_app_event } from "../events.ts";
 import { linking_guidance_of, with_user_guidance } from "../guidance/store.ts";
 import type { Presence } from "../policy/policy.ts";
 import { mood_part, set_mood_tool, settle_reply_mood } from "../mood/mood.ts";
@@ -691,5 +692,8 @@ async function drive(run: Run, events: AsyncIterable<EngineEvent>, host: Assista
     host.emit({ ...base, type: "finished", error, ...(error_detail ? { error_detail } : {}) });
     host.announce();
     run.options.on_end?.({ run_id: state.run_id, conversation_id, engine: state.engine, model: state.model, rounds, input_tokens, output_tokens, tool_calls: state.tool_calls, error, stopped_by: run.stopped_by });
+    if (run.presence !== "background") {
+      emit_app_event(host.database(), { source: "codex", event: "conversation_ended", ref_id: conversation_id });
+    }
   }
 }

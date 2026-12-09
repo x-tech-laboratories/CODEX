@@ -67,3 +67,10 @@ export const job_checks = sqliteTable(
   },
   (table) => [primaryKey({ columns: [table.job_id] })],
 );
+
+// Pending event-trigger wakeups on this device, coalesced per job until the runner picks them up.
+export const job_events = sqliteTable("job_events", {
+  job_id: text().primaryKey(),
+  event: text().notNull(),
+  queued_at: text().notNull(),
+});

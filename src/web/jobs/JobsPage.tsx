@@ -112,7 +112,7 @@ function JobRow({ job, show_context = true }: { job: Job; show_context?: boolean
         <span className="muted small">
           {job.when[0]!.toUpperCase() + job.when.slice(1)}
           {job.only_when_changed ? ", only when something changed" : ""}
-          {job.is_on && <span title={stamp(seconds(job.next_due_at))}>{` · next ${until(seconds(job.next_due_at))}`}</span>}
+          {job.is_on && job.next_due_at && <span title={stamp(seconds(job.next_due_at))}>{` · next ${until(seconds(job.next_due_at))}`}</span>}
         </span>
         {run ? (
           <span className="small">

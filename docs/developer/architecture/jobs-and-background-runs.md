@@ -2,28 +2,35 @@
 
 [How CODEX is put together](README.md) › [The assistant](assistant.md)
 
-The assistant's own recurring work: each job is an instruction sent on a schedule, answered in a conversation of its
-own with nobody present, within limits on rounds, tokens and runs a day. Only one device runs them.
+The assistant's own triggered background work: each job is an entry of type `job` in the tree whose instruction runs on
+a time schedule or an event trigger, answered in a conversation of its own with nobody present, within limits on rounds,
+tokens and runs a day. Only one device runs them.
 
-**Code:** `src/shared/jobs/` (`schema.ts`, `records.ts`, `runner.ts`), `src/shared/caller.ts`, `src/web/jobs/`
-(`JobDialog.tsx`, `BackgroundSettings.tsx`). Built 2026-11-26 from the [merge plan](../done/merge-with-x-context.md).
+**Code:** `src/shared/jobs/` (`entry.ts`, `schedule.ts`, `schema.ts`, `records.ts`, `runner.ts`, `store.ts`),
+`src/shared/events.ts`, `src/shared/caller.ts`, `src/web/jobs/` (`JobDialog.tsx`, `JobsPage.tsx`, `node_widget.tsx`, `BackgroundSettings.tsx`).
+Built 2026-11-26 from the [merge plan](../done/merge-with-x-context.md); moved onto `entries` (type `job`) with event triggers on 2026-12-08 (roadmap step 10).
 
 ![Jobs and background runs](../diagrams/architecture/jobs-and-background-runs-1.png)
 
 ## Tables
 
+Jobs themselves live in `entries` (`type = "job"`) and `entry_parents`, with companion run/device/trigger tables (`schema.ts`):
+
 | Table                  | Synced                    | Holds                                                                                                                                                                                                                                                                                         |
 | ---------------------- | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `jobs`               | yes, versioned in History | a title; the `instruction` each run sends; a `context_id` or none; a `schedule` as JSON; `only_when_changed`; the limits `max_rounds`, `max_tokens` and `max_runs_per_day`; `is_on`; `made_by` (`user`, `engine` or `program`); the conversation its runs are kept in |
+| `entries` (`job`)      | yes, versioned in History | title, `body` (truncated instruction), `attributes` (`instruction`, `schedule`, `only_when_changed`, `max_rounds`, `max_tokens`, `max_runs_per_day`, `is_on`, `conversation_id`), `made_by`; home parent in `entry_parents` says where it works (Global for everywhere) |
 | `job_runs`           | yes                       | when; the device by name; engine; model; rounds; tokens; what it applied and proposed in plain words; its `outcome`; a note; the conversation and run; the context mark it saw; when it was set aside; for a maintenance job's run, how many things it handled                              |
 | `background_devices` | yes                       | each desktop daemon or server that can run background work: the id it made for itself, its name and kind, as it last said when it started                                                                                                                                                     |
 | `job_device`         | no, this device's alone   | this device's own id                                                                                                                                                                                                                                                                          |
 | `job_checks`         | no, this device's alone   | when a job was last found unchanged here                                                                                                                                                                                                                                                      |
+| `job_events`         | no, this device's alone   | pending event-trigger wakeups coalesced per job until the runner picks them up                                                                                                                                                                                                                |
 
-A schedule is one of:
+A schedule/trigger is one of:
 
 - `{ kind: "every", every, unit }`
 - `{ kind: "at", time, weekdays }`
+- `{ kind: "once", at }` (ISO-8601 date-time, runs once at or after `at`)
+- `{ kind: "event", source, event, filter? }` (`source: "source_app"` with `item_appeared`, `item_changed`, `item_missing`; or `source: "codex"` with `conversation_ended`, `entry_added`, `entry_changed`, `proposal_decided`; optional `filter: { collector?, node_id?, entry_type? }`)
 
 A run's `outcome` is `running`, `done`, `error`, `limit` or `gave_way`.
 
@@ -122,12 +129,9 @@ Each check:
 
 ## In long term memory
 
-How this part sits in [long term memory](long-term-memory.md). Until [the roadmap](../roadmap/README.md)'s step for it is built, the rest of this page describes the code that still runs.
+Built 2026-12-08 (roadmap step 10):
 
-- A job is an entry of type `job`: its instruction, one trigger, "only when changed", its limits and whether it is on.
-- A trigger is a time (once at a date and time, or repeating) or an event: a source and an event from it, with an optional filter.
-- Event sources: a source app as seen at refresh (an item appeared, changed or went missing, narrowed to a collector or a branch of the tree), and CODEX itself (a conversation ended, an entry was added or changed, a proposal was decided).
-- A job sits beneath the node it is about, so its run starts there with what is beneath it recalled.
-- Where a job belongs is its place in the tree, not an attribute.
-- A job runs in background mode, which does not act ([Modes and the loop](modes.md)): its run reads, changes what is inside CODEX (entries of every type, under the action policy) and floats what the user should hear or decide. It changes nothing in another app and sends nothing out.
-- The runner, the limits, giving way, the one device that does background work and `job_runs` are as described above. The built-in maintenance jobs are code, not entries.
+- A job is an entry of type `job` with `own_calls` registered in `src/shared/jobs/entry.ts`, versioned under unified `entry_history`, and rendered on `NodePage` / `NodesTablePage` via `src/web/jobs/node_widget.tsx`.
+- Its trigger is a repeating schedule (`every`, `at`), a one-shot time (`once`), or an event (`event` from `source_app` at refresh or `codex` internal writes/runs/proposals), queued per device in `job_events` and run by `runner.ts` within the same daily caps and one-at-a-time rules.
+- Where a job works is its home parent in `entry_parents`, directly under Global for everywhere.
+- The built-in maintenance jobs remain code, not entries.

@@ -3,7 +3,6 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { checked_schedule, describe_schedule } from "@x-tech-laboratories/x-app/cron";
 import { and, eq, inArray } from "@x-tech-laboratories/x-app/drizzle";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
@@ -14,7 +13,8 @@ import { context_or_global } from "../contexts/model.ts";
 import { entries, entry_links } from "../entries/schema.ts";
 import { drizzle_of } from "../feature.ts";
 import { parse_target } from "../guidance/model.ts";
-import { job_schedule_limits, job_type } from "../jobs/model.ts";
+import { job_type } from "../jobs/model.ts";
+import { checked_job_schedule, describe_job_schedule } from "../jobs/schedule.ts";
 import { parse_sources } from "../entries/records.ts";
 import { node_call_aliases, offered_api } from "./policy.ts";
 
@@ -153,7 +153,7 @@ function job_words(database: SqlDatabase, lead: string, fields: Args): string {
   if (fields.title !== undefined) parts.push(quote(fields.title));
   if (fields.schedule !== undefined) {
     try {
-      parts.push(describe_schedule(checked_schedule(fields.schedule, job_schedule_limits)));
+      parts.push(describe_job_schedule(checked_job_schedule(fields.schedule)));
     } catch {
       parts.push(`on the schedule ${JSON.stringify(fields.schedule)}`);
     }

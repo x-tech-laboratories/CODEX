@@ -9,6 +9,7 @@ import { in_transaction, type SqlDatabase } from "@x-tech-laboratories/x-app/sql
 import { feed_key, item_id_of, type CollectorSummary, type Feed, type FoundItem, type ReadItem } from "../collectors/collector.ts";
 import { open_plugin_host } from "../collectors/host.ts";
 import { drizzle_of } from "../feature.ts";
+import { emit_app_event } from "../events.ts";
 import { scope_of, type RefreshReport } from "./model.ts";
 import { context_feeds, filed_items, items } from "./schema.ts";
 import { add_context, context_row, feeds_of, holders_of, keep_item, now, seed_of, set_seed, subtree_of, sync_item_parent, unsync_item_parent } from "./records.ts";
@@ -102,6 +103,7 @@ async function sync_feeds(database: SqlDatabase, context_id: string, collectors:
       report.problems.push(`${feed.label}: ${(error as Error).message}`);
     }
   }
+  const appeared: { collector: string; item_id: string }[] = [];
   in_transaction(database, () => {
     const db = drizzle_of(database);
     const held = new Map(db.select().from(filed_items).where(eq(filed_items.node_id, context_id)).all().map((row) => [row.item_id, row]));
@@ -111,6 +113,7 @@ async function sync_feeds(database: SqlDatabase, context_id: string, collectors:
       db.insert(filed_items).values({ node_id: context_id, item_id: id, note: "", added_at: now(), via }).run();
       sync_item_parent(database, id, context_id, "", via);
       report.joined++;
+      appeared.push({ collector, item_id: id });
     }
     // A feed that could not answer keeps what it brought until it can.
     for (const row of held.values()) {
@@ -120,6 +123,9 @@ async function sync_feeds(database: SqlDatabase, context_id: string, collectors:
       report.left++;
     }
   });
+  for (const { collector, item_id } of appeared) {
+    emit_app_event(database, { source: "source_app", event: "item_appeared", collector, node_id: context_id, ref_id: item_id });
+  }
 }
 
 function empty_report(): RefreshReport {
@@ -227,20 +233,31 @@ export async function refresh_items(database: SqlDatabase, given_context: string
       report.problems.push(`${value.label}: ${(error as Error).message}`);
       continue;
     }
+    const events: { event: "item_changed" | "item_missing"; item_id: string }[] = [];
     in_transaction(database, () => {
       for (const row of own) {
         report.checked++;
         const answer = answers[row.source_id];
         if (!answer) {
-          if (row.status !== "missing") report.missing++;
+          if (row.status !== "missing") {
+            report.missing++;
+            events.push({ event: "item_missing", item_id: row.id });
+          }
           db.update(items).set({ status: "missing", seen_at: now() }).where(eq(items.id, row.id)).run();
           continue;
         }
         const was = JSON.stringify([row.title, row.snippet, row.uri, row.status, row.kind]);
         keep_item(database, id, answer);
-        if (was !== JSON.stringify([answer.title.trim(), answer.snippet ?? "", answer.uri ?? "", answer.status ?? "", answer.kind])) report.updated++;
+        if (was !== JSON.stringify([answer.title.trim(), answer.snippet ?? "", answer.uri ?? "", answer.status ?? "", answer.kind])) {
+          report.updated++;
+          events.push({ event: "item_changed", item_id: row.id });
+        }
       }
     });
+    for (const each of events) {
+      const filing = db.select({ node_id: filed_items.node_id }).from(filed_items).where(eq(filed_items.item_id, each.item_id)).get();
+      emit_app_event(database, { source: "source_app", event: each.event, collector: id, node_id: filing?.node_id ?? context_id ?? undefined, ref_id: each.item_id });
+    }
   }
   return report;
 }

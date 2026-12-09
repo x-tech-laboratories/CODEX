@@ -9,6 +9,7 @@ import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { current_caller } from "../caller.ts";
 import { drizzle_of, new_id } from "../feature.ts";
+import { emit_app_event } from "../events.ts";
 import { current_type_name, note_type, symmetric_entry_link_types, type EntryChanges, type EntryDecisionReport, type EntryEvidenceInput, type EntryLinkType, type EntryMaker, type EntryMakerInput, type EntryStatus } from "./model.ts";
 import {
   attributes_json,
@@ -276,7 +277,9 @@ export function add_entry(database: SqlDatabase, type: string, title: string, bo
   if (rejected) throw new Error(`The user rejected the ${kind.name} entry “${rejected.title}” before, so it is not made again.`);
   if (proposed) return proposed.id;
   const weighed = resolve_evidence(database, evidence);
-  return placed(insert_entry(database, { type: kind.name, ...checked, ...made, evidence_ref: weighed.ref, evidence_excerpt: weighed.excerpt, sources: [...made.sources, ...weighed.sources] }));
+  const created_id = placed(insert_entry(database, { type: kind.name, ...checked, ...made, evidence_ref: weighed.ref, evidence_excerpt: weighed.excerpt, sources: [...made.sources, ...weighed.sources] }));
+  emit_app_event(database, { source: "codex", event: "entry_added", entry_type: kind.name, node_id: parent_id ?? global_context_id, ref_id: created_id });
+  return created_id;
 }
 
 // Attribute names a model may reach for to move a node, which only the tree's calls do.
@@ -316,6 +319,7 @@ export function change_entry(database: SqlDatabase, id: string, changes: EntryCh
     .where(eq(entries.id, row.id))
     .run();
   if (attributes !== null) write_attributes(database, row.id, attributes);
+  emit_app_event(database, { source: "codex", event: "entry_changed", entry_type: row.type, node_id: row.id, ref_id: row.id });
 }
 
 // A retired entry is kept but no longer in use: lists and searches leave it out unless asked.

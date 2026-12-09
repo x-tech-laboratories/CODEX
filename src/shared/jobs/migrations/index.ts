@@ -27,5 +27,11 @@ export const migrations: DrizzleMigration[] = [
       "DROP TABLE IF EXISTS `job_history_versions`;",
       "DROP TABLE IF EXISTS `job_history_versions_pending`;"
     ]
+  },
+  {
+    "name": "20261209010715_classy_ender_wiggin",
+    "statements": [
+      "CREATE TABLE `job_events` (\n\t`job_id` text PRIMARY KEY,\n\t`event` text NOT NULL,\n\t`queued_at` text NOT NULL\n);"
+    ]
   }
 ];

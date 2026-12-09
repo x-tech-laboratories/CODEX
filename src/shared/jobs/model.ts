@@ -5,12 +5,36 @@
 
 import type { RunSchedule, ScheduleLimits } from "@x-tech-laboratories/x-app/cron";
 
+import { codex_events, source_app_events, type CodexEvent, type JobEventKind, type JobEventSource, type SourceAppEvent } from "../events.ts";
+
 // ── Schedules ────────────────────────────────────────────────────────────────
 
 export type { IntervalUnit } from "@x-tech-laboratories/x-app/cron";
+export { codex_events, source_app_events, type CodexEvent, type JobEventKind, type JobEventSource, type SourceAppEvent };
 
-// Every so many minutes, hours or days; or at a time of day on the weekdays chosen (0 is Sunday).
-export type JobSchedule = RunSchedule;
+// Run once at a specific ISO-8601 date and time.
+export interface OnceSchedule {
+  kind: "once";
+  at: string;
+}
+
+// Optional narrowing for an event trigger.
+export interface EventFilter {
+  collector?: string;
+  node_id?: string;
+  entry_type?: string;
+}
+
+// Run when a source-app refresh event or CODEX internal event occurs.
+export interface EventSchedule {
+  kind: "event";
+  source: JobEventSource;
+  event: JobEventKind;
+  filter?: EventFilter;
+}
+
+// Every so many minutes, hours or days; at a time of day on chosen weekdays; once at a date/time; or on an event.
+export type JobSchedule = RunSchedule | OnceSchedule | EventSchedule;
 
 // A job runs at most every 5 minutes.
 export const job_schedule_limits: ScheduleLimits = { min_minutes: 5 };
