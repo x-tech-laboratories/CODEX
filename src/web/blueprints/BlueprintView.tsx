@@ -6,7 +6,7 @@
 import { useEffect, useState } from "react";
 import { Badge } from "@x-tech-laboratories/x-app/web/react/badges";
 import { Select } from "@x-tech-laboratories/x-app/web/react/controls";
-import { confirm_dialog, Dialog, open_dialog } from "@x-tech-laboratories/x-app/web/react/dialog";
+import { confirm_dialog } from "@x-tech-laboratories/x-app/web/react/dialog";
 import { HistoryIcon, Icon } from "@x-tech-laboratories/x-app/web/react/icons";
 import { FormRow, PageHeading, Section } from "@x-tech-laboratories/x-app/web/react/layout";
 import { RichText } from "@x-tech-laboratories/x-app/web/react/rich_text";
@@ -14,9 +14,10 @@ import { Loaded } from "@x-tech-laboratories/x-app/web/react/states";
 import { Age } from "@x-tech-laboratories/x-app/web/react/time";
 import { ScrollText } from "lucide-react";
 
-import { blueprint_route, type Blueprint, type BlueprintStatus } from "../../shared/blueprints/model.ts";
+import { new_node } from "../contexts/NewNodeDialog.tsx";
+import { blueprint_type, type Blueprint, type BlueprintStatus } from "../../shared/blueprints/model.ts";
 import { global_context_id, global_first, type ContextSummary } from "../../shared/contexts/model.ts";
-import { attempt, calls, succeeds, use_data } from "../api.ts";
+import { calls, succeeds, use_data } from "../api.ts";
 import { open_item_history } from "../history/HistoryView.tsx";
 import { BlueprintProposalCard } from "./ProposalCard.tsx";
 
@@ -49,32 +50,7 @@ function BlueprintFields({ title, applies_when, body, on_change }: { title: stri
 
 // Asks for a new blueprint's text and writes it, active at once, in the context given or everywhere, then opens it.
 export function new_blueprint(context: { id: string; name: string } | null): void {
-  open_dialog((close) => <NewBlueprintDialog context={context} on_close={close} />);
-}
-
-function NewBlueprintDialog({ context, on_close }: { context: { id: string; name: string } | null; on_close: () => void }) {
-  const [text, set_text] = useState({ title: "", applies_when: "", body: "" });
-  return (
-    <Dialog
-      title="New blueprint"
-      subtitle={context && context.id !== global_context_id ? `Applies in ${context.name} and the contexts inside it` : "Applies everywhere"}
-      on_close={on_close}
-      form={{
-        submit_label: "Add",
-        on_submit: (event) => {
-          event.preventDefault();
-          void attempt(() => calls().add_blueprint(text.title, text.applies_when, text.body, context?.id ?? null)).then((id) => {
-            if (!id) return;
-            on_close();
-            window.location.hash = blueprint_route(id).slice(1);
-          });
-        },
-      }}
-      buttons={<button type="button" onClick={on_close}>Cancel</button>}
-    >
-      <BlueprintFields {...text} on_change={(field, value) => set_text((before) => ({ ...before, [field]: value }))} />
-    </Dialog>
-  );
+  new_node({ parent: context, type: blueprint_type });
 }
 
 export function delete_blueprint(blueprint: { id: string; title: string }, on_deleted?: () => void): void {

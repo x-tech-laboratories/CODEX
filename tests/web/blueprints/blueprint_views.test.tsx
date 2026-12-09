@@ -76,11 +76,11 @@ describe("the Blueprints page", () => {
     const dialog = await screen.findByRole("dialog");
     fireEvent.change(within(dialog).getByLabelText("Title"), { target: { value: "Plan meals" } });
     fireEvent.change(within(dialog).getByLabelText("Applies when"), { target: { value: "When planning the week's meals." } });
-    expect(within(dialog).getByText("Applies everywhere")).toBeTruthy();
+    expect(within(dialog).getByText("Beneath Global")).toBeTruthy();
     // Without its rules and steps it is not written.
     fireEvent.submit(dialog.querySelector("form")!);
     await waitFor(() => expect(fixture.calls.list_blueprints().map((each) => each.title)).not.toContain("Plan meals"));
-    expect(screen.getByRole("dialog")).toBeTruthy();
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
   });
 });
 

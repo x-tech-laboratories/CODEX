@@ -3,10 +3,14 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
+import { Switch } from "@x-tech-laboratories/x-app/web/react/controls";
+import { FormRow } from "@x-tech-laboratories/x-app/web/react/layout";
+
 import type { Entry } from "../../shared/entries/model.ts";
-import { job_type } from "../../shared/jobs/model.ts";
+import { job_type, type JobSchedule } from "../../shared/jobs/model.ts";
 import { checked_job_schedule, describe_job_schedule } from "../../shared/jobs/schedule.ts";
 import { register_node_type } from "../contexts/node_types.tsx";
+import { JobScheduleFields } from "./JobDialog.tsx";
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -40,6 +44,19 @@ function JobParts({ entry }: { entry: Entry }) {
 
 register_node_type(job_type, {
   widget: ({ entry }) => <JobParts entry={entry} />,
+  initial: () => ({ instruction: "", schedule: { kind: "every", every: 1, unit: "days" }, only_when_changed: false }),
+  ready: (attributes) => String(attributes.instruction ?? "").trim() !== "",
+  form: ({ attributes, on_change }) => (
+    <>
+      <FormRow label="What it does" id="new-job-instruction" hint="Written as you would ask it in a conversation; each run sends it as the message.">
+        <textarea id="new-job-instruction" rows={4} value={String(attributes.instruction ?? "")} onChange={(event) => on_change({ ...attributes, instruction: event.target.value })} />
+      </FormRow>
+      <JobScheduleFields schedule={attributes.schedule as JobSchedule} on_change={(schedule) => on_change({ ...attributes, schedule })} />
+      <FormRow label="Only when something changed" id="new-job-changed" hint="Skips a run when nothing beneath its node changed since the last.">
+        <Switch label="Only when something changed" checked={Boolean(attributes.only_when_changed)} on_change={(only_when_changed) => on_change({ ...attributes, only_when_changed })} />
+      </FormRow>
+    </>
+  ),
   columns: [
     { id: "status", label: "Status", value: (entry) => status_label(entry) },
     { id: "when", label: "When", value: (entry) => schedule_label(entry) },

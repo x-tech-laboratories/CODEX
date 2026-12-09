@@ -105,7 +105,8 @@ describe("jobs", () => {
     fixture.calls.set_job_on(id, false);
     expect(fixture.calls.get_job(id).is_on).toBe(false);
     expect(fixture.calls.get_entry(id).entry).toMatchObject({ id, type: "job", title: "Tidy the kitchen", status: "accepted" });
-    expect(() => fixture.calls.change_entry(id, { title: "Bypass" })).toThrow("written only with");
+    // The generic calls write a job under its own rules: its instruction stays required.
+    expect(() => fixture.calls.change_entry(id, { attributes: { instruction: "" } })).toThrow("needs an instruction");
     expect(fixture.calls.list_item_history("entry", id).map((version) => version.change)).toEqual(["edited", "edited", "created"]);
 
     const program = bind_methods(() => fixture.database, () => undefined, "program");
@@ -529,3 +530,16 @@ describe("one-shot and event-triggered jobs", () => {
 });
 
 
+
+describe("jobs through the generic calls", () => {
+  it("are added and removed with add_entry and remove_entry under the job's own rules", () => {
+    const fixture = with_jobs();
+    expect(() => fixture.calls.add_entry("job", "Empty", "", {})).toThrow("needs an instruction");
+    const id = fixture.calls.add_entry("job", "Water the plants", "Check the plants and water the dry ones.", { schedule: { kind: "every", every: 2, unit: "days" } });
+    const job = fixture.calls.get_job(id);
+    expect(job).toMatchObject({ title: "Water the plants", instruction: "Check the plants and water the dry ones.", is_on: true });
+    expect(fixture.calls.get_entry(id).entry.body).toBe("Check the plants and water the dry ones.");
+    fixture.calls.remove_entry(id);
+    expect(() => fixture.calls.get_job(id)).toThrow();
+  });
+});

@@ -8,14 +8,14 @@ import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Select, Switch } from "@x-tech-laboratories/x-app/web/react/controls";
 import { Dialog, open_dialog } from "@x-tech-laboratories/x-app/web/react/dialog";
 import { GraphView as GraphDrawing, scope_graph } from "@x-tech-laboratories/x-app/web/react/graph";
-import { FormRow } from "@x-tech-laboratories/x-app/web/react/layout";
 import { Loaded } from "@x-tech-laboratories/x-app/web/react/states";
 
 import { global_context_id } from "../../shared/contexts/model.ts";
 import { entry_link_types, type EntryLinkType, type EntryStatus } from "../../shared/entries/model.ts";
-import { entity_kinds, entity_type, type EntityKind, type GraphFilter, type GraphLink, type GraphNode, type GraphView as GraphViewData } from "../../shared/graph/model.ts";
-import { calls, succeeds, use_data } from "../api.ts";
+import { entity_type, type GraphFilter, type GraphLink, type GraphNode, type GraphView as GraphViewData } from "../../shared/graph/model.ts";
+import { use_data } from "../api.ts";
 import { context_href } from "../contexts/actions.tsx";
+import { new_node } from "../contexts/NewNodeDialog.tsx";
 import { remember_list_hash } from "../unified/model.ts";
 import { drawn, type_name, type_text } from "./look.ts";
 import { LinkButtons, LinkFacts, status_badge } from "./NodePanel.tsx";
@@ -29,39 +29,9 @@ function open_graph_node(node_id: string): void {
 
 // ── Dialogs ──────────────────────────────────────────────────────────────────
 
-function NewEntityDialog({ on_close, on_made }: { on_close: () => void; on_made?: (id: string) => void }) {
-  const [kind, set_kind] = useState<EntityKind>("person");
-  const [name, set_name] = useState("");
-  return (
-    <Dialog
-      title="New entity"
-      subtitle="A person, organisation, topic or place that entries can link to"
-      on_close={on_close}
-      form={{
-        submit_label: "Add",
-        on_submit: (event) => {
-          event.preventDefault();
-          let made = "";
-          void succeeds(async () => (made = await calls().add_entry(entity_type, name, "", { kind })), `Added ${name.trim()}.`).then((done) => {
-            if (!done) return;
-            on_close();
-            on_made?.(made);
-          });
-        },
-      }}
-      buttons={<button type="button" onClick={on_close}>Cancel</button>}
-    >
-      <Select<EntityKind> label="Kind" options={entity_kinds.map((each) => [each, type_name({ type: entity_type, kind: each })])} value={kind} on_change={set_kind} />
-      <FormRow label="Name" id="new-entity-name">
-        <input id="new-entity-name" value={name} autoFocus onChange={(event) => set_name(event.target.value)} />
-      </FormRow>
-    </Dialog>
-  );
-}
-
 // Opens the shared dialog to create a person, organisation, topic, or place entity from any view.
 export function open_new_entity_dialog(on_made?: (id: string) => void): void {
-  open_dialog((close) => <NewEntityDialog on_close={close} on_made={on_made} />);
+  new_node({ type: entity_type, on_made });
 }
 
 function LinkDialog({ link, nodes, on_close }: { link: GraphLink; nodes: Map<string, GraphNode>; on_close: () => void }) {

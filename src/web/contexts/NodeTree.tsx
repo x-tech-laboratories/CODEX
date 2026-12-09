@@ -12,7 +12,8 @@ import { Tree } from "@x-tech-laboratories/x-app/web/react/tree";
 import { global_context_id, type ContextSummary } from "../../shared/contexts/model.ts";
 import { calls, succeeds, use_data } from "../api.ts";
 import { type_tone } from "../graph/look.ts";
-import { context_href, context_menu, move_tree_node, new_context } from "./actions.tsx";
+import { context_href, context_menu, move_tree_node } from "./actions.tsx";
+import { new_node } from "./NewNodeDialog.tsx";
 
 // ── Rows ─────────────────────────────────────────────────────────────────────
 
@@ -59,7 +60,7 @@ export function NodeTree({ active_id }: { active_id: string | null }) {
       <div className="context-tree-head">
         <span className="field-label">Tree</span>
         <span className="row-actions">
-          <button type="button" onClick={() => new_context(null)}>
+          <button type="button" onClick={() => new_node()}>
             New
           </button>
         </span>

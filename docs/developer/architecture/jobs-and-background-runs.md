@@ -131,7 +131,7 @@ Each check:
 
 Built 2026-12-08 (roadmap step 10):
 
-- A job is an entry of type `job` with `own_calls` registered in `src/shared/jobs/entry.ts`, versioned under unified `entry_history`, and rendered on `NodePage` / `NodesTablePage` via `src/web/jobs/node_widget.tsx`.
+- A job is an entry of type `job` whose `prepare` and `removed` hooks in `src/shared/jobs/entry.ts` let the generic entry calls write it under its rules (an instruction required and mirrored as its body, a program's job starting off, its queued events cleared on removal), versioned under unified `entry_history`, and rendered on `NodePage` / `NodesTablePage` via `src/web/jobs/node_widget.tsx`.
 - Its trigger is a repeating schedule (`every`, `at`), a one-shot time (`once`), or an event (`event` from `source_app` at refresh or `codex` internal writes/runs/proposals), queued per device in `job_events` and run by `runner.ts` within the same daily caps and one-at-a-time rules.
 - Where a job works is its home parent in `entry_parents`, directly under Global for everywhere.
 - The built-in maintenance jobs remain code, not entries.

@@ -44,7 +44,6 @@ describe("the Notes page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add note" }));
     const adding = await screen.findByRole("dialog");
     fireEvent.change(within(adding).getByLabelText("Title"), { target: { value: "Apartment cleaning" } });
-    fireEvent.change(within(adding).getByLabelText("Body, in Markdown"), { target: { value: "The user tidies the apartment daily." } });
     fireEvent.click(within(adding).getByRole("button", { name: "Add" }));
     const panel = await screen.findByRole("region", { name: "About Apartment cleaning" });
     const note = fixture.calls.list_entries({ type: "note" })[0]!;

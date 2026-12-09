@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import "@x-tech-laboratories/x-app/web/react/test_stubs";
 import { DatabaseSync } from "node:sqlite";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { define_plugin } from "@x-tech-laboratories/x-app/plugins";
@@ -173,9 +173,11 @@ describe("Container RoutingPage and Container node widget", () => {
 
     // Create a container via NewContainerDialog.
     fireEvent.click(screen.getByRole("button", { name: /New container/i }));
-    fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Fun" } });
-    fireEvent.change(screen.getByLabelText("Parent node"), { target: { value: inbox } });
-    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    const adding = await screen.findByRole("dialog", { name: "New container" });
+    fireEvent.change(within(adding).getByLabelText("Title"), { target: { value: "Fun" } });
+    await within(adding).findByRole("option", { name: "Inbox" });
+    fireEvent.change(within(adding).getByLabelText("Where"), { target: { value: inbox } });
+    fireEvent.click(within(adding).getByRole("button", { name: "Add" }));
     await waitFor(() => expect(calls.list_containers()).toHaveLength(1));
     const fun_id = calls.list_containers()[0]!.id;
     const work_id = calls.add_container("Work", null);

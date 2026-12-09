@@ -6,10 +6,9 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Badge, Chip, Chips, ColorDot } from "@x-tech-laboratories/x-app/web/react/badges";
-import { Segmented, Select, Switch } from "@x-tech-laboratories/x-app/web/react/controls";
-import { Dialog, open_dialog } from "@x-tech-laboratories/x-app/web/react/dialog";
+import { Segmented, Switch } from "@x-tech-laboratories/x-app/web/react/controls";
 import { AddIcon, HistoryIcon, Icon, MoreIcon, RefreshIcon } from "@x-tech-laboratories/x-app/web/react/icons";
-import { Crumbs, FormRow, PageHeading, Section } from "@x-tech-laboratories/x-app/web/react/layout";
+import { Crumbs, PageHeading, Section } from "@x-tech-laboratories/x-app/web/react/layout";
 import { Markdown } from "@x-tech-laboratories/x-app/web/react/markdown";
 import { open_context_menu } from "@x-tech-laboratories/x-app/web/react/menus";
 import { RichText } from "@x-tech-laboratories/x-app/web/react/rich_text";
@@ -33,6 +32,7 @@ import { add_binding_dialog } from "../bindings/BindingDialog.tsx";
 import { BindingsTable } from "../bindings/BindingsTable.tsx";
 import { open_tag_picker_dialog } from "../tags/TagDialogs.tsx";
 import { return_list_hash } from "../unified/model.ts";
+import { new_node } from "./NewNodeDialog.tsx";
 import { context_href, context_menu, move_filed_item_raw, move_tree_node } from "./actions.tsx";
 import { add_item_dialog } from "./AddItemDialog.tsx";
 import { ItemCards, KindCards, group_by_kind } from "./ContextCards.tsx";
@@ -103,47 +103,9 @@ async function refresh(node_id: string): Promise<void> {
 
 // ── Adding beneath ───────────────────────────────────────────────────────────
 
-// Asks for a type and a title and makes the node beneath the one given, then opens it.
+// Opens the New dialog beneath the node given.
 export function add_beneath(parent: { id: string; name: string }): void {
-  open_dialog((close) => <AddBeneathDialog parent={parent} on_close={close} />);
-}
-
-function AddBeneathDialog({ parent, on_close }: { parent: { id: string; name: string }; on_close: () => void }) {
-  const types = use_data((api) => api.list_entry_types());
-  const [type, set_type] = useState<string>(note_type);
-  const [title, set_title] = useState("");
-  const add = async () => {
-    // A note's title need not be unique, as two subjects of one name may sit in different places.
-    const id = await attempt(() => (type === note_type ? calls().add_context(title, parent.id) : calls().add_entry(type, title, "", {}, null, parent.id)));
-    if (!id) return;
-    on_close();
-    window.location.hash = context_href(id).slice(1);
-  };
-  return (
-    <Dialog
-      title="Add beneath"
-      subtitle={parent.name}
-      on_close={on_close}
-      form={{
-        submit_label: "Add",
-        submit_disabled: !title.trim(),
-        on_submit: (event) => {
-          event.preventDefault();
-          void add();
-        },
-      }}
-      buttons={
-        <button type="button" onClick={on_close}>
-          Cancel
-        </button>
-      }
-    >
-      <Select<string> label="Type" options={(types.data ?? [{ name: note_type }]).map((each) => [each.name, each.name])} value={type} on_change={set_type} />
-      <FormRow label="Title" id="beneath-title">
-        <input id="beneath-title" value={title} autoFocus onChange={(event) => set_title(event.target.value)} />
-      </FormRow>
-    </Dialog>
-  );
+  new_node({ parent });
 }
 
 // ── Body ─────────────────────────────────────────────────────────────────────

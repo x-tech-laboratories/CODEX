@@ -59,10 +59,19 @@ describe("a node's page", () => {
     expect(await within(beneath).findByRole("link", { name: "Room B12" })).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Add beneath" }));
-    const dialog = await screen.findByRole("dialog", { name: "Add beneath" });
+    const dialog = await screen.findByRole("dialog", { name: "New note" });
     fireEvent.change(within(dialog).getByLabelText("Title"), { target: { value: "Lecture notes" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
     await waitFor(() => expect(fixture.calls.list_entries({ context_id: course }).map((entry) => entry.title).sort()).toEqual(["Lecture notes", "Test on Monday"]));
+
+    // The same dialog asks what a type needs, such as an entity's kind.
+    fireEvent.click(await screen.findByRole("button", { name: "Add beneath" }));
+    const again = await screen.findByRole("dialog", { name: "New note" });
+    fireEvent.change(within(again).getByLabelText("Title"), { target: { value: "Course office" } });
+    fireEvent.change(within(again).getByLabelText("Type"), { target: { value: "entity" } });
+    fireEvent.change(await within(again).findByLabelText("Kind"), { target: { value: "organisation" } });
+    fireEvent.click(within(again).getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(fixture.calls.list_entries({ context_id: course }).find((entry) => entry.title === "Course office")?.attributes.kind).toBe("organisation"));
   });
 
   it("shows an entity's kind and other names, its links and the parents it is cloned under", async () => {

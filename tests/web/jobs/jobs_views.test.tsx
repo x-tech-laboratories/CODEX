@@ -220,7 +220,6 @@ describe("the Jobs page's other states", () => {
     fireEvent.change(within(dialog).getByLabelText("Title"), { target: { value: "Often" } });
     fireEvent.change(within(dialog).getByLabelText("What it does"), { target: { value: "Look." } });
     fireEvent.change(within(dialog).getByLabelText("Unit"), { target: { value: "hours" } });
-    fireEvent.change(within(dialog).getByLabelText("Rounds a run"), { target: { value: "3" } });
     fireEvent.click(within(dialog).getByRole("switch", { name: "Only when something changed" }));
     fireEvent.submit(dialog.querySelector("form")!);
     await waitFor(() => expect(fixture.calls.list_jobs().find((job) => job.title === "Often")).toMatchObject({ when: "every hour", only_when_changed: true }));
@@ -324,7 +323,7 @@ describe("one job with no runs", () => {
     expect(within(dialog).getByLabelText("Date and time (UTC)")).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("radio", { name: "On an event" }));
     fireEvent.change(within(dialog).getByLabelText("Collector filter (optional)"), { target: { value: "x-tasks" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Make" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
     await waitFor(() => expect(fixture.calls.list_jobs().find((job) => job.title === "Watch tasks")?.when).toBe("when an item appears (x-tasks)"));
   });
 });

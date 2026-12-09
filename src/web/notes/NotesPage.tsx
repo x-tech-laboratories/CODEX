@@ -9,7 +9,7 @@ import { StickyNote } from "lucide-react";
 
 import { note_type } from "../../shared/entries/model.ts";
 import { NodesTablePage } from "../contexts/NodesTablePage.tsx";
-import { edit_note } from "../graph/NodePanel.tsx";
+import { new_node } from "../contexts/NewNodeDialog.tsx";
 
 // ── Page ─────────────────────────────────────────────────────────────────────
 
@@ -29,7 +29,7 @@ export function NotesPage({ focus = null }: { focus?: string | null }) {
       icon={<Icon icon={StickyNote} />}
       subtitle="What CODEX remembers about your items: what each group is for, where each item is found and how they relate. The items stay in their apps; a note references them by id."
       actions={
-        <button type="button" onClick={() => edit_note(null, set_picked)}>
+        <button type="button" onClick={() => new_node({ type: note_type, on_made: set_picked })}>
           <Icon icon={AddIcon} /> Add note
         </button>
       }

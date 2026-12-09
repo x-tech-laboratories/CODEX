@@ -38,7 +38,7 @@ import { global_context_id } from "../contexts/model.ts";
 import { context_feeds, filed_items } from "../contexts/schema.ts";
 import { home_of, remove_rows_of, removed_with, set_home } from "./parents.ts";
 import { entries, entry_decisions, entry_links, entry_parents } from "./schema.ts";
-import { checked_attributes, entry_type, guard_own_calls, identity_of, type EntryType } from "./types.ts";
+import { checked_attributes, entry_type, entry_types, identity_of, type EntryType, type NodeDraft } from "./types.ts";
 import { entity_type } from "../graph/model.ts";
 
 // ── Who decides ──────────────────────────────────────────────────────────────
@@ -63,10 +63,9 @@ export function guard_not_rejected(row: { status: string }, what: string): void 
   if (row.status === "rejected") throw new Error(`That ${what} was rejected; the user keeps it only so it is not proposed again.`);
 }
 
-// Enforces entry write rules (own calls, not rejected, program only touches its own proposals) on any node mutation.
-export function guard_node_write(database: SqlDatabase, id: string, call: string): EntryRow {
+// Enforces entry write rules (not rejected, program only touches its own proposals) on any node mutation.
+export function guard_node_write(database: SqlDatabase, id: string): EntryRow {
   const row = entry_row(database, id);
-  guard_own_calls(row.type, call);
   guard_not_rejected(row, "entry");
   guard_program(row, "an entry");
   return row;
@@ -189,7 +188,12 @@ export function remove_node(database: SqlDatabase, id: string): string[] {
   const { gone, rehomed } = removed_with(database, id, (each) => fixed.has(each));
   for (const [child, parent] of rehomed) set_home(database, child, parent);
   const held = gone.length > 0 ? db.select({ item_id: filed_items.item_id }).from(filed_items).where(inArray(filed_items.node_id, gone)).all().map((row) => row.item_id) : [];
-  for (const each of gone) delete_entry_rows(database, each);
+  const removed_hooks = new Map(entry_types().flatMap((type) => (type.removed ? [[type.name, type.removed] as const] : [])));
+  const types_of = gone.length > 0 && removed_hooks.size > 0 ? new Map(db.select({ id: entries.id, type: entries.type }).from(entries).where(inArray(entries.id, gone)).all().map((row) => [row.id, row.type])) : new Map<string, string>();
+  for (const each of gone) {
+    removed_hooks.get(types_of.get(each) ?? "")?.(database, each);
+    delete_entry_rows(database, each);
+  }
   const still = new Set(held.length > 0 ? db.select({ item_id: filed_items.item_id }).from(filed_items).where(inArray(filed_items.item_id, held)).all().map((row) => row.item_id) : []);
   const left = [...new Set(held)].filter((item_id) => !still.has(item_id));
   if (left.length > 0) for (const listener of items_left_listeners) listener(database, left);
@@ -247,14 +251,13 @@ export function ensure_fixed_entry(database: SqlDatabase, entry: { id: string; t
 // given back to an engine or a program instead of a second.
 export function add_entry(database: SqlDatabase, type: string, title: string, body = "", attributes: Record<string, unknown> = {}, evidence: EntryEvidenceInput | null = null, parent_id: string | null = null, maker?: EntryMakerInput): string {
   const kind = entry_type(type);
-  guard_own_calls(kind.name, "add_entry");
   const parent = parent_id ? entry_row(database, parent_id).id : null;
   const placed = (id: string): string => {
     if (parent) set_home(database, id, parent);
     else if (!drizzle_of(database).select({ id: entry_parents.child_id }).from(entry_parents).where(eq(entry_parents.child_id, id)).get()) set_home(database, id, global_context_id);
     return id;
   };
-  const checked = { title: checked_title(title), body: checked_body(body), attributes: checked_attributes(kind, attributes) };
+  const checked = prepared(database, kind, { title: checked_title(title), body: checked_body(body), attributes: checked_attributes(kind, attributes) }, null);
   const same = same_entries(database, kind, checked, parent);
   const in_use = same.find((row) => row.status === "accepted" && row.retired_at === "");
   const made = made_now(maker);
@@ -282,12 +285,18 @@ export function add_entry(database: SqlDatabase, type: string, title: string, bo
   return created_id;
 }
 
+// The node as its type shapes it before writing, its body kept within bounds.
+function prepared(database: SqlDatabase, type: EntryType, draft: NodeDraft, before: { id: string } | null): NodeDraft {
+  if (!type.prepare) return draft;
+  const shaped = type.prepare(database, draft, before);
+  return { title: checked_title(shaped.title), body: checked_body(shaped.body), attributes: checked_attributes(type, shaped.attributes) };
+}
+
 // Attribute names a model may reach for to move a node, which only the tree's calls do.
 const place_keys: ReadonlySet<string> = new Set(["parent_id", "parent", "parents", "parent_ids", "home", "position", "under"]);
 
 export function change_entry(database: SqlDatabase, id: string, changes: EntryChanges, maker?: EntryMakerInput): void {
   const row = entry_row(database, id);
-  guard_own_calls(row.type, "change_entry");
   guard_not_rejected(row, "entry");
   guard_program(row, "an entry");
   const given = changes && typeof changes === "object" ? changes : {};
@@ -307,6 +316,14 @@ export function change_entry(database: SqlDatabase, id: string, changes: EntryCh
     }
     attributes = checked_attributes(entry_type(row.type), merged);
   }
+  // A type that shapes its nodes sees the whole change, so a job's instruction and body stay one.
+  const type = entry_type(row.type);
+  if (type.prepare && (set.title !== undefined || set.body !== undefined || attributes !== null)) {
+    const shaped = prepared(database, type, { title: set.title ?? row.title, body: set.body ?? row.body, attributes: attributes ?? parse_attributes(row.attributes) }, { id: row.id });
+    if (shaped.title !== row.title || set.title !== undefined) set.title = shaped.title;
+    if (shaped.body !== row.body || set.body !== undefined) set.body = shaped.body;
+    attributes = shaped.attributes;
+  }
   // A new title, or attributes moving it to another group, such as an entity's kind, may not clash with one in use.
   if (set.title !== undefined || attributes !== null) {
     const clash = title_taken(database, entry_type(row.type), set.title ?? row.title, attributes ?? parse_attributes(row.attributes), row.id);
@@ -325,7 +342,6 @@ export function change_entry(database: SqlDatabase, id: string, changes: EntryCh
 // A retired entry is kept but no longer in use: lists and searches leave it out unless asked.
 export function retire_entry(database: SqlDatabase, id: string): void {
   const row = entry_row(database, id);
-  guard_own_calls(row.type, "retire_entry");
   guard_not_rejected(row, "entry");
   guard_program(row, "an entry");
   if (row.retired_at) throw new Error("That entry is already retired.");
@@ -335,7 +351,6 @@ export function retire_entry(database: SqlDatabase, id: string): void {
 
 export function restore_entry(database: SqlDatabase, id: string): void {
   const row = entry_row(database, id);
-  guard_own_calls(row.type, "restore_entry");
   guard_program(row, "an entry");
   if (!row.retired_at) throw new Error("That entry is not retired.");
   drizzle_of(database).update(entries).set({ retired_at: "", changed_at: now() }).where(eq(entries.id, row.id)).run();
@@ -346,7 +361,6 @@ export function restore_entry(database: SqlDatabase, id: string): void {
 export function remove_entry(database: SqlDatabase, id: string): void {
   const row = entry_row(database, id);
   if (row.is_fixed === 1) throw new Error(`The entry “${row.title}” is one CODEX keeps, so it cannot be removed.`);
-  guard_own_calls(row.type, "remove_entry");
   guard_program(row, "an entry");
   remove_node(database, row.id);
 }
@@ -468,7 +482,6 @@ const longest_item_id = 500;
 // words changed instead. Gives back the filing's id, the entry's and the item's joined by a slash.
 export function add_entry_reference(database: SqlDatabase, entry_id: string, item_id: string, note = "", maker?: EntryMakerInput): string {
   const row = entry_row(database, entry_id);
-  guard_own_calls(row.type, "add_entry_reference");
   guard_not_rejected(row, "entry");
   guard_program(row, "an entry");
   const item = String(item_id ?? "").trim();
@@ -489,7 +502,6 @@ export function add_entry_reference(database: SqlDatabase, entry_id: string, ite
 export function remove_entry_reference(database: SqlDatabase, id: string): void {
   const reference = filed_row(database, id);
   const row = entry_row(database, reference.node_id);
-  guard_own_calls(row.type, "remove_entry_reference");
   guard_program(row, "an entry");
   drizzle_of(database).delete(filed_items).where(and(eq(filed_items.node_id, reference.node_id), eq(filed_items.item_id, reference.item_id))).run();
 }

@@ -13,59 +13,15 @@ import {
   type RoutingConflictPolicy,
   type RoutingRule,
   type RoutingRuleMode,
+  container_type,
 } from "../../shared/containers/model.ts";
 import type { ContextSummary } from "../../shared/contexts/model.ts";
 import { empty_tag_rule, type Tag, type TagGroup, type TagRule } from "../../shared/tags/model.ts";
 import { calls, succeeds, use_data } from "../api.ts";
+import { new_node } from "../contexts/NewNodeDialog.tsx";
 import { TagRuleEditor } from "../tags/TagDialogs.tsx";
 
 // ── Dialogs ──────────────────────────────────────────────────────────────────
-
-function NewContainerDialog({ contexts, on_close }: { contexts: ContextSummary[]; on_close: () => void }) {
-  const [name, set_name] = useState("");
-  const [parent_id, set_parent_id] = useState("");
-
-  const submit = async () => {
-    const trimmed = name.trim();
-    if (!trimmed) return;
-    const ok = await succeeds(() => calls().add_container(trimmed, parent_id || null), `Created container ${trimmed}.`);
-    if (ok) on_close();
-  };
-
-  return (
-    <Dialog
-      title="New container node"
-      on_close={on_close}
-      form={{
-        submit_label: "Create",
-        submit_disabled: !name.trim(),
-        on_submit: (event) => {
-          event.preventDefault();
-          void submit();
-        },
-      }}
-      buttons={
-        <button type="button" onClick={on_close}>
-          Cancel
-        </button>
-      }
-    >
-      <FormRow label="Name" id="container-name">
-        <input id="container-name" value={name} autoFocus onChange={(event) => set_name(event.target.value)} placeholder="Fun, Finances, Projects…" />
-      </FormRow>
-      <FormRow label="Parent node" id="container-parent">
-        <select id="container-parent" value={parent_id} onChange={(event) => set_parent_id(event.target.value)}>
-          <option value="">Global (root)</option>
-          {contexts.map((ctx) => (
-            <option key={ctx.id} value={ctx.id}>
-              {ctx.name}
-            </option>
-          ))}
-        </select>
-      </FormRow>
-    </Dialog>
-  );
-}
 
 function RuleDialog({
   rule,
@@ -208,7 +164,7 @@ export function RoutingPage() {
                 <option value="priority">Ordered priority</option>
               </select>
             </label>
-            <button type="button" onClick={() => open_dialog((close) => <NewContainerDialog contexts={contexts} on_close={close} />)}>
+            <button type="button" onClick={() => new_node({ type: container_type })}>
               <FolderPlus size={14} /> New container
             </button>
             <button

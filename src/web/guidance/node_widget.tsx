@@ -38,5 +38,17 @@ function GuidanceParts({ entry }: { entry: Entry }) {
 
 register_node_type(guidance_type, {
   widget: ({ entry }) => <GuidanceParts entry={entry} />,
+  initial: () => ({ kind: "instruction" }),
+  form: ({ attributes, on_change }) => (
+    <Select<"instruction" | "convention">
+      label="Kind"
+      options={[
+        ["instruction", "Instruction: how the assistant works"],
+        ["convention", "Convention: how things are named and kept"],
+      ]}
+      value={attributes.kind === "convention" ? "convention" : "instruction"}
+      on_change={(kind) => on_change({ ...attributes, kind })}
+    />
+  ),
   columns: [{ id: "kind", label: "Kind", value: (entry) => (entry.attributes.kind === "convention" ? "Convention" : "Instruction") }],
 });

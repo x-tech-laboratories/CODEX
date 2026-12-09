@@ -21,11 +21,13 @@ import { ChevronDown, ExternalLink, Plus, Tag as TagIcon } from "lucide-react";
 import { global_context_id, type ContextSummary } from "../../shared/contexts/model.ts";
 import { default_view_layout, type Tag, type TagGroup, type ViewLayout, type ViewLayoutMode } from "../../shared/tags/model.ts";
 import { calls, set_setting, succeeds, use_data, use_settings } from "../api.ts";
-import { bulk_tag_dialog, context_href, context_menu, move_destination_dialog, move_filed_item_raw, move_tree_node_raw, new_context, remove_tree_node_raw } from "../contexts/actions.tsx";
+import { bulk_tag_dialog, context_href, context_menu, move_destination_dialog, move_filed_item_raw, move_tree_node_raw, remove_tree_node_raw } from "../contexts/actions.tsx";
+import { new_node } from "../contexts/NewNodeDialog.tsx";
+import { entity_type } from "../../shared/graph/model.ts";
 import { add_item_dialog } from "../contexts/AddItemDialog.tsx";
 import { look_of } from "../contexts/kinds.tsx";
 import { TypeDot } from "../contexts/NodeTree.tsx";
-import { GraphPanel, open_new_entity_dialog } from "../graph/GraphPanel.tsx";
+import { GraphPanel } from "../graph/GraphPanel.tsx";
 import { open_tag_picker_dialog } from "../tags/TagDialogs.tsx";
 import { CardsView } from "./CardsView.tsx";
 import { KanbanView } from "./KanbanView.tsx";
@@ -503,8 +505,8 @@ export function UnifiedPage({ selected_tag_ids }: { selected_tag_ids: readonly s
               <Popover anchor={new_button_ref.current} label="New" on_close={() => set_new_menu_open(false)}>
                 <MenuList
                   items={[
-                    { label: "New node", run: () => new_context(null) },
-                    { label: "New entity", run: () => open_new_entity_dialog() },
+                    { label: "New node", run: () => new_node() },
+                    { label: "New entity", run: () => new_node({ type: entity_type }) },
                     { label: "File item", run: () => add_item_dialog(global_context_id, "Global") },
                   ]}
                   on_close={() => set_new_menu_open(false)}
