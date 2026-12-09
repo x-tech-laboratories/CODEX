@@ -9,6 +9,7 @@ import {
   empty_tag_rule,
   preset_area_group_id,
   preset_blueprints_tag_id,
+  preset_containers_tag_id,
   preset_filters_group_id,
   preset_guidance_tag_id,
   preset_jobs_tag_id,
@@ -152,6 +153,7 @@ export function seed_preset_types(database: SqlDatabase): void {
     [preset_blueprints_tag_id, "Blueprints", 2, "blueprint"],
     [preset_guidance_tag_id, "Guidance", 3, "guidance"],
     [preset_jobs_tag_id, "Jobs", 4, "job"],
+    [preset_containers_tag_id, "Containers", 5, "container"],
   ];
   const stmt = database.prepare(
     "INSERT OR IGNORE INTO tags (id, name, created_at, group_id, parent_id, position, rule, color, icon, shows_on_rows) VALUES (?, ?, ?, ?, NULL, ?, ?, NULL, NULL, 0)",
@@ -166,6 +168,22 @@ export function seed_preset_types(database: SqlDatabase): void {
     };
     stmt.run(id, name, created_at, preset_types_group_id, position, JSON.stringify(rule));
   }
+}
+
+// Seeds the Containers preset type tag on existing databases upgraded from before container nodes existed.
+export function seed_preset_container_type(database: SqlDatabase): void {
+  const group = database.prepare("SELECT id FROM tag_groups WHERE id = ?").get(preset_types_group_id);
+  if (!group) return;
+  const rule: TagRule = {
+    match: "all",
+    conditions: [
+      { kind: "target", target_kind: "node" },
+      { kind: "kind", value: "container", matches: true },
+    ],
+  };
+  database
+    .prepare("INSERT OR IGNORE INTO tags (id, name, created_at, group_id, parent_id, position, rule, color, icon, shows_on_rows) VALUES (?, ?, ?, ?, NULL, ?, ?, NULL, NULL, 0)")
+    .run(preset_containers_tag_id, "Containers", now_iso(), preset_types_group_id, 5, JSON.stringify(rule));
 }
 
 // ── Tag groups ───────────────────────────────────────────────────────────────

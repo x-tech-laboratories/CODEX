@@ -10,7 +10,7 @@ import { SearchBox } from "@x-tech-laboratories/x-app/web/react/controls";
 import { HistoryIcon } from "@x-tech-laboratories/x-app/web/react/icons";
 import { use_side_pane } from "@x-tech-laboratories/x-app/web/react/shell";
 import { use_watch } from "@x-tech-laboratories/x-app/web/react/watch";
-import { Bot, Brain, CalendarClock, Compass, Inbox, Layers, ScrollText, Search, StickyNote, Table2, Waypoints } from "lucide-react";
+import { Bot, Brain, CalendarClock, Compass, FolderSync, Inbox, Layers, ScrollText, Search, StickyNote, Table2, Waypoints } from "lucide-react";
 
 import { app } from "../app.ts";
 import { global_context_id } from "../shared/contexts/model.ts";
@@ -23,9 +23,11 @@ import { BlueprintView } from "./blueprints/BlueprintView.tsx";
 import { NodePage } from "./contexts/NodePage.tsx";
 import { NodesTablePage } from "./contexts/NodesTablePage.tsx";
 import "./blueprints/node_widget.tsx";
+import "./containers/node_widget.tsx";
 import "./graph/node_widget.tsx";
 import "./guidance/node_widget.tsx";
 import "./jobs/node_widget.tsx";
+import { RoutingPage } from "./containers/RoutingPage.tsx";
 import { SearchPage } from "./search/SearchPage.tsx";
 import { GraphPage } from "./graph/GraphPage.tsx";
 import { GuidancePage } from "./guidance/GuidancePage.tsx";
@@ -47,6 +49,11 @@ function use_waiting(): number | null {
   return use_data((api) => api.get_inbox_count()).data || null;
 }
 
+// How many routing moves wait for approval, beside Routing.
+function use_pending_moves(): number | null {
+  return use_data((api) => api.list_pending_moves("pending")).data?.length || null;
+}
+
 const all_page = () => <UnifiedPage selected_tag_ids={[]} />;
 const global_page = () => <NodePage id={global_context_id} />;
 
@@ -54,6 +61,7 @@ export const pages: readonly AppPage[] = [
   // Primary sidebar views: clean, unified X-Tasks-style top navigation.
   { id: "all", label: "All", icon: Layers, view: all_page },
   { id: "inbox", label: "Inbox", icon: Inbox, use_badge: use_waiting, view: () => <InboxPage /> },
+  { id: "routing", label: "Routing", icon: FolderSync, use_badge: use_pending_moves, view: () => <RoutingPage /> },
   { id: "history", label: "History", icon: HistoryIcon, view: () => <HistoryView /> },
   // Tag and rule-tag filtered unified views.
   { id: "tag", label: "Tag", in_sidebar: false, view: (parts) => <UnifiedPage selected_tag_ids={parse_tag_route(parts)} /> },

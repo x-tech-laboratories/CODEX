@@ -21,6 +21,7 @@ import {
   move_tag_group,
   remove_tag,
   remove_tag_group,
+  seed_preset_container_type,
   seed_preset_filters,
   seed_preset_types,
   tag_target,
@@ -41,6 +42,7 @@ const tags_steps: MigrationStep[] = [
   seed_preset_types,
   ensure_tag_assignments_unified,
   ...migrations.slice(seeded_after).map((migration) => migration.statements),
+  seed_preset_container_type,
 ];
 
 const rule_schema = {

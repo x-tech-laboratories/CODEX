@@ -69,6 +69,23 @@ export interface FeedGroup {
   label: string;
 }
 
+// An external app container (folder, tag, group) that a CODEX container node can bind to.
+export interface ExternalContainer {
+  id: string;
+  label: string;
+  kind: string;
+}
+
+// Optional write-back placement capability for a collector's external containers.
+export interface CollectorContainers {
+  // True when an item can live in only one container in this app (such as filesystem folders or bookmarks).
+  single_home: boolean;
+  // Containers available to bind to a container node; falls back to feeds.list when omitted.
+  list?: () => Promise<ExternalContainer[]>;
+  // Places or moves an item into a target container; returns updated source_id/item if moving changes its id.
+  place: (source_id: string, container_id: string) => Promise<{ source_id?: string; item?: FoundItem } | void>;
+}
+
 // ── Collectors ───────────────────────────────────────────────────────────────
 
 export interface Collector {
@@ -87,6 +104,8 @@ export interface Collector {
   pushed_from?: string;
   // The groups a context can follow, and the items each holds now.
   feeds?: { list: () => Promise<Feed[]>; items: (feed_id: string) => Promise<FoundItem[]> };
+  // Optional external container write-back capability for cross-app routing.
+  containers?: CollectorContainers;
   // Each item's text as plain words, by source id, for the local search index alone; an id left out has none it can
   // give cheaply, such as a picture. Only read, never written back, and never kept in the store.
   content?: (source_ids: string[]) => Promise<Record<string, string>>;
@@ -107,6 +126,8 @@ export interface CollectorSummary {
   can_search: boolean;
   can_refresh: boolean;
   can_follow: boolean;
+  can_place: boolean;
+  single_home: boolean;
   manual_fields: ManualField[];
   pushed_from: string;
 }

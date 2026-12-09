@@ -3,14 +3,14 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { readFile, readdir, stat } from "node:fs/promises";
+import { access, readFile, readdir, rename, stat } from "node:fs/promises";
 import { homedir } from "node:os";
-import { basename, dirname, extname, join, resolve } from "node:path";
+import { basename, dirname, extname, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { define_plugin, type SettingValues } from "@x-tech-laboratories/x-app/plugins";
 
-import type { FoundItem } from "../../shared/collectors/collector.ts";
+import type { ExternalContainer, Feed, FoundItem } from "../../shared/collectors/collector.ts";
 import type { ContextPluginApi } from "../../shared/collectors/host.ts";
 import { files_manifest } from "../../shared/collectors/manifests.ts";
 
@@ -121,17 +121,119 @@ export async function read_text_files(paths: string[]): Promise<Record<string, s
   return Object.fromEntries(answers.filter((answer) => answer !== null));
 }
 
+// ── Containers & Feeds ───────────────────────────────────────────────────────
+
+function is_inside_roots(roots: string[], candidate: string): boolean {
+  const abs = resolve(candidate);
+  return roots.some((root) => {
+    const rel = relative(resolve(root), abs);
+    return rel === "" || (!rel.startsWith("..") && !rel.startsWith("/"));
+  });
+}
+
+// Lists directories under the configured root folders up to the configured depth.
+export async function list_file_folders(roots: string[], depth: number): Promise<ExternalContainer[]> {
+  const folders: ExternalContainer[] = [];
+  let entries_read = 0;
+  let level: string[] = [];
+  for (const root of roots) {
+    try {
+      const info = await stat(root);
+      if (info.isDirectory()) {
+        folders.push({ id: root, label: root, kind: "Folder" });
+        level.push(root);
+      }
+    } catch {
+      continue;
+    }
+  }
+  for (let step = 0; step < depth && level.length > 0 && folders.length < 500; step++) {
+    const next: string[] = [];
+    for (const folder of level) {
+      let entries;
+      try {
+        entries = await readdir(folder, { withFileTypes: true });
+      } catch {
+        continue;
+      }
+      for (const entry of entries) {
+        if (++entries_read > most_entries_read || folders.length >= 500) break;
+        if (!entry.isDirectory() || entry.name.startsWith(".") || skipped_folders.has(entry.name)) continue;
+        const path = join(folder, entry.name);
+        folders.push({ id: path, label: path, kind: "Folder" });
+        next.push(path);
+      }
+    }
+    level = next;
+  }
+  return folders;
+}
+
+// Direct child files inside a configured folder, for pull-mode container bindings.
+export async function files_in_folder(roots: string[], folder_path: string): Promise<FoundItem[]> {
+  const abs = resolve(folder_path);
+  if (!is_inside_roots(roots, abs)) throw new Error(`Folder ${folder_path} is outside the configured Files roots.`);
+  const entries = await readdir(abs, { withFileTypes: true });
+  const items: FoundItem[] = [];
+  for (const entry of entries) {
+    if (entry.name.startsWith(".") || entry.isDirectory()) continue;
+    const path = join(abs, entry.name);
+    try {
+      items.push(file_item(path, false, (await stat(path)).mtime));
+    } catch {
+      continue;
+    }
+  }
+  return items;
+}
+
+// Moves a file or folder into a target directory inside the configured roots, refusing overwrites.
+export async function move_file_to_folder(roots: string[], source_path: string, target_dir: string): Promise<{ source_id: string; item: FoundItem }> {
+  const from = resolve(source_path);
+  const to_dir = resolve(target_dir);
+  if (!is_inside_roots(roots, from)) throw new Error(`Source ${source_path} is outside the configured Files roots.`);
+  if (!is_inside_roots(roots, to_dir)) throw new Error(`Target folder ${target_dir} is outside the configured Files roots.`);
+  const target_info = await stat(to_dir);
+  if (!target_info.isDirectory()) throw new Error(`Target ${target_dir} is not a folder.`);
+  const destination = join(to_dir, basename(from));
+  if (destination === from) {
+    const info = await stat(from);
+    return { source_id: from, item: file_item(from, info.isDirectory(), info.mtime) };
+  }
+  try {
+    await access(destination);
+    throw new Error(`Cannot move ${basename(from)} into ${target_dir}: a file with that name already exists.`);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
+  await rename(from, destination);
+  const info = await stat(destination);
+  return { source_id: destination, item: file_item(destination, info.isDirectory(), info.mtime) };
+}
+
 // ── Plugin ───────────────────────────────────────────────────────────────────
 
 export const files_plugin = define_plugin<ContextPluginApi>({
   ...files_manifest,
-  start: (context) =>
+  start: (context) => {
+    const roots = () => folders_of(context.settings());
+    const depth = () => Number(context.settings().depth) || 6;
     context.provide("collector", "files", {
       label: "Files",
       kinds: ["file", "folder"],
       own_words: true,
-      search: (query) => find_files(folders_of(context.settings()), query, Number(context.settings().depth) || 6),
+      search: (query) => find_files(roots(), query, depth()),
       resolve: look_up_files,
       content: read_text_files,
-    }),
+      feeds: {
+        list: async (): Promise<Feed[]> => list_file_folders(roots(), depth()),
+        items: (feed_id) => files_in_folder(roots(), feed_id),
+      },
+      containers: {
+        single_home: true,
+        list: () => list_file_folders(roots(), depth()),
+        place: (source_id, container_id) => move_file_to_folder(roots(), source_id, container_id),
+      },
+    });
+  },
 });

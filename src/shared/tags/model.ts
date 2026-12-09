@@ -19,6 +19,7 @@ export const preset_notes_tag_id = "type_note";
 export const preset_blueprints_tag_id = "type_blueprint";
 export const preset_guidance_tag_id = "type_guidance";
 export const preset_jobs_tag_id = "type_job";
+export const preset_containers_tag_id = "type_container";
 
 // A named section of tags in the sidebar, such as Area, Status, or Filters.
 export interface TagGroup {
