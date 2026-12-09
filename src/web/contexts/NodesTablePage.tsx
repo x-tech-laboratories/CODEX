@@ -16,12 +16,17 @@ import { BulkActionBar, use_selection } from "@x-tech-laboratories/x-app/web/rea
 import { Table2 } from "lucide-react";
 
 import { global_context_id, type ContextSummary, type TreeShapeIssue, type TreeShapeKind } from "../../shared/contexts/model.ts";
-import { item_type, type Entry } from "../../shared/entries/model.ts";
+import { field_type, group_of, item_type, type Entry } from "../../shared/entries/model.ts";
 import { calls, succeeds, use_data } from "../api.ts";
 import { NodePanel } from "../graph/NodePanel.tsx";
 import { context_href, move_destination_dialog, move_tree_node_raw, remove_tree_node_raw } from "./actions.tsx";
-import { node_type_parts } from "./node_types.tsx";
+import { node_type_parts, type NodeColumn } from "./node_types.tsx";
 import { TypeDot } from "./NodeTree.tsx";
+
+// A custom field's value as a table cell shows it.
+function custom_text(value: unknown): string {
+  return value === true ? "Yes" : value === false ? "No" : value === undefined || value === null ? "" : String(value);
+}
 
 // ── Filters ──────────────────────────────────────────────────────────────────
 
@@ -106,19 +111,30 @@ export function NodesTablePage({
   const include_retired = with_retired || flag_filter === "retired";
   const data = use_data(
     async (api) => {
-      const [entries, contexts, types, unfiled, shape] = await Promise.all([
+      const [entries, contexts, types, unfiled, shape, fields] = await Promise.all([
         api.list_entries({ ...(type_filter ? { type: type_filter } : {}), include_retired }, 1000),
         api.list_contexts(true),
         api.list_entry_types(),
         api.list_unfiled(),
         api.get_tree_shape(),
+        api.list_entries({ type: field_type }),
       ]);
-      return { entries: entries.filter((entry) => entry.type !== item_type && entry.id !== global_context_id), contexts, types, unfiled, shape };
+      return { entries: entries.filter((entry) => entry.type !== item_type && entry.id !== global_context_id), contexts, types, unfiled, shape, fields };
     },
     [type_filter, include_retired],
   );
 
-  const extra_columns = useMemo(() => (type_filter ? node_type_parts(type_filter).columns ?? [] : []), [type_filter]);
+  const fields = data.data?.fields;
+  const extra_columns = useMemo(() => {
+    // The custom fields marked to show as a column, after the type's own.
+    const custom = (fields ?? []).flatMap((field): NodeColumn[] => {
+      const shape = group_of(field.attributes, field_type);
+      const key = String(shape.key ?? "");
+      if (!key || shape.column !== true) return [];
+      return [{ id: `custom_${key}`, label: field.title, value: (entry) => custom_text(group_of(entry.attributes, "custom")[key]) }];
+    });
+    return [...(type_filter ? (node_type_parts(type_filter).columns ?? []) : []), ...custom];
+  }, [type_filter, fields]);
   const all_column_ids = useMemo(
     () => ["title", ...(!lock_type ? ["type"] : []), "path", ...extra_columns.map((col) => `extra:${col.id}`), "flags"],
     [lock_type, extra_columns],

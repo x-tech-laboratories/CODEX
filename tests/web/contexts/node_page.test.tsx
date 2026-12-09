@@ -12,6 +12,7 @@ import { use_host } from "../../../src/shared/host.ts";
 import { set_page_api } from "../../../src/web/api.ts";
 import { NodePage } from "../../../src/web/contexts/NodePage.tsx";
 import "../../../src/web/jobs/node_widget.tsx";
+import "../../../src/web/fields/node_widget.tsx";
 import { node_type_parts } from "../../../src/web/contexts/node_types.tsx";
 import { NodeTree, tree_rows } from "../../../src/web/contexts/NodeTree.tsx";
 import "../../../src/web/graph/node_widget.tsx";
@@ -132,6 +133,57 @@ describe("a node's page", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Remove entity" }));
     await waitFor(() => expect(fixture.calls.get_entry(office).entry.type).toBe("note"));
+  });
+
+  it("defines a choice field through the New dialog", async () => {
+    const fixture = open_page();
+    const fields = fixture.calls.add_context("Fields");
+    render(
+      <>
+        <NodePage id={fields} />
+        <Dialogs />
+        <ContextMenus />
+      </>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Add beneath" }));
+    const dialog = await screen.findByRole("dialog", { name: "New note" });
+    fireEvent.change(within(dialog).getByLabelText("Title"), { target: { value: "Stage" } });
+    fireEvent.change(within(dialog).getByLabelText("Type"), { target: { value: "field" } });
+    fireEvent.change(await within(dialog).findByLabelText("Holds"), { target: { value: "choice" } });
+    expect((within(dialog).getByRole("button", { name: "Add" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(within(dialog).getByLabelText("Choices"), { target: { value: "Idea\nDoing\n" } });
+    fireEvent.click(within(dialog).getByRole("switch", { name: "Show as a column" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(fixture.calls.list_entries({ type: "field" })[0]?.attributes).toEqual({ field: { key: "stage", kind: "choice", choices: ["Idea", "Doing"], column: true } }));
+  });
+
+  it("adds a custom field to a node, changes it in place and removes it", async () => {
+    const fixture = open_page();
+    fixture.calls.add_entry("field", "Stage", "", { kind: "choice", choices: ["Idea", "Doing"] });
+    fixture.calls.add_entry("field", "Budget", "", { kind: "number" });
+    const trip = fixture.calls.add_context("Trip");
+    render(
+      <>
+        <NodePage id={trip} />
+        <Dialogs />
+        <ContextMenus />
+      </>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Add field" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Stage" }));
+    await waitFor(() => expect(fixture.calls.get_entry(trip).entry.attributes.custom).toEqual({ stage: "Idea" }));
+    fireEvent.change(await screen.findByLabelText("Stage"), { target: { value: "Doing" } });
+    await waitFor(() => expect(fixture.calls.get_entry(trip).entry.attributes.custom).toEqual({ stage: "Doing" }));
+
+    fireEvent.click(await screen.findByRole("button", { name: "Add field" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Budget" }));
+    const budget = await screen.findByLabelText("Budget");
+    fireEvent.change(budget, { target: { value: "1200" } });
+    fireEvent.blur(budget);
+    await waitFor(() => expect(fixture.calls.get_entry(trip).entry.attributes.custom).toEqual({ stage: "Doing", budget: 1200 }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove Stage" }));
+    await waitFor(() => expect(fixture.calls.get_entry(trip).entry.attributes.custom).toEqual({ budget: 1200 }));
   });
 
   it("changes a guidance node's kind from its page", async () => {

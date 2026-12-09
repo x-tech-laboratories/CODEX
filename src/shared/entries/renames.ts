@@ -53,7 +53,8 @@ const flat_keys: Readonly<Record<string, readonly string[]>> = {
 // still hold a flat key or no group.
 export function group_flat_attributes(database: SqlDatabase): void {
   for (const type of attribute_groups) {
-    const keys = flat_keys[type] ?? [];
+    const keys = flat_keys[type];
+    if (!keys) continue;
     const flat = keys.map((key) => `json_type(attributes, '$.${key}') IS NOT NULL`).join(" OR ");
     const rows = database.prepare(`SELECT id, attributes FROM entries WHERE type = ? AND (json_type(attributes, '$.${type}') IS NULL OR ${flat})`).all(type) as { id: string; attributes: string }[];
     for (const row of rows) {

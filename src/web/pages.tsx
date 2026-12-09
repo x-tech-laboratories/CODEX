@@ -27,6 +27,7 @@ import "./containers/node_widget.tsx";
 import "./graph/node_widget.tsx";
 import "./guidance/node_widget.tsx";
 import "./jobs/node_widget.tsx";
+import "./fields/node_widget.tsx";
 import { RoutingPage } from "./containers/RoutingPage.tsx";
 import { BindingsPage, use_failed_bindings } from "./bindings/BindingsPage.tsx";
 import { SearchPage } from "./search/SearchPage.tsx";

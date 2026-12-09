@@ -7,7 +7,7 @@
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 import { z } from "zod";
 
-import { attribute_groups, current_type_name, group_of, item_type, note_type, type EntryTypeInfo } from "./model.ts";
+import { attribute_groups, current_type_name, field_key, field_kinds, field_type, group_of, item_type, note_type, type EntryTypeInfo } from "./model.ts";
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -96,6 +96,8 @@ export const node_attributes = z.strictObject({
     })
     .optional(),
   notes: z.string().optional(),
+  // The node's custom fields by key, each checked against the field node that defines it.
+  custom: z.record(z.string(), z.union([z.string().max(2000), z.number(), z.boolean()])).optional(),
 });
 
 const node_keys = new Set(Object.keys(node_attributes.shape));
@@ -117,7 +119,7 @@ export function folded_attributes(type_name: string, given: Record<string, unkno
 
 // The order a node's attribute groups decide its type in when it carries several: what runs or applies before what
 // it is about.
-const deciding_order = ["job", "blueprint", "guidance", "entity"];
+const deciding_order = ["job", "blueprint", "guidance", "entity", "field"];
 
 // The attributes a node of the type starts from, its own group there even when given empty.
 export function with_own_group(type_name: string, attributes: Record<string, unknown>): Record<string, unknown> {
@@ -174,6 +176,28 @@ register_entry_type({
   name: note_type,
   description: "What CODEX knows about a group of items: what they are for, where each is found, how they relate and what to do about them; never what an item says or whether a task is done.",
   attributes: z.strictObject({}),
+});
+
+// ── Field ────────────────────────────────────────────────────────────────────
+
+// A custom field any node may carry: its title is its name, and the key its values are kept under is made from that
+// name once and kept when it is renamed.
+register_entry_type({
+  name: field_type,
+  description:
+    "A custom field any node may carry, defined by the user: its title is its name; kind is text, number, date (YYYY-MM-DD), choice (one of choices), yes_no or node (a node's id); column shows it in tables. A node keeps its value under attributes.custom.<key>.",
+  attributes: z.strictObject({
+    key: z.string().regex(/^[a-z][a-z0-9_]*$/).max(60).optional(),
+    kind: z.enum(field_kinds).default("text"),
+    choices: z.array(z.string().trim().min(1).max(100)).max(50).default([]),
+    column: z.boolean().default(false),
+  }),
+  prepare: (_database, draft) => {
+    const field = group_of(draft.attributes, field_type);
+    const key = typeof field.key === "string" && field.key ? field.key : field_key(draft.title);
+    if (field.kind === "choice" && (!Array.isArray(field.choices) || field.choices.length === 0)) throw new Error("A choice field needs its choices.");
+    return { ...draft, attributes: { ...draft.attributes, [field_type]: { ...field, key } } };
+  },
 });
 
 // An external item from another app, represented as a unified node with an external source pointer.

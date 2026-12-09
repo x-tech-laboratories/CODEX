@@ -145,7 +145,8 @@ function entry_documents(database: SqlDatabase): SourceDocument[] {
   }));
 }
 
-// Searchable text kept in an entry's attributes: an entity's other names, or a blueprint's applies_when and steps.
+// Searchable text kept in an entry's attributes: an entity's other names, a blueprint's applies_when and steps, and
+// the text of its custom fields.
 function attribute_text_of(json: string): string[] {
   try {
     const value: unknown = JSON.parse(json);
@@ -156,6 +157,8 @@ function attribute_text_of(json: string): string[] {
     if (Array.isArray(entity.other_names)) parts.push(...entity.other_names.map(String));
     if (typeof blueprint.applies_when === "string" && blueprint.applies_when.trim()) parts.push(blueprint.applies_when);
     if (typeof blueprint.steps === "string" && blueprint.steps.trim()) parts.push(blueprint.steps);
+    const custom = (value as Record<string, unknown>).custom;
+    if (custom && typeof custom === "object") for (const each of Object.values(custom)) if (typeof each === "string" && each.trim()) parts.push(each);
     return parts;
   } catch {
     return [];

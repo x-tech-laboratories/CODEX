@@ -13,6 +13,7 @@ import { emit_app_event } from "../events.ts";
 import { attribute_groups, current_type_name, group_of, note_type, symmetric_entry_link_types, type EntryChanges, type EntryDecisionReport, type EntryEvidenceInput, type EntryLinkType, type EntryMaker, type EntryMakerInput, type EntryStatus } from "./model.ts";
 import {
   attributes_json,
+  field_definitions,
   attributes_of,
   parse_attributes,
   checked_body,
@@ -261,6 +262,7 @@ export function add_entry(database: SqlDatabase, type: string, title: string, bo
     return id;
   };
   const checked = prepared(database, kind, { title: checked_title(title), body: checked_body(body), attributes: checked_attributes(kind, given_attributes) }, null);
+  check_custom(database, checked.attributes);
   const same = same_entries(database, kind, checked, parent);
   const in_use = same.find((row) => row.status === "accepted" && row.retired_at === "");
   const made = made_now(maker);
@@ -286,6 +288,27 @@ export function add_entry(database: SqlDatabase, type: string, title: string, bo
   const created_id = placed(insert_entry(database, { type: kind.name, ...checked, ...made, evidence_ref: weighed.ref, evidence_excerpt: weighed.excerpt, sources: [...made.sources, ...weighed.sources] }));
   emit_app_event(database, { source: "codex", event: "entry_added", entry_type: kind.name, node_id: parent_id ?? global_context_id, ref_id: created_id });
   return created_id;
+}
+
+// Each custom field a node carries, checked against the field node defining it: a value of its kind, a choice among
+// its choices, a node that exists; an empty text leaves it unfilled.
+function check_custom(database: SqlDatabase, attributes: Record<string, unknown>): void {
+  const custom = attributes.custom;
+  if (!custom || typeof custom !== "object") return;
+  const fields = field_definitions(database);
+  for (const [key, value] of Object.entries(custom as Record<string, unknown>)) {
+    const field = fields.get(key);
+    if (!field) throw new Error(`There is no custom field ${JSON.stringify(key)}; list_entries with type field lists them, and add_entry with type field makes one.`);
+    if (value === "") continue;
+    const fits =
+      field.kind === "number" ? typeof value === "number" && Number.isFinite(value)
+      : field.kind === "yes_no" ? typeof value === "boolean"
+      : field.kind === "date" ? typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)
+      : field.kind === "choice" ? typeof value === "string" && field.choices.includes(value)
+      : field.kind === "node" ? typeof value === "string" && drizzle_of(database).select({ id: entries.id }).from(entries).where(eq(entries.id, value)).get() !== undefined
+      : typeof value === "string";
+    if (!fits) throw new Error(`The custom field “${field.label}” takes ${field.kind === "choice" ? `one of ${field.choices.join(", ")}` : field.kind === "yes_no" ? "true or false" : field.kind === "date" ? "a date such as 2026-12-10" : field.kind === "node" ? "a node's id" : `a ${field.kind}`}.`);
+  }
 }
 
 // The node as its type shapes it before writing, its body kept within bounds.
@@ -315,8 +338,8 @@ export function change_entry(database: SqlDatabase, id: string, changes: EntryCh
     const merged: Record<string, unknown> = { ...attributes_of(database, [row.id]).get(row.id) };
     for (const [key, value] of Object.entries(folded_attributes(row.type, given.attributes as Record<string, unknown>))) {
       if (value === null) delete merged[key];
-      else if (attribute_groups.includes(key) && value && typeof value === "object" && !Array.isArray(value)) {
-        // A group is changed key by key too, a key given as null removed.
+      else if ((attribute_groups.includes(key) || key === "custom") && value && typeof value === "object" && !Array.isArray(value)) {
+        // A group, and the custom fields, are changed key by key too, a key given as null removed.
         const group: Record<string, unknown> = { ...group_of(merged, key) };
         for (const [inner, inner_value] of Object.entries(value as Record<string, unknown>)) {
           if (inner_value === null) delete group[inner];
@@ -343,6 +366,7 @@ export function change_entry(database: SqlDatabase, id: string, changes: EntryCh
     const clash = title_taken(database, type, set.title ?? row.title, attributes ?? parse_attributes(row.attributes), row.id);
     if (clash) throw new Error(`There is already a ${type.name} entry titled “${clash.title}” (${clash.id}).`);
   }
+  if (attributes !== null) check_custom(database, attributes);
   if (Object.keys(set).length === 0 && attributes === null) return;
   drizzle_of(database)
     .update(entries)

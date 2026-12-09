@@ -45,7 +45,28 @@ export function current_type_name(name: string): string {
 
 // The built-in attribute groups: the types whose own attributes a node keeps under the type's name, such as
 // {entity: {kind, other_names}}, so one node may carry several.
-export const attribute_groups: readonly string[] = ["entity", "guidance", "job", "blueprint"];
+export const attribute_groups: readonly string[] = ["entity", "guidance", "job", "blueprint", "field"];
+
+// The type of a custom field's definition, and the kinds of value a custom field holds.
+export const field_type = "field";
+export const field_kinds = ["text", "number", "date", "choice", "yes_no", "node"] as const;
+export type FieldKind = (typeof field_kinds)[number];
+
+// A custom field as a node defines it: the key its values are kept under, its kind, its choices and whether tables
+// show it as a column.
+export interface FieldDefinition {
+  id: string;
+  label: string;
+  key: string;
+  kind: FieldKind;
+  choices: string[];
+  column: boolean;
+}
+
+// The key a field is kept under, made from its name.
+export function field_key(label: string): string {
+  return label.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").replace(/^(\d)/, "f_$1").slice(0, 60) || "field";
+}
 
 // A node's attributes of one group, such as an entity's kind and other names; none when it carries no such group.
 export function group_of(attributes: Record<string, unknown>, name: string): Record<string, unknown> {
