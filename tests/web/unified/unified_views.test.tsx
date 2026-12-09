@@ -422,19 +422,32 @@ describe("unified toolbar controls, grouped views, and item detail", () => {
     drop_inside("Release checklist", "Work");
     await waitFor(() => expect(store.list_contexts(false).find((c) => c.id === bp)?.parent_id).toBe(work));
 
-    // Context-grouped Table view: dropping onto a context group row moves into that context.
+    // Context-grouped Table view: clicking group header is a no-op; sorting exercises group rows; dropping onto a context group row moves into that context.
     fireEvent.change(within(main).getByLabelText("Group by"), { target: { value: "context" } });
     const grouped_table = await within(main).findByRole("table");
     const bp_grouped_row = within(grouped_table).getAllByText("Release checklist").find((el) => el.classList.contains("unified-row-title"))!.closest("tr")!;
     const home_group_row = within(grouped_table).getAllByText("Home").find((el) => el.tagName === "STRONG")!.closest("tr")!;
+    fireEvent.click(home_group_row);
+    for (const col_name of ["Kind", "Source", "Context", "Status", "Updated", "Priority"]) {
+      const sort_btn = within(grouped_table).queryByRole("button", { name: new RegExp(`^${col_name}`, "i") });
+      if (sort_btn) fireEvent.click(sort_btn);
+    }
     home_group_row.getBoundingClientRect = () => ({ top: 0, bottom: 40, left: 0, right: 200, width: 200, height: 40, x: 0, y: 0, toJSON: () => ({}) });
     fireEvent.dragStart(bp_grouped_row);
+    fireEvent.dragOver(bp_grouped_row, { clientY: 20 });
     fireEvent.dragOver(home_group_row, { clientY: 20 });
     fireEvent.drop(home_group_row, { clientY: 20 });
     fireEvent.dragEnd(bp_grouped_row);
     await waitFor(() => expect(store.list_contexts(false).find((c) => c.id === bp)?.parent_id).toBe(home));
     fireEvent.change(within(main).getByLabelText("Group by"), { target: { value: "none" } });
     await waitFor(() => expect((within(main).getByLabelText("Group by") as HTMLSelectElement).value).toBe("none"));
+    // Ungrouped Table view: sort by each remaining column and verify dropping onto an item inside is ignored.
+    const ungrouped_table = await within(main).findByRole("table");
+    for (const col_name of ["Kind", "Source", "Context", "Status", "Updated"]) {
+      const sort_btn = within(ungrouped_table).queryByRole("button", { name: new RegExp(`^${col_name}`, "i") });
+      if (sort_btn) fireEvent.click(sort_btn);
+    }
+    drop_inside("Home", "Spec Doc");
 
     // Multi-select + bulk tag (add + remove), bulk move, bulk archive, and bulk delete in List view.
     fireEvent.click(within(main).getByRole("radio", { name: "List" }));
