@@ -87,7 +87,7 @@ export async function start_fake_item_app(options: FakeItemAppOptions = {}): Pro
     ...Object.fromEntries(Object.entries(items.api).filter(([name]) => name in served)),
     add_note: { description: "Adds a note with the title given and gives back its id.", params: [{ name: "title", schema: { type: "string", description: "The note's title." } }] },
   };
-  await register_mcp_route(app, { name: "fake-notes", version: "1.0.0", path: "/api/mcp", api: api as never, is_read_only: (method) => method !== "add_note", call: (method, args) => tools[method]!(...args) });
+  await register_mcp_route(app, { name: "fake-notes", version: "1.0.0", path: "/api/mcp", listing: "all", api: api as never, is_read_only: (method) => method !== "add_note", call: (method, args) => tools[method]!(...args) });
   const address = await app.listen({ port: 0, host: "127.0.0.1" });
   return {
     address,
