@@ -9,8 +9,7 @@ import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 import { scope_of as context_scope } from "../contexts/model.ts";
 import { tree_nodes } from "../contexts/tree.ts";
 import { item_type, symmetric_entry_link_types, type EntryStatus } from "../entries/model.ts";
-import { entry_row, is_open, links_touching, type EntryLinkRow } from "../entries/records.ts";
-import { filed_items } from "../contexts/schema.ts";
+import { entry_row, is_open, item_places, links_touching, type EntryLinkRow } from "../entries/records.ts";
 import { entries } from "../entries/schema.ts";
 import { drizzle_of } from "../feature.ts";
 import { context_tree, subtree } from "../search/documents.ts";
@@ -134,6 +133,7 @@ export function get_node_links(database: SqlDatabase, id: string): NodeLinks {
     })
     .sort((first, second) => order[first.status] - order[second.status] || Number(!is_open(first, at)) - Number(!is_open(second, at)) || second.recorded_at.localeCompare(first.recorded_at));
   self.link_count = listed.filter((link) => link.status !== "rejected" && is_open(link, at)).length;
+  const filed_items = item_places(database);
   const reference_rows = drizzle_of(database).select().from(filed_items).where(inArray(filed_items.node_id, own)).all();
   reference_rows.sort((first, second) => first.added_at.localeCompare(second.added_at) || first.item_id.localeCompare(second.item_id));
   return { node: self, links: listed, references: references_of(database, reference_rows) };

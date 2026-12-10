@@ -9,7 +9,7 @@ import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 import { items } from "../contexts/schema.ts";
 import { conversation_messages } from "../conversations/schema.ts";
 import type { EntryStatus } from "../entries/model.ts";
-import { type EntryLinkRow, type EntryRow, type FiledItemRow, as_link as as_entry_link, as_reference, carries, is_open, with_checks, parse_attributes, parse_sources } from "../entries/records.ts";
+import { type EntryLinkRow, type EntryRow, type FiledItemRow, as_link as as_entry_link, as_reference, carries, is_open, parse_attributes, parse_sources } from "../entries/records.ts";
 import { entries, entry_links } from "../entries/schema.ts";
 import { drizzle_of } from "../feature.ts";
 import { entity_type, type GraphLink, type GraphNode, type NodeReference } from "./model.ts";
@@ -157,7 +157,7 @@ export function as_link(row: EntryLinkRow, joins: Joins, labels: Map<string, str
 export function references_of(database: SqlDatabase, rows: FiledItemRow[]): NodeReference[] {
   const ids = [...new Set(rows.map((row) => row.item_id))];
   const kept = new Map(ids.length > 0 ? drizzle_of(database).select().from(items).where(inArray(items.id, ids)).all().map((row) => [row.id, row]) : []);
-  return with_checks(database, rows).map((row) => {
+  return rows.map((row) => {
     const item = kept.get(row.item_id);
     return { ...as_reference(row), title: item?.title ?? "", kind: item?.kind ?? "", collector: item?.collector ?? "", source_id: item?.source_id ?? "", uri: item?.uri ?? "" };
   });

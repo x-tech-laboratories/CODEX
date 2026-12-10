@@ -68,7 +68,7 @@ export function parent_rows_of(id: string, snapshot: Snapshot): Row[] {
 }
 
 // Puts back a node's entry, its kept attributes with its view and card places as they are now, its rows in the tree
-// whose parent exists, what was filed under it, its feeds, and its links as the version has them, each only while the
+// whose parent exists, the items a version from before item nodes kept as filed under it, its feeds, and its links as the version has them, each only while the
 // entry at its other end exists. With links kept, as a context's version restored them, a link still there is left as
 // it is and only one that is gone comes back. A part_of link a version kept from before the tree comes back as a
 // parent row instead.
@@ -76,18 +76,21 @@ export function apply_node(database: SqlDatabase, id: string, snapshot: Snapshot
   const now_left_out = split_attributes((database.prepare("SELECT attributes FROM entries WHERE id = ?").get(id) as { attributes: string } | undefined)?.attributes).left_out;
   if (links === "replace") database.prepare("DELETE FROM entry_links WHERE from_id = ? OR to_id = ?").run(id, id);
   database.prepare("DELETE FROM entry_parents WHERE child_id = ?").run(id);
-  database.prepare("DELETE FROM filed_items WHERE node_id = ?").run(id);
   database.prepare("DELETE FROM context_feeds WHERE context_id = ?").run(id);
   database.prepare("DELETE FROM entries WHERE id = ?").run(id);
   for (const row of entry_rows) insert_row(database, "entries", { ...row, attributes: attributes_json({ ...split_attributes(row.attributes).kept, ...now_left_out }) });
   if (id !== global_context_id) for (const row of parent_rows_of(id, snapshot)) if (entry_exists(database, row.parent_id)) insert_row(database, "entry_parents", row);
   for (const row of [...(snapshot.filed_items ?? []), ...(snapshot.entry_references ?? []).map(as_filed), ...(snapshot.context_items ?? []).map((item): Row => ({ ...item, node_id: item.context_id }))]) {
-    database.prepare("INSERT OR IGNORE INTO filed_items (node_id, item_id, note, position, added_at, via, found, checked_at, restates) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").run(
+    const item_id = String(row.item_id);
+    if (!entry_exists(database, item_id)) continue;
+    const has_home = database.prepare("SELECT 1 FROM entry_parents WHERE child_id = ? AND is_home = 1").get(item_id) !== undefined;
+    database.prepare("INSERT OR IGNORE INTO entry_parents (child_id, parent_id, position, is_home, added_at, note, via, found, checked_at, restates) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(
+      item_id,
       String(row.node_id),
-      String(row.item_id),
-      String(row.note ?? ""),
       Number(row.position ?? 0),
+      has_home ? 0 : 1,
       String(row.added_at ?? new Date().toISOString()),
+      String(row.note ?? ""),
       String(row.via ?? ""),
       row.found === null || row.found === undefined ? null : Number(row.found),
       String(row.checked_at ?? ""),
@@ -125,7 +128,6 @@ export const entry_history: EntryHistoryKind = {
     { table: "entries", item_columns: ["id"] },
     { table: "entry_links", item_columns: ["from_id", "to_id"] },
     { table: "entry_parents", item_columns: ["child_id"] },
-    { table: "filed_items", item_columns: ["node_id"] },
     { table: "context_feeds", item_columns: ["context_id"] },
   ],
   read: (database, id) => {
@@ -135,7 +137,6 @@ export const entry_history: EntryHistoryKind = {
       entries: [{ ...row, attributes: attributes_json(split_attributes(row.attributes).kept) }],
       entry_links: rows_of(database, "SELECT * FROM entry_links WHERE from_id = ? OR to_id = ? ORDER BY id", id, id),
       entry_parents: rows_of(database, "SELECT * FROM entry_parents WHERE child_id = ? ORDER BY parent_id", id),
-      filed_items: rows_of(database, "SELECT * FROM filed_items WHERE node_id = ? ORDER BY item_id", id),
       context_feeds: rows_of(database, "SELECT * FROM context_feeds WHERE context_id = ? ORDER BY collector, feed_id", id),
     };
   },
@@ -149,7 +150,9 @@ export const entry_history: EntryHistoryKind = {
   name_of: (snapshot) => String(snapshot.entries?.[0]?.title ?? "Node"),
   summary: (snapshot) => {
     const links = (snapshot.entry_links ?? []).filter((link) => link.type !== "part_of" || snapshot.entry_parents).length;
-    const items = (snapshot.filed_items ?? snapshot.entry_references ?? []).length;
-    return `${String(snapshot.entries?.[0]?.type ?? "note")}, ${links} link${links === 1 ? "" : "s"}, ${items} item${items === 1 ? "" : "s"}`;
+    // Only a version from before item nodes kept the items filed under it; an item node now keeps its own places.
+    const filed = snapshot.filed_items ?? snapshot.entry_references;
+    const items = filed ? `, ${filed.length} item${filed.length === 1 ? "" : "s"}` : "";
+    return `${String(snapshot.entries?.[0]?.type ?? "note")}, ${links} link${links === 1 ? "" : "s"}${items}`;
   },
 };

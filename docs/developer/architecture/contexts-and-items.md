@@ -94,15 +94,18 @@ summary:
 | Table           | Holds                                                                                                                                                                  |
 | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `items`         | One row per thing in another app, keeping only what the collector last said: title, snippet, where it opens, a state and a few facts.                                  |
-| `filed_items`   | An item filed under a node: the node's id, the item's id, a few words on what it is to the node, its place, the feed that brought it, `found`, `checked_at` and `restates` |
 | `context_feeds` | A node's bindings: the groups or containers in another app it is tied to, such as an X-Tasks tag or a Files folder, by the node's id, each with its direction.                |
 | `binding_runs`  | How each binding last synced on this device: when, ok, partial or failed, the error and its counts. Not synced and not in History.                                     |
 
 An item's id is the collector's id plus the source's own id, such as `x-tasks:<task id>` or `email:<Message-ID>`. Two
 devices adding the same item therefore make the same row, and sync merges them.
 
-- **One relation.** What a context kept and what an entry referenced are both a row of `filed_items`. Filing an item
-  by hand (`add_item`, `add_item_to_contexts`, `add_entry_reference`) or through a binding writes the same row.
+- **One relation.** An item filed under a node is its item node's row in `entry_parents` under that node, with a few
+  words on what it is to the node, the feed that brought it, `found`, `checked_at` and `restates`. Filing an item by
+  hand (`add_item`, `add_item_to_contexts`, `add_entry_reference`) or through a binding places the item node there,
+  made first from what its collector said or from its id; its first place is its home and the others clones. Taken
+  from its last node it stays in the tree under Global, like any node. The entries' step `item_places` moved every row
+  of the old `filed_items` there and dropped it.
 - **The item need not be kept.** An item filed by its id alone, with no row in `items`, shows by its id and stays not
   checked; refresh covers the items CODEX keeps a pointer to.
 - **What the checks found** is kept on the filed row: `found` (missing when 0), `checked_at`, and `restates`, what of the

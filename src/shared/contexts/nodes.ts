@@ -8,13 +8,13 @@ import { in_transaction, type SqlDatabase } from "@x-tech-laboratories/x-app/sql
 
 import { item_type, symmetric_entry_link_types, type EntryLinkType } from "../entries/model.ts";
 import { add_clone, all_parent_rows, parents_of, remove_parent_row, set_home } from "../entries/parents.ts";
-import { checked_body, is_open, links_touching, parse_sources, sources_json } from "../entries/records.ts";
-import { entries, entry_links } from "../entries/schema.ts";
+import { checked_body, is_open, links_touching, parse_sources, sources_json, item_places } from "../entries/records.ts";
+import { entries, entry_links, entry_parents } from "../entries/schema.ts";
 import { guard_node_write, remove_node } from "../entries/writing.ts";
 import { drizzle_of } from "../feature.ts";
 import { context_or_global, global_context_id, type Item } from "./model.ts";
 import { context_row, filed_under, global_fixed, now, subtree_of } from "./records.ts";
-import { context_feeds, filed_items } from "./schema.ts";
+import { context_feeds } from "./schema.ts";
 import { tree_nodes } from "./tree.ts";
 
 // ── Pages ────────────────────────────────────────────────────────────────────
@@ -62,6 +62,7 @@ export interface NodePage {
 
 // The nodes directly beneath one, Global for none, a page at a time, each with its counts and a short line.
 export function list_nodes(database: SqlDatabase, parent_id: string | null = null, offset?: number, limit?: number): NodePage {
+  const filed_items = item_places(database);
   const parent = context_row(database, context_or_global(parent_id));
   const page = page_of(offset, limit);
   const rows = all_parent_rows(database);
@@ -155,10 +156,8 @@ export function merge_nodes(database: SqlDatabase, id: string, into_id: string):
         remove_parent_row(database, row.child_id, from.id);
         if (!already) add_clone(database, row.child_id, into.id);
       }
-    }
-    for (const filed of db.select().from(filed_items).where(eq(filed_items.node_id, from.id)).all()) {
-      db.insert(filed_items).values({ ...filed, node_id: into.id }).onConflictDoNothing().run();
-      db.delete(filed_items).where(and(eq(filed_items.node_id, from.id), eq(filed_items.item_id, filed.item_id))).run();
+      // A child the target did not hold keeps its note, feed and what the checks found under the merged node.
+      if (!already) db.update(entry_parents).set({ note: row.note, via: row.via, found: row.found, checked_at: row.checked_at, restates: row.restates }).where(and(eq(entry_parents.child_id, row.child_id), eq(entry_parents.parent_id, into.id))).run();
     }
     for (const feed of db.select().from(context_feeds).where(eq(context_feeds.context_id, from.id)).all()) db.insert(context_feeds).values({ ...feed, context_id: into.id }).onConflictDoNothing().run();
     // Move open links touching the merged node onto the target, dropping self-links and duplicates.

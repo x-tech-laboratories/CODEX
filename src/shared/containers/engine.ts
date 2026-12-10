@@ -10,7 +10,7 @@ import { get_binding, pull_bindings } from "../contexts/bindings.ts";
 import { collector_of, empty_binding_report, list_collectors, record_binding_run } from "../contexts/feeds.ts";
 import { pulls, pushes, type Binding, type FiledItemEntry } from "../contexts/model.ts";
 import { add_item_to_contexts, keep_item, list_contexts, list_filed_items } from "../contexts/records.ts";
-import { filed_items, items } from "../contexts/schema.ts";
+import { items } from "../contexts/schema.ts";
 import { entry_parents, entries } from "../entries/schema.ts";
 import { on_app_event } from "../events.ts";
 import { drizzle_of } from "../feature.ts";
@@ -28,6 +28,7 @@ import {
 } from "./model.ts";
 import { list_containers, list_routing_rules, now_iso, upsert_pending_move } from "./records.ts";
 import { routing_pending_moves } from "./schema.ts";
+import { item_places } from "../entries/records.ts";
 
 // ── Settings helpers ─────────────────────────────────────────────────────────
 
@@ -120,10 +121,6 @@ function rekey_moved_item(database: SqlDatabase, old_item_id: string, collector:
     const db = drizzle_of(database);
     keep_item(database, collector, found);
     if (new_item_id === old_item_id) return;
-    for (const filed of db.select().from(filed_items).where(eq(filed_items.item_id, old_item_id)).all()) {
-      db.insert(filed_items).values({ ...filed, item_id: new_item_id }).onConflictDoNothing().run();
-      db.delete(filed_items).where(and(eq(filed_items.node_id, filed.node_id), eq(filed_items.item_id, old_item_id))).run();
-    }
     for (const parent of db.select().from(entry_parents).where(eq(entry_parents.child_id, old_item_id)).all()) {
       db.insert(entry_parents).values({ ...parent, child_id: new_item_id }).onConflictDoNothing().run();
       db.delete(entry_parents).where(and(eq(entry_parents.child_id, old_item_id), eq(entry_parents.parent_id, parent.parent_id))).run();
@@ -324,6 +321,7 @@ export function register_routing_event_hook(): void {
 // The items a binding that pushes would place in its container: those filed under its node from its collector that it
 // did not bring and that are not there already.
 export function preview_binding_sync(database: SqlDatabase, id: string): { item_id: string; title: string }[] {
+  const filed_items = item_places(database);
   const binding = get_binding(database, id);
   if (!pushes(binding.direction)) return [];
   const brought = new Set(

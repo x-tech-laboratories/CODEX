@@ -7,7 +7,7 @@ import { and, asc, desc, eq, inArray, ne, or, sql } from "@x-tech-laboratories/x
 import { in_transaction, type SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { context_or_global, global_context_id } from "../contexts/model.ts";
-import { filed_items } from "../contexts/schema.ts";
+
 import { tree_nodes } from "../contexts/tree.ts";
 import { above } from "../entries/parents.ts";
 import { group_of } from "../entries/model.ts";
@@ -323,7 +323,6 @@ export function delete_blueprint_records(database: SqlDatabase, id: string): voi
     db.delete(blueprint_uses).where(eq(blueprint_uses.blueprint_id, id)).run();
     db.delete(entry_parents).where(or(eq(entry_parents.child_id, id), eq(entry_parents.parent_id, id))).run();
     db.delete(entry_links).where(or(eq(entry_links.from_id, id), eq(entry_links.to_id, id))).run();
-    db.delete(filed_items).where(eq(filed_items.node_id, id)).run();
     db.delete(entries).where(eq(entries.id, id)).run();
   });
 }

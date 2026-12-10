@@ -10,7 +10,7 @@ import { asc, eq, inArray } from "@x-tech-laboratories/x-app/drizzle";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 import { text_hash } from "@x-tech-laboratories/x-app/text_index";
 
-import { filed_items, items } from "../contexts/schema.ts";
+import { items } from "../contexts/schema.ts";
 import { tree_nodes } from "../contexts/tree.ts";
 import { assistant_host } from "../host.ts";
 import { conversation_item_id } from "../conversations/model.ts";
@@ -26,6 +26,7 @@ import type { JobRun } from "./model.ts";
 import { as_run, background_setting, clear_job_event, counted_today, fields_of, is_paused, job_rows, last_mark, last_turn_at, note_check, pending_job_event, queue_job_event, rows_with_ids, runs_here, set_job_conversation, type JobRow } from "./records.ts";
 import { is_job_due, matches_event_trigger } from "./schedule.ts";
 import { job_runs } from "./schema.ts";
+import { item_places } from "../entries/records.ts";
 
 // ── Host ─────────────────────────────────────────────────────────────────────
 
@@ -59,13 +60,14 @@ export async function wait_for_job(): Promise<void> {
 // What a node and those beneath it hold now, as a hash, leaving out the job's own conversation; with no node, every
 // node and item. Equal marks mean nothing changed.
 export function context_mark(database: SqlDatabase, context_id: string | null, leave_out: string): string {
+  const filed_items = item_places(database);
   const db = drizzle_of(database);
   const all = db.select({ id: tree_nodes.id, parent_id: tree_nodes.parent_id, name: tree_nodes.name, is_archived: tree_nodes.is_archived }).from(tree_nodes).orderBy(asc(tree_nodes.id)).all();
   const ids = context_id ? new Set(with_beneath(database, [context_id])) : new Set(all.map((row) => row.id));
   const held = db.select().from(filed_items).all().filter((row) => ids.has(row.node_id) && row.item_id !== leave_out).sort((first, second) => `${first.node_id}${first.item_id}`.localeCompare(`${second.node_id}${second.item_id}`));
   const item_ids = [...new Set(held.map((row) => row.item_id))];
   const kept = item_ids.length ? db.select({ id: items.id, title: items.title, snippet: items.snippet, status: items.status, detail: items.detail }).from(items).where(inArray(items.id, item_ids)).orderBy(asc(items.id)).all() : [];
-  return text_hash(JSON.stringify([all.filter((row) => ids.has(row.id)), held.map((row) => [row.node_id, row.item_id, row.note]), kept]));
+  return text_hash(JSON.stringify([all.filter((row) => ids.has(row.id) && row.id !== leave_out), held.map((row) => [row.node_id, row.item_id, row.note]), kept]));
 }
 
 // ── Running ──────────────────────────────────────────────────────────────────

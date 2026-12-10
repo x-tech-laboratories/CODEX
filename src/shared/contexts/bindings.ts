@@ -23,9 +23,11 @@ import {
   type BindingStatus,
   type BindingTarget,
 } from "./model.ts";
-import { add_context, context_row, now, seed_of, set_seed, subtree_of, unsync_item_parent } from "./records.ts";
-import { binding_runs, context_feeds, filed_items } from "./schema.ts";
+import { add_context, context_row, now, seed_of, set_seed, subtree_of } from "./records.ts";
+import { set_place, unfile_item_node } from "../entries/writing.ts";
+import { binding_runs, context_feeds } from "./schema.ts";
 import { tree_nodes } from "./tree.ts";
+import { item_places } from "../entries/records.ts";
 
 // ── Reading ──────────────────────────────────────────────────────────────────
 
@@ -45,6 +47,7 @@ function parsed_report(raw: string | null): BindingReport {
 
 // Every binding, or those of one node or one collector, with its node, how many items it brought and its last sync.
 export function list_bindings(database: SqlDatabase, node_id: string | null = null, collector: string | null = null): Binding[] {
+  const filed_items = item_places(database);
   const db = drizzle_of(database);
   const filters = [node_id ? eq(context_feeds.context_id, node_id) : undefined, collector ? eq(context_feeds.collector, collector) : undefined].filter((each) => each !== undefined);
   const rows = db
@@ -122,15 +125,13 @@ async function check_collector_can(database: SqlDatabase, collector: string, dir
 
 // What a binding brought leaves the node, or, with keep, stays as filed by hand.
 function release_items(database: SqlDatabase, node_id: string, via: string, keep: boolean): void {
+  const filed_items = item_places(database);
   const db = drizzle_of(database);
-  const match = and(eq(filed_items.node_id, node_id), eq(filed_items.via, via));
-  if (keep) {
-    db.update(filed_items).set({ via: "" }).where(match).run();
-    return;
+  const leaving = db.select({ item_id: filed_items.item_id }).from(filed_items).where(and(eq(filed_items.node_id, node_id), eq(filed_items.via, via))).all();
+  for (const row of leaving) {
+    if (keep) set_place(database, row.item_id, node_id, { via: "" });
+    else unfile_item_node(database, row.item_id, node_id);
   }
-  const leaving = db.select({ item_id: filed_items.item_id }).from(filed_items).where(match).all();
-  db.delete(filed_items).where(match).run();
-  for (const row of leaving) unsync_item_parent(database, row.item_id, node_id);
 }
 
 function clear_run(database: SqlDatabase, node_id: string, collector: string, external_id: string): void {

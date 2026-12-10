@@ -153,9 +153,9 @@ describe("indexing", () => {
     const { kitchen } = seed(setup);
     add_message(setup.fixture.database, { conversation_id: kitchen, role: "user", text: "When is the tiler coming?" });
     add_message(setup.fixture.database, { conversation_id: kitchen, role: "event", text: "Approved and done." });
-    // An item no context holds any more is not indexed.
+    // An item whose node was removed is not indexed.
     const loose = setup.fixture.calls.add_item([kitchen], "links", { source_id: "https://example.org/x", kind: "link", title: "Loose" });
-    setup.fixture.calls.remove_item(kitchen, loose);
+    setup.fixture.calls.remove_entry(loose);
 
     await index_now();
 
@@ -196,8 +196,10 @@ describe("indexing", () => {
     expect(notes.reads.at(-1)).toEqual(["n-car"]);
     expect((await fixture.calls.search_index("Tuesday")).map((hit) => hit.title)).toEqual(["Garage booking"]);
 
-    // Taken out of every context, it leaves the index with its vectors.
+    // Taken out of its last node it stays in the tree under Global; removed as a node, it leaves the index with its vectors.
     fixture.calls.remove_item(kitchen, car);
+    expect(fixture.calls.get_context(car).parent_id).toBe("global");
+    fixture.calls.remove_entry(car);
     await index_now();
     expect(index.prepare("SELECT COUNT(*) AS total FROM vectors WHERE key = ?").get(`item:${car}`)).toEqual({ total: 0 });
     expect((await fixture.calls.get_index_state()).items).toBe(1);

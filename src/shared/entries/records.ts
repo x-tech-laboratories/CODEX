@@ -6,7 +6,7 @@
 import { and, eq, inArray, or, sql } from "@x-tech-laboratories/x-app/drizzle";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
-import { filed_items, items } from "../contexts/schema.ts";
+import { items } from "../contexts/schema.ts";
 import { conversation_collector } from "../conversations/model.ts";
 import { drizzle_of } from "../feature.ts";
 import {
@@ -25,6 +25,7 @@ import {
   type EntryStatus,
   field_kinds,
   field_type,
+  item_type,
   group_of,
   type FieldDefinition,
   type FieldKind,
@@ -33,7 +34,42 @@ import { entries, entry_links, entry_parents } from "./schema.ts";
 
 export type EntryRow = typeof entries.$inferSelect;
 export type EntryLinkRow = typeof entry_links.$inferSelect;
-export type FiledItemRow = typeof filed_items.$inferSelect;
+// An item node's place under a node, as the item calls read it: the node, the item, its note, the feed that brought it
+// and what the checks last found of it there.
+export interface FiledItemRow {
+  node_id: string;
+  item_id: string;
+  note: string;
+  position: number;
+  added_at: string;
+  via: string;
+  found: number | null;
+  checked_at: string;
+  restates: string;
+}
+
+// Every item node's places, as a subquery read like a table: `const filed_items = item_places(database)`.
+export function item_places(database: SqlDatabase) {
+  const db = drizzle_of(database);
+  return db
+    .select({
+      node_id: sql<string>`${entry_parents.parent_id}`.as("node_id"),
+      item_id: sql<string>`${entry_parents.child_id}`.as("item_id"),
+      note: entry_parents.note,
+      position: entry_parents.position,
+      added_at: entry_parents.added_at,
+      via: entry_parents.via,
+      found: entry_parents.found,
+      checked_at: entry_parents.checked_at,
+      restates: entry_parents.restates,
+    })
+    .from(entry_parents)
+    .where(inArray(entry_parents.child_id, db.select({ id: entries.id }).from(entries).where(eq(entries.type, item_type))))
+    .as("filed_items");
+}
+
+// The same places for a query written as SQL text, used as a table: `FROM ${item_places_sql} AS f`.
+export const item_places_sql = `(SELECT parent_id AS node_id, child_id AS item_id, note, position, added_at, via, found, checked_at, restates FROM entry_parents WHERE child_id IN (SELECT id FROM entries WHERE type = '${item_type}'))`;
 
 // ── Values ───────────────────────────────────────────────────────────────────
 
@@ -175,6 +211,7 @@ export function filed_id(node_id: string, item_id: string): string {
 export function filed_row(database: SqlDatabase, id: unknown): FiledItemRow {
   const text = String(id ?? "");
   const at = text.indexOf("/");
+  const filed_items = item_places(database);
   const row = at > 0 ? drizzle_of(database).select().from(filed_items).where(and(eq(filed_items.node_id, text.slice(0, at)), eq(filed_items.item_id, text.slice(at + 1)))).get() : undefined;
   if (!row) throw new Error(`There is no reference ${text}.`);
   return row;
@@ -249,14 +286,6 @@ export function as_link(row: EntryLinkRow): EntryLink {
     recorded_at: row.recorded_at,
     decided_at: row.decided_at,
   };
-}
-
-// Filed rows with what the checks last found of each item under its node, as its entry_parents row keeps it.
-export function with_checks(database: SqlDatabase, rows: FiledItemRow[]): FiledItemRow[] {
-  const ids = [...new Set(rows.map((row) => row.item_id))];
-  const kept = ids.length === 0 ? [] : drizzle_of(database).select({ child_id: entry_parents.child_id, parent_id: entry_parents.parent_id, found: entry_parents.found, checked_at: entry_parents.checked_at, restates: entry_parents.restates }).from(entry_parents).where(inArray(entry_parents.child_id, ids)).all();
-  const checks = new Map(kept.map(({ child_id, parent_id, ...rest }) => [`${parent_id}\n${child_id}`, rest]));
-  return rows.map((row) => ({ ...row, ...(checks.get(`${row.node_id}\n${row.item_id}`) ?? { found: null, checked_at: "", restates: "" }) }));
 }
 
 export function as_reference(row: FiledItemRow): EntryReference {

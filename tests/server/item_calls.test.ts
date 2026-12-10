@@ -136,8 +136,6 @@ describe("the item calls", () => {
     const third = await calls.list_item_changes(second.at(-1)!.changed_at);
     expect(third.map((change) => [change.id, change.kind, change.is_deleted]).sort()).toEqual(
       [
-        // The context no longer holds the conversation, so it changed too.
-        [`context:${home}`, "context", false],
         [`conversation:${talk}`, "conversation", true],
         [`entity:${entity}`, "entity", true],
       ].sort(),

@@ -9,10 +9,11 @@ import { ne } from "@x-tech-laboratories/x-app/drizzle";
 import { in_transaction, type SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { item_type } from "../entries/model.ts";
-import { attributes_of } from "../entries/records.ts";
+import { attributes_of, item_places } from "../entries/records.ts";
+import { file_item_node, set_place } from "../entries/writing.ts";
 import { drizzle_of } from "../feature.ts";
 import type { CardPlace, ContextView, SeededFrom } from "./model.ts";
-import { context_feeds, filed_items, items } from "./schema.ts";
+import { context_feeds, items } from "./schema.ts";
 import { now, put_context, type ContextExportRow } from "./records.ts";
 import { tree_nodes } from "./tree.ts";
 
@@ -43,6 +44,7 @@ function parsed_places(json: unknown): CardPlace[] | undefined {
 }
 
 export function export_contexts(database: SqlDatabase): ContextsExport {
+  const filed_items = item_places(database);
   const db = drizzle_of(database);
   const rows = db
     .select({ id: tree_nodes.id, parent_id: tree_nodes.parent_id, name: tree_nodes.name, position: tree_nodes.position, is_archived: tree_nodes.is_archived, created_at: tree_nodes.created_at })
@@ -101,10 +103,7 @@ export function import_contexts(database: SqlDatabase, json: string): { contexts
     for (const row of tables.items) db.insert(items).values(row as typeof items.$inferInsert).onConflictDoUpdate({ target: items.id, set: row }).run();
     for (const row of tables.context_items) {
       const filed = { node_id: String(row.context_id), item_id: String(row.item_id), note: String(row.note ?? ""), position: Number(row.position ?? 0) || 0, added_at: String(row.added_at ?? now()), via: String(row.via ?? "") };
-      db.insert(filed_items)
-        .values(filed)
-        .onConflictDoUpdate({ target: [filed_items.node_id, filed_items.item_id], set: { note: filed.note, position: filed.position, via: filed.via } })
-        .run();
+      if (!file_item_node(database, filed.item_id, filed.node_id, filed.note, filed.via, filed.added_at)) set_place(database, filed.item_id, filed.node_id, { note: filed.note, via: filed.via });
     }
     for (const row of tables.context_feeds ?? []) {
       db.insert(context_feeds)

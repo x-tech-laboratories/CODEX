@@ -307,8 +307,8 @@ describe("conversations as items", () => {
     expect(() => fixture.calls.remove_item(garden, item_id)).toThrow("last node holding that conversation");
     expect(() => fixture.calls.move_item(kitchen, item_id, shed)).toThrow("is not filed under that node");
     expect(() => fixture.calls.add_item([kitchen], "conversation", { source_id: id, kind: "conversation", title: "Forged" })).toThrow("started in the Assistant pane");
-    // History keeps each membership change.
-    expect(fixture.calls.list_item_history("entry", shed).length).toBeGreaterThan(1);
+    // History keeps each membership change on the conversation's node.
+    expect(fixture.calls.list_item_history("entry", item_id).length).toBeGreaterThan(1);
   });
 
   it("goes from Global into another context, and a context's conversations are what its pane offers", async () => {
@@ -383,9 +383,10 @@ describe("removing a context", () => {
     const removed = fixture.calls.list_recent_changes(20).find((change) => change.item_id === kitchen)!;
     fixture.calls.restore_item_version("entry", removed.id);
     expect(fixture.calls.get_context(kitchen).name).toBe("Kitchen");
-    expect(fixture.calls.list_conversations(kitchen).map((each) => each.id)).toEqual([shared]);
-    // The deleted one comes back as an item marked missing, which opens nothing.
-    expect(fixture.calls.get_context(kitchen).items.find((item) => item.source_id === only_kitchen)).toMatchObject({ status: "missing" });
+    // A conversation kept elsewhere keeps its own places: restoring the context leaves it where it is.
+    expect(fixture.calls.list_conversations(kitchen).map((each) => each.id)).toEqual([]);
+    // The deleted one went with its node and stays deleted.
+    expect(fixture.calls.get_context(kitchen).items.find((item) => item.source_id === only_kitchen)).toBeUndefined();
   });
 
   it("stops a reply being written there and keeps nothing of it", async () => {

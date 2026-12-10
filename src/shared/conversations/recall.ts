@@ -13,9 +13,9 @@ import { untrusted_block } from "@x-tech-laboratories/x-app/untrusted_text";
 
 import { content_words, matches_by_words, shared_words } from "../blueprints/recall.ts";
 import { context_or_global, global_context_id } from "../contexts/model.ts";
-import { filed_items, items } from "../contexts/schema.ts";
+import { items } from "../contexts/schema.ts";
 import { all_parent_rows, children_by_parent, type ParentRow } from "../entries/parents.ts";
-import { as_entries } from "../entries/records.ts";
+import { as_entries, item_places } from "../entries/records.ts";
 import { entries } from "../entries/schema.ts";
 import { item_type, type Entry } from "../entries/model.ts";
 import { drizzle_of } from "../feature.ts";
@@ -173,6 +173,7 @@ export interface RecalledReference {
 
 // Each entry's references in the order they were made, at most the cap, with their items' titles where kept.
 function references_of(database: SqlDatabase, ids: string[]): Map<string, RecalledReference[]> {
+  const filed_items = item_places(database);
   if (ids.length === 0) return new Map();
   const rows = drizzle_of(database).select().from(filed_items).where(inArray(filed_items.node_id, ids)).all();
   rows.sort((first, second) => first.added_at.localeCompare(second.added_at) || first.item_id.localeCompare(second.item_id));

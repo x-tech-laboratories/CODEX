@@ -12,13 +12,15 @@ import { entries } from "../entries/schema.ts";
 import { delete_entry_rows } from "../entries/writing.ts";
 import { drizzle_of } from "../feature.ts";
 import { global_context_id, type MissingItem } from "./model.ts";
-import { filed_items, items } from "./schema.ts";
+import { items } from "./schema.ts";
 import { tree_nodes } from "./tree.ts";
+import { item_places } from "../entries/records.ts";
 
 // ── Reading ──────────────────────────────────────────────────────────────────
 
 // Every item marked missing, newest seen first, with the nodes still filing it; a conversation's means it was deleted.
 export function list_missing_items(database: SqlDatabase): MissingItem[] {
+  const filed_items = item_places(database);
   const db = drizzle_of(database);
   const rows = db.select().from(items).where(eq(items.status, "missing")).orderBy(desc(items.seen_at), desc(items.id)).all();
   if (rows.length === 0) return [];
@@ -67,7 +69,6 @@ export function remove_missing_items(database: SqlDatabase, item_ids?: string[] 
     for (const row of rows) {
       if (row.is_home === 1 && going.has(row.parent_id) && !going.has(row.child_id)) set_home(database, row.child_id, parent_staying(row.parent_id));
     }
-    db.delete(filed_items).where(inArray(filed_items.item_id, gone)).run();
     const entry_ids = db.select({ id: entries.id }).from(entries).where(inArray(entries.id, gone)).all().map((row) => row.id);
     for (const id of entry_ids) delete_entry_rows(database, id);
     db.delete(items).where(inArray(items.id, gone)).run();

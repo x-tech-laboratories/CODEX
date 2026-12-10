@@ -329,7 +329,7 @@ describe("History", () => {
     const note = fixture.calls.add_entry("note", "Letters");
     fixture.calls.link_entries(note, ada, "about");
     fixture.calls.change_entry(ada, { title: "Ada L" });
-    expect(fixture.calls.list_item_history("entry", ada)[0]).toMatchObject({ change: "edited", item_name: "Ada L", summary: "entity, 1 link, 0 items" });
+    expect(fixture.calls.list_item_history("entry", ada)[0]).toMatchObject({ change: "edited", item_name: "Ada L", summary: "entity, 1 link" });
     fixture.calls.remove_entry(ada);
     const deleted = fixture.calls.list_item_history("entry", ada).find((version) => version.change === "deleted")!;
     fixture.calls.restore_item_version("entry", deleted.id);
