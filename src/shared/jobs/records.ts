@@ -187,7 +187,6 @@ export function insert_job_record(
       .insert(entries)
       .values({
         id,
-        type: job_type,
         title: checked.title,
         body: checked.instruction.slice(0, longest_entry_body),
         attributes,

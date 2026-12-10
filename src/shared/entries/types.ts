@@ -44,9 +44,14 @@ export function identity_of(type: EntryType, entry: { title: string; attributes:
 
 const registered = new Map<string, EntryType>();
 
+// The types without a group of their own: a note carries none, a container its bindings and an item its app pointer.
+const marked_types: readonly string[] = ["note", "container", "item"];
+
 // Adds a type; registering the same name again replaces it, so a feature's module loaded twice stays one type.
 export function register_entry_type(type: EntryType): void {
   if (!/^[a-z][a-z_]*$/.test(type.name)) throw new Error(`An entry type's name is lower-case words joined by underscores, not ${JSON.stringify(type.name)}.`);
+  // SQLite works a node's type out from its attributes, so a type is an attribute group or one it knows by a mark.
+  if (!attribute_groups.includes(type.name) && !marked_types.includes(type.name)) throw new Error(`An entry type is an attribute group (${attribute_groups.join(", ")}) or one of ${marked_types.join(", ")}, not ${JSON.stringify(type.name)}.`);
   registered.set(type.name, type);
 }
 

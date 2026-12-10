@@ -21,10 +21,12 @@ function old_database(): DatabaseSync {
 
 const at = "2026-11-29T10:00:00.000Z";
 
+// An entry row as an older release wrote it; once SQLite works the type out from the attributes, the type goes to no column.
 function add_entry_row(database: DatabaseSync, id: string, type: string, title: string, attributes: Record<string, unknown> = {}, extra: { body?: string; is_fixed?: number; status?: string; created_at?: string } = {}): void {
-  database
-    .prepare("INSERT INTO entries (id, type, title, body, attributes, status, made_by, created_at, changed_at, is_fixed) VALUES (?, ?, ?, ?, ?, ?, 'user', ?, ?, ?)")
-    .run(id, type, title, extra.body ?? "", JSON.stringify(attributes), extra.status ?? "accepted", extra.created_at ?? at, at, extra.is_fixed ?? 0);
+  const written = database.prepare("SELECT 1 FROM pragma_table_info('entries') WHERE name = 'type'").get() !== undefined;
+  const values = [id, title, extra.body ?? "", JSON.stringify(attributes), extra.status ?? "accepted", extra.created_at ?? at, at, extra.is_fixed ?? 0];
+  if (written) database.prepare("INSERT INTO entries (type, id, title, body, attributes, status, made_by, created_at, changed_at, is_fixed) VALUES (?, ?, ?, ?, ?, ?, 'user', ?, ?, ?)").run(type, ...values);
+  else database.prepare("INSERT INTO entries (id, title, body, attributes, status, made_by, created_at, changed_at, is_fixed) VALUES (?, ?, ?, ?, ?, 'user', ?, ?, ?)").run(...values);
 }
 
 function add_context(database: DatabaseSync, id: string, title: string, parent_id: string | null, position: number, more: Record<string, unknown> = {}): void {

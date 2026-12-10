@@ -96,9 +96,12 @@ its attributes as a [Zod](https://zod.dev) schema. Adding a type never edits thi
   and runs again on open and after each sync for rows a device not yet updated sends flat. A container's attributes stay
   flat while its bindings move to their own table.
 - **The attributes decide the type.** A node's `type` is the first attribute group it carries in deciding order (job,
-  blueprint, guidance, entity), or a note when it carries none (`type_from_attributes`, `types.ts`). `add_entry` and
-  `change_entry` set it, so a note given an entity's group becomes an entity and one whose group is removed becomes a
-  note again, running the new type's `prepare` on the way. The column stays as the index lists by type read.
+  blueprint, guidance, entity, field), else a container when it has bindings, an item when it has an app pointer, or a
+  note. SQLite works the column out itself (`type_from_attributes_sql`, `schema.ts`), as a generated column nothing
+  writes and sync leaves out; `type_from_attributes` (`types.ts`) decides the same before a write, so a note given an
+  entity's group becomes an entity and runs its `prepare`. A registered type is therefore an attribute group or one of
+  note, container and item. Flat keys a device not yet updated sends read as a note until the tidying after sync moves
+  them into the group their keys belong to.
 - **Custom fields.** The user defines a field as a node carrying the built-in `field` group: its title is its name,
   and `{key, kind, choices, column}` say the key its values are kept under (made from the name once, kept when it is
   renamed), the kind of value (text, number, date, choice, yes_no or node), the choices and whether tables show it as

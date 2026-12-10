@@ -1,18 +1,10 @@
 import { DatabaseSync } from "node:sqlite";
 
 import { describe, expect, it } from "vitest";
-import { z } from "zod";
 
 import { migrate } from "@x-tech-laboratories/x-app/sql";
 
-import { register_entry_type } from "../../../src/shared/entries/types.ts";
 import { bind_methods, features, open_store } from "../../fixtures/store.ts";
-
-register_entry_type({
-  name: "upgrade_place",
-  description: "A place, for these tests.",
-  attributes: z.strictObject({ city: z.string().min(1), floors: z.number().int().optional() }),
-});
 
 // The steps each feature had run in the release that kept attributes as rows of `entry_attributes`.
 const steps_with_attribute_rows: Record<string, number> = { contexts: 7, entries: 1 };
@@ -77,7 +69,7 @@ describe("the attributes column", () => {
     add_old_entry(database, "global", "context", "Global", { position: 0, archived: false, notes: "" });
     add_old_entry(database, "garden", "context", "Garden", { parent_id: "global", position: 2, archived: true, notes: "Beds", view: "cards" });
     add_old_entry(database, "beds", "context", "Beds", { parent_id: "garden", position: 1, notes: "" });
-    add_old_entry(database, "office", "upgrade_place", "Office", { city: "Oslo", floors: 3 });
+    add_old_entry(database, "office", "entity", "Office", { kind: "place", other_names: ["HQ"] });
     add_old_entry(database, "home", "memory", "Home", {});
     const tree_before = database.prepare("SELECT id, parent_id, name, position, is_archived FROM context_tree ORDER BY id").all().map((row) => ({ ...row }));
     expect(tree_before).toHaveLength(3);
@@ -91,7 +83,7 @@ describe("the attributes column", () => {
       { id: "garden", attributes: '{"archived":true,"notes":"Beds","view":"cards"}' },
       { id: "global", attributes: '{"archived":false,"notes":""}' },
       { id: "home", attributes: "{}" },
-      { id: "office", attributes: '{"city":"Oslo","floors":3}' },
+      { id: "office", attributes: '{"entity":{"kind":"place","other_names":["HQ"]}}' },
     ]);
     // The tree reads as it did from the rows, and the view is the one a new store makes.
     expect(database.prepare("SELECT id, parent_id, name, position, is_archived FROM node_tree WHERE id IN (SELECT id FROM entries WHERE id IN ('beds', 'garden', 'global')) ORDER BY id").all().map((row) => ({ ...row }))).toEqual(tree_before);
@@ -99,23 +91,24 @@ describe("the attributes column", () => {
     open_store(fresh);
     expect(view_sql(database)).toBe(view_sql(fresh));
 
-    expect(calls.get_entry("office").entry.attributes).toEqual({ city: "Oslo", floors: 3 });
+    expect(calls.get_entry("office").entry.attributes).toEqual({ entity: { kind: "place", other_names: ["HQ"] } });
     expect(calls.get_context("garden")).toMatchObject({ parent_id: "global", is_archived: true, view: "cards" });
     // Notes kept before guidance was entries stay in the attribute, unused, for the owner's one-off copy.
     expect(calls.get_entry("garden").entry.attributes).toMatchObject({ notes: "Beds" });
-    calls.change_entry("office", { attributes: { floors: null, city: "Bergen" } });
-    expect(calls.get_entry("office").entry.attributes).toEqual({ city: "Bergen" });
+    calls.change_entry("office", { attributes: { entity: { other_names: null, kind: "person" } } });
+    expect(calls.get_entry("office").entry.attributes).toEqual({ entity: { kind: "person", other_names: [] } });
   });
 
   it("restores versions History kept with attribute rows, a context keeping its view as it is now", () => {
     const database = new DatabaseSync(":memory:");
     open_store(database);
     const calls = bind_methods(() => database, () => undefined);
-    const office = calls.add_entry("upgrade_place", "Office", "", { city: "Oslo", floors: 3 });
-    add_old_version(database, "entry", "old-office", office, { entries: [old_entry_row(database, office)], entry_attributes: attribute_rows(office, { city: "Tromsø", floors: 9 }), entry_links: [], entry_references: [] });
-    calls.change_entry(office, { attributes: { city: "Bergen", floors: null } });
+    const office = calls.add_entry("entity", "Office", "", { entity: { kind: "place", other_names: ["HQ"] } });
+    add_old_version(database, "entry", "old-office", office, { entries: [old_entry_row(database, office)], entry_attributes: attribute_rows(office, { kind: "person", other_names: ["Base"] }), entry_links: [], entry_references: [] });
+    calls.change_entry(office, { attributes: { entity: { kind: "topic" } } });
     calls.restore_item_version("entry", "old-office");
-    expect(calls.get_entry(office).entry.attributes).toEqual({ city: "Tromsø", floors: 9 });
+    // A version kept with flat attribute rows comes back grouped.
+    expect(calls.get_entry(office).entry.attributes).toEqual({ entity: { kind: "person", other_names: ["Base"] } });
 
     const shed = calls.add_context("Shed");
     calls.set_context_view(shed, "cards");

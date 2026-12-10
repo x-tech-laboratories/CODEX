@@ -18,12 +18,6 @@ afterEach(async () => {
   use_host({ assistant: null });
 });
 
-// A type with attributes of its own, as a later feature registers one, starting every change at the default level.
-register_entry_type({
-  name: "test_place",
-  description: "A place, for these tests.",
-  attributes: z.strictObject({ city: z.string().min(1), floors: z.number().int().optional() }),
-});
 
 function program_of(fixture: Fixture) {
   return bind_methods(() => fixture.database, () => undefined, "program");
@@ -48,28 +42,25 @@ async function by_engine(fixture: Fixture, steps: { name: string; arguments: Rec
 }
 
 describe("the type registry", () => {
-  it("lists note and a registered type with the shape of their attributes, refusing unknown types and bad attributes", () => {
+  it("lists note and the attribute groups with the shape of their attributes, refusing unknown types, a type that is no group and bad attributes", () => {
     const fixture = start_fixture();
     const types = fixture.calls.list_entry_types();
-    expect(types.map((type) => type.name)).toEqual(expect.arrayContaining([note_type, "test_place"]));
-    expect(types.find((type) => type.name === "test_place")!.attributes).toMatchObject({ type: "object", properties: { city: { type: "string" } }, required: ["city"] });
+    expect(types.map((type) => type.name)).toEqual(expect.arrayContaining([note_type, "entity"]));
 
-    const place = fixture.calls.add_entry("test_place", "Office", "Where the user works.", { city: "Oslo", floors: 3 });
-    expect(fixture.calls.get_entry(place).entry).toMatchObject({ type: "test_place", attributes: { city: "Oslo", floors: 3 } });
+    const place = fixture.calls.add_entry("entity", "Office", "Where the user works.", { entity: { kind: "place" } });
+    expect(fixture.calls.get_entry(place).entry).toMatchObject({ type: "entity", attributes: { entity: { kind: "place" } } });
     expect(() => fixture.calls.add_entry("planet", "Mars")).toThrow('There is no entry type "planet"; the types are');
-    expect(() => fixture.calls.add_entry("test_place", "Home")).toThrow("The attributes do not fit a test_place entry: city:");
-    expect(() => fixture.calls.add_entry("test_place", "Home", "", { city: "Oslo", colour: "red" })).toThrow("The attributes do not fit a test_place entry");
+    expect(() => fixture.calls.add_entry("entity", "Home", "", { entity: { kind: "planetoid" } })).toThrow("The attributes do not fit a entity entry");
     expect(() => fixture.calls.add_entry(note_type, "Plants", "", { anything: 1 })).toThrow("The attributes do not fit a note entry");
-    expect(() => fixture.calls.change_entry(place, { attributes: { city: "" } })).toThrow("The attributes do not fit a test_place entry: city:");
     // Attributes change key by key, a key given as null removed.
-    fixture.calls.change_entry(place, { attributes: { city: "Bergen" } });
-    expect(fixture.calls.get_entry(place).entry.attributes).toEqual({ city: "Bergen", floors: 3 });
-    fixture.calls.change_entry(place, { attributes: { floors: null } });
-    expect(fixture.calls.get_entry(place).entry.attributes).toEqual({ city: "Bergen" });
-    expect(() => fixture.calls.change_entry(place, { attributes: { city: null } })).toThrow("The attributes do not fit a test_place entry: city:");
+    fixture.calls.change_entry(place, { attributes: { entity: { other_names: ["HQ"] } } });
+    expect(fixture.calls.get_entry(place).entry.attributes).toEqual({ entity: { kind: "place", other_names: ["HQ"] } });
+    fixture.calls.change_entry(place, { attributes: { entity: { other_names: null } } });
+    expect(fixture.calls.get_entry(place).entry.attributes).toEqual({ entity: { kind: "place", other_names: [] } });
     expect(() => fixture.calls.change_entry(place, { attributes: [] as never })).toThrow("Give the attributes as an object");
 
     expect(() => register_entry_type({ name: "Bad Name", description: "", attributes: z.strictObject({}) })).toThrow("lower-case words joined by underscores");
+    expect(() => register_entry_type({ name: "test_place", description: "", attributes: z.strictObject({ city: z.string() }) })).toThrow("An entry type is an attribute group");
     expect(checked_attributes(entry_type(note_type), undefined)).toEqual({});
   });
 });
@@ -100,7 +91,7 @@ describe("entries the user writes", () => {
     fixture.calls.restore_entry(id);
     expect(() => fixture.calls.restore_entry(id)).toThrow("not retired");
     expect(fixture.calls.search_entries("DAILY tidying").map((entry) => entry.id)).toEqual([id]);
-    expect(fixture.calls.search_entries("daily", "test_place")).toEqual([]);
+    expect(fixture.calls.search_entries("daily", "entity")).toEqual([]);
     expect(() => fixture.calls.search_entries("  ")).toThrow("Give some words");
     expect(fixture.calls.list_entries({}, 1)).toHaveLength(1);
     expect(() => fixture.calls.list_entries({ status: "lost" as never })).toThrow("An entry's status is one of");
@@ -267,11 +258,11 @@ describe("History", () => {
     expect(back.links.map((link) => link.other.title)).toEqual(["Home"]);
     expect(back.references.map((reference) => reference.item_id)).toEqual(["x-tasks:t1"]);
 
-    const office = fixture.calls.add_entry("test_place", "Office", "", { city: "Oslo", floors: 2 });
+    const office = fixture.calls.add_entry("entity", "Office", "", { entity: { kind: "place", other_names: ["HQ"] } });
     fixture.calls.remove_entry(office);
     const gone = fixture.calls.list_item_history("entry", office).find((version) => version.change === "deleted")!;
     fixture.calls.restore_item_version("entry", gone.id);
-    expect(fixture.calls.get_entry(office).entry.attributes).toEqual({ city: "Oslo", floors: 2 });
+    expect(fixture.calls.get_entry(office).entry.attributes).toEqual({ entity: { kind: "place", other_names: ["HQ"] } });
   });
 });
 
@@ -286,25 +277,25 @@ describe("sync between devices", () => {
   it("keeps both devices' changes to different attributes of one entry, each attribute merged on its own by the map column", () => {
     const laptop = start_fixture();
     const server = start_fixture();
-    const office = laptop.calls.add_entry("test_place", "Office", "", { city: "Oslo", floors: 2 });
+    const office = laptop.calls.add_entry(note_type, "Office", "", { view: "list", archived: false });
     push(laptop, server);
     // The attributes column keeps a version per key, not one for the whole object.
     const cells = (fixture: Fixture) =>
       (fixture.database.prepare("SELECT column_name FROM sync_cells WHERE table_name = 'entries' AND row_key = ? AND column_name LIKE 'attributes%' ORDER BY column_name").all(office) as { column_name: string }[]).map((cell) => cell.column_name);
-    for (const device of [laptop, server]) expect(cells(device)).toEqual(["attributes:city", "attributes:floors"]);
+    for (const device of [laptop, server]) expect(cells(device)).toEqual(["attributes:archived", "attributes:view"]);
 
-    laptop.calls.change_entry(office, { attributes: { city: "Bergen" } });
-    server.calls.change_entry(office, { attributes: { floors: 5 } });
+    laptop.calls.change_entry(office, { attributes: { view: "cards" } });
+    server.calls.change_entry(office, { attributes: { archived: true } });
     push(laptop, server);
     push(server, laptop);
-    for (const device of [laptop, server]) expect(device.calls.get_entry(office).entry.attributes).toEqual({ city: "Bergen", floors: 5 });
+    for (const device of [laptop, server]) expect(device.calls.get_entry(office).entry.attributes).toEqual({ view: "cards", archived: true });
 
     // A key one device removes goes on the other while the other's change to another key stays.
-    laptop.calls.change_entry(office, { attributes: { floors: null } });
-    server.calls.change_entry(office, { attributes: { city: "Trondheim" } });
+    laptop.calls.change_entry(office, { attributes: { view: null } });
+    server.calls.change_entry(office, { attributes: { archived: false } });
     push(laptop, server);
     push(server, laptop);
-    for (const device of [laptop, server]) expect(device.calls.get_entry(office).entry.attributes).toEqual({ city: "Trondheim" });
+    for (const device of [laptop, server]) expect(device.calls.get_entry(office).entry.attributes).toEqual({ archived: false });
   });
 
   it("carries entries, their links and references, and a removal takes them along on the other device", () => {
@@ -334,15 +325,15 @@ describe("the action policy", () => {
     expect(brings_outside_content("get_entry")).toBe(true);
 
     const levels = Object.fromEntries(fixture.calls.get_action_policy().map((entry) => [entry.method, entry.level]));
-    expect(levels).toMatchObject({ "add_entry:note": "proposal", "change_entry:note": "proposal", "link_entries:note": "proposal", "remove_entry:note": "proposal", "add_entry:test_place": "proposal" });
+    expect(levels).toMatchObject({ "add_entry:note": "proposal", "change_entry:note": "proposal", "link_entries:note": "proposal", "remove_entry:note": "proposal", "add_entry:entity": "proposal" });
     expect(new Set(Object.values(levels))).toEqual(new Set(["proposal"]));
     expect(levels).not.toHaveProperty("add_entry");
     expect(fixture.calls.get_action_policy().find((entry) => entry.method === "remove_entry:note")).toMatchObject({ destructive: true, description: expect.stringMatching(/^For note entries: Removes an entry/) });
-    expect(leveled_calls().filter((key) => split_key(key).method === "add_entry")).toEqual(expect.arrayContaining(["add_entry:note", "add_entry:test_place"]));
+    expect(leveled_calls().filter((key) => split_key(key).method === "add_entry")).toEqual(expect.arrayContaining(["add_entry:note", "add_entry:entity"]));
 
-    fixture.calls.set_action_level("add_entry:test_place", "auto");
+    fixture.calls.set_action_level("add_entry:entity", "auto");
     fixture.calls.set_action_level("change_entry:note", "restricted");
-    expect(level_of(fixture.database, "add_entry", { type: "test_place" })).toBe("auto");
+    expect(level_of(fixture.database, "add_entry", { type: "entity" })).toBe("auto");
     expect(level_of(fixture.database, "add_entry", { type: note_type })).toBe("proposal");
     const id = fixture.calls.add_entry(note_type, "Home");
     expect(level_of(fixture.database, "change_entry", { id })).toBe("restricted");
@@ -357,14 +348,14 @@ describe("the action policy", () => {
     const home = fixture.calls.add_entry(note_type, "Home");
     const { conversation_id, message_id, results } = await by_engine(fixture, [
       { name: "add_entry", arguments: { type: note_type, title: "Apartment cleaning", body: "Daily." } },
-      { name: "add_entry", arguments: { type: "test_place", title: "Office", attributes: { city: "Oslo" } } },
+      { name: "add_entry", arguments: { type: "entity", title: "Office", attributes: { entity: { kind: "place" } } } },
     ]);
     const cleaning = fixture.calls.list_entries({ type: note_type }).find((entry) => entry.title === "Apartment cleaning")!;
     expect(cleaning).toMatchObject({ status: "accepted", made_by: "engine" });
-    expect(fixture.calls.list_entries({ type: "test_place" })).toEqual([]);
+    expect(fixture.calls.list_entries({ type: "entity" })).toEqual([]);
     expect(results[1]).toContain("approval");
     const [waiting] = fixture.calls.list_proposals(conversation_id, "waiting");
-    expect(waiting!.summary).toBe("Add the test_place entry “Office”.");
+    expect(waiting!.summary).toBe("Add the entity entry “Office”.");
 
     const undos = fixture.calls.list_change_undos(conversation_id);
     expect(undos).toEqual([{ message_id, call_id: "t1", state: "possible", reason: "" }]);

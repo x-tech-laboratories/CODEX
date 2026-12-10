@@ -26,14 +26,29 @@ function new_store(): DatabaseSync {
 // view the later step `nodes` made go, and the references' and filed items' tables it took come back empty.
 function as_before_rename(database: DatabaseSync): void {
   for (const [owner, version] of Object.entries(steps_with_memory)) database.prepare("UPDATE schema_versions SET version = ? WHERE owner = ?").run(version, owner);
-  database.exec("DROP VIEW node_tree; DROP TABLE entry_parents");
+  database.exec("DROP VIEW IF EXISTS node_tree; DROP TABLE entry_parents");
   database.exec("CREATE TABLE filed_items (node_id text NOT NULL, item_id text NOT NULL, note text DEFAULT '' NOT NULL, position real DEFAULT 0 NOT NULL, added_at text NOT NULL, via text DEFAULT '' NOT NULL, found integer, checked_at text DEFAULT '' NOT NULL, restates text DEFAULT '' NOT NULL, PRIMARY KEY(node_id, item_id))");
   database.exec("CREATE TABLE entry_references (id text PRIMARY KEY, entry_id text NOT NULL, item_id text NOT NULL, note text DEFAULT '' NOT NULL, found integer, checked_at text DEFAULT '' NOT NULL, created_at text NOT NULL, restates text DEFAULT '' NOT NULL)");
   database.exec("CREATE INDEX entry_references_by_entry ON entry_references (entry_id); CREATE INDEX entry_references_by_item ON entry_references (item_id)");
 }
 
+// Whether entries keep a type of their own, as before SQLite worked it out from the attributes.
+function type_is_written(database: DatabaseSync): boolean {
+  return database.prepare("SELECT 1 FROM pragma_table_info('entries') WHERE name = 'type'").get() !== undefined;
+}
+
+// An entry kept as memory; once SQLite works the type out, a device not yet updated sends the old name to no column.
 function add_memory(database: DatabaseSync, id: string, title: string): void {
-  database.prepare("INSERT INTO entries (id, type, title, status, made_by, created_at, changed_at) VALUES (?, 'memory', ?, 'accepted', 'user', ?, ?)").run(id, title, at, at);
+  if (type_is_written(database)) database.prepare("INSERT INTO entries (id, type, title, status, made_by, created_at, changed_at) VALUES (?, 'memory', ?, 'accepted', 'user', ?, ?)").run(id, title, at, at);
+  else database.prepare("INSERT INTO entries (id, title, status, made_by, created_at, changed_at) VALUES (?, ?, 'accepted', 'user', ?, ?)").run(id, title, at, at);
+}
+
+// The entries' type as a column of its own, as the releases before SQLite worked it out kept it.
+function with_written_type(database: DatabaseSync): void {
+  database.exec(
+    "DROP VIEW node_tree; DROP INDEX entries_by_type; CREATE TABLE kept_types AS SELECT id, type FROM entries; ALTER TABLE entries DROP COLUMN type; " +
+      "ALTER TABLE entries ADD COLUMN type text NOT NULL DEFAULT 'note'; UPDATE entries SET type = (SELECT type FROM kept_types WHERE kept_types.id = entries.id); DROP TABLE kept_types; CREATE INDEX entries_by_type ON entries (type)",
+  );
 }
 
 function type_of(database: DatabaseSync, id: string): string {
@@ -46,6 +61,7 @@ describe("the general entry type renamed from memory to note", () => {
     const calls = bind_methods(() => database, () => undefined);
     const kept = calls.add_entry(note_type, "Apartment cleaning", "Daily.");
     calls.change_entry(kept, { body: "Tidied daily." });
+    with_written_type(database);
     // As the release before kept them: the entry, its versions, the levels and a waiting proposal under the old name.
     database.prepare("UPDATE entries SET type = 'memory' WHERE id = ?").run(kept);
     database.prepare("UPDATE entry_history_versions SET snapshot = json_set(snapshot, '$.entries[0].type', 'memory') WHERE item_id = ?").run(kept);
@@ -70,7 +86,7 @@ describe("the general entry type renamed from memory to note", () => {
     expect(type_of(database, "seeds")).toBe("note");
   });
 
-  it("renames an entry a device not yet updated syncs in, and reads that device's levels and calls under the new name", () => {
+  it("reads an entry a device not yet updated syncs in as a note, and that device's levels and calls under the new name", () => {
     const database = new_store();
     const calls = bind_methods(() => database, () => undefined);
     // As sync applies another device's rows: without stamping them as this device's change.
@@ -82,11 +98,11 @@ describe("the general entry type renamed from memory to note", () => {
     expect(stored_levels(database)).toEqual({ "add_entry:note": "auto" });
     expect(level_of(database, "add_entry", { type: "memory" })).toBe("auto");
     expect(level_of(database, "add_entry", { type: note_type })).toBe("auto");
-    // The next write renames it, as a change of this device's that sync sends on.
+    // SQLite works the type out from the attributes, so the old name reaches no column and nothing is sent on.
     const added = calls.add_entry("memory", "Shed");
     expect(type_of(database, added)).toBe("note");
     expect(type_of(database, "keys")).toBe("note");
-    expect((database.prepare("SELECT seq FROM sync_cells WHERE table_name = 'entries' AND column_name = 'type' AND row_key LIKE '%keys%'").get() as { seq: number }).seq).toBeGreaterThan(0);
+    expect(database.prepare("SELECT seq FROM sync_cells WHERE table_name = 'entries' AND column_name = 'type'").get()).toBeUndefined();
     // Opening renames one too.
     database.exec("UPDATE sync_state SET is_applying = 1");
     add_memory(database, "loft", "Loft");

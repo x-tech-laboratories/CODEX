@@ -2,7 +2,18 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { index, integer, primaryKey, real, sqliteTable, text } from "@x-tech-laboratories/x-app/drizzle";
+import { index, integer, primaryKey, real, sql, sqliteTable, text } from "@x-tech-laboratories/x-app/drizzle";
+
+// The type a node's attributes make it, as SQL over its own row, in the order types_from_attributes decides it.
+export const type_from_attributes_sql = sql.raw(
+  "CASE WHEN json_type(attributes, '$.job') IS NOT NULL AND json_type(attributes, '$.job') <> 'null' THEN 'job' " +
+    "WHEN json_type(attributes, '$.blueprint') IS NOT NULL AND json_type(attributes, '$.blueprint') <> 'null' THEN 'blueprint' " +
+    "WHEN json_type(attributes, '$.guidance') IS NOT NULL AND json_type(attributes, '$.guidance') <> 'null' THEN 'guidance' " +
+    "WHEN json_type(attributes, '$.entity') IS NOT NULL AND json_type(attributes, '$.entity') <> 'null' THEN 'entity' " +
+    "WHEN json_type(attributes, '$.field') IS NOT NULL AND json_type(attributes, '$.field') <> 'null' THEN 'field' " +
+    "WHEN json_type(attributes, '$.bindings') = 'array' THEN 'container' " +
+    "WHEN json_type(attributes, '$.external') = 'object' THEN 'item' ELSE 'note' END",
+);
 
 // ── Tables ───────────────────────────────────────────────────────────────────
 
@@ -11,8 +22,9 @@ export const entries = sqliteTable(
   "entries",
   {
     id: text().primaryKey(),
-    // A registered type, such as "note".
-    type: text().notNull(),
+    // What the node's attributes make it, worked out by SQLite and never written: its first attribute group in deciding
+    // order, a container by its bindings, an item by its app pointer, or else a note. Kept as an index for queries.
+    type: text().generatedAlwaysAs(type_from_attributes_sql, { mode: "virtual" }).notNull(),
     title: text().notNull(),
     // Short Markdown, capped on write.
     body: text().notNull().default(""),

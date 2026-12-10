@@ -9,7 +9,6 @@ import { in_transaction, type SqlDatabase } from "@x-tech-laboratories/x-app/sql
 import { global_context_id } from "../contexts/model.ts";
 import { tree_nodes } from "../contexts/tree.ts";
 import { add_context, context_row } from "../contexts/records.ts";
-import { note_type } from "../entries/model.ts";
 import { set_home } from "../entries/parents.ts";
 import { attributes_json, parse_attributes } from "../entries/records.ts";
 import { entries } from "../entries/schema.ts";
@@ -269,7 +268,6 @@ export function save_finding(database: SqlDatabase, target: Pick<ResearchTarget,
       .insert(entries)
       .values({
         id,
-        type: note_type,
         title: fields.title,
         body,
         attributes,

@@ -210,7 +210,6 @@ export function insert_entry(database: SqlDatabase, entry: NewEntry): string {
     .insert(entries)
     .values({
       id,
-      type: entry.type,
       title: entry.title,
       body: entry.body,
       attributes: attributes_json(entry.attributes),
@@ -333,6 +332,7 @@ export function change_entry(database: SqlDatabase, id: string, changes: EntryCh
   if (given.body !== undefined) set.body = checked_body(given.body);
   // Attributes are set key by key, a key given as null removed, and what results is checked whole against the type.
   let attributes: Record<string, unknown> | null = null;
+  let next_type = row.type;
   if (given.attributes !== undefined && given.attributes !== null) {
     if (typeof given.attributes !== "object" || Array.isArray(given.attributes)) throw new Error("Give the attributes as an object of the keys that change.");
     const place = Object.keys(given.attributes).find((key) => place_keys.has(key));
@@ -351,12 +351,11 @@ export function change_entry(database: SqlDatabase, id: string, changes: EntryCh
       } else merged[key] = value;
     }
     // A group added or removed may change what the node is, such as a note given a job's group becoming a job.
-    const next_type = type_from_attributes(row.type, merged);
-    if (next_type !== row.type) set.type = next_type;
+    next_type = type_from_attributes(row.type, merged);
     attributes = checked_attributes(entry_type(next_type), merged);
   }
   // A type that shapes its nodes sees the whole change, so a job's instruction and body stay one.
-  const type = entry_type(set.type ?? row.type);
+  const type = entry_type(next_type);
   if (type.prepare && (set.title !== undefined || set.body !== undefined || attributes !== null)) {
     const shaped = prepared(database, type, { title: set.title ?? row.title, body: set.body ?? row.body, attributes: attributes ?? parse_attributes(row.attributes) }, { id: row.id });
     if (shaped.title !== row.title || set.title !== undefined) set.title = shaped.title;

@@ -559,7 +559,7 @@ function adopt_stray_contexts(database: SqlDatabase): void {
     delete attributes.position;
     const kept = node_attributes.safeParse(Object.fromEntries(Object.entries(attributes).filter(([key]) => key in node_attributes.shape)));
     const json = attributes_json(stray.type === old_context_type && kept.success ? kept.data : attributes);
-    drizzle_of(database).update(entries).set(stray.type === old_context_type ? { type: note_type, attributes: json } : { attributes: json }).where(eq(entries.id, stray.id)).run();
+    drizzle_of(database).update(entries).set({ attributes: json }).where(eq(entries.id, stray.id)).run();
   }
 }
 
