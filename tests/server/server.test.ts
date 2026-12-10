@@ -41,6 +41,17 @@ async function mcp(method: string, params: unknown = {}): Promise<Record<string,
   return (JSON.parse(data) as { result: Record<string, unknown> }).result;
 }
 
+// The calls CODEX's MCP lists behind search_tools, asked with no words, each with whether it only reads.
+async function mcp_tools(): Promise<{ name: string; reads_only: boolean }[]> {
+  const found = await mcp("tools/call", { name: "search_tools", arguments: {} });
+  return (JSON.parse((found.content as { text: string }[])[0]!.text) as { tools: { name: string; reads_only: boolean }[] }).tools;
+}
+
+// Runs one of CODEX's calls over MCP through run_tool, as a client finding it with search_tools would.
+function mcp_call(name: string, args: Record<string, unknown>): Promise<Record<string, unknown>> {
+  return mcp("tools/call", { name: "run_tool", arguments: { name, arguments: args } });
+}
+
 const taken = { name: "context-2026-11-10T09-30-00Z.db", taken_at: "2026-11-10T09:30:00Z", is_automatic: false, size_bytes: 4096 };
 const fake_backups = {
   list_backups: vi.fn(async () => [taken]),
@@ -138,8 +149,10 @@ describe("server", () => {
 
   it("serves every call as an MCP tool, keeping other services' keys out of what it reads", async () => {
     await start();
+    // Its calls are listed behind search_tools, run_read_tool and run_tool, as an X-app's are.
     const listed = await mcp("tools/list");
-    const tools = listed.tools as { name: string; annotations: { readOnlyHint: boolean } }[];
+    expect((listed.tools as { name: string }[]).map((tool) => tool.name).sort()).toEqual(["run_read_tool", "run_tool", "search_tools"]);
+    const tools = await mcp_tools();
     // Approving a change and setting a level are the user's alone, so no MCP client is offered them.
     expect(tools.map((tool) => tool.name).sort()).toEqual(
       [
@@ -150,17 +163,17 @@ describe("server", () => {
       ].sort(),
     );
     expect(tools.some((tool) => tool.name === "get_action_policy" || tool.name === "list_proposals")).toBe(true);
-    expect(tools.find((tool) => tool.name === "list_contexts")!.annotations.readOnlyHint).toBe(true);
-    expect(tools.find((tool) => tool.name === "add_context")!.annotations.readOnlyHint).toBe(false);
+    expect(tools.find((tool) => tool.name === "list_contexts")!.reads_only).toBe(true);
+    expect(tools.find((tool) => tool.name === "add_context")!.reads_only).toBe(false);
 
-    const added = await mcp("tools/call", { name: "add_context", arguments: { name: "Garden", parent_id: null } });
+    const added = await mcp_call("add_context", { name: "Garden", parent_id: null });
     const context_id = (added.content as { text: string }[])[0]!.text;
-    const listed_contexts = await mcp("tools/call", { name: "list_contexts", arguments: {} });
+    const listed_contexts = await mcp_call("list_contexts", {});
     expect(JSON.parse((listed_contexts.content as { text: string }[])[0]!.text)).toContainEqual(expect.objectContaining({ id: context_id, name: "Garden" }));
 
     const plugins = { "codex.trilium": { enabled: true, settings: { address: "https://notes.example.org", token: "not-a-real-token" } } };
     expect((await as_page({ method: "POST", url: "/api/call/set_setting", payload: ["plugins", plugins] })).statusCode).toBe(204);
-    const settings = await mcp("tools/call", { name: "get_settings", arguments: {} });
+    const settings = await mcp_call("get_settings", {});
     const text = (settings.content as { text: string }[])[0]!.text;
     expect(text).toContain("notes.example.org");
     expect(text).not.toContain("not-a-real-token");
@@ -222,7 +235,7 @@ describe("server", () => {
     expect((await as_page({ method: "POST", url: "/api/backups/set_backup_schedule", payload: [{ automatic: true, to_keep: 7 }] })).statusCode).toBe(204);
 
     // MCP offers only safe backup listing/creation, never restore, delete, or reschedule.
-    const tools = ((await mcp("tools/list")).tools as { name: string }[]).map((tool) => tool.name);
+    const tools = (await mcp_tools()).map((tool) => tool.name);
     expect(tools.filter((name) => name.includes("backup")).sort()).toEqual(["create_backup", "get_backup_schedule", "list_backups"]);
   });
 
@@ -281,7 +294,7 @@ describe("server", () => {
     await start();
     const call = (method: string, payload: unknown[], as_browser = false) => (as_browser ? as_page : signed)({ method: "POST", url: `/api/call/${method}`, payload });
     const by_token = (await call("add_entry", ["entity", "Alex Gardener", "", { kind: "person" }])).json() as string;
-    await mcp("tools/call", { name: "add_entry", arguments: { type: "entity", title: "Seeds", attributes: { kind: "topic" } } });
+    await mcp_call("add_entry", { type: "entity", title: "Seeds", attributes: { kind: "topic" } });
     const by_page = (await call("add_entry", ["entity", "Allotment", "", { kind: "place" }], true)).json() as string;
 
     const proposals = (await call("list_entry_proposals", [])).json() as { entries: { id: string; title: string; made_by: string; status: string }[] };
@@ -302,7 +315,7 @@ describe("server", () => {
     const refused_undo = await signed({ method: "POST", url: "/api/call/undo_change", payload: ["a-message", "a-call"] });
     expect([refused_level.statusCode, refused_approval.statusCode, refused_mark.statusCode, refused_undo.statusCode]).toEqual([403, 403, 403, 403]);
     expect(refused_level.body).toContain("Only you can do this");
-    const through_mcp = await mcp("tools/call", { name: "set_action_level", arguments: { method: "rename_context", level: "auto" } });
+    const through_mcp = await mcp_call("set_action_level", { method: "rename_context", level: "auto" });
     // An unknown tool answers with a protocol error rather than a result.
     expect(through_mcp === undefined || through_mcp.isError === true).toBe(true);
     // The reads stay open to programs, and nothing was changed.
@@ -352,13 +365,13 @@ describe("server", () => {
       const by_name = await signed({ method: "POST", url: "/api/call/set_setting", payload: { key, value } });
       expect([key, in_order.statusCode, by_name.statusCode]).toEqual([key, 403, 403]);
       expect(in_order.body).toContain("Only you can do this");
-      const through_mcp = await mcp("tools/call", { name: "set_setting", arguments: { key, value } });
+      const through_mcp = await mcp_call("set_setting", { key, value });
       expect(through_mcp === undefined || through_mcp.isError === true).toBe(true);
     }
     expect((await signed({ method: "POST", url: "/api/call/get_settings", payload: [] })).json()).toEqual(before);
     // Other settings stay open to programs.
     expect((await signed({ method: "POST", url: "/api/call/set_setting", payload: ["refresh_minutes", 7] })).statusCode).toBe(204);
-    expect((await mcp("tools/call", { name: "set_setting", arguments: { key: "refresh_minutes", value: 8 } })).isError).not.toBe(true);
+    expect((await mcp_call("set_setting", { key: "refresh_minutes", value: 8 })).isError).not.toBe(true);
 
     for (const [key, value] of Object.entries(protected_values)) {
       expect([key, (await as_page({ method: "POST", url: "/api/call/set_setting", payload: [key, value] })).statusCode]).toEqual([key, 204]);

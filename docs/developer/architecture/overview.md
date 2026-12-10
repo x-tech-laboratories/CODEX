@@ -79,7 +79,7 @@ only `model.ts` and `manifests.ts` are shared across layers):
 | | `mood/` | The face's mood, fading hourly; never an input to policy or privacy |
 | | `interests/` | The assistant's own web-research topics and findings, kept away from private data |
 | **Plugins** | `collectors/` | The collector contract and host; bundled collectors (X-Tasks, Trilium, links, email) |
-| | `sources/` | One collector per connection answering the item calls, read as MCP tools |
+| | `sources/` | One collector per connection answering the item calls, read as MCP tools or, for an app listing its calls behind `search_tools`, through `run_read_tool` |
 | | `embedders/` | The embedder contract |
 | | `tools/`, `mcp/` | Tool plugins and the connections (one MCP server per app) with their connector, per-tool levels and marks |
 

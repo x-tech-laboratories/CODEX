@@ -15,7 +15,7 @@ import { open_screen } from "../../../src/shared/privacy/screen.ts";
 import { open_index } from "../../../src/shared/search/index_tables.ts";
 import { sync_documents } from "../../../src/shared/search/indexer.ts";
 import { read_cursor } from "../../../src/shared/sources/collector.ts";
-import { answers_item_calls, mcp_item_client } from "../../../src/shared/sources/mcp_items.ts";
+import { answers_item_calls, is_no_such_call, mcp_item_client } from "../../../src/shared/sources/mcp_items.ts";
 import { bind_methods, open_store } from "../../fixtures/store.ts";
 import { start_fake_item_app, type FakeItemApp } from "../../fixtures/fake_item_app.ts";
 
@@ -65,6 +65,42 @@ describe("the item calls as MCP tools", () => {
     const broken = mcp_item_client({ name: "Notes", tools: ["list_item_kinds"], call: async () => "not json" });
     await expect(broken.list_item_kinds()).rejects.toThrow("list_item_kinds gave no JSON");
   });
+
+  it("run through run_read_tool for an app listing its calls behind search_tools, and fall back to it for one that moved them there", async () => {
+    const asked: string[] = [];
+    const behind = mcp_item_client({
+      name: "Notes",
+      tools: ["search_tools", "run_read_tool", "run_tool"],
+      call: async (tool, args) => {
+        asked.push(`${tool}:${String(args.name)}`);
+        if (args.name === "get_item_texts") throw new Error("There is no tool get_item_texts; search_tools finds the tools.");
+        if (args.name === "list_item_changes") throw new Error("Notes is down.");
+        return JSON.stringify(((args.arguments as { ids?: string[] }).ids ?? []).map((id) => ({ id, kind: "note" })));
+      },
+    });
+    expect((await behind.get_items(["a"])).map((item) => item.id)).toEqual(["a"]);
+    expect(await behind.get_item_texts(["a"])).toBeNull();
+    await expect(behind.list_item_changes("", 5)).rejects.toThrow("Notes is down.");
+    expect(asked).toEqual(["run_read_tool:get_items", "run_read_tool:get_item_texts", "run_read_tool:list_item_changes"]);
+
+    const texts = mcp_item_client({ name: "Notes", tools: ["search_tools", "run_read_tool"], call: async () => JSON.stringify([{ id: "a", text: "Boiler", changed_at: "2026-12-01" }]) });
+    expect(await texts.get_item_texts(["a"])).toEqual([{ id: "a", text: "Boiler", changed_at: "2026-12-01" }]);
+    const failing = mcp_item_client({ name: "Notes", tools: ["search_tools", "run_read_tool"], call: async () => Promise.reject(new Error("Notes is down.")) });
+    await expect(failing.get_item_texts(["a"])).rejects.toThrow("Notes is down.");
+
+    const moved = mcp_item_client({
+      name: "Notes",
+      tools: ["get_items"],
+      call: async (tool, args) => {
+        if (tool === "get_items") throw new Error("Tool get_items not found");
+        return JSON.stringify(((args.arguments as { ids: string[] }).ids).map((id) => ({ id, kind: "note" })));
+      },
+    });
+    expect((await moved.get_items(["b"])).map((item) => item.id)).toEqual(["b"]);
+    const down = mcp_item_client({ name: "Notes", tools: ["get_items"], call: async () => Promise.reject(new Error("Notes is down.")) });
+    await expect(down.get_items(["b"])).rejects.toThrow("Notes is down.");
+    expect(is_no_such_call("nothing")).toBe(false);
+  });
 });
 
 describe("a connection that answers the item calls", () => {
@@ -75,7 +111,12 @@ describe("a connection that answers the item calls", () => {
     const [server] = calls.list_mcp_servers();
     expect(server).toMatchObject({ id, address: app.mcp_address, has_token: true, items: { kinds: [{ kind: "note", label: "Note" }], collector: "app.notes-app", mark_key: "codex.items/app.notes-app" } });
     const [entry] = await calls.list_plugin_tools();
-    expect(entry!.tools.map((tool) => [tool.name, tool.changes])).toEqual([["mcp_notes-app__add_note", true]]);
+    // An X-app lists its calls behind search_tools, which are offered as they are; the item calls run behind them too.
+    expect(entry!.tools.map((tool) => [tool.name, tool.changes])).toEqual([
+      ["mcp_notes-app__search_tools", false],
+      ["mcp_notes-app__run_read_tool", false],
+      ["mcp_notes-app__run_tool", true],
+    ]);
     expect(JSON.stringify(calls.get_settings())).not.toContain(token);
     expect((calls.get_settings().mcp_servers as { token: string }[])[0]!.token).toBe(hidden_secret);
   });
@@ -86,8 +127,8 @@ describe("a connection that answers the item calls", () => {
     await connect(calls, "Partial", partial);
     expect(calls.list_mcp_servers()[0]!.items).toBeNull();
     expect((await calls.list_collectors()).map((each) => each.id)).not.toContain("app.partial");
-    // Without the collector, the item calls it lists stay its tools.
-    expect((await calls.list_plugin_tools())[0]!.tools.map((tool) => tool.name)).toContain("mcp_partial__get_items");
+    // Without the collector, the item calls it holds stay behind its search_tools.
+    expect((await calls.list_plugin_tools())[0]!.tools.map((tool) => tool.name)).toContain("mcp_partial__search_tools");
     await expect(connect(calls, "Refused", partial, "wrong")).rejects.toThrow();
   });
 
@@ -219,7 +260,7 @@ describe("the apps of the older item_sources setting", () => {
     // Listing its tools again writes it in as a connection, and empties the older setting.
     await calls.refresh_mcp_server("notes");
     expect(calls.get_settings().item_sources).toEqual([]);
-    expect(calls.list_mcp_servers()).toEqual([expect.objectContaining({ id: "notes", tools: expect.arrayContaining([expect.objectContaining({ name: "add_note" })]), items: expect.objectContaining({ collector: "app.notes" }) })]);
+    expect(calls.list_mcp_servers()).toEqual([expect.objectContaining({ id: "notes", tools: expect.arrayContaining([expect.objectContaining({ name: "search_tools" })]), items: expect.objectContaining({ collector: "app.notes" }) })]);
     expect(calls.get_item("app.notes:n1").title).toBe("Boiler service");
   });
 });
