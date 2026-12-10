@@ -22,7 +22,7 @@ import { drizzle_of } from "../feature.ts";
 import { mcp_connector } from "../host.ts";
 import { runs_on, type McpServerRecord } from "../mcp/model.ts";
 import { read_servers } from "../mcp/records.ts";
-import { answers_item_calls, mcp_item_client } from "./mcp_items.ts";
+import { answers_item_calls, lists_behind_search, mcp_item_client } from "./mcp_items.ts";
 import { collector_of_source, type SourceKind } from "./model.ts";
 import { item_source_cursors, item_source_stamps } from "./schema.ts";
 
@@ -41,10 +41,23 @@ export function client_of(server: McpServerRecord): ItemClient {
   );
 }
 
+// The calls an app lists behind search_tools, asked with no words, which gives every call's name.
+async function calls_behind_search(server: McpServerRecord): Promise<{ name: string }[]> {
+  const text = await mcp_connector().call_tool(server, "search_tools", {}, AbortSignal.timeout(call_ms));
+  try {
+    const tools = (JSON.parse(text) as { tools?: unknown }).tools;
+    return Array.isArray(tools) ? tools.filter((tool): tool is { name: string } => typeof (tool as { name?: unknown } | null)?.name === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
 // The app's kinds now, each with whether it has text, or undefined when its tools do not include the item calls; a
 // plain error when it lists them but cannot answer.
 export async function list_kinds(server: McpServerRecord): Promise<SourceKind[] | undefined> {
   if (!answers_item_calls(server.tools)) return undefined;
+  // An app listing its calls behind search_tools is a source of items only when the four are among them.
+  if (lists_behind_search(server.tools) && !answers_item_calls(await calls_behind_search(server))) return undefined;
   return (await client_of(server).list_item_kinds()).map(({ kind, label, has_text }: ItemKind) => ({ kind, label: label || kind, ...(has_text ? { has_text: true } : {}) }));
 }
 

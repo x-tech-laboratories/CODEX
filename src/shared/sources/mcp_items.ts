@@ -22,10 +22,23 @@ export function is_item_call(name: string): boolean {
   return every_item_call.has(name);
 }
 
-// Whether the tools listed include the four item calls.
+// Whether the app lists its calls behind search_tools, as an X-app does unless told otherwise, so each is run through
+// run_read_tool by name rather than as a tool of its own.
+export function lists_behind_search(tools: { name: string }[]): boolean {
+  const names = new Set(tools.map((tool) => tool.name));
+  return names.has("search_tools") && names.has("run_read_tool");
+}
+
+// Whether the tools listed include the four item calls; for an app listing them behind search_tools, whether
+// search_tools does.
 export function answers_item_calls(tools: { name: string }[]): boolean {
   const names = new Set(tools.map((tool) => tool.name));
-  return item_call_names.every((name) => names.has(name));
+  return item_call_names.every((name) => names.has(name)) || lists_behind_search(tools);
+}
+
+// Whether an error is an app's answer that it has no such call behind search_tools.
+export function is_no_such_call(error: unknown): boolean {
+  return error instanceof ItemCallMissing || (error instanceof Error && /There is no tool /.test(error.message));
 }
 
 // Each call's arguments by name, in the order the standard gives them.
@@ -63,11 +76,22 @@ function is_item_text(value: unknown): value is ItemText {
 export function mcp_item_client(caller: ItemToolCaller, options: { page_size?: number } = {}): ItemClient {
   const page_size = options.page_size ?? 100;
   const listed = new Set(caller.tools);
+  const behind_search = lists_behind_search(caller.tools.map((name) => ({ name })));
+
+  // A call the app was last seen listing as its own tool, or behind search_tools once the app lists them there.
+  async function direct_or_behind_search(method: ItemCallName, named: Record<string, unknown>): Promise<string> {
+    try {
+      return await caller.call(method, named);
+    } catch (error) {
+      if (!(error instanceof Error) || !/not found/i.test(error.message)) throw error;
+      return caller.call("run_read_tool", { name: method, arguments: named });
+    }
+  }
 
   async function call(method: ItemCallName, args: unknown[]): Promise<unknown> {
-    if (!listed.has(method)) throw new ItemCallMissing(caller.name, method);
+    if (!listed.has(method) && !behind_search) throw new ItemCallMissing(caller.name, method);
     const named = Object.fromEntries(param_names[method].flatMap((name, at) => (args[at] === undefined || args[at] === null ? [] : [[name, args[at]]])));
-    const text = await caller.call(method, named);
+    const text = listed.has(method) && !behind_search ? await direct_or_behind_search(method, named) : await caller.call("run_read_tool", { name: method, arguments: named });
     try {
       return JSON.parse(text);
     } catch {
@@ -93,7 +117,17 @@ export function mcp_item_client(caller: ItemToolCaller, options: { page_size?: n
     search_items: (query, limit) => listed_answer("search_items", [query, limit], is_item),
     get_items: (ids) => paged("get_items", ids, is_item),
     list_item_changes: (since, limit) => listed_answer("list_item_changes", [since, limit], (value): value is ItemChange => typeof (value as ItemChange | null)?.id === "string" && typeof (value as ItemChange).changed_at === "string"),
-    get_item_texts: async (ids) => (listed.has(item_text_call) ? paged("get_item_texts", ids, is_item_text) : null),
+    get_item_texts: async (ids) => {
+      if (listed.has(item_text_call)) return paged("get_item_texts", ids, is_item_text);
+      if (!behind_search) return null;
+      // An app listing its calls behind search_tools may still leave this one out.
+      try {
+        return await paged("get_item_texts", ids, is_item_text);
+      } catch (error) {
+        if (is_no_such_call(error)) return null;
+        throw error;
+      }
+    },
     call,
   };
 }

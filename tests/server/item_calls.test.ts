@@ -197,7 +197,7 @@ describe("the item calls on the server", () => {
     expect((await app.inject({ method: "POST", url: "/api/call/add_context", headers: reader, payload: ["Nope"] })).statusCode).toBe(403);
   });
 
-  it("lists them in the OpenAPI document as reads and serves them over MCP as read-only tools", async () => {
+  it("lists them in the OpenAPI document as reads and serves them over MCP as calls that only read", async () => {
     const reader = await start();
     const openapi = (await app.inject({ method: "GET", url: "/api/openapi.json", headers: reader })).json<{ paths: Record<string, { post: { operationId: string; tags: string[] } }> }>();
     for (const name of ["list_item_kinds", "search_items", "get_items", "list_item_changes", "get_item_texts"]) expect(openapi.paths[`/api/call/${name}`]!.post).toMatchObject({ operationId: name, tags: ["read"] });
@@ -205,12 +205,13 @@ describe("the item calls on the server", () => {
       method: "POST",
       url: "/api/mcp",
       headers: { ...reader, "content-type": "application/json", accept: "application/json, text/event-stream", "mcp-protocol-version": "2025-06-18" },
-      payload: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }),
+      payload: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "search_tools", arguments: {} } }),
     });
     const data = /^data: (.+)$/m.exec(reply.body)?.[1] ?? reply.body;
-    const tools = (JSON.parse(data) as { result: { tools: { name: string; annotations?: { readOnlyHint?: boolean } }[] } }).result.tools;
-    const search = tools.find((tool) => tool.name === "search_items");
-    expect(search?.annotations?.readOnlyHint).toBe(true);
-    expect(tools.find((tool) => tool.name === "get_item_texts")?.annotations?.readOnlyHint).toBe(true);
+    // Listed behind search_tools, each item call is one run_read_tool runs.
+    const text = (JSON.parse(data) as { result: { content: { text: string }[] } }).result.content[0]!.text;
+    const tools = (JSON.parse(text) as { tools: { name: string; reads_only: boolean }[] }).tools;
+    expect(tools.find((tool) => tool.name === "search_items")?.reads_only).toBe(true);
+    expect(tools.find((tool) => tool.name === "get_item_texts")?.reads_only).toBe(true);
   });
 });

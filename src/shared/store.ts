@@ -54,8 +54,6 @@ export const app = define_app({
   // A device on a CODEX from before sync compared layouts would send entries' type and flat attributes this layout
   // drops, so it is refused until updated.
   require_peer_schema: true,
-  // Every call its own MCP tool, as before X-App listed them behind search_tools by default.
-  mcp_listing: "all",
   // What an AI client reads first about CODEX, wherever the MCP endpoint runs.
   instructions: prompts.mcp.instructions.join(" "),
   data_name: "contexts",

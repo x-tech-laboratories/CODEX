@@ -75,7 +75,12 @@ describe("a connection that answers the item calls", () => {
     const [server] = calls.list_mcp_servers();
     expect(server).toMatchObject({ id, address: app.mcp_address, has_token: true, items: { kinds: [{ kind: "note", label: "Note" }], collector: "app.notes-app", mark_key: "codex.items/app.notes-app" } });
     const [entry] = await calls.list_plugin_tools();
-    expect(entry!.tools.map((tool) => [tool.name, tool.changes])).toEqual([["mcp_notes-app__add_note", true]]);
+    // An X-app lists its calls behind search_tools, which are offered as they are; the item calls run behind them too.
+    expect(entry!.tools.map((tool) => [tool.name, tool.changes])).toEqual([
+      ["mcp_notes-app__search_tools", false],
+      ["mcp_notes-app__run_read_tool", false],
+      ["mcp_notes-app__run_tool", true],
+    ]);
     expect(JSON.stringify(calls.get_settings())).not.toContain(token);
     expect((calls.get_settings().mcp_servers as { token: string }[])[0]!.token).toBe(hidden_secret);
   });
@@ -86,8 +91,8 @@ describe("a connection that answers the item calls", () => {
     await connect(calls, "Partial", partial);
     expect(calls.list_mcp_servers()[0]!.items).toBeNull();
     expect((await calls.list_collectors()).map((each) => each.id)).not.toContain("app.partial");
-    // Without the collector, the item calls it lists stay its tools.
-    expect((await calls.list_plugin_tools())[0]!.tools.map((tool) => tool.name)).toContain("mcp_partial__get_items");
+    // Without the collector, the item calls it holds stay behind its search_tools.
+    expect((await calls.list_plugin_tools())[0]!.tools.map((tool) => tool.name)).toContain("mcp_partial__search_tools");
     await expect(connect(calls, "Refused", partial, "wrong")).rejects.toThrow();
   });
 
@@ -219,7 +224,7 @@ describe("the apps of the older item_sources setting", () => {
     // Listing its tools again writes it in as a connection, and empties the older setting.
     await calls.refresh_mcp_server("notes");
     expect(calls.get_settings().item_sources).toEqual([]);
-    expect(calls.list_mcp_servers()).toEqual([expect.objectContaining({ id: "notes", tools: expect.arrayContaining([expect.objectContaining({ name: "add_note" })]), items: expect.objectContaining({ collector: "app.notes" }) })]);
+    expect(calls.list_mcp_servers()).toEqual([expect.objectContaining({ id: "notes", tools: expect.arrayContaining([expect.objectContaining({ name: "search_tools" })]), items: expect.objectContaining({ collector: "app.notes" }) })]);
     expect(calls.get_item("app.notes:n1").title).toBe("Boiler service");
   });
 });
