@@ -7,7 +7,7 @@ import { and, asc, desc, eq, gte, inArray, like, ne, not, or } from "@x-tech-lab
 import { in_transaction, type SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { context_or_global, global_context_id } from "../contexts/model.ts";
-import { filed_items } from "../contexts/schema.ts";
+
 import { tree_nodes } from "../contexts/tree.ts";
 import { device_id_of } from "../devices.ts";
 import { group_of, longest_entry_body } from "../entries/model.ts";
@@ -264,7 +264,6 @@ export function delete_job_record(database: SqlDatabase, id: string): void {
     db.delete(job_events).where(eq(job_events.job_id, id)).run();
     db.delete(entry_parents).where(or(eq(entry_parents.child_id, id), eq(entry_parents.parent_id, id))).run();
     db.delete(entry_links).where(or(eq(entry_links.from_id, id), eq(entry_links.to_id, id))).run();
-    db.delete(filed_items).where(eq(filed_items.node_id, id)).run();
     db.delete(entries).where(eq(entries.id, id)).run();
   });
 }

@@ -7,10 +7,9 @@ import { and, asc, eq, inArray, ne, sql } from "@x-tech-laboratories/x-app/drizz
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { global_context_id } from "../contexts/model.ts";
-import { filed_items } from "../contexts/schema.ts";
 import { drizzle_of } from "../feature.ts";
 import { attribute_groups, type Entry, type EntryDecisionCount, type EntryDetail, type EntryFilter, type EntryMaker, type EntryProposals, type EntryTypeInfo, type ProposedEntryLink } from "./model.ts";
-import { as_entries, as_link, as_reference, carries, checked_status, ends_of, entry_row, links_touching, with_checks } from "./records.ts";
+import { as_entries, as_link, as_reference, carries, checked_status, ends_of, entry_row, item_places, links_touching } from "./records.ts";
 import { all_parent_rows, with_beneath } from "./parents.ts";
 import { entries, entry_decisions, entry_links } from "./schema.ts";
 import { entry_type, entry_types, type_info } from "./types.ts";
@@ -69,6 +68,7 @@ export function list_entries(database: SqlDatabase, filter: EntryFilter = {}, li
 }
 
 export function get_entry(database: SqlDatabase, id: string): EntryDetail {
+  const filed_items = item_places(database);
   const [entry] = as_entries([entry_row(database, id)]) as [Entry];
   const links = links_touching(database, [entry.id]);
   const others = ends_of(database, links.map((row) => (row.from_id === entry.id ? row.to_id : row.from_id)));
@@ -82,7 +82,7 @@ export function get_entry(database: SqlDatabase, id: string): EntryDetail {
         const direction = row.from_id === row.to_id ? "both" : row.from_id === entry.id ? "out" : "in";
         return [{ ...as_link(row), direction, other } as const];
       }),
-    references: with_checks(database, drizzle_of(database).select().from(filed_items).where(eq(filed_items.node_id, entry.id)).orderBy(asc(filed_items.added_at), asc(filed_items.item_id)).all()).map(as_reference),
+    references: drizzle_of(database).select().from(filed_items).where(eq(filed_items.node_id, entry.id)).orderBy(asc(filed_items.added_at), asc(filed_items.item_id)).all().map(as_reference),
   };
 }
 

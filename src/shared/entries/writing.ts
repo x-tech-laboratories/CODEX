@@ -34,9 +34,11 @@ import {
   title_key,
   type EntryLinkRow,
   type EntryRow,
+  item_places,
 } from "./records.ts";
 import { global_context_id } from "../contexts/model.ts";
-import { context_feeds, filed_items } from "../contexts/schema.ts";
+import { context_feeds, items } from "../contexts/schema.ts";
+import { conversation_collector } from "../conversations/model.ts";
 import { add_clone, home_of, parents_of, remove_parent_row, remove_rows_of, removed_with, set_home } from "./parents.ts";
 import { entries, entry_decisions, entry_links, entry_parents } from "./schema.ts";
 import { checked_attributes, entry_type, entry_types, folded_attributes, identity_of, type_from_attributes, with_own_group, type EntryType, type NodeDraft } from "./types.ts";
@@ -164,7 +166,6 @@ export function set_entry_attributes(database: SqlDatabase, id: string, changes:
 export function delete_entry_rows(database: SqlDatabase, id: string): void {
   const db = drizzle_of(database);
   db.delete(entry_links).where(or(eq(entry_links.from_id, id), eq(entry_links.to_id, id))).run();
-  db.delete(filed_items).where(eq(filed_items.node_id, id)).run();
   db.delete(context_feeds).where(eq(context_feeds.context_id, id)).run();
   remove_rows_of(database, [id]);
   db.delete(entries).where(eq(entries.id, id)).run();
@@ -184,6 +185,7 @@ export function when_items_left(listener: ItemsLeft): void {
 // parent outside, or one CODEX keeps under a fixed id, stays, its home moved there or to Global. Gives back the ids
 // removed.
 export function remove_node(database: SqlDatabase, id: string): string[] {
+  const filed_items = item_places(database);
   const db = drizzle_of(database);
   const fixed = new Set(db.select({ id: entries.id }).from(entries).where(eq(entries.is_fixed, 1)).all().map((row) => row.id));
   const { gone, rehomed } = removed_with(database, id, (each) => fixed.has(each));
@@ -519,6 +521,7 @@ const longest_item_id = 500;
 // Files an item under the entry by its id, with a few words on what it is to it; one already filed there has its
 // words changed instead. Gives back the filing's id, the entry's and the item's joined by a slash.
 export function add_entry_reference(database: SqlDatabase, entry_id: string, item_id: string, note = "", maker?: EntryMakerInput): string {
+  const filed_items = item_places(database);
   const row = entry_row(database, entry_id);
   guard_not_rejected(row, "entry");
   guard_program(row, "an entry");
@@ -526,42 +529,69 @@ export function add_entry_reference(database: SqlDatabase, entry_id: string, ite
   if (!item || /\s/.test(item) || item.length > longest_item_id) throw new Error('Name the item by its id in CODEX, such as "x-tasks:<id>".');
   const words = checked_note(note);
   const db = drizzle_of(database);
-  const at = now();
-  db.update(entries).set({ sources: with_maker_sources(row, maker), changed_at: at }).where(eq(entries.id, row.id)).run();
+  db.update(entries).set({ sources: with_maker_sources(row, maker), changed_at: now() }).where(eq(entries.id, row.id)).run();
   const existing = db.select().from(filed_items).where(and(eq(filed_items.node_id, row.id), eq(filed_items.item_id, item))).get();
   if (existing) {
-    if (words && words !== existing.note) db.update(filed_items).set({ note: words, via: "" }).where(and(eq(filed_items.node_id, row.id), eq(filed_items.item_id, item))).run();
+    if (words && words !== existing.note) set_place(database, item, row.id, { note: words, via: "" });
     return filed_id(row.id, item);
   }
-  db.insert(filed_items).values({ node_id: row.id, item_id: item, note: words, added_at: at }).run();
-  item_node_under(database, item, row.id, words);
+  file_item_node(database, item, row.id, words);
   return filed_id(row.id, item);
 }
 
-// The item's node filed under the entry, made from its id when CODEX has none, so the item sits in the tree at once.
-function item_node_under(database: SqlDatabase, item: string, parent_id: string, note: string): void {
+// Changes an item node's note or feed under one node.
+export function set_place(database: SqlDatabase, item_id: string, node_id: string, patch: { note?: string; via?: string }): void {
+  drizzle_of(database).update(entry_parents).set(patch).where(and(eq(entry_parents.child_id, item_id), eq(entry_parents.parent_id, node_id))).run();
+}
+
+// The item's node, made when CODEX has none: from what its collector last said when it keeps that, or from its id.
+function ensure_item_node(database: SqlDatabase, item_id: string): void {
   const db = drizzle_of(database);
-  if (!db.select({ id: entries.id }).from(entries).where(eq(entries.id, item)).get()) {
-    const at = item.indexOf(":");
-    const collector = at > 0 ? item.slice(0, at) : "";
-    const external = { collector, source_id: at > 0 ? item.slice(at + 1) : item, kind: "link" };
-    insert_entry(database, { id: item, type: item_type, title: item.slice(0, longest_entry_title), body: "", attributes: { external }, status: "accepted", made_by: "user", engine: "", model: "", sources: collector ? [collector] : [] });
+  if (db.select({ id: entries.id }).from(entries).where(eq(entries.id, item_id)).get()) return;
+  const kept = db.select().from(items).where(eq(items.id, item_id)).get();
+  const at = item_id.indexOf(":");
+  const collector = kept?.collector ?? (at > 0 ? item_id.slice(0, at) : "");
+  const external = { collector, source_id: kept?.source_id ?? (at > 0 ? item_id.slice(at + 1) : item_id), kind: kept?.kind ?? "link", ...(kept?.uri ? { uri: kept.uri } : {}) };
+  const title = (kept?.title.trim() || item_id).slice(0, longest_entry_title);
+  insert_entry(database, { id: item_id, type: item_type, title, body: "", attributes: { external }, status: "accepted", made_by: "user", engine: "", model: "", sources: collector && collector !== conversation_collector ? [collector] : [] });
+}
+
+// Files the item's node under a node, made first when CODEX has none: its first place, or one in place of Global, is
+// its home and any other a clone. Gives back whether it was placed, false when the node already held it.
+export function file_item_node(database: SqlDatabase, item_id: string, node_id: string, note = "", via = "", added_at?: string): boolean {
+  ensure_item_node(database, item_id);
+  const current = parents_of(database, item_id);
+  if (current.some((place) => place.parent_id === node_id)) return false;
+  const home = current.find((place) => place.is_home === 1);
+  if (!home || (home.parent_id === global_context_id && node_id !== global_context_id)) set_home(database, item_id, node_id);
+  else add_clone(database, item_id, node_id);
+  drizzle_of(database)
+    .update(entry_parents)
+    .set({ note, via, ...(added_at ? { added_at } : {}) })
+    .where(and(eq(entry_parents.child_id, item_id), eq(entry_parents.parent_id, node_id)))
+    .run();
+  return true;
+}
+
+// Takes the item's node from under a node, a remaining place becoming its home, or Global when none is left.
+export function unfile_item_node(database: SqlDatabase, item_id: string, node_id: string): void {
+  const current = parents_of(database, item_id);
+  const target = current.find((place) => place.parent_id === node_id);
+  if (!target) return;
+  if (target.is_home === 0) {
+    remove_parent_row(database, item_id, node_id);
+    return;
   }
-  if (home_of(database, item) === null) set_home(database, item, parent_id);
-  else add_clone(database, item, parent_id);
-  db.update(entry_parents).set({ note }).where(and(eq(entry_parents.child_id, item), eq(entry_parents.parent_id, parent_id))).run();
+  const other = current.find((place) => place.parent_id !== node_id);
+  if (other) set_home(database, item_id, other.parent_id, other.position);
+  else if (node_id !== global_context_id) set_home(database, item_id, global_context_id);
 }
 
 export function remove_entry_reference(database: SqlDatabase, id: string): void {
   const reference = filed_row(database, id);
   const row = entry_row(database, reference.node_id);
   guard_program(row, "an entry");
-  drizzle_of(database).delete(filed_items).where(and(eq(filed_items.node_id, reference.node_id), eq(filed_items.item_id, reference.item_id))).run();
-  remove_parent_row(database, reference.item_id, reference.node_id);
-  if (home_of(database, reference.item_id) === null && drizzle_of(database).select({ id: entries.id }).from(entries).where(eq(entries.id, reference.item_id)).get()) {
-    const left = parents_of(database, reference.item_id)[0];
-    set_home(database, reference.item_id, left ? left.parent_id : global_context_id);
-  }
+  unfile_item_node(database, reference.item_id, reference.node_id);
 }
 
 // ── Decisions ────────────────────────────────────────────────────────────────
@@ -607,7 +637,6 @@ export function remove_dangling(database: SqlDatabase): void {
   const db = drizzle_of(database);
   const ids = db.select({ id: entries.id }).from(entries);
   db.delete(entry_links).where(or(notInArray(entry_links.from_id, ids), notInArray(entry_links.to_id, ids))).run();
-  db.delete(filed_items).where(notInArray(filed_items.node_id, ids)).run();
   db.delete(context_feeds).where(notInArray(context_feeds.context_id, ids)).run();
   db.delete(entry_parents).where(notInArray(entry_parents.child_id, ids)).run();
 }

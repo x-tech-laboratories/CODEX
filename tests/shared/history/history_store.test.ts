@@ -22,7 +22,7 @@ describe("history", () => {
 
     const versions = store.list_item_history("entry", garden);
     expect(versions.at(-1)!.change).toBe("created");
-    expect(versions[0]).toMatchObject({ kind: "entry", kind_label: "Entry", item_name: "Garden", summary: "note, 0 links, 1 item", origin: "here" });
+    expect(versions[0]).toMatchObject({ kind: "entry", kind_label: "Entry", item_name: "Garden", summary: "note, 0 links", origin: "here" });
 
     store.remove_context(garden);
     expect(store.list_contexts(true).map((context) => context.id)).toEqual(["global"]);

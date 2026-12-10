@@ -10,7 +10,7 @@ import { in_transaction, type SqlDatabase } from "@x-tech-laboratories/x-app/sql
 
 import type { FoundItem } from "../collectors/collector.ts";
 import { context_or_global, global_context_id } from "../contexts/model.ts";
-import { filed_items, items } from "../contexts/schema.ts";
+import { items } from "../contexts/schema.ts";
 import { tree_nodes } from "../contexts/tree.ts";
 import { drizzle_of, new_id } from "../feature.ts";
 import { job_conversations_map } from "../jobs/records.ts";
@@ -18,6 +18,9 @@ import { job_runs } from "../jobs/schema.ts";
 import { proposals } from "../policy/schema.ts";
 import { conversation_collector, conversation_item_id, conversation_kind, conversation_link, untitled_conversation, type ConversationSummary } from "./model.ts";
 import { conversation_compactions, conversation_messages, conversations } from "./schema.ts";
+import { entries, entry_parents } from "../entries/schema.ts";
+import { item_places } from "../entries/records.ts";
+import { file_item_node } from "../entries/writing.ts";
 
 // ── Titles ───────────────────────────────────────────────────────────────────
 
@@ -84,6 +87,7 @@ function facts_of(database: SqlDatabase, ids: string[]): Map<string, Facts> {
 
 // The contexts holding each conversation, by conversation id, by name.
 function holders_of(database: SqlDatabase, ids: string[]): Map<string, { id: string; name: string }[]> {
+  const filed_items = item_places(database);
   const holders = new Map<string, { id: string; name: string }[]>();
   if (ids.length === 0) return holders;
   const rows = drizzle_of(database)
@@ -137,6 +141,7 @@ export function summaries_of(database: SqlDatabase, ids: string[], running: (id:
 
 // The conversations a context holds, Global's for null.
 export function conversation_ids_in(database: SqlDatabase, context_id: string | null): string[] {
+  const filed_items = item_places(database);
   return drizzle_of(database)
     .select({ item_id: filed_items.item_id })
     .from(filed_items)
@@ -191,7 +196,7 @@ export function add_conversation_record(database: SqlDatabase, context_id: strin
     const now = new Date().toISOString();
     drizzle_of(database).insert(conversations).values({ id, title: "", created_at: now }).onConflictDoNothing().run();
     refresh_conversation_items(database, [id]);
-    drizzle_of(database).insert(filed_items).values({ node_id: context_or_global(context_id), item_id: conversation_item_id(id), note: "", added_at: now }).onConflictDoNothing().run();
+    file_item_node(database, conversation_item_id(id), context_or_global(context_id), "", "", now);
   });
   return id;
 }
@@ -210,7 +215,8 @@ export function delete_conversation_records(database: SqlDatabase, id: string): 
     db.delete(conversation_compactions).where(eq(conversation_compactions.conversation_id, id)).run();
     db.delete(proposals).where(eq(proposals.conversation_id, id)).run();
     db.delete(conversations).where(eq(conversations.id, id)).run();
-    db.delete(filed_items).where(eq(filed_items.item_id, conversation_item_id(id))).run();
+    db.delete(entry_parents).where(eq(entry_parents.child_id, conversation_item_id(id))).run();
+    db.delete(entries).where(eq(entries.id, conversation_item_id(id))).run();
     refresh_conversation_items(database, [id]);
   });
 }
@@ -232,7 +238,7 @@ export function adopt_stray_conversations(database: SqlDatabase): string[] {
     for (const [id, first] of strays) {
       db.insert(conversations).values({ id, title: "", created_at: first }).onConflictDoNothing().run();
       refresh_conversation_items(database, [id]);
-      db.insert(filed_items).values({ node_id: existing.has(id) ? id : global_context_id, item_id: conversation_item_id(id), note: "", added_at: first }).onConflictDoNothing().run();
+      file_item_node(database, conversation_item_id(id), existing.has(id) ? id : global_context_id, "", "", first);
     }
   });
   return [...strays.keys()];

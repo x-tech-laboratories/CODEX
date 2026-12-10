@@ -66,7 +66,7 @@ const tree_tables = [
   "SELECT id, type, title, body, status, made_by, created_at, changed_at, retired_at, is_fixed FROM entries ORDER BY id",
   "SELECT entry.id, attribute.key, attribute.value FROM entries AS entry, json_each(entry.attributes) AS attribute ORDER BY entry.id, attribute.key",
   "SELECT * FROM entry_parents ORDER BY child_id, parent_id",
-  "SELECT * FROM filed_items ORDER BY node_id, item_id",
+  "SELECT * FROM (SELECT parent_id AS node_id, child_id AS item_id, note, position, added_at, via, found, checked_at, restates FROM entry_parents WHERE child_id IN (SELECT id FROM entries WHERE type = 'item')) ORDER BY node_id, item_id",
 ];
 
 describe("Global", () => {
@@ -96,7 +96,7 @@ describe("Global", () => {
 });
 
 describe("a store from before contexts were entries", () => {
-  it("leaves the old contexts table as it was and starts the tree with Global alone, keeping the memberships as filed items for the one-off copy", () => {
+  it("leaves the old contexts table as it was and starts the tree with Global alone, a conversation held by a context not yet a node in Global", () => {
     const database = old_database();
     add_old_context(database, "kitchen", "Kitchen");
     add_old_context(database, "tiles", "Tiles", "kitchen");
@@ -107,14 +107,14 @@ describe("a store from before contexts were entries", () => {
 
     expect(rows(database, "SELECT * FROM contexts ORDER BY id")).toEqual(old_rows);
     expect(calls.list_contexts().map((context) => context.id)).toEqual(["global"]);
-    expect(rows(database, "SELECT node_id, item_id FROM filed_items")).toEqual([{ node_id: "kitchen", item_id: "conversation:held" }]);
+    expect(rows(database, "SELECT node_id, item_id FROM (SELECT parent_id AS node_id, child_id AS item_id, note, position, added_at, via, found, checked_at, restates FROM entry_parents WHERE child_id IN (SELECT id FROM entries WHERE type = 'item'))")).toEqual([{ node_id: "global", item_id: "conversation:held" }]);
 
-    // Carried over by an import of its rows under the same ids, the contexts come back with what they held.
+    // Carried over by an import of its rows under the same ids, the contexts come back in their places.
     const old = database.prepare("SELECT * FROM contexts WHERE id <> 'global'").all() as Record<string, unknown>[];
     calls.import_contexts(JSON.stringify({ app: "codex", kind: "contexts", version: 1, tables: { contexts: old, items: [], context_items: [] } }));
     expect(calls.list_contexts().map((context) => [context.id, context.parent_id, context.item_count])).toEqual([
-      ["global", null, 0],
-      ["kitchen", "global", 1],
+      ["global", null, 1],
+      ["kitchen", "global", 0],
       ["tiles", "kitchen", 0],
     ]);
     expect(calls.get_context("kitchen")).toMatchObject({ name: "Kitchen", created_at: "2026-11-20T00:00:00.000Z" });

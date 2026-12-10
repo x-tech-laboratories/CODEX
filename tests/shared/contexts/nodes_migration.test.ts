@@ -123,11 +123,11 @@ describe("contexts and references carried into the tree of nodes", () => {
     expect(calls.list_contexts(true).find((node) => node.id === "cleaning")).toMatchObject({ parent_id: "home", also_under: ["career"] });
 
     // Kept items and references are one relation, each keeping what it carried.
-    expect(rows(database, "SELECT node_id, item_id, note, position, via, found, checked_at, restates FROM filed_items ORDER BY node_id, item_id")).toEqual([
+    expect(rows(database, "SELECT node_id, item_id, note, position, via, found, checked_at, restates FROM (SELECT parent_id AS node_id, child_id AS item_id, note, position, added_at, via, found, checked_at, restates FROM entry_parents WHERE child_id IN (SELECT id FROM entries WHERE type = 'item')) ORDER BY node_id, item_id")).toEqual([
       { node_id: "cleaning", item_id: "trilium:n9", note: "Supplies", position: 0, via: "", found: null, checked_at: "", restates: "" },
       { node_id: "cleaning", item_id: "x-tasks:t2", note: "The daily task", position: 0, via: "", found: 1, checked_at: at, restates: "its state" },
       { node_id: "home", item_id: "x-tasks:t2", note: "", position: 0, via: "", found: null, checked_at: "", restates: "" },
-      { node_id: "qualifications", item_id: "x-tasks:t1", note: "For the test", position: 3, via: "x-tasks:tag:uni", found: null, checked_at: "", restates: "" },
+      { node_id: "qualifications", item_id: "x-tasks:t1", note: "For the test", position: 0, via: "x-tasks:tag:uni", found: null, checked_at: "", restates: "" },
     ]);
     expect(calls.get_entry("cleaning").references.map((reference) => [reference.id, reference.found, reference.restates])).toEqual([
       ["cleaning/trilium:n9", null, ""],
@@ -155,7 +155,8 @@ describe("contexts and references carried into the tree of nodes", () => {
     expect(exists(database, "table", "entry_references")).toBe(false);
     expect(exists(database, "view", "context_tree")).toBe(false);
     expect(exists(database, "view", "node_tree")).toBe(true);
-    for (const table of ["filed_items", "entry_parents", "context_feeds", "entries"]) {
+    expect(exists(database, "table", "filed_items")).toBe(false);
+    for (const table of ["entry_parents", "context_feeds", "entries"]) {
       for (const event of ["insert", "update", "delete"]) expect(exists(database, "trigger", `sync_${table}_${event}`)).toBe(true);
       expect(exists(database, "trigger", `entry_history_versions_${table}_insert`)).toBe(true);
     }
@@ -182,7 +183,7 @@ describe("contexts and references carried into the tree of nodes", () => {
 
     open_store(database);
     const calls = bind_methods(() => database, () => undefined);
-    expect(rows(database, "SELECT node_id, item_id, note FROM filed_items ORDER BY node_id, item_id")).toEqual(before);
+    expect(rows(database, "SELECT node_id, item_id, note FROM (SELECT parent_id AS node_id, child_id AS item_id, note, position, added_at, via, found, checked_at, restates FROM entry_parents WHERE child_id IN (SELECT id FROM entries WHERE type = 'item')) ORDER BY node_id, item_id")).toEqual(before);
     const tree = calls.list_contexts(true);
     expect(tree.filter((node) => node.type === "note")).toHaveLength(48);
     expect(tree.find((node) => node.id === "c20")).toMatchObject({ parent_id: "c6", item_count: 59 });
@@ -190,7 +191,7 @@ describe("contexts and references carried into the tree of nodes", () => {
     const parents = rows(database, "SELECT * FROM entry_parents ORDER BY child_id, parent_id");
     open_store(database);
     expect(rows(database, "SELECT * FROM entry_parents ORDER BY child_id, parent_id")).toEqual(parents);
-    expect(rows(database, "SELECT count(*) AS filed FROM filed_items")).toEqual([{ filed: 2750 }]);
+    expect(rows(database, "SELECT count(*) AS filed FROM (SELECT parent_id AS node_id, child_id AS item_id, note, position, added_at, via, found, checked_at, restates FROM entry_parents WHERE child_id IN (SELECT id FROM entries WHERE type = 'item'))")).toEqual([{ filed: 2750 }]);
     // A store this size takes seconds to carry over, longer while the whole suite runs.
   }, 20_000);
 

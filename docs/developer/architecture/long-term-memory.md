@@ -138,7 +138,7 @@ blueprint recall, guidance) is in its own feature, which registers its type and 
 | `entries`          | type, title, a short Markdown body, its attributes as one JSON object checked against the shape its type registered, and the common columns below                     |
 | `entry_parents`    | where each node sits: a child, a parent, its place among the parent's children, and whether this is its home or a clone                                               |
 | `entry_links`      | a typed link between two entries (`about`, `related_to`, `depends_on`, `same_as`), an optional label, the common columns, and from when until when it held             |
-| `filed_items`      | an item filed under a node: the node, the item's id, a few words on what it is to the node, its place, the feed that brought it, whether it was found when last checked and what of it the node's body repeats |
+| `entry_parents`    | an item filed under a node, as its item node's place there: a few words on what it is to the node, the feed that brought it, whether it was found when last checked and what of it the node's body repeats |
 
 Common columns: who made it (`user`, `rule`, `engine` with its model, `program`), its evidence, its status (`proposed`,
 `accepted`, `rejected`), and the sources its maker had read. Screening for hosted engines and the fencing of outside

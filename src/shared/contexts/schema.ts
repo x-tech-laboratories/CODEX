@@ -49,32 +49,6 @@ export const items = sqliteTable(
   (table) => [index("items_by_collector").on(table.collector)],
 );
 
-// An item filed under a node of the tree, with a few words on what it is to that node, the feed that brought it, and
-// what the checks last found of it. The item need not be kept in `items`: one CODEX keeps no pointer to stays not
-// checked.
-export const filed_items = sqliteTable(
-  "filed_items",
-  {
-    // The node's entry id; removing a node removes what is filed under it.
-    node_id: text().notNull(),
-    // An item's id in CODEX, such as "x-tasks:<id>".
-    item_id: text().notNull(),
-    // A few words on what the item is to the node.
-    note: text().notNull().default(""),
-    position: real().notNull().default(0),
-    added_at: text().notNull(),
-    // The feed that brought it, as the collector and feed id such as "x-tasks:tag:<id>"; empty for one filed by hand.
-    via: text().notNull().default(""),
-    // 1 when the item was found when last checked, 0 when it was not; null until it is checked.
-    found: integer(),
-    checked_at: text().notNull().default(""),
-    // What of the item the node's body repeats, such as its state or a date its app holds, as the restatement check
-    // last found it; empty when it repeats nothing or has not been compared.
-    restates: text().notNull().default(""),
-  },
-  (table) => [primaryKey({ columns: [table.node_id, table.item_id] }), index("filed_items_by_item").on(table.item_id)],
-);
-
 // A node's binding to a group or container in another app, such as an X-Tasks tag or a bookmark folder: pull brings its
 // items in and lets them leave with it, push places the node's items there, both does each.
 export const context_feeds = sqliteTable(
@@ -135,4 +109,4 @@ export const context_seeds = sqliteTable("context_seeds", {
 });
 
 // Parents first, as sync applies them; the nodes themselves sync as entries.
-export const context_tables = [items, filed_items, context_feeds];
+export const context_tables = [items, context_feeds];

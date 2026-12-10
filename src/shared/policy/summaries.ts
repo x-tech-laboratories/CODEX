@@ -6,7 +6,7 @@
 import { and, eq, inArray } from "@x-tech-laboratories/x-app/drizzle";
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
-import { context_feeds, filed_items, items } from "../contexts/schema.ts";
+import { context_feeds, items } from "../contexts/schema.ts";
 import { tree_nodes } from "../contexts/tree.ts";
 import { conversation_collector } from "../conversations/model.ts";
 import { context_or_global, parse_binding_id } from "../contexts/model.ts";
@@ -15,7 +15,7 @@ import { drizzle_of } from "../feature.ts";
 import { parse_target } from "../guidance/model.ts";
 import { job_type } from "../jobs/model.ts";
 import { checked_job_schedule, describe_job_schedule } from "../jobs/schedule.ts";
-import { parse_sources } from "../entries/records.ts";
+import { parse_sources, item_places } from "../entries/records.ts";
 import { node_call_aliases, offered_api } from "./policy.ts";
 
 // ── Names ────────────────────────────────────────────────────────────────────
@@ -147,6 +147,7 @@ const summaries: Record<string, (database: SqlDatabase, args: Args) => string> =
   remove_entry_reference: (database, args) => {
     const id = typeof args.id === "string" ? args.id : "";
     const at = id.indexOf("/");
+    const filed_items = item_places(database);
     const row = at > 0 ? drizzle_of(database).select().from(filed_items).where(and(eq(filed_items.node_id, id.slice(0, at)), eq(filed_items.item_id, id.slice(at + 1)))).get() : undefined;
     return row ? `Take the item ${row.item_id} off ${entry_name(database, row.node_id)}.` : `Remove a reference that does not exist (${String(args.id)}).`;
   },

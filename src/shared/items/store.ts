@@ -11,13 +11,13 @@ import { item_calls, history_item_changes, type DeletedItem, type HistoryItemKin
 import { in_transaction, type SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { blueprint_type } from "../blueprints/model.ts";
-import { filed_items, items } from "../contexts/schema.ts";
+import { items } from "../contexts/schema.ts";
 import { tree_nodes } from "../contexts/tree.ts";
 import { conversation_collector, conversation_item_id, conversation_kind } from "../conversations/model.ts";
 import { summaries_of } from "../conversations/records.ts";
 import { conversations } from "../conversations/schema.ts";
 import { define_feature, drizzle_of } from "../feature.ts";
-import { carries, parse_attributes } from "../entries/records.ts";
+import { carries, parse_attributes, item_places } from "../entries/records.ts";
 import { note_type } from "../entries/model.ts";
 import { entries } from "../entries/schema.ts";
 import { entity_type } from "../graph/model.ts";
@@ -92,6 +92,7 @@ function latest_version_at(database: SqlDatabase, kind: string, id: string, fall
 }
 
 function contexts_as_items(database: SqlDatabase, rows: ContextRow[]): ItemFields[] {
+  const filed_items = item_places(database);
   const ids = rows.map((row) => row.id);
   const counts = new Map(
     ids.length === 0
@@ -258,6 +259,7 @@ function score_of(query: string, title: string): number {
 }
 
 function search(database: SqlDatabase, query: string, limit: number): ItemFields[] {
+  const filed_items = item_places(database);
   const words = words_of(query);
   const db = drizzle_of(database);
   const text_holds = (columns: Parameters<typeof like>[0][]) => and(...words.map((word) => or(...columns.map((column) => like(column, `%${word}%`)))));

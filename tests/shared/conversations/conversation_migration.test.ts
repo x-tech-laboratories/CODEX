@@ -52,7 +52,7 @@ describe("moving to conversations as items", () => {
     // Opening again changes nothing.
     open_store(database);
     expect(database.prepare("SELECT COUNT(*) AS total FROM conversations").get()).toEqual({ total: 3 });
-    expect(database.prepare("SELECT COUNT(*) AS total FROM filed_items").get()).toEqual({ total: 3 });
+    expect(database.prepare("SELECT COUNT(*) AS total FROM (SELECT parent_id AS node_id, child_id AS item_id, note, position, added_at, via, found, checked_at, restates FROM entry_parents WHERE child_id IN (SELECT id FROM entries WHERE type = 'item'))").get()).toEqual({ total: 3 });
   });
 
   it("takes in what a device still on the old shape syncs, without breaking", () => {

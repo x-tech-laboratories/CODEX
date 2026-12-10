@@ -256,7 +256,7 @@ describe("History", () => {
     fixture.calls.add_entry_reference(cleaning, "x-tasks:t1", "the task");
     fixture.calls.change_entry(cleaning, { body: "Daily." });
     const versions = fixture.calls.list_item_history("entry", cleaning);
-    expect(versions[0]).toMatchObject({ change: "edited", item_name: "Apartment cleaning", kind_label: "Entry", summary: "note, 1 link, 1 item" });
+    expect(versions[0]).toMatchObject({ change: "edited", item_name: "Apartment cleaning", kind_label: "Entry", summary: "note, 1 link" });
 
     fixture.calls.remove_entry(cleaning);
     expect(fixture.calls.get_entry(home).links).toEqual([]);

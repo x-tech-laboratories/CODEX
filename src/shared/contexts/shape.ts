@@ -9,11 +9,11 @@ import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { item_type } from "../entries/model.ts";
 import { above, all_parent_rows, children_by_parent } from "../entries/parents.ts";
-import { parse_sources } from "../entries/records.ts";
+import { parse_sources, item_places } from "../entries/records.ts";
 import { entries } from "../entries/schema.ts";
 import { drizzle_of } from "../feature.ts";
 import { global_context_id, type TreeShapeIssue, type TreeShapeLimits, type UnfiledEntry, type UnfiledItem, type UnfiledTray } from "./model.ts";
-import { filed_items, items } from "./schema.ts";
+import { items } from "./schema.ts";
 import { tree_nodes } from "./tree.ts";
 
 // ── Defaults ─────────────────────────────────────────────────────────────────
@@ -33,6 +33,7 @@ function first_line(text: string): string {
 // Items filed directly under Global (and nowhere narrower) and leaf entries sitting directly under Global (other than
 // guidance, which sits under Global to apply everywhere).
 export function list_unfiled(database: SqlDatabase): UnfiledTray {
+  const filed_items = item_places(database);
   const db = drizzle_of(database);
   const all_filed = db.select().from(filed_items).all();
   const nodes_by_item = new Map<string, Set<string>>();
@@ -110,6 +111,7 @@ export function list_unfiled(database: SqlDatabase): UnfiledTray {
 // Checks the tree for overcrowded nodes, redundant clones duplicating their home branch, and empty note branches with
 // nothing filed in them.
 export function check_tree_shape(database: SqlDatabase, limits: TreeShapeLimits = {}): TreeShapeIssue[] {
+  const filed_items = item_places(database);
   const max_children = Math.max(1, Math.floor(limits.max_children ?? default_shape_limits.max_children));
   const max_items = Math.max(1, Math.floor(limits.max_items ?? default_shape_limits.max_items));
   const db = drizzle_of(database);

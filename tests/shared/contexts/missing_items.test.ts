@@ -51,7 +51,7 @@ describe("missing items", () => {
 
     expect(calls.list_missing_items()).toEqual([]);
     expect(count(database, "SELECT COUNT(*) AS total FROM items WHERE id IN (?, ?)", gone, `conversation:${conversation}`)).toBe(0);
-    expect(count(database, "SELECT COUNT(*) AS total FROM filed_items WHERE item_id = ?", gone)).toBe(0);
+    expect(count(database, "SELECT COUNT(*) AS total FROM (SELECT parent_id AS node_id, child_id AS item_id, note, position, added_at, via, found, checked_at, restates FROM entry_parents WHERE child_id IN (SELECT id FROM entries WHERE type = 'item')) WHERE item_id = ?", gone)).toBe(0);
     expect(count(database, "SELECT COUNT(*) AS total FROM entries WHERE id = ?", gone)).toBe(0);
     expect(count(database, "SELECT COUNT(*) AS total FROM entry_parents WHERE child_id = ? OR parent_id = ?", gone, gone)).toBe(0);
     expect(calls.get_context(beneath).parent_id).toBe(work);

@@ -25,7 +25,7 @@ Each conversation is an item (`records.ts`):
 | Where             | What it holds                                                                                                                                                                                                                                                                         |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `items`         | `conversation:<id>` from the `conversation` collector, kind `conversation`; its title; its latest exchange clipped as the snippet; `codex://conversation/<id>` as where it opens; when it was last used, in its detail. Rewritten whenever a message is kept or it is renamed |
-| `filed_items`   | its place under each node, with a note                                                                                                                                                                                                                                                |
+| `entry_parents` | its node's place under each node, with a note                                                                                                                                                                                                                                         |
 
 So every view, History, "also in" and search take it as they take any item. One started with no context named is
 Global's.

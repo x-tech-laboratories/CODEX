@@ -23,10 +23,11 @@ function new_store(): DatabaseSync {
 }
 
 // The store taken back to the release that kept `memory`, so opening it runs the rename again: the tree's rows and
-// view the later step `nodes` made go, and the references' table it took comes back empty.
+// view the later step `nodes` made go, and the references' and filed items' tables it took come back empty.
 function as_before_rename(database: DatabaseSync): void {
   for (const [owner, version] of Object.entries(steps_with_memory)) database.prepare("UPDATE schema_versions SET version = ? WHERE owner = ?").run(version, owner);
   database.exec("DROP VIEW node_tree; DROP TABLE entry_parents");
+  database.exec("CREATE TABLE filed_items (node_id text NOT NULL, item_id text NOT NULL, note text DEFAULT '' NOT NULL, position real DEFAULT 0 NOT NULL, added_at text NOT NULL, via text DEFAULT '' NOT NULL, found integer, checked_at text DEFAULT '' NOT NULL, restates text DEFAULT '' NOT NULL, PRIMARY KEY(node_id, item_id))");
   database.exec("CREATE TABLE entry_references (id text PRIMARY KEY, entry_id text NOT NULL, item_id text NOT NULL, note text DEFAULT '' NOT NULL, found integer, checked_at text DEFAULT '' NOT NULL, created_at text NOT NULL, restates text DEFAULT '' NOT NULL)");
   database.exec("CREATE INDEX entry_references_by_entry ON entry_references (entry_id); CREATE INDEX entry_references_by_item ON entry_references (item_id)");
 }

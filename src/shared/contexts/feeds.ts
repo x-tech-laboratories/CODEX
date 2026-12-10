@@ -3,7 +3,7 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { and, eq, ne } from "@x-tech-laboratories/x-app/drizzle";
+import { eq, ne } from "@x-tech-laboratories/x-app/drizzle";
 import { in_transaction, type SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { feed_key, item_id_of, type CollectorSummary, type FoundItem, type ReadItem } from "../collectors/collector.ts";
@@ -11,8 +11,10 @@ import { open_plugin_host } from "../collectors/host.ts";
 import { drizzle_of } from "../feature.ts";
 import { emit_app_event } from "../events.ts";
 import { pulls, scope_of, type BindingReport, type RefreshReport } from "./model.ts";
-import { binding_runs, context_feeds, filed_items, items } from "./schema.ts";
-import { feeds_of, holders_of, keep_item, now, sync_item_parent, unsync_item_parent } from "./records.ts";
+import { binding_runs, context_feeds, items } from "./schema.ts";
+import { feeds_of, holders_of, keep_item, now } from "./records.ts";
+import { file_item_node, unfile_item_node } from "../entries/writing.ts";
+import { item_places } from "../entries/records.ts";
 
 // ── Collectors ───────────────────────────────────────────────────────────────
 
@@ -95,6 +97,7 @@ export function record_binding_run(database: SqlDatabase, context_id: string, co
 // Brings each binding that pulls into the node in step: items now in its group join, and items it brought that are in
 // none of them now leave, unless the user has since made them their own. Only the bindings named in only, when given.
 export async function sync_feeds(database: SqlDatabase, context_id: string, collectors: Collectors, report: RefreshReport, only?: ReadonlySet<string>): Promise<Map<string, BindingReport>> {
+  const filed_items = item_places(database);
   const followed = feeds_of(database, context_id).filter((feed) => pulls(feed.direction) && (!only || only.has(feed_key(feed.collector, feed.feed_id))));
   const wanted = new Map<string, { collector: string; item: FoundItem; via: string }>();
   const answered = new Set<string>();
@@ -128,8 +131,7 @@ export async function sync_feeds(database: SqlDatabase, context_id: string, coll
     for (const [id, { collector, item, via }] of wanted) {
       keep_item(database, collector, item);
       if (held.has(id)) continue;
-      db.insert(filed_items).values({ node_id: context_id, item_id: id, note: "", added_at: now(), via }).run();
-      sync_item_parent(database, id, context_id, "", via);
+      file_item_node(database, id, context_id, "", via);
       report.joined++;
       reports.get(via)!.joined++;
       appeared.push({ collector, item_id: id });
@@ -137,8 +139,7 @@ export async function sync_feeds(database: SqlDatabase, context_id: string, coll
     // A binding that could not answer keeps what it brought until it can.
     for (const row of held.values()) {
       if (!row.via || !answered.has(row.via) || wanted.has(row.item_id)) continue;
-      db.delete(filed_items).where(and(eq(filed_items.node_id, context_id), eq(filed_items.item_id, row.item_id))).run();
-      unsync_item_parent(database, row.item_id, context_id);
+      unfile_item_node(database, row.item_id, context_id);
       report.left++;
       reports.get(row.via)!.left++;
     }
@@ -160,6 +161,7 @@ export function empty_report(): RefreshReport {
 // Brings followed feeds in step, then asks each collector what became of its items, in one context or everywhere: new
 // titles and states are kept, and an item its app no longer has is marked missing rather than dropped.
 export async function refresh_items(database: SqlDatabase, given_context: string | null = null): Promise<RefreshReport> {
+  const filed_items = item_places(database);
   const context_id = scope_of(given_context);
   const db = drizzle_of(database);
   const report = empty_report();

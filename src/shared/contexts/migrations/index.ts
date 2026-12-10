@@ -85,5 +85,11 @@ export const migrations: DrizzleMigration[] = [
       "CREATE TABLE `binding_runs` (\n\t`context_id` text NOT NULL,\n\t`collector` text NOT NULL,\n\t`feed_id` text NOT NULL,\n\t`synced_at` text NOT NULL,\n\t`status` text NOT NULL,\n\t`error` text DEFAULT '' NOT NULL,\n\t`report` text DEFAULT '{}' NOT NULL,\n\tCONSTRAINT `binding_runs_pk` PRIMARY KEY(`context_id`, `collector`, `feed_id`)\n);",
       "ALTER TABLE `context_feeds` ADD `direction` text DEFAULT 'pull' NOT NULL;"
     ]
+  },
+  {
+    "name": "20261210000043_clean_robin_chapel",
+    "statements": [
+      "-- filed_items is dropped by the entries step that moves its rows into entry_parents, which runs after every contexts step.\nSELECT 1;"
+    ]
   }
 ];

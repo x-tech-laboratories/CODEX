@@ -12,7 +12,7 @@ import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 import { and, eq, inArray, ne } from "@x-tech-laboratories/x-app/drizzle";
 import { text_hash } from "@x-tech-laboratories/x-app/text_index";
 import { global_context_id } from "../contexts/model.ts";
-import { filed_items, items } from "../contexts/schema.ts";
+import { items } from "../contexts/schema.ts";
 import { tree_nodes } from "../contexts/tree.ts";
 import { conversation_collector, conversation_item_id } from "../conversations/model.ts";
 import { drizzle_of } from "../feature.ts";
@@ -23,6 +23,7 @@ import { parse_sources } from "../privacy/sources.ts";
 import { item_source_stamps } from "../sources/schema.ts";
 import type { HitKind } from "./model.ts";
 import { group_of } from "../entries/model.ts";
+import { item_places } from "../entries/records.ts";
 
 // ── Documents ────────────────────────────────────────────────────────────────
 
@@ -76,6 +77,7 @@ export function message_reader(): MessageIndexReader {
 
 // Every document the store holds now.
 export function read_documents(database: SqlDatabase): SourceDocument[] {
+  const filed_items = item_places(database);
   const db = drizzle_of(database);
   const documents: SourceDocument[] = [];
   const memberships = db.select({ item_id: filed_items.item_id, context_id: filed_items.node_id, note: filed_items.note }).from(filed_items).all();

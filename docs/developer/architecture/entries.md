@@ -21,7 +21,7 @@ files, never higher-layer `schema.ts` tables (message-evidence lookups are regis
 
 ## The tables
 
-Four synced tables (`schema.ts`); the items filed under a node are in the contexts feature's `filed_items`.
+Four synced tables (`schema.ts`); an item filed under a node is its item node's row in `entry_parents`.
 
 | Table                | Holds                                                                                                                                                       |
 | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -40,7 +40,8 @@ Four synced tables (`schema.ts`); the items filed under a node are in the contex
   Global, the fixed root, under nothing. `add_entry` puts a new entry under the `parent_id` given, or directly under
   Global; the contexts feature's calls move it and add or take away a clone, and its tidying keeps the rules whatever
   sync brings ([The tree and its items](contexts-and-items.md#the-tree)).
-- **An item filed under a node** is a row of `filed_items` and does not need the item to be in `items`. The calls give
+- **An item filed under a node** is its item node's row in `entry_parents`, read as `item_places` (`records.ts`), and
+  does not need the item to be in `items`. The calls give
   it an id, the node's and the item's joined by a slash. The reference check sets `found` and `checked_at`, and the
   restatement check `restates`, what of the item the node's body repeats. The reference check also asks a connection
   that answers the item calls about its items CODEX keeps no pointer to; the restatement check looks only at items
@@ -260,7 +261,9 @@ attributes; copies each reference into `filed_items` with its words, `found`, `c
 `entry_references`; and makes the view `node_tree`. It runs after the contexts' step `filed_items`, which made
 `filed_items` from `context_items`. Both run while sync's and History's triggers are off, and the store's open puts the
 triggers back on the new tables after the last step. This is tested in `tests/shared/contexts/nodes_migration.test.ts`,
-on a store built in the old shape. What a device not yet updated sees is on [The tree and its items](contexts-and-items.md#a-device-not-yet-updated).
+on a store built in the old shape. The later step `item_places` gives each item filed without a node one, copies each
+row of `filed_items` into `entry_parents` (its first filing its home when it has none) and drops `filed_items`. What a
+device not yet updated sees is on [The tree and its items](contexts-and-items.md#a-device-not-yet-updated).
 
 ## Note
 
