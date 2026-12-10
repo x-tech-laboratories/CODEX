@@ -15,7 +15,7 @@ import { open_screen } from "../../../src/shared/privacy/screen.ts";
 import { open_index } from "../../../src/shared/search/index_tables.ts";
 import { sync_documents } from "../../../src/shared/search/indexer.ts";
 import { read_cursor } from "../../../src/shared/sources/collector.ts";
-import { answers_item_calls, mcp_item_client } from "../../../src/shared/sources/mcp_items.ts";
+import { answers_item_calls, is_no_such_call, mcp_item_client } from "../../../src/shared/sources/mcp_items.ts";
 import { bind_methods, open_store } from "../../fixtures/store.ts";
 import { start_fake_item_app, type FakeItemApp } from "../../fixtures/fake_item_app.ts";
 
@@ -64,6 +64,42 @@ describe("the item calls as MCP tools", () => {
     expect(await client.get_item_texts(["a"])).toBeNull();
     const broken = mcp_item_client({ name: "Notes", tools: ["list_item_kinds"], call: async () => "not json" });
     await expect(broken.list_item_kinds()).rejects.toThrow("list_item_kinds gave no JSON");
+  });
+
+  it("run through run_read_tool for an app listing its calls behind search_tools, and fall back to it for one that moved them there", async () => {
+    const asked: string[] = [];
+    const behind = mcp_item_client({
+      name: "Notes",
+      tools: ["search_tools", "run_read_tool", "run_tool"],
+      call: async (tool, args) => {
+        asked.push(`${tool}:${String(args.name)}`);
+        if (args.name === "get_item_texts") throw new Error("There is no tool get_item_texts; search_tools finds the tools.");
+        if (args.name === "list_item_changes") throw new Error("Notes is down.");
+        return JSON.stringify(((args.arguments as { ids?: string[] }).ids ?? []).map((id) => ({ id, kind: "note" })));
+      },
+    });
+    expect((await behind.get_items(["a"])).map((item) => item.id)).toEqual(["a"]);
+    expect(await behind.get_item_texts(["a"])).toBeNull();
+    await expect(behind.list_item_changes("", 5)).rejects.toThrow("Notes is down.");
+    expect(asked).toEqual(["run_read_tool:get_items", "run_read_tool:get_item_texts", "run_read_tool:list_item_changes"]);
+
+    const texts = mcp_item_client({ name: "Notes", tools: ["search_tools", "run_read_tool"], call: async () => JSON.stringify([{ id: "a", text: "Boiler", changed_at: "2026-12-01" }]) });
+    expect(await texts.get_item_texts(["a"])).toEqual([{ id: "a", text: "Boiler", changed_at: "2026-12-01" }]);
+    const failing = mcp_item_client({ name: "Notes", tools: ["search_tools", "run_read_tool"], call: async () => Promise.reject(new Error("Notes is down.")) });
+    await expect(failing.get_item_texts(["a"])).rejects.toThrow("Notes is down.");
+
+    const moved = mcp_item_client({
+      name: "Notes",
+      tools: ["get_items"],
+      call: async (tool, args) => {
+        if (tool === "get_items") throw new Error("Tool get_items not found");
+        return JSON.stringify(((args.arguments as { ids: string[] }).ids).map((id) => ({ id, kind: "note" })));
+      },
+    });
+    expect((await moved.get_items(["b"])).map((item) => item.id)).toEqual(["b"]);
+    const down = mcp_item_client({ name: "Notes", tools: ["get_items"], call: async () => Promise.reject(new Error("Notes is down.")) });
+    await expect(down.get_items(["b"])).rejects.toThrow("Notes is down.");
+    expect(is_no_such_call("nothing")).toBe(false);
   });
 });
 
