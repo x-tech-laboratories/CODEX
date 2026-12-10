@@ -650,6 +650,20 @@ export function type_of_write(database: SqlDatabase, method: string, args: Recor
   return type === null ? null : current_type_name(type);
 }
 
+// The attributes a change is to, so the action policy can take the strictest of their levels: each attribute group
+// the node carries or the change gives it, or its type alone when it carries none, such as a note or an item; null when
+// the node named is not found.
+export function groups_of_write(database: SqlDatabase, method: string, args: Record<string, unknown>): string[] | null {
+  const type = type_of_write(database, method, args);
+  if (type === null) return null;
+  const given = args.attributes && typeof args.attributes === "object" && !Array.isArray(args.attributes) ? (args.attributes as Record<string, unknown>) : {};
+  const id = method === "add_entry" ? null : method === "remove_entry_reference" && typeof args.id === "string" ? args.id.split("/")[0] : method === "link_entries" ? args.from : method === "add_entry_reference" ? args.entry_id : args.id;
+  const row = typeof id === "string" ? drizzle_of(database).select({ attributes: entries.attributes }).from(entries).where(eq(entries.id, id)).get() : undefined;
+  const carried = row ? parse_attributes(row.attributes) : {};
+  const groups = attribute_groups.filter((group) => (given[group] !== undefined ? given[group] !== null : carried[group] !== undefined));
+  return groups.length > 0 ? [...new Set([type, ...groups].filter((each) => each !== note_type))] : [type];
+}
+
 function named_type_of_write(database: SqlDatabase, method: string, args: Record<string, unknown>): string | null {
   const db = drizzle_of(database);
   const type_of_entry = (id: unknown) => (typeof id === "string" ? (db.select({ type: entries.type }).from(entries).where(eq(entries.id, id)).get()?.type ?? null) : null);
