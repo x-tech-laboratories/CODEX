@@ -65,6 +65,7 @@ Add a row when something is decided. Never delete one: mark it replaced.
 | 2026-12-09 | Removing a binding, or turning its pull off, asks whether the items it brought leave too; they leave unless the user keeps them. | stands | [The tree and its items](../architecture/contexts-and-items.md#bindings) |
 | 2026-12-09 | Bindings are managed in one table, on a Bindings page for every node and on each node's page for its own, showing each binding's app, what it binds to, its direction and how its last sync went. | stands | [The tree and its items](../architecture/contexts-and-items.md#bindings) |
 | 2026-12-10 | An item filed under a node is its item node's place in `entry_parents`, carrying its note, feed and what the checks found; `filed_items` is gone. An item taken from its last node stays under Global, and History keeps a filing as a version of the item node. | stands | [The tree and its items](../architecture/contexts-and-items.md) |
+| 2026-12-10 | A change to a node takes the strictest of the levels the action policy sets for each attribute group it carries or is given (`change_entry:entity`, `change_entry:guidance`), and a node carrying none takes its type's, such as `change_entry:note`. | stands | [Action policy](../architecture/README.md) |
 
 ## Engines and the harness
 

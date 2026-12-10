@@ -11,7 +11,7 @@ import { contexts_feature } from "../contexts/store.ts";
 import { entry_write_calls, note_type, renamed_entry_types } from "../entries/model.ts";
 import { entries_feature } from "../entries/store.ts";
 import { entry_types } from "../entries/types.ts";
-import { type_of_write } from "../entries/writing.ts";
+import { groups_of_write } from "../entries/writing.ts";
 import { jobs_feature } from "../jobs/store.ts";
 import { guidance_feature, guidance_writes } from "../guidance/store.ts";
 import { guidance_type } from "../guidance/model.ts";
@@ -193,6 +193,11 @@ function strictest_level(levels: PolicyLevel[]): PolicyLevel {
   return policy_levels.find((level) => levels.includes(level)) ?? default_level;
 }
 
+// The attributes a tree call's node carries beyond being a note.
+function beyond_note(groups: string[] | null): string[] {
+  return (groups ?? []).filter((group) => group !== note_type);
+}
+
 // Entry-level equivalents enforced whenever a generic tree call targets a non-note entry (such as guidance or entity).
 const node_entry_equivalents: Readonly<Record<string, string>> = {
   rename_context: "change_entry",
@@ -200,24 +205,19 @@ const node_entry_equivalents: Readonly<Record<string, string>> = {
   remove_context: "remove_entry",
 };
 
-// The level of a call made with these arguments by name: an entries change at the level of the entry's type, or the
-// default when the entry it names is not found. A tree call targeting a non-note entry takes the strictest of its own
+// The level of a call made with these arguments by name: an entries change at the strictest level of the attributes
+// its node carries, or the default when the entry it names is not found. A tree call targeting a non-note entry takes the strictest of its own
 // level and the entry type's corresponding level.
 export function level_of(database: SqlDatabase, method: string, args: Record<string, unknown> = {}): PolicyLevel {
   const canonical = Object.hasOwn(node_call_aliases, method) ? node_call_aliases[method]! : method;
   if (Object.hasOwn(node_entry_equivalents, canonical)) {
-    const base = level_of_key(database, canonical);
-    const type = type_of_write(database, "change_entry", args ?? {});
-    if (type !== null && type !== note_type) return strictest_level([base, level_of_key(database, typed_key(node_entry_equivalents[canonical]!, type))]);
-    return base;
+    const groups = beyond_note(groups_of_write(database, "change_entry", args ?? {}));
+    return strictest_level([level_of_key(database, canonical), ...groups.map((group) => level_of_key(database, typed_key(node_entry_equivalents[canonical]!, group)))]);
   }
   if (canonical === "merge_nodes") {
-    const levels: PolicyLevel[] = [level_of_key(database, canonical)];
-    const from_type = type_of_write(database, "remove_entry", { id: args?.id });
-    if (from_type !== null && from_type !== note_type) levels.push(level_of_key(database, typed_key("remove_entry", from_type)));
-    const into_type = type_of_write(database, "change_entry", { id: args?.into_id });
-    if (into_type !== null && into_type !== note_type) levels.push(level_of_key(database, typed_key("change_entry", into_type)));
-    return strictest_level(levels);
+    const from = beyond_note(groups_of_write(database, "remove_entry", { id: args?.id })).map((group) => level_of_key(database, typed_key("remove_entry", group)));
+    const into = beyond_note(groups_of_write(database, "change_entry", { id: args?.into_id })).map((group) => level_of_key(database, typed_key("change_entry", group)));
+    return strictest_level([level_of_key(database, canonical), ...from, ...into]);
   }
   if (Object.hasOwn(node_call_aliases, method)) return level_of_key(database, canonical);
   if (guidance_calls.has(method)) {
@@ -225,8 +225,9 @@ export function level_of(database: SqlDatabase, method: string, args: Record<str
     return strictest_level(levels);
   }
   if (!typed_calls.has(method)) return level_of_key(database, method);
-  const type = type_of_write(database, method, args ?? {});
-  return type === null ? default_level : level_of_key(database, typed_key(method, type));
+  // A node carrying several attributes takes the strictest of their levels for the call.
+  const groups = groups_of_write(database, method, args ?? {});
+  return groups === null ? default_level : strictest_level(groups.map((group) => level_of_key(database, typed_key(method, group))));
 }
 
 // Who is there when a change is asked for: a conversation has the user in it; a background job has nobody.

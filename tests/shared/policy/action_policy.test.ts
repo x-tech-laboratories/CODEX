@@ -11,7 +11,7 @@ import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
 import { max_result_chars } from "../../../src/shared/conversations/results.ts";
 import { engine_tools, type ToolContext } from "../../../src/shared/conversations/tools.ts";
 import { record_history } from "../../../src/shared/history/store.ts";
-import { brings_outside_content, changing_calls, decide, leveled_calls, split_key } from "../../../src/shared/policy/policy.ts";
+import { brings_outside_content, changing_calls, decide, level_of, leveled_calls, split_key } from "../../../src/shared/policy/policy.ts";
 import { summarize_call } from "../../../src/shared/policy/summaries.ts";
 import { open_plugin_tools } from "../../../src/shared/collectors/tool_plugins.ts";
 import type { ChatMessage } from "../../../src/shared/engines/direct.ts";
@@ -61,6 +61,22 @@ describe("the levels", () => {
     expect(() => fixture.calls.set_action_level("get_context", "auto")).toThrow("not a change an engine is offered");
     expect(() => fixture.calls.set_action_level("set_setting", "auto")).toThrow("not a change");
     expect(() => fixture.calls.set_action_level("rename_context", "always" as never)).toThrow("A level is one of restricted, proposal, auto, background.");
+  });
+
+  it("give a change to a node carrying several attributes the strictest of their levels", () => {
+    const fixture = start_fixture();
+    const node = fixture.calls.add_entry("guidance", "Keep the kitchen tidy", "", { guidance: { kind: "instruction", target: "general" }, entity: { kind: "topic" } });
+    fixture.calls.set_action_level("change_entry:guidance", "auto");
+    fixture.calls.set_action_level("change_entry:entity", "restricted");
+    expect(level_of(fixture.database, "change_entry", { id: node, changes: { body: "Daily." } })).toBe("restricted");
+    fixture.calls.set_action_level("change_entry:entity", "auto");
+    expect(level_of(fixture.database, "change_entry", { id: node, changes: { body: "Daily." } })).toBe("auto");
+    // Giving a note an attribute takes that attribute's level too.
+    const note = fixture.calls.add_entry("note", "Pantry");
+    fixture.calls.set_action_level("change_entry:note", "auto");
+    expect(level_of(fixture.database, "change_entry", { id: note, attributes: { entity: { kind: "place" } } })).toBe("auto");
+    fixture.calls.set_action_level("change_entry:entity", "proposal");
+    expect(level_of(fixture.database, "change_entry", { id: note, attributes: { entity: { kind: "place" } } })).toBe("proposal");
   });
 
   it("read a stored level that is not one as the default", () => {
