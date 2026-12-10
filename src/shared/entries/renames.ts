@@ -6,7 +6,7 @@
 
 import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
-import { attribute_groups, group_of, renamed_entry_types } from "./model.ts";
+import { group_of, renamed_entry_types } from "./model.ts";
 import { attributes_json, parse_attributes } from "./records.ts";
 
 // ── Renames ──────────────────────────────────────────────────────────────────
@@ -56,15 +56,25 @@ const flat_keys: Readonly<Record<string, readonly string[]>> = {
   blueprint: ["applies_when", "steps", "conversation_id"],
 };
 
+// What only each grouped type's flat keys hold, checked in the order the loop goes: a schedule or instruction is a job's,
+// the conditions or steps a blueprint's, a kind with a target guidance's, and a kind or other names an entity's.
+const signatures: Readonly<Record<string, string>> = {
+  job: "(json_type(attributes, '$.schedule') IS NOT NULL OR json_type(attributes, '$.instruction') IS NOT NULL)",
+  blueprint: "(json_type(attributes, '$.applies_when') IS NOT NULL OR json_type(attributes, '$.steps') IS NOT NULL)",
+  guidance: "(json_type(attributes, '$.kind') IS NOT NULL AND json_type(attributes, '$.target') IS NOT NULL)",
+  entity: "(json_type(attributes, '$.kind') IS NOT NULL OR json_type(attributes, '$.other_names') IS NOT NULL)",
+};
+
 // The migration step, and the tidying after it: a grouped type's own attributes kept flat, as before attribute groups
 // or as a device not yet updated sends them, move into the group under the type's name. It writes only rows that
 // still hold a flat key or no group.
 export function group_flat_attributes(database: SqlDatabase): void {
-  for (const type of attribute_groups) {
-    const keys = flat_keys[type];
-    if (!keys) continue;
+  for (const type of ["job", "blueprint", "guidance", "entity"]) {
+    const keys = flat_keys[type]!;
     const flat = keys.map((key) => `json_type(attributes, '$.${key}') IS NOT NULL`).join(" OR ");
-    const rows = database.prepare(`SELECT id, attributes FROM entries WHERE type = ? AND (json_type(attributes, '$.${type}') IS NULL OR ${flat})`).all(type) as { id: string; attributes: string }[];
+    // A row whose type SQLite works out from its groups reads as a note while all its keys are flat, so the keys that
+    // only that type keeps say which it is.
+    const rows = database.prepare(`SELECT id, attributes FROM entries WHERE (type = ? AND (json_type(attributes, '$.${type}') IS NULL OR ${flat})) OR (type = 'note' AND ${signatures[type]})`).all(type) as { id: string; attributes: string }[];
     for (const row of rows) {
       const parsed = parse_attributes(row.attributes);
       const kept: Record<string, unknown> = {};
