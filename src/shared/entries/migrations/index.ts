@@ -81,5 +81,18 @@ export const migrations: DrizzleMigration[] = [
       "INSERT OR IGNORE INTO `entry_parents` (`child_id`, `parent_id`, `position`, `is_home`, `added_at`, `note`, `via`, `found`, `checked_at`, `restates`)\nSELECT `f`.`item_id`, `f`.`node_id`, 0,\n  CASE WHEN EXISTS (SELECT 1 FROM `entry_parents` AS `p` WHERE `p`.`child_id` = `f`.`item_id` AND `p`.`is_home` = 1) THEN 0\n    WHEN `f`.`node_id` = (SELECT `g`.`node_id` FROM `filed_items` AS `g` WHERE `g`.`item_id` = `f`.`item_id` AND EXISTS (SELECT 1 FROM `entries` AS `n` WHERE `n`.`id` = `g`.`node_id`) ORDER BY `g`.`added_at`, `g`.`node_id` LIMIT 1) THEN 1 ELSE 0 END,\n  `f`.`added_at`, `f`.`note`, `f`.`via`, `f`.`found`, `f`.`checked_at`, `f`.`restates`\nFROM `filed_items` AS `f`\nWHERE EXISTS (SELECT 1 FROM `entries` AS `c` WHERE `c`.`id` = `f`.`item_id`) AND EXISTS (SELECT 1 FROM `entries` AS `n` WHERE `n`.`id` = `f`.`node_id`);",
       "DROP TABLE IF EXISTS `filed_items`;"
     ]
+  },
+  {
+    "name": "20261210002518_yielding_molecule_man",
+    "statements": [
+      "-- The type becomes what the attributes make it: a container or item missing what marks it is given that first, then the column is worked out by SQLite and never written.\nUPDATE `entries` SET `attributes` = json_set(`attributes`, '$.bindings', json('[]')) WHERE `type` = 'container' AND json_type(`attributes`, '$.bindings') IS NOT 'array';",
+      "UPDATE `entries` SET `attributes` = json_set(`attributes`, '$.external', json_object('collector', CASE WHEN instr(`id`, ':') > 0 THEN substr(`id`, 1, instr(`id`, ':') - 1) ELSE '' END, 'source_id', substr(`id`, instr(`id`, ':') + 1), 'kind', 'link')) WHERE `type` = 'item' AND json_type(`attributes`, '$.external') IS NOT 'object';",
+      "DROP VIEW IF EXISTS `node_tree`;",
+      "DROP INDEX IF EXISTS `entries_by_type`;",
+      "ALTER TABLE `entries` DROP COLUMN `type`;",
+      "ALTER TABLE `entries` ADD `type` text GENERATED ALWAYS AS (CASE WHEN json_type(attributes, '$.job') IS NOT NULL AND json_type(attributes, '$.job') <> 'null' THEN 'job' WHEN json_type(attributes, '$.blueprint') IS NOT NULL AND json_type(attributes, '$.blueprint') <> 'null' THEN 'blueprint' WHEN json_type(attributes, '$.guidance') IS NOT NULL AND json_type(attributes, '$.guidance') <> 'null' THEN 'guidance' WHEN json_type(attributes, '$.entity') IS NOT NULL AND json_type(attributes, '$.entity') <> 'null' THEN 'entity' WHEN json_type(attributes, '$.field') IS NOT NULL AND json_type(attributes, '$.field') <> 'null' THEN 'field' WHEN json_type(attributes, '$.bindings') = 'array' THEN 'container' WHEN json_type(attributes, '$.external') = 'object' THEN 'item' ELSE 'note' END) VIRTUAL NOT NULL;",
+      "CREATE INDEX `entries_by_type` ON `entries` (`type`);",
+      "CREATE VIEW `node_tree` AS\n  SELECT\n    `entry`.`id` AS `id`,\n    CASE WHEN `entry`.`id` = 'global' THEN NULL\n      ELSE COALESCE((SELECT `parent_id` FROM `entry_parents` WHERE `child_id` = `entry`.`id` AND `is_home` = 1 ORDER BY `parent_id` LIMIT 1), 'global') END AS `parent_id`,\n    `entry`.`title` AS `name`,\n    CAST(COALESCE((SELECT `position` FROM `entry_parents` WHERE `child_id` = `entry`.`id` AND `is_home` = 1 ORDER BY `parent_id` LIMIT 1), 0) AS REAL) AS `position`,\n    CASE WHEN `entry`.`id` = 'global' THEN 0\n      WHEN `entry`.`retired_at` <> '' OR COALESCE(json_extract(`entry`.`attributes`, '$.archived'), 0) THEN 1 ELSE 0 END AS `is_archived`,\n    `entry`.`type` AS `type`,\n    `entry`.`status` AS `status`,\n    `entry`.`created_at` AS `created_at`\n  FROM `entries` AS `entry`\n  WHERE `entry`.`status` <> 'rejected';"
+    ]
   }
 ];

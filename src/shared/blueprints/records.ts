@@ -248,7 +248,6 @@ export function insert_blueprint(database: SqlDatabase, values: NewBlueprint, co
       .insert(entries)
       .values({
         id,
-        type: blueprint_type,
         title: values.title,
         body: values.applies_when,
         attributes,

@@ -18,12 +18,19 @@ function has_table(database: SqlDatabase, name: string): boolean {
   return database.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(name) !== undefined;
 }
 
+// Whether entries keep a type of their own, as before SQLite worked it out from the attributes.
+function type_is_written(database: SqlDatabase): boolean {
+  const column = database.prepare("SELECT hidden FROM pragma_table_xinfo('entries') WHERE name = 'type'").get() as { hidden: number } | undefined;
+  return column !== undefined && Number(column.hidden) === 0;
+}
+
 // The migration step: each entry of a renamed type, and each version History kept of one, takes the new name. It runs
 // while sync's triggers are off, so each device renames its own rows when it updates and none sends the rename on.
 export function rename_entry_types(database: SqlDatabase): void {
   const has_history = has_table(database, entry_versions);
+  const writable = type_is_written(database);
   for (const [old_name, new_name] of Object.entries(renamed_entry_types)) {
-    database.prepare("UPDATE entries SET type = ? WHERE type = ?").run(new_name, old_name);
+    if (writable) database.prepare("UPDATE entries SET type = ? WHERE type = ?").run(new_name, old_name);
     if (!has_history) continue;
     database
       .prepare(`UPDATE ${entry_versions} SET snapshot = json_set(snapshot, '$.entries[0].type', ?) WHERE json_valid(snapshot) AND json_extract(snapshot, '$.entries[0].type') = ?`)
@@ -35,6 +42,7 @@ export function rename_entry_types(database: SqlDatabase): void {
 // History put back, takes the new name. This is a change like any other, so sync sends it on; it writes only what
 // still has an old name.
 export function rename_stray_entry_types(database: SqlDatabase): void {
+  if (!type_is_written(database)) return;
   for (const [old_name, new_name] of Object.entries(renamed_entry_types)) database.prepare("UPDATE entries SET type = ? WHERE type = ?").run(new_name, old_name);
 }
 
