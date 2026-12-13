@@ -4,11 +4,12 @@
 
 import { Select } from "@x-tech-laboratories/x-app/web/react/controls";
 import { SettingRow, type SettingsSection } from "@x-tech-laboratories/x-app/web/react/layout";
-import { SettingRows } from "@x-tech-laboratories/x-app/web/react/setting_rows";
+import { SettingRows, type LiveShow } from "@x-tech-laboratories/x-app/web/react/setting_rows";
 import { Loaded } from "@x-tech-laboratories/x-app/web/react/states";
 
 import { auto_open_pages_setting, fold_at_setting, fold_to_setting, keep_thinking_setting } from "../../shared/conversations/model.ts";
 import { conversations_shown } from "../../shared/conversations/shown.ts";
+import { general_shown } from "../../shared/settings_shown.ts";
 import type { PolicyEntry, PolicyLevel } from "../../shared/policy/model.ts";
 import { attempt, calls, set_setting, use_data } from "../api.ts";
 import { use_declared } from "../declared/declared.tsx";
@@ -18,27 +19,30 @@ import { PluginToolLevels } from "../tools/ToolSettings.tsx";
 // ── Engine ───────────────────────────────────────────────────────────────────
 
 // The engine chosen here, else the one this computer's configuration starts with; either can be changed at any time.
-function EngineChoice({ stored }: { stored: string }) {
-  const status = use_data((api) => api.get_assistant_status());
+function EngineChoice({ settings }: { settings: Record<string, unknown> }) {
+  const engines = use_data((api) => api.get_assistant_status()).data?.engines ?? [];
   const declared = use_declared().engine;
-  const chosen = stored || (declared ?? "");
-  const starting = declared && !stored ? " This computer's configuration starts with it; choosing another here holds over it." : "";
-  return (
-    <Loaded resource={status} lines={1}>
-      {({ engines }) => {
-        const options: [string, string][] = [["", "None"], ...engines.map((engine): [string, string] => [engine.id, engine.label])];
-        const answering = engines.find((engine) => engine.id === chosen);
-        const where = answering ? (answering.is_local ? " It is local: it is sent every source's items." : " It is hosted: it is sent only the items of sources marked “May be sent to a hosted engine” under Plugins.") : "";
-        // A chosen engine that is not running stays listed, so the choice is not lost while its plugin is off.
-        if (chosen && !engines.some((engine) => engine.id === chosen)) options.push([chosen, `${chosen} (not running)`]);
-        return (
-          <SettingRow label="Answering" hint={`The engine that writes the assistant's replies. Each engine's model, address and key command are set in its own row below.${where}${starting}`}>
-            <Select label="Answering" bare options={options} value={chosen} on_change={(engine) => void set_setting("engine", engine)} />
-          </SettingRow>
-        );
-      }}
-    </Loaded>
-  );
+  const derive = {
+    engine: (now: Record<string, unknown>): LiveShow => {
+      const stored = String(now.engine ?? "");
+      const chosen = stored || (declared ?? "");
+      const answering = engines.find((engine) => engine.id === chosen);
+      const where = answering ? (answering.is_local ? " It is local: it is sent every source's items." : " It is hosted: it is sent only the items of sources marked “May be sent to a hosted engine” under Plugins.") : "";
+      const starting = declared && !stored ? " This computer's configuration starts with it; choosing another here holds over it." : "";
+      const choices = [{ value: "", label: "None" }, ...engines.map((engine) => ({ value: engine.id, label: engine.label }))];
+      // A chosen engine that is not running stays listed, so the choice is not lost while its plugin is off.
+      if (chosen && !answering) choices.push({ value: chosen, label: `${chosen} (not running)` });
+      return { choices, default: declared ?? "", hint: `The engine that writes the assistant's replies. Each engine's model, address and key command are set in its own row below.${where}${starting}` };
+    },
+  };
+  return <SettingRows specs={general_shown} keys={["engine"]} settings={stored_or_declared(settings, "engine")} set_setting={set_setting} derive={derive} />;
+}
+
+// The settings with a key left empty taken as unset, so the configuration's choice shows in its place.
+function stored_or_declared(settings: Record<string, unknown>, key: string): Record<string, unknown> {
+  if (settings[key] !== "") return settings;
+  const { [key]: _empty, ...rest } = settings;
+  return rest;
 }
 
 export function engine_section(settings: Record<string, unknown>, save_setting: (key: string, value: unknown) => Promise<void>): SettingsSection {
@@ -48,7 +52,7 @@ export function engine_section(settings: Record<string, unknown>, save_setting: 
     hint: "The assistant answers with a model through an engine. Its key is read from a command each time it answers, and never stored.",
     content: (
       <>
-        <EngineChoice stored={String(settings.engine ?? "")} />
+        <EngineChoice settings={settings} />
         <SettingRows specs={conversations_shown} keys={[keep_thinking_setting, auto_open_pages_setting, fold_at_setting, fold_to_setting]} settings={settings} set_setting={save_setting} />
         <EngineRows />
       </>

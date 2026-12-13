@@ -7,7 +7,7 @@
 import { NumberField, Select, Switch } from "@x-tech-laboratories/x-app/web/react/controls";
 import { SettingsDialogRow } from "@x-tech-laboratories/x-app/web/react/dialog";
 import { SettingRow, type SettingsSection } from "@x-tech-laboratories/x-app/web/react/layout";
-import { SettingRows } from "@x-tech-laboratories/x-app/web/react/setting_rows";
+import { SettingRows, type LiveShow } from "@x-tech-laboratories/x-app/web/react/setting_rows";
 import { Loaded } from "@x-tech-laboratories/x-app/web/react/states";
 import { Age } from "@x-tech-laboratories/x-app/web/react/time";
 
@@ -188,21 +188,14 @@ function MaintenanceRows() {
   );
 }
 
+// The daily limits' hints with what today has used so far, asked for again after each change.
+const today_use = {
+  [background_settings.daily_runs]: async (): Promise<LiveShow> => ({ hint: `The assistant's jobs together, on every device. Today: ${(await calls().get_background_state()).runs_today}.` }),
+  [background_settings.daily_tokens]: async (): Promise<LiveShow> => ({ hint: `Read and written by the assistant's jobs' runs together. Today: ${(await calls().get_background_state()).tokens_today.toLocaleString()}.` }),
+};
+
 function AssistantJobRows({ settings, set_setting }: SettingsProps) {
-  const state = use_data((api) => api.get_background_state());
-  const now = state.data;
-  if (!now) return null;
-  return (
-    <>
-      <SettingRows specs={background_shown} keys={[background_settings.enabled]} settings={settings} set_setting={set_setting} />
-      <SettingRow label="Runs a day" hint={`The assistant's jobs together, on every device. Today: ${now.runs_today}.`}>
-        <NumberField label="Runs a day" bare min={0} value={now.daily_runs} on_change={(value) => void succeeds(() => set_setting(background_settings.daily_runs, value ?? 24))} />
-      </SettingRow>
-      <SettingRow label="Tokens a day" hint={`Read and written by the assistant's jobs' runs together. Today: ${now.tokens_today.toLocaleString()}.`}>
-        <NumberField label="Tokens a day" bare min={0} step={1000} value={now.daily_tokens} on_change={(value) => void succeeds(() => set_setting(background_settings.daily_tokens, value ?? 200_000))} />
-      </SettingRow>
-    </>
-  );
+  return <SettingRows specs={background_shown} keys={[background_settings.enabled, background_settings.daily_runs, background_settings.daily_tokens]} settings={settings} set_setting={set_setting} load={today_use} />;
 }
 
 export const background_section = (settings: Record<string, unknown>, set_setting: SettingsProps["set_setting"]): SettingsSection => ({

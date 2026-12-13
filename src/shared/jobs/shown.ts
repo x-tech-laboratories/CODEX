@@ -6,6 +6,14 @@ import { shown, type SettingSpec } from "../settings.ts";
 import { background_defaults, background_settings } from "./model.ts";
 
 export const background_shown: Record<string, SettingSpec> = {
+  [background_settings.daily_runs]: {
+    default: background_defaults[background_settings.daily_runs],
+    ...shown("Runs a day", { kind: "number", min: 0 }, "The assistant's jobs together, on every device."),
+  },
+  [background_settings.daily_tokens]: {
+    default: background_defaults[background_settings.daily_tokens],
+    ...shown("Tokens a day", { kind: "number", min: 0, step: 1000 }, "Read and written by the assistant's jobs' runs together."),
+  },
   [background_settings.paused]: {
     default: background_defaults[background_settings.paused],
     ...shown("Pause background work", { kind: "switch" }, "Stops the maintenance jobs and the assistant's jobs at their next safe point, on every device, until you turn it off."),
