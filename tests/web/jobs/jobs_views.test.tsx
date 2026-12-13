@@ -12,7 +12,7 @@ import { wait_for_runs } from "../../../src/shared/conversations/run.ts";
 import { wait_for_job } from "../../../src/shared/jobs/runner.ts";
 import { register_device } from "../../../src/shared/jobs/records.ts";
 import { bind_methods, type ContextMethods } from "../../fixtures/store.ts";
-import { set_page_api } from "../../../src/web/api.ts";
+import { set_page_api, set_setting, use_settings } from "../../../src/web/api.ts";
 import { InboxPage } from "../../../src/web/inbox/InboxPage.tsx";
 import { assistant_jobs_section, background_section, maintenance_section, run_words } from "../../../src/web/jobs/BackgroundSettings.tsx";
 import { JobsPage } from "../../../src/web/jobs/JobsPage.tsx";
@@ -35,6 +35,19 @@ function open_page(): Fixture {
   const calls = Object.fromEntries(Object.entries(fixture.calls).map(([name, call]) => [name, async (...args: unknown[]) => (call as (...args: unknown[]) => unknown)(...args)]));
   set_page_api({ host: "desktop", calls: calls as unknown as Client<ContextMethods>, device: null, backups: null, on_change: () => () => undefined, on_event: () => () => undefined });
   return fixture;
+}
+
+// Background work's sections, given the settings as Settings gives them.
+function BackgroundSections({ with_jobs = false, with_maintenance = false }: { with_jobs?: boolean; with_maintenance?: boolean }) {
+  const settings = use_settings().data;
+  if (!settings) return null;
+  return (
+    <>
+      {background_section(settings, set_setting).content}
+      {with_jobs && assistant_jobs_section(settings, set_setting).content}
+      {with_maintenance && maintenance_section.content}
+    </>
+  );
 }
 
 const every_day = { kind: "every", every: 1, unit: "days" } as const;
@@ -115,12 +128,7 @@ describe("Settings → Background work", () => {
     fixture.database.prepare("INSERT INTO background_devices (id, name, kind, started_at) VALUES (?, ?, ?, ?)").run(server, "server on home", "server", new Date().toISOString());
     fixture.calls.set_background_device(server);
     const own = register_device(fixture.database, "Test laptop", "desktop", Date.now());
-    render(
-      <>
-        {background_section.content}
-        {assistant_jobs_section.content}
-      </>,
-    );
+    render(<BackgroundSections with_jobs />);
     fireEvent.click(await screen.findByRole("switch", { name: "The assistant's jobs" }));
     await waitFor(() => expect(fixture.calls.get_background_state().enabled).toBe(true));
     const device = screen.getByLabelText("Device that does it") as HTMLSelectElement;
@@ -248,8 +256,7 @@ describe("Settings → Background work's maintenance jobs", () => {
     fixture.database.prepare("INSERT INTO maintenance_checks (job, device, checked_at, day, skips, skip_reason, skipped_at, used_up) VALUES ('tidy', 'Test laptop', ?, '2000-01-01', 3, 'Nothing changed, so there was nothing to do.', ?, '')").run(now, now);
     render(
       <>
-        {background_section.content}
-        {maintenance_section.content}
+        <BackgroundSections with_maintenance />
         <Dialogs />
       </>,
     );

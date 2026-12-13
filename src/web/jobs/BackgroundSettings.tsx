@@ -7,12 +7,14 @@
 import { NumberField, Select, Switch } from "@x-tech-laboratories/x-app/web/react/controls";
 import { SettingsDialogRow } from "@x-tech-laboratories/x-app/web/react/dialog";
 import { SettingRow, type SettingsSection } from "@x-tech-laboratories/x-app/web/react/layout";
+import { SettingRows } from "@x-tech-laboratories/x-app/web/react/setting_rows";
 import { Loaded } from "@x-tech-laboratories/x-app/web/react/states";
 import { Age } from "@x-tech-laboratories/x-app/web/react/time";
 
 import { background_settings, type BackgroundState, type JobRun } from "../../shared/jobs/model.ts";
+import { background_shown } from "../../shared/jobs/shown.ts";
 import { budget_bounds, type BudgetName, type MaintenanceJobEntry, type MaintenanceKey } from "../../shared/maintenance/model.ts";
-import { calls, page, set_setting, succeeds, use_data } from "../api.ts";
+import { calls, page, succeeds, use_data } from "../api.ts";
 
 // ── Words ────────────────────────────────────────────────────────────────────
 
@@ -133,7 +135,12 @@ function device_label(state: BackgroundState, id: string, name: string, kind: st
   return `${name} (${kind === "server" ? "server" : "desktop"}${id === state.device_id ? ", this one" : ""})`;
 }
 
-function BackgroundRows() {
+interface SettingsProps {
+  settings: Record<string, unknown>;
+  set_setting: (key: string, value: unknown) => Promise<void>;
+}
+
+function BackgroundRows({ settings, set_setting }: SettingsProps) {
   const state = use_data((api) => api.get_background_state());
   const now = state.data;
   if (!now) return null;
@@ -141,9 +148,7 @@ function BackgroundRows() {
   const chosen = now.devices.find((device) => device.id === now.chosen_device);
   return (
     <>
-      <SettingRow label="Pause background work" hint="Stops the maintenance jobs and the assistant's jobs at their next safe point, on every device, until you turn it off." as_label>
-        <Switch label="Pause background work" checked={now.paused} on_change={(on) => void succeeds(() => set_setting(background_settings.paused, on))} />
-      </SettingRow>
+      <SettingRows specs={background_shown} keys={[background_settings.paused]} settings={settings} set_setting={set_setting} />
       <SettingRow
         label="Device that does it"
         hint={`Only this device asks your apps what changed, keeps the graph tidy, researches interests, writes the digest and runs the assistant's jobs; the others do none of it. Every device keeps its own search index. ${chosen ? "" : "No device is chosen yet. "}This page talks to ${here}.`}
@@ -160,16 +165,7 @@ function BackgroundRows() {
           />
         )}
       </SettingRow>
-      <SettingRow label="Look for work every" hint="Each look asks every job whether anything changed, without calling a model or any app, and runs only those with work.">
-        <NumberField label="Look for work every" bare unit="minutes" min={5} max={1440} value={now.tick_minutes} on_change={(value) => void succeeds(() => set_setting(background_settings.tick_minutes, value ?? 30))} />
-      </SettingRow>
-      <SettingRow
-        label="Background work may use a hosted engine"
-        hint="Off, background work uses only an engine on this computer or your own network, and research waits, saying why, when there is none. On, the per-source marks and the log of what hosted engines were sent still apply."
-        as_label
-      >
-        <Switch label="Background work may use a hosted engine" checked={now.hosted_allowed} on_change={(on) => void succeeds(() => set_setting(background_settings.hosted, on))} />
-      </SettingRow>
+      <SettingRows specs={background_shown} keys={[background_settings.tick_minutes, background_settings.hosted]} settings={settings} set_setting={set_setting} />
     </>
   );
 }
@@ -192,15 +188,13 @@ function MaintenanceRows() {
   );
 }
 
-function AssistantJobRows() {
+function AssistantJobRows({ settings, set_setting }: SettingsProps) {
   const state = use_data((api) => api.get_background_state());
   const now = state.data;
   if (!now) return null;
   return (
     <>
-      <SettingRow label="The assistant's jobs" hint="Lets the jobs the assistant made with you run on their schedules with nobody present. Off, none of them runs." as_label>
-        <Switch label="The assistant's jobs" checked={now.enabled} on_change={(on) => void succeeds(() => set_setting(background_settings.enabled, on))} />
-      </SettingRow>
+      <SettingRows specs={background_shown} keys={[background_settings.enabled]} settings={settings} set_setting={set_setting} />
       <SettingRow label="Runs a day" hint={`The assistant's jobs together, on every device. Today: ${now.runs_today}.`}>
         <NumberField label="Runs a day" bare min={0} value={now.daily_runs} on_change={(value) => void succeeds(() => set_setting(background_settings.daily_runs, value ?? 24))} />
       </SettingRow>
@@ -211,12 +205,12 @@ function AssistantJobRows() {
   );
 }
 
-export const background_section: SettingsSection = {
+export const background_section = (settings: Record<string, unknown>, set_setting: SettingsProps["set_setting"]): SettingsSection => ({
   id: "background",
   heading: "Background work",
   hint: "Work done with nobody present: CODEX's own upkeep, and the jobs the assistant made with you. Only changes set to “Allowed, even in the background” are made; the rest wait in the Inbox.",
-  content: <BackgroundRows />,
-};
+  content: <BackgroundRows settings={settings} set_setting={set_setting} />,
+});
 
 export const maintenance_section: SettingsSection = {
   id: "maintenance",
@@ -225,9 +219,9 @@ export const maintenance_section: SettingsSection = {
   content: <MaintenanceRows />,
 };
 
-export const assistant_jobs_section: SettingsSection = {
+export const assistant_jobs_section = (settings: Record<string, unknown>, set_setting: SettingsProps["set_setting"]): SettingsSection => ({
   id: "assistant-jobs",
   heading: "The assistant's jobs",
   hint: "The jobs the assistant made with you, under Jobs, each with limits of its own; these caps hold for all of them together.",
-  content: <AssistantJobRows />,
-};
+  content: <AssistantJobRows settings={settings} set_setting={set_setting} />,
+});

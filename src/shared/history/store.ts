@@ -9,6 +9,7 @@ import type { SqlDatabase } from "@x-tech-laboratories/x-app/sql";
 
 import { id_of, text } from "../api_schemas.ts";
 import { define_feature } from "../feature.ts";
+import { default_keep_days } from "./model.ts";
 import { global_context_id } from "../contexts/model.ts";
 import { note_type } from "../entries/model.ts";
 import { apply_node, entry_history, with_kept_attributes } from "../entries/history.ts";
@@ -189,9 +190,6 @@ export function history_of(kind: string): History<Snapshot> {
 // ── Keeping ──────────────────────────────────────────────────────────────────
 
 export const history_tables = [...histories.values()].map((history) => history.synced_table);
-
-// How many days of versions CODEX keeps unless the user chose, under the base app's history_days.
-export const default_keep_days = 180;
 
 // The setting an older CODEX kept the days under, before the base app's history_days.
 const old_keep_days_setting = "history.keep_days";

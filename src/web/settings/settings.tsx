@@ -7,10 +7,11 @@ import { useRef, type ChangeEvent } from "react";
 
 import type { PageSettingsProps } from "@x-tech-laboratories/x-app/app/web/settings_page";
 import { read_picked, save_text } from "@x-tech-laboratories/x-app/web/files";
-import { NumberField } from "@x-tech-laboratories/x-app/web/react/controls";
 import { SettingRow, type SettingsCategory, type SettingsSection } from "@x-tech-laboratories/x-app/web/react/layout";
+import { SettingRows } from "@x-tech-laboratories/x-app/web/react/setting_rows";
 import { toast } from "@x-tech-laboratories/x-app/web/react/toasts";
 
+import { general_shown } from "../../shared/settings_shown.ts";
 import { attempt, calls } from "../api.ts";
 import { engine_section, policy_section } from "../assistant/AssistantSettings.tsx";
 import { interests_section } from "../interests/InterestSettings.tsx";
@@ -27,11 +28,7 @@ function general_section(settings: Record<string, unknown>, set_setting: (key: s
     id: "general",
     heading: "Refreshing",
     hint: "CODEX asks each collector what became of its items, so titles and states stay current and items gone from their apps are marked missing.",
-    content: (
-      <SettingRow label="Refresh every" hint="0 refreshes only when you ask.">
-        <NumberField label="Refresh every" bare unit="minutes" min={0} value={Number(settings.refresh_minutes)} on_change={(minutes) => void set_setting("refresh_minutes", minutes ?? 30)} />
-      </SettingRow>
-    ),
+    content: <SettingRows specs={general_shown} keys={["refresh_minutes"]} settings={settings} set_setting={set_setting} />,
   };
 }
 
@@ -42,11 +39,7 @@ function history_section(settings: Record<string, unknown>, set_setting: (key: s
     id: "history",
     heading: "History",
     hint: "Every change to a context, its name, its guidance and the items it holds, is kept, to look back on or restore under History.",
-    content: (
-      <SettingRow label="Keep changes for" hint="Older changes are pruned; each context always keeps its latest.">
-        <NumberField label="Keep changes for" bare unit="days" min={1} value={Number(settings.history_days)} on_change={(days) => void set_setting("history_days", days ?? 180)} />
-      </SettingRow>
-    ),
+    content: <SettingRows specs={general_shown} keys={["history_days"]} settings={settings} set_setting={set_setting} />,
   };
 }
 
@@ -112,5 +105,5 @@ export function general_settings({ settings, set_setting }: PageSettingsProps): 
 
 // The assistant's own category after General.
 export function settings_categories({ settings, set_setting }: PageSettingsProps): SettingsCategory[] {
-  return [{ heading: "Assistant", sections: [engine_section(settings), policy_section, mood_section(settings), interests_section(settings), background_section, maintenance_section, assistant_jobs_section, hosted_log_section(settings, set_setting)] }];
+  return [{ heading: "Assistant", sections: [engine_section(settings, set_setting), policy_section, mood_section(settings, set_setting), interests_section(settings), background_section(settings, set_setting), maintenance_section, assistant_jobs_section(settings, set_setting), hosted_log_section(settings, set_setting)] }];
 }

@@ -7,10 +7,12 @@ import { useState, type FormEvent } from "react";
 
 import { Select, Switch } from "@x-tech-laboratories/x-app/web/react/controls";
 import { FormRow, SettingRow, type SettingsSection } from "@x-tech-laboratories/x-app/web/react/layout";
+import { SettingRows } from "@x-tech-laboratories/x-app/web/react/setting_rows";
 import { Loaded } from "@x-tech-laboratories/x-app/web/react/states";
 
 import { date_kind_words, date_kinds, mood_settings, type DateKind, type DateToRemember } from "../../shared/mood/model.ts";
-import { calls, set_setting, succeeds, use_data } from "../api.ts";
+import { mood_shown } from "../../shared/mood/shown.ts";
+import { calls, succeeds, use_data } from "../api.ts";
 import { mood_summary } from "../assistant/mascot.ts";
 
 // ── Dates ────────────────────────────────────────────────────────────────────
@@ -74,15 +76,13 @@ function DateRows() {
 
 // ── Section ──────────────────────────────────────────────────────────────────
 
-function MoodRows({ settings }: { settings: Record<string, unknown> }) {
+function MoodRows({ settings, set_setting }: { settings: Record<string, unknown>; set_setting: (key: string, value: unknown) => Promise<void> }) {
   const state = use_data((api) => api.get_mood());
   const enabled = settings[mood_settings.enabled] !== false;
   const tone = settings[mood_settings.tone] !== false;
   return (
     <>
-      <SettingRow label="Mood" hint="Off, the face stays neutral, showing only when the assistant is thinking." as_label>
-        <Switch label="Mood" checked={enabled} on_change={(on) => void succeeds(() => set_setting(mood_settings.enabled, on))} />
-      </SettingRow>
+      <SettingRows specs={mood_shown} keys={[mood_settings.enabled]} settings={settings} set_setting={set_setting} />
       <SettingRow label="Mood colours the tone of replies" hint="On, the assistant is told its mood and why, to colour its tone only; never a fact, an assessment or what it may do." as_label>
         <Switch label="Mood colours the tone of replies" checked={tone} disabled={!enabled} on_change={(on) => void succeeds(() => set_setting(mood_settings.tone, on))} />
       </SettingRow>
@@ -95,11 +95,11 @@ function MoodRows({ settings }: { settings: Record<string, unknown> }) {
   );
 }
 
-export function mood_section(settings: Record<string, unknown>): SettingsSection {
+export function mood_section(settings: Record<string, unknown>, set_setting: (key: string, value: unknown) => Promise<void>): SettingsSection {
   return {
     id: "mood",
     heading: "Mood",
     hint: "The assistant's face can show a small mood: celebrating your birthday, sad with you about a loss, curious when background work finds something, mildly concerned when a job fails. A reply's mood fades within the hour or two and a date's lasts its day; it never changes what the assistant may do, and never sends you anything.",
-    content: <MoodRows settings={settings} />,
+    content: <MoodRows settings={settings} set_setting={set_setting} />,
   };
 }
