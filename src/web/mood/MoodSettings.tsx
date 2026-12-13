@@ -5,7 +5,7 @@
 
 import { useState, type FormEvent } from "react";
 
-import { Select, Switch } from "@x-tech-laboratories/x-app/web/react/controls";
+import { Select } from "@x-tech-laboratories/x-app/web/react/controls";
 import { FormRow, SettingRow, type SettingsSection } from "@x-tech-laboratories/x-app/web/react/layout";
 import { SettingRows } from "@x-tech-laboratories/x-app/web/react/setting_rows";
 import { Loaded } from "@x-tech-laboratories/x-app/web/react/states";
@@ -78,14 +78,9 @@ function DateRows() {
 
 function MoodRows({ settings, set_setting }: { settings: Record<string, unknown>; set_setting: (key: string, value: unknown) => Promise<void> }) {
   const state = use_data((api) => api.get_mood());
-  const enabled = settings[mood_settings.enabled] !== false;
-  const tone = settings[mood_settings.tone] !== false;
   return (
     <>
-      <SettingRows specs={mood_shown} keys={[mood_settings.enabled]} settings={settings} set_setting={set_setting} />
-      <SettingRow label="Mood colours the tone of replies" hint="On, the assistant is told its mood and why, to colour its tone only; never a fact, an assessment or what it may do." as_label>
-        <Switch label="Mood colours the tone of replies" checked={tone} disabled={!enabled} on_change={(on) => void succeeds(() => set_setting(mood_settings.tone, on))} />
-      </SettingRow>
+      <SettingRows specs={mood_shown} keys={[mood_settings.enabled, mood_settings.tone]} settings={settings} set_setting={set_setting} />
       <SettingRow label="Now" hint={state.data ? mood_summary(state.data) : ""}>
         <span className="muted small">{state.data && state.data.enabled && state.data.mood !== "neutral" ? `${Math.round(state.data.strength * 100)}% strong` : ""}</span>
       </SettingRow>
