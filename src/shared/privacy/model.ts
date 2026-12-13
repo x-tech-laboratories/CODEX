@@ -28,6 +28,10 @@ export interface SourceMarkEntry extends SourceMark {
 
 // ── Log ──────────────────────────────────────────────────────────────────────
 
+// How many days the log of what hosted engines were sent keeps its entries.
+export const keep_days_setting = "hosted_log.keep_days";
+export const default_keep_days = 90;
+
 // How many items of one source a run sent or withheld.
 export interface SourceCount {
   collector: string;

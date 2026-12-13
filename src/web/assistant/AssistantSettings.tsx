@@ -2,13 +2,15 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { NumberField, Select, Switch } from "@x-tech-laboratories/x-app/web/react/controls";
+import { Select } from "@x-tech-laboratories/x-app/web/react/controls";
 import { SettingRow, type SettingsSection } from "@x-tech-laboratories/x-app/web/react/layout";
+import { SettingRows } from "@x-tech-laboratories/x-app/web/react/setting_rows";
 import { Loaded } from "@x-tech-laboratories/x-app/web/react/states";
 
-import { auto_open_pages_setting, fold_at_setting, fold_defaults, fold_to_setting, keep_thinking_setting } from "../../shared/conversations/model.ts";
+import { auto_open_pages_setting, fold_at_setting, fold_to_setting, keep_thinking_setting } from "../../shared/conversations/model.ts";
+import { conversations_shown } from "../../shared/conversations/shown.ts";
 import type { PolicyEntry, PolicyLevel } from "../../shared/policy/model.ts";
-import { attempt, calls, set_setting, succeeds, use_data } from "../api.ts";
+import { attempt, calls, set_setting, use_data } from "../api.ts";
 import { use_declared } from "../declared/declared.tsx";
 import { EngineRows } from "../plugins/plugins.tsx";
 import { PluginToolLevels } from "../tools/ToolSettings.tsx";
@@ -39,42 +41,7 @@ function EngineChoice({ stored }: { stored: string }) {
   );
 }
 
-// Whether each reply keeps its model's thinking; off, the thinking still shows while the reply is written.
-function KeepThinking({ on }: { on: boolean }) {
-  return (
-    <SettingRow label="Keep thinking" hint="Keeps a reasoning model's thinking with each reply, folded under Thinking where it happened, and syncs it with the conversation. It is never sent back to the model. Off, the thinking shows only while the reply is written." as_label>
-      <Switch label="Keep thinking" checked={on} on_change={(next) => void succeeds(() => set_setting(keep_thinking_setting, next))} />
-    </SettingRow>
-  );
-}
-
-// Whether the main view automatically opens the page CODEX is discussing or changing beside the chat.
-function AutoOpenPages({ on }: { on: boolean }) {
-  return (
-    <SettingRow label="Auto-open pages" hint="Automatically opens the relevant node, inbox, or page in the main view as the assistant answers, while keeping your conversation open in the side pane. Off, each reply still shows a clickable link to open the page." as_label>
-      <Switch label="Auto-open pages" checked={on} on_change={(next) => void succeeds(() => set_setting(auto_open_pages_setting, next))} />
-    </SettingRow>
-  );
-}
-
-// When a long conversation's oldest turns are folded into a summary, and how far down a fold takes it.
-function FoldMarks({ at, to }: { at: number; to: number }) {
-  return (
-    <>
-      <SettingRow
-        label="Summarise history at"
-        hint="When the conversation a reply would send takes more than this share of the room the engine has for it, once its instructions, tools and a reply are counted, its oldest turns are folded into a summary the engine reads in their place, by the same engine. Between folds the conversation sent only grows at its end, so a model that keeps what it read before reads it again from its cache. The messages stay in the conversation, and the assistant can read them again. 100% folds only when nothing else fits."
-      >
-        <NumberField label="Summarise history at" bare unit="%" min={10} max={100} value={at} on_change={(value) => void succeeds(() => set_setting(fold_at_setting, value ?? fold_defaults.at))} />
-      </SettingRow>
-      <SettingRow label="Summarise down to" hint="How much of that room the conversation takes after a fold, summary included; at least five points under the share above.">
-        <NumberField label="Summarise down to" bare unit="%" min={5} max={95} value={to} on_change={(value) => void succeeds(() => set_setting(fold_to_setting, value ?? fold_defaults.to))} />
-      </SettingRow>
-    </>
-  );
-}
-
-export function engine_section(settings: Record<string, unknown>): SettingsSection {
+export function engine_section(settings: Record<string, unknown>, save_setting: (key: string, value: unknown) => Promise<void>): SettingsSection {
   return {
     id: "engine",
     heading: "Engine",
@@ -82,9 +49,7 @@ export function engine_section(settings: Record<string, unknown>): SettingsSecti
     content: (
       <>
         <EngineChoice stored={String(settings.engine ?? "")} />
-        <KeepThinking on={settings[keep_thinking_setting] !== false} />
-        <AutoOpenPages on={settings[auto_open_pages_setting] !== false} />
-        <FoldMarks at={typeof settings[fold_at_setting] === "number" ? (settings[fold_at_setting] as number) : fold_defaults.at} to={typeof settings[fold_to_setting] === "number" ? (settings[fold_to_setting] as number) : fold_defaults.to} />
+        <SettingRows specs={conversations_shown} keys={[keep_thinking_setting, auto_open_pages_setting, fold_at_setting, fold_to_setting]} settings={settings} set_setting={save_setting} />
         <EngineRows />
       </>
     ),

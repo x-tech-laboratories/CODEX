@@ -95,6 +95,14 @@ export const fold_at_setting = "fold_at_percent";
 export const fold_to_setting = "fold_to_percent";
 export const fold_defaults = { at: 70, to: 40 };
 
+// The conversations' settings any client may write, at their defaults.
+export const conversation_setting_defaults = {
+  [keep_thinking_setting]: true,
+  [auto_open_pages_setting]: true,
+  [fold_at_setting]: fold_defaults.at,
+  [fold_to_setting]: fold_defaults.to,
+};
+
 // What joins an ask's call id and its specialist's call's into the id path that names the latter, such as o1/specialist_2.
 export const call_path_mark = "/";
 

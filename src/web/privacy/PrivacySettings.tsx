@@ -3,12 +3,14 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { NumberField, Switch } from "@x-tech-laboratories/x-app/web/react/controls";
+import { Switch } from "@x-tech-laboratories/x-app/web/react/controls";
 import { EventsList } from "@x-tech-laboratories/x-app/web/react/events_list";
 import { SettingRow, type SettingsSection } from "@x-tech-laboratories/x-app/web/react/layout";
+import { SettingRows } from "@x-tech-laboratories/x-app/web/react/setting_rows";
 import { Loaded } from "@x-tech-laboratories/x-app/web/react/states";
 
-import type { HostedSend, MarkName, SourceCount, SourceMark } from "../../shared/privacy/model.ts";
+import { keep_days_setting, type HostedSend, type MarkName, type SourceCount, type SourceMark } from "../../shared/privacy/model.ts";
+import { privacy_shown } from "../../shared/privacy/shown.ts";
 import { attempt, calls, use_data, use_settings } from "../api.ts";
 
 // ── Marks ────────────────────────────────────────────────────────────────────
@@ -83,9 +85,7 @@ export function hosted_log_section(settings: Record<string, unknown>, set_settin
     hint: "Each reply written by a hosted engine, with how many items of each source it was sent and how many were withheld; never the items themselves. Engines on this computer or your own network are not listed. Each use of a plugin tool that sends what it is given outside this computer, such as a web search, is listed too, whichever engine asked, with how much it sent; never what.",
     content: (
       <>
-        <SettingRow label="Keep the log for" hint="Older entries are let go as new ones are written.">
-          <NumberField label="Keep the log for" bare unit="days" min={1} value={Number(settings["hosted_log.keep_days"])} on_change={(days) => void set_setting("hosted_log.keep_days", days ?? 90)} />
-        </SettingRow>
+        <SettingRows specs={privacy_shown} keys={[keep_days_setting]} settings={settings} set_setting={set_setting} />
         <SendLog />
       </>
     ),

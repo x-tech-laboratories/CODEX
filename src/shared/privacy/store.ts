@@ -13,7 +13,7 @@ import { conversations_plugin_id } from "../conversations/model.ts";
 import { define_feature, drizzle_of, new_id } from "../feature.ts";
 import { read_setting, write_setting } from "../settings.ts";
 import { migrations } from "./migrations/index.ts";
-import { mark_names, unmarked, type HostedSend, type MarkName, type SourceCount, type SourceMarkEntry } from "./model.ts";
+import { default_keep_days, keep_days_setting, mark_names, unmarked, type HostedSend, type MarkName, type SourceCount, type SourceMarkEntry } from "./model.ts";
 import { hosted_sends, privacy_tables } from "./schema.ts";
 import { mark_key_of, marks_setting, stored_marks } from "./screen.ts";
 
@@ -45,9 +45,6 @@ function set_source_mark(database: SqlDatabase, plugin_id: string, mark: MarkNam
 
 // ── Log ──────────────────────────────────────────────────────────────────────
 
-export const keep_days_setting = "hosted_log.keep_days";
-
-const default_keep_days = 90;
 const day_ms = 86_400_000;
 
 function parsed_counts(json: string): SourceCount[] {

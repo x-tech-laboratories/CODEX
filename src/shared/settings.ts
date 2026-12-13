@@ -11,7 +11,7 @@ import { bundled_manifests } from "./collectors/manifests.ts";
 
 // ── Settings ─────────────────────────────────────────────────────────────────
 
-export { read_setting, settings_of, write_setting, type Settings } from "@x-tech-laboratories/x-app/settings";
+export { read_setting, settings_of, shown, write_setting, type SettingSpec, type Settings } from "@x-tech-laboratories/x-app/settings";
 
 export const common_setting_defaults = {
   // How many minutes apart the daemon asks each collector what became of its items.
