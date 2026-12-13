@@ -57,7 +57,7 @@ describe("the assistant's settings", () => {
     const fixture = open_settings(false);
 
     const choice = (await screen.findByLabelText("Answering")) as HTMLSelectElement;
-    expect([...choice.options].map((option) => option.text)).toEqual(["None", "Fake"]);
+    await waitFor(() => expect([...choice.options].map((option) => option.text)).toEqual(["None", "Fake"]));
     fireEvent.change(choice, { target: { value: "fake" } });
     await waitFor(() => expect(fixture.calls.get_settings().engine).toBe("fake"));
 

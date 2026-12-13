@@ -3,13 +3,14 @@
 // ── Imports ──────────────────────────────────────────────────────────────────
 
 import { useEffect, useState } from "react";
-import { Select } from "@x-tech-laboratories/x-app/web/react/controls";
 import { confirm_dialog } from "@x-tech-laboratories/x-app/web/react/dialog";
 import { SettingRow, type SettingsSection } from "@x-tech-laboratories/x-app/web/react/layout";
+import { SettingRows, type LiveShow } from "@x-tech-laboratories/x-app/web/react/setting_rows";
 import { Loaded } from "@x-tech-laboratories/x-app/web/react/states";
 import { toast } from "@x-tech-laboratories/x-app/web/react/toasts";
 
 import type { IndexState } from "../../shared/search/model.ts";
+import { general_shown } from "../../shared/settings_shown.ts";
 import { calls, set_setting, succeeds, use_data } from "../api.ts";
 import { ReplyError } from "../assistant/AssistantPane.tsx";
 import { DeclaredChoice, use_declared } from "../declared/declared.tsx";
@@ -70,18 +71,21 @@ function IndexStateRows() {
 
 // ── Embedder ─────────────────────────────────────────────────────────────────
 
-function EmbedderChoice({ chosen }: { chosen: string }) {
+function EmbedderChoice({ settings }: { settings: Record<string, unknown> }) {
   const state = use_data((api) => api.get_index_state());
   const declared = use_declared().embedder;
-  if (declared) return <DeclaredChoice label="Embedder" value={(state.data ?? null)?.embedders?.find((embedder) => embedder.id === declared)?.label ?? declared} />;
-  const options: [string, string][] = [["", "None: words only"], ...((state.data ?? null)?.embedders ?? []).map((embedder): [string, string] => [embedder.id, embedder.label])];
-  // A chosen embedder that is not running stays listed, so the choice is not lost while its plugin is off.
-  if (chosen && !options.some(([id]) => id === chosen)) options.push([chosen, `${chosen} (not running)`]);
-  return (
-    <SettingRow label="Embedder" hint="Turns text into vectors so search also finds by meaning. Its vectors stay in the index on this device; changing it or its model embeds everything again.">
-      <Select label="Embedder" bare options={options} value={chosen} on_change={(embedder) => void set_setting("embedder", embedder)} />
-    </SettingRow>
-  );
+  const embedders = (state.data ?? null)?.embedders ?? [];
+  if (declared) return <DeclaredChoice label="Embedder" value={embedders.find((embedder) => embedder.id === declared)?.label ?? declared} />;
+  const derive = {
+    embedder: (now: Record<string, unknown>): LiveShow => {
+      const chosen = String(now.embedder ?? "");
+      const choices = [{ value: "", label: "None: words only" }, ...embedders.map((embedder) => ({ value: embedder.id, label: embedder.label }))];
+      // A chosen embedder that is not running stays listed, so the choice is not lost while its plugin is off.
+      if (chosen && !choices.some((choice) => choice.value === chosen)) choices.push({ value: chosen, label: `${chosen} (not running)` });
+      return { choices };
+    },
+  };
+  return <SettingRows specs={general_shown} keys={["embedder"]} settings={settings} set_setting={set_setting} derive={derive} />;
 }
 
 // ── Rebuild ──────────────────────────────────────────────────────────────────
@@ -108,7 +112,7 @@ export function index_section(settings: Record<string, unknown>): SettingsSectio
     content: (
       <>
         <IndexStateRows />
-        <EmbedderChoice chosen={String(settings.embedder ?? "")} />
+        <EmbedderChoice settings={settings} />
         <EmbedderRows />
         <SettingRow label="Rebuild" hint="Builds the index again from nothing, such as after a problem.">
           <button type="button" onClick={rebuild}>
