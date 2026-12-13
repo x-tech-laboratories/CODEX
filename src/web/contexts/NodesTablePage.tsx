@@ -332,8 +332,8 @@ export function NodesTablePage({
                     return (
                       <>
                         {entry.status === "proposed" && <Badge tone="warn">Proposed</Badge>}
-                        {entry.retired_at && <Badge>Retired</Badge>}
-                        {ctx?.is_archived && <Badge>Archived</Badge>}
+                        {entry.retired_at && <Badge tone="none">Retired</Badge>}
+                        {ctx?.is_archived && <Badge tone="none">Archived</Badge>}
                         {unfiled_ids.has(entry.id) && <Badge tone="info">Unfiled</Badge>}
                         {issues.map((issue, idx) => (
                           <Badge key={`${issue.kind}:${idx}`} tone={issue.kind === "redundant_clone" ? "warn" : "info"}>

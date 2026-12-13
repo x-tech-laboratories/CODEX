@@ -63,7 +63,7 @@ describe("the working memory page", () => {
     expect(screen.getByText("Book the train")).toBeTruthy();
     expect(screen.getByText("— booked")).toBeTruthy();
     expect(screen.getByText("Go by train.")).toBeTruthy();
-    expect(screen.getByText("decision")).toBeTruthy();
+    expect(screen.getByText("Decision")).toBeTruthy();
     expect(document.querySelector("pre")!.textContent).toContain("t1 [todo] Plan the trip\n  t2 [done] Book the train — booked");
 
     fixture.calls.add_working_task(id, "Book the hotel", "t1");
