@@ -23,8 +23,9 @@ import { BlueprintProposalCard } from "./ProposalCard.tsx";
 
 // ── Actions ──────────────────────────────────────────────────────────────────
 
-export const status_words: Record<BlueprintStatus, [words: string, tone: "warn" | "good" | "none"]> = {
-  proposed: ["Proposed", "warn"],
+export const status_words: Record<BlueprintStatus, [words: string, tone: "info" | "good" | "none"]> = {
+  // Proposed is blue, put forward and awaiting a decision, as in X-App's shared state words.
+  proposed: ["Proposed", "info"],
   active: ["Active", "good"],
   retired: ["Retired", "none"],
 };

@@ -21,15 +21,15 @@ import { use_data } from "../api.ts";
 // ── Words ────────────────────────────────────────────────────────────────────
 
 export const status_labels: Record<TaskStatus, [string, Tone]> = {
-  todo: ["to do", "none"],
-  doing: ["doing", "warn"],
-  waiting: ["waiting", "warn"],
-  done: ["done", "good"],
-  failed: ["failed", "bad"],
-  skipped: ["skipped", "none"],
+  todo: ["To do", "none"],
+  doing: ["Doing", "info"],
+  waiting: ["Waiting", "warn"],
+  done: ["Done", "good"],
+  failed: ["Failed", "bad"],
+  skipped: ["Skipped", "none"],
 };
 
-const kind_labels: Record<NoteKind, [string, Tone]> = { note: ["note", "none"], decision: ["decision", "info"] };
+const kind_labels: Record<NoteKind, [string, Tone]> = { note: ["Note", "none"], decision: ["Decision", "info"] };
 
 export function working_memory_route(conversation_id: string): string {
   return `#/working-memory/${encodeURIComponent(conversation_id)}`;

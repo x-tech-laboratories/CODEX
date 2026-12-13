@@ -214,7 +214,7 @@ function Beneath({ node, all }: { node: ContextDetail; all: ContextSummary[] }) 
               <TypeDot type={each.row.node.type} />
               <a href={context_href(each.row.node.id)}>{each.row.node.name}</a>
               {each.row.node.status === "proposed" && <Badge tone="info">Waiting</Badge>}
-              {each.row.node.is_archived && <Badge>Archived</Badge>}
+              {each.row.node.is_archived && <Badge tone="none">Archived</Badge>}
             </span>
           ) : (
             <span className="tree-row">
@@ -424,7 +424,7 @@ function Page({
             </span>
           )}
           {node.status === "proposed" && <Badge tone="info">Waiting for you</Badge>}
-          {node.is_archived && <Badge>Archived</Badge>}
+          {node.is_archived && <Badge tone="none">Archived</Badge>}
           {!is_external_item && node.id !== global_context_id && (
             <Switch
               label="Research"
