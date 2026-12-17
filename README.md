@@ -520,7 +520,7 @@ its Message-ID finds it wherever it was filed.
 ```sh
 nix-shell nix/shell.nix   # Node 24 and an Electron that runs on NixOS
 npm install
-npm run hash-password -- admin password.hash  # an admin in password.hash, which the dev server reads
+npm run hash-password -- password.hash  # the owner's password hash, which the dev server reads
 npm run seed              # sample contexts in dev-data/, and sample files for the Files collector
 npm run dev:server        # the server on http://127.0.0.1:7770, with the data in dev-data/
 npm run dev:web           # the page with live reload, reaching that server
@@ -552,8 +552,9 @@ The server reads a JSON file named by `CODEX_CONFIG`; `config.example.json` is t
 | `plugins_folder` | optional; each subfolder a plugin, such as a collector    |
 
 The address and port come from `CODEX_HOST` and `CODEX_PORT` (or `--host` and `--port`), 127.0.0.1:7770 unless set.
-The admins are read from the accounts file `CODEX_PASSWORD_HASH_FILE` names, one `name:hash` line each;
-`npm run hash-password -- <name> <file>` adds one or changes their password.
+The owner's password hash is read from the file `CODEX_PASSWORD_HASH_FILE` names, which `npm run hash-password --
+<file>` writes, asking for the password rather than taking it on the command line. An older accounts file with several
+`name:hash` lines signs in with the first. The server syncs on port 27771, over TCP and UDP; `CODEX_PEER_PORT` moves it.
 
 ## Declared configuration
 
@@ -610,19 +611,32 @@ conversation, with it in the pane.
 
 ## Signing in, sync, backups and history
 
-These work as in every X-app on X-App's base app. A browser signs in with a name and password; **Your account** changes
-the password, turns on a second factor and makes tokens, and an admin adds users there too. Each desktop and the server
-are peers that sync with the devices they are paired with, from **Settings → Sync**, and every copy backs itself up
-daily, keeping the last 14.
+These work as in every X-app on X-App's base app. An install has one owner and no other users: a browser signs in
+with the password alone, and **Your account** turns on a second factor, shows where you are signed in and makes tokens.
+Every copy backs itself up daily, keeping the last 14.
+
+**Syncing your devices.** Each desktop and the server are peers, syncing over [js-libp2p](https://libp2p.io) through
+X-App, Noise-encrypted, with no account involved. Link two of them once: press **Link a device** under **Settings →
+Sync** on either one, pick the other from the devices found on the network (or type its address), and check that both
+show the same code before accepting on both. After that, changes go both ways within seconds, pass on through any
+device both reach, and a device that was offline catches up once it is back; **Remove** stops a device syncing.
+
+A computer or server syncs on port **27771**, over TCP and over UDP (WebRTC-Direct), both of which a firewall must let
+in; it was 7771 before. `CODEX_PEER_PORT`, the port under **Settings → Sync → Advanced** or the NixOS option `syncPort`
+move it. Old and new versions do not sync with each other, so update every device together.
+
+**Daemon settings**, folded at the end of the desktop app's Settings, choose which daemon the window works on: this
+computer's, or another at its https address, signed in once with its owner's password. They also say whether web pages
+on other devices may reach this computer's daemon, always over https. None of it changes sync between devices.
 
 **Updating to the base app** (2026-11-28): a desktop that synced with a server through the old exchange is paired with
 it again once, under **Settings → Sync**; nothing it holds is lost. The server moves its accounts from `codex.db` into
 `accounts.db` beside it the first time it starts, after a backup, and tokens made before keep working. A desktop's
 `backup-schedule.json` moves into its settings, and History's days into `history_days`. The server's backups are
-an admin's to manage, but restoring one, deleting one or changing the schedule is done only on the page, signed in
-with a password: every token is refused them, an admin's and a device's included, and MCP offers no backup call, since
-a restored backup could rewrite the settings only you may change. Listing backups and taking one stay open to an
-admin's token. Every change to a
+the owner's to manage, but restoring one, deleting one or changing the schedule is done only on the page, signed in
+with a password: every token is refused them, the owner's and a device's included, and MCP offers no backup call, since
+a restored backup could rewrite the settings only you may change. Listing backups and taking one stay open to the
+owner's tokens. Every change to a
 node, its name, its place in the tree and the items filed under it, is kept under **History**, where any version can be
 restored and a deleted node brought back, with what was beneath it and its links to what still exists; a refresh is left out, since it changes only what
 the apps said.
@@ -700,9 +714,11 @@ inputs.codex.url = "github:x-tech-laboratories/CODEX?dir=nix";
 imports = [ codex.nixosModules.default ];
 services.codex = {
   enable = true;
-  # The admins' name:hash lines, such as a sops-nix secret; passwordHashFile, its name before, still works.
-  adminsFile = config.sops.secrets.codex_admins.path;
-  # Where devices reach this server's sync, if they should find it by address rather than only pair from a code.
+  # The owner's password hash, such as a sops-nix secret; passwordHashFile, its name before, still works.
+  adminsFile = config.sops.secrets.codex_owner.path;
+  # Opens the page's port 7770, and syncPort (27771) on TCP and UDP.
+  openFirewall = true;
+  # Where devices reach this server's sync, if they should find it by address rather than only link from a code.
   syncAddress = "https://codex.example.org/api/";
 };
 ```
