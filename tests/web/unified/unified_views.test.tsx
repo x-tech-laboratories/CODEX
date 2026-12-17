@@ -504,7 +504,7 @@ describe("unified toolbar controls, grouped views, and item detail", () => {
 
     // Toggle column visibility in Table view and click a row while selecting in grouped/filtered List views.
     fireEvent.click(within(main).getByRole("radio", { name: "Table" }));
-    const col_btn = await within(main).findByRole("button", { name: "Show or hide columns" });
+    const col_btn = await within(main).findByRole("button", { name: "Columns" });
     fireEvent.click(col_btn);
     fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "Source" }));
     fireEvent.click(within(main).getByRole("radio", { name: "List" }));

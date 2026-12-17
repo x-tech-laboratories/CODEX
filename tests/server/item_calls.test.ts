@@ -171,8 +171,8 @@ describe("the item calls on the server", () => {
     const database = new DatabaseSync(":memory:");
     open_store(database);
     const backups = { list_backups: async () => [], create_backup: vi.fn(), restore_backup: vi.fn(), remove_backup: vi.fn(), get_backup_schedule: () => ({ automatic: true, to_keep: 14 }), set_backup_schedule: vi.fn() };
-    app = await build_app({ database, declared: new Map([["root", hash_password(password)]]), web_folder: "/nonexistent", backups: backups as never });
-    const login = await app.inject({ method: "POST", url: "/api/login", payload: { name: "root", password } });
+    app = await build_app({ database, owner_password: { hash: hash_password(password), identity: "root" }, web_folder: "/nonexistent", backups: backups as never });
+    const login = await app.inject({ method: "POST", url: "/api/login", payload: { password } });
     const cookie = String(login.headers["set-cookie"]).split(";")[0]!;
     const made = await app.inject({ method: "POST", url: "/api/account/tokens", headers: { cookie }, payload: { name: "reader", read_only: true } });
     const reader = { authorization: `Bearer ${made.json<{ token: string }>().token}` };

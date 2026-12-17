@@ -293,20 +293,20 @@ describe("the bindings table", () => {
     fireEvent.click(screen.getByLabelText("Filter by Direction"));
     fireEvent.click(await screen.findByLabelText("→ Push"));
     await waitFor(() => expect(screen.queryByText("Tools")).toBeNull());
-    fireEvent.click(screen.getByLabelText("Clear filters"));
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
     await screen.findByText("Tools");
 
     fireEvent.click(screen.getByLabelText("Filter by Status"));
     fireEvent.click(await screen.findByLabelText("Failed"));
     await waitFor(() => expect(screen.queryByText("Seeds")).toBeNull());
-    fireEvent.click(screen.getByLabelText("Clear filters"));
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
     await screen.findByText("Seeds");
 
     fireEvent.click(screen.getByLabelText("Filter by Last sync"));
     fireEvent.click(await screen.findByLabelText("Never"));
     await waitFor(() => expect(screen.queryByText("Seeds")).toBeNull());
     expect(screen.getByText("Fun")).toBeTruthy();
-    fireEvent.click(screen.getByLabelText("Clear filters"));
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
     await screen.findByText("Seeds");
 
     fireEvent.click(screen.getByLabelText("Filter by Node"));
@@ -314,7 +314,7 @@ describe("the bindings table", () => {
     fireEvent.change(picker, { target: { value: "Garden" } });
     fireEvent.keyDown(picker, { key: "Enter" });
     await screen.findByText("Seeds");
-    expect(screen.getByLabelText("Clear filters")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Clear filters" })).toBeTruthy();
   });
 
   it("answers the keyboard, double-clicks and its menu on a row", async () => {
@@ -407,7 +407,7 @@ describe("the bindings table", () => {
 
     shell(<BindingsPage />);
     await screen.findByText("Seeds");
-    fireEvent.click(screen.getByLabelText("Group rows"));
+    fireEvent.click(screen.getByRole("button", { name: /^Group/ }));
     fireEvent.click(await screen.findByRole("menuitemradio", { name: "App" }));
     await waitFor(() => expect(JSON.parse(localStorage.getItem("codex-bindings-layout") ?? "{}").group_by).toBe("collector"));
     fireEvent.click(screen.getAllByLabelText("Collapse")[0]!);

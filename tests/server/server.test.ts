@@ -65,8 +65,8 @@ const fake_backups = {
 async function start(web_folder = "/nonexistent"): Promise<FastifyInstance> {
   const database = new DatabaseSync(":memory:");
   open_store(database);
-  app = await build_app({ database, declared: new Map([["root", hash_password(password)]]), web_folder, backups: fake_backups });
-  token = (await app.inject({ method: "POST", url: "/api/login", payload: { name: "root", password, device: "tests" } })).json().token;
+  app = await build_app({ database, owner_password: { hash: hash_password(password), identity: "root" }, web_folder, backups: fake_backups });
+  token = (await app.inject({ method: "POST", url: "/api/login", payload: { password, device: "tests" } })).json().token;
   page_cookie = "";
   return app;
 }
@@ -80,7 +80,7 @@ function signed(options: InjectOptions) {
 let page_cookie = "";
 async function as_page(options: InjectOptions) {
   if (!page_cookie) {
-    const login = await app.inject({ method: "POST", url: "/api/login", payload: { name: "root", password } });
+    const login = await app.inject({ method: "POST", url: "/api/login", payload: { password } });
     page_cookie = String(login.headers["set-cookie"]).split(";")[0]!;
   }
   return app.inject({ ...options, headers: { ...options.headers, cookie: page_cookie } });
@@ -323,7 +323,7 @@ describe("server", () => {
     expect(before.find((entry) => entry.method === "rename_context")!.level).toBe("proposal");
     expect((await signed({ method: "POST", url: "/api/call/list_proposals", payload: [] })).statusCode).toBe(200);
 
-    const login = await app.inject({ method: "POST", url: "/api/login", payload: { name: "root", password } });
+    const login = await app.inject({ method: "POST", url: "/api/login", payload: { password } });
     const cookie = String(login.headers["set-cookie"]).split(";")[0]!;
     const set = await app.inject({ method: "POST", url: "/api/call/set_action_level", headers: { cookie }, payload: ["rename_context", "auto"] });
     expect(set.statusCode).toBe(204);
