@@ -11,7 +11,7 @@ import { build_server } from "@x-tech-laboratories/x-app/app/server";
 import type { BackupMethods } from "@x-tech-laboratories/x-app/backup_protocol";
 import { AccountStore } from "@x-tech-laboratories/x-app/server/account_store";
 import { EventStream } from "@x-tech-laboratories/x-app/server/events";
-import type { Accounts } from "@x-tech-laboratories/x-app/server/passwords";
+import type { OwnerPassword } from "@x-tech-laboratories/x-app/server/passwords";
 import { file_sync_storage } from "@x-tech-laboratories/x-app/sync_file_storage";
 import { create_sync_peer } from "@x-tech-laboratories/x-app/sync_peer";
 
@@ -21,8 +21,8 @@ import { start_assistant } from "./store.ts";
 
 export interface CodexServerOptions {
   database: DatabaseSync;
-  // The accounts file's users, by name with their password hashes.
-  declared: Accounts;
+  // The owner's password hash, as the accounts file gives it.
+  owner_password: OwnerPassword;
   web_folder?: string;
   backups?: BackupMethods;
   changes?: EventStream;
@@ -38,7 +38,7 @@ const no_backups: BackupMethods = {
 };
 
 export async function build_codex_server(options: CodexServerOptions): Promise<FastifyInstance> {
-  const accounts = new AccountStore({ database: new DatabaseSync(":memory:"), app_name: app.name, token_prefix: "cx", declared: options.declared });
+  const accounts = new AccountStore({ database: new DatabaseSync(":memory:"), app_name: app.name, token_prefix: "cx", owner_password: options.owner_password });
   const sync = create_sync_peer({
     app: app.id,
     engine: app.sync_engine,

@@ -34,7 +34,8 @@ store reaches what only a host has through one registry, `src/shared/host.ts` (`
 
 ![Hosts and the store: the React page, the desktop app, the web server and the shared store](../diagrams/hosts-and-store.png)
 
-Devices and the server are **peers**: each keeps a full copy and syncs with the ones it is paired with. Only the
+Devices and the server are **peers**: each keeps a full copy and syncs with the ones it is linked with, over js-libp2p
+on port 27771 (TCP and UDP; `ports.peer` in `src/shared/store.ts`, `sync_port` in `nix/app.nix`). Only the
 search index stays per device. One device, chosen in Settings, does the background work.
 
 ## The store: features in layers
@@ -115,7 +116,7 @@ the plugins folder (`plugins_folder` on the server, `plugins/` in the desktop pr
 | | Item calls | Other X-apps read nodes, conversations and entities |
 | | `codex://` links | The desktop app opens nodes, conversations and entities |
 | Ops | NixOS | `services.codex` (server), `programs.codex` (desktop and declared config), built by X-App's Nix lib from `nix/` |
-| | Sync, backups, accounts | X-App base app: paired peers, daily backups (last 14), passwords, 2FA, tokens |
+| | Sync, backups, accounts | X-App base app: linked peers over js-libp2p, daily backups (last 14), one owner's password, 2FA, tokens |
 
 Settings, marks, engines, plugins, connections and backups restore are **page-only**: tokens and MCP clients can read
 them (keys hidden) but never change them, and changes they propose wait for the user.

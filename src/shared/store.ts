@@ -60,7 +60,7 @@ export const app = define_app({
   data_name: "contexts",
   database_file: "codex.db",
   backup_prefix: "codex",
-  ports: { server: 7770, peer: 7771 },
+  ports: { server: 7770, peer: 27771 },
   server_example: "https://codex.example.org",
   token_prefix: "cx",
   history_days: default_keep_days,

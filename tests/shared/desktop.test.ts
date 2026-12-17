@@ -97,10 +97,10 @@ describe("the data calls over HTTP", () => {
     register_app_calls(window, app, () => database, new EventStream());
     // A program reaches the calls through the server, whose sign-in refuses a token what only the page may do.
     const program = fastify();
-    const accounts = new AccountStore({ database: new DatabaseSync(":memory:"), app_name: "CODEX", declared: new Map([["root", hash_password("a long enough password")]]) });
+    const accounts = new AccountStore({ database: new DatabaseSync(":memory:"), app_name: "CODEX", owner_password: { hash: hash_password("a long enough password"), identity: "root" } });
     await register_accounts(program, { accounts, cookie_name: "codex_session", call_of: calls_under("/api/call"), page_only });
     await program.register(async (api) => register_app_calls(api, app, () => database, new EventStream()), { prefix: "/api" });
-    const headers = { authorization: `Bearer ${accounts.create_token("root", { name: "script", read_only: false }).token}` };
+    const headers = { authorization: `Bearer ${accounts.create_token({ name: "script", read_only: false }).token}` };
 
     const set = await window.inject({ method: "POST", url: "/call/set_action_level", payload: ["rename_context", "auto"] });
     const refused = await program.inject({ method: "POST", url: "/api/call/set_action_level", headers, payload: ["rename_context", "background"] });

@@ -98,11 +98,11 @@ each device's token, so an older program token can be revoked.
 
 **Backups** honour the same rule:
 
-- X-App's base app serves them at `/api/backups/<method>`, for an admin.
+- X-App's base app serves them at `/api/backups/<method>`, for the owner.
 - It refuses its `user_only_backup_calls` (`restore_backup`, `remove_backup` and `set_backup_schedule`), by the route's
   decoded name, to every request not made by a session or the trusted proxy.
-- So no token, an admin's or a device's included, can restore a crafted backup over the settings above, delete
+- So no token, the owner's or a device's included, can restore a crafted backup over the settings above, delete
   backups or schedule fewer kept.
-- Listing, taking a backup and reading the schedule stay open to an admin's token.
+- Listing, taking a backup and reading the schedule stay open to the owner's tokens.
 - No backup call is in the api spec, so neither MCP endpoint offers one.
 - The desktop daemon serves its backups only over its socket to the window.

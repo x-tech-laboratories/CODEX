@@ -9,6 +9,8 @@
   desktop_comment = "Contexts that gather items from other apps";
   desktop_categories = [ "Office" ];
   port = 7770;
+  # The daemon's libp2p sync port, TCP and UDP, which the module's syncPort defaults to and openFirewall opens.
+  sync_port = 27771;
   database_file = "codex.db";
   sync_example = "https://codex.example.org/api/";
   # Opens codex://<page> links, such as a reminder's, in the desktop app.
