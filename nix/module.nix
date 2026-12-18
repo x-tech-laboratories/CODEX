@@ -12,7 +12,6 @@ let
   json = pkgs.formats.json { };
   inherit (lib)
     literalExpression
-    mkEnableOption
     mkIf
     mkOption
     types
@@ -74,16 +73,8 @@ in
   # The accounts file was passwordHashFile before CODEX ran on X-App's module, which calls it adminsFile.
   imports = [ (lib.mkRenamedOptionModule [ "services" "codex" "passwordHashFile" ] [ "services" "codex" "adminsFile" ]) ];
 
+  # X-App's module declares programs.codex's enable, package, syncPort and openFirewall, and installs the package.
   options.programs.codex = {
-    enable = mkEnableOption "the CODEX desktop app, for every user of this machine";
-
-    package = mkOption {
-      type = types.package;
-      default = self.packages.${pkgs.stdenv.hostPlatform.system}.desktop;
-      defaultText = literalExpression "codex desktop (from flake)";
-      description = "The CODEX desktop package to install.";
-    };
-
     declared = {
       engines = mkOption {
         type = types.attrsOf (plugin_settings { key_file = secret_file; });
@@ -171,8 +162,6 @@ in
         message = "programs.codex.declared names a secret file in the Nix store (${toString path}); give the path of a file outside it, such as one sops-nix writes.";
       }) secret_paths;
     }
-
-    (mkIf desktop.enable { environment.systemPackages = [ desktop.package ]; })
 
     # Every desktop daemon on this machine reads it, and the server when it runs here; it holds paths, never secrets.
     (mkIf is_declared { environment.etc."codex/declared.json".source = json.generate "codex-declared.json" declared_json; })
