@@ -17,6 +17,6 @@
   link_scheme = "codex";
   # The lock names RoboBuddy (which the page bundles) by ssh, which needs a key; the same commit comes over https.
   git_dependencies = {
-    "node_modules/@x-tech-laboratories/robobuddy" = "https://github.com/x-tech-laboratories/RoboBuddy.git";
+    "node_modules/@x-tech-laboratories/robobuddy" = "https://github.com/BeatLink/RoboBuddy.git";
   };
 }
