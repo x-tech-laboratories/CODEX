@@ -37,8 +37,8 @@
     "@fastify/static": "^11.0.0",
     "@modelcontextprotocol/client": "^2.5.0",
     "@modelcontextprotocol/server": "^2.5.0",
-    "@x-tech-laboratories/halon": "^0.50.7",
-    "@x-tech-laboratories/x-app": "^0.220.0",
+    "@x-tech-laboratories/halon": "^0.50.18",
+    "@x-tech-laboratories/x-app": "^0.224.10",
     "fastify": "^5.12.9",
     "lucide-react": "^1.90.0",
     "openai": "^7.72.0",
@@ -74,6 +74,7 @@
     "minimatch@10": "^11.0.13",
     "temp": {
       "rimraf": "^6.1.4"
-    }
+    },
+    "plist": "^5.0.1"
   }
 }

@@ -320,7 +320,8 @@ describe("one job with no runs", () => {
     const id = fixture.calls.add_job({ title: "Morning review", instruction: "Check tasks.", context_id: null, schedule: every_day, only_when_changed: false, limits: { max_rounds: 4, max_tokens: 10_000, max_runs_per_day: 2 } });
     render(<NodePage id={id} />);
     expect(await screen.findByRole("link", { name: "Open job" })).toBeTruthy();
-    expect(screen.getByText("On")).toBeTruthy();
+    // A switch's own Off and On words are hidden from readers; this is the job's state.
+    expect(screen.getByText("On", { ignore: "script, style, [aria-hidden='true']" })).toBeTruthy();
     expect(screen.getByText("every day")).toBeTruthy();
     cleanup();
 
