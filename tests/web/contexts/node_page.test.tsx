@@ -235,8 +235,8 @@ describe("a node's page", () => {
         <Dialogs />
       </>,
     );
-    const toggle = (await screen.findByRole("switch", { name: "Research" })) as HTMLInputElement;
-    expect(toggle.checked).toBe(false);
+    const toggle = await screen.findByRole("switch", { name: "Research" });
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
 
     fireEvent.click(toggle);
     const dialog = await screen.findByRole("dialog", { name: "Enable research on this node?" });

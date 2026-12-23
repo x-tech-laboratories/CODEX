@@ -43,9 +43,9 @@ describe("privacy and trust in Settings", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Open Web links" }));
     const dialog = await screen.findByRole("dialog");
-    const hosted = (await within(dialog).findByLabelText("May be sent to a hosted engine")) as HTMLInputElement;
-    const trusted = within(dialog).getByLabelText("Trusted content") as HTMLInputElement;
-    expect([hosted.checked, trusted.checked]).toEqual([false, false]);
+    const hosted = await within(dialog).findByLabelText("May be sent to a hosted engine");
+    const trusted = within(dialog).getByLabelText("Trusted content");
+    expect([hosted, trusted].map((mark) => mark.getAttribute("aria-checked"))).toEqual(["false", "false"]);
     expect(within(dialog).getByText(/a hosted engine is told only how many items were left out/)).toBeTruthy();
     expect(within(dialog).getByText(/every change it asks for waits for your approval/)).toBeTruthy();
 

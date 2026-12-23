@@ -138,7 +138,9 @@ describe("server", () => {
     const document = (await signed({ method: "GET", url: "/api/openapi.json" })).json() as { paths: Record<string, { post: { operationId: string; tags: string[] } }> };
     expect(document.paths["/api/call/get_context"]!.post).toMatchObject({ operationId: "get_context", tags: ["read"] });
     expect(document.paths["/api/call/add_item"]!.post.tags).toEqual(["change"]);
-    expect(Object.keys(document.paths)).toHaveLength(method_names.length);
+    // Beside the store's calls, X-App serves its added plugins' calls on every app since 0.224.
+    const plugin_calls = ["list_added_plugins", "add_plugin_from_url", "add_plugin_file", "remove_added_plugin"];
+    expect(Object.keys(document.paths).sort()).toEqual([...method_names.map((name) => `/api/call/${name}`), ...plugin_calls.map((name) => `/api/plugin_installs/${name}`)].sort());
     // The calls only the user at the page may make are marked so.
     expect(document.paths["/api/call/resolve_proposal"]!.post).toMatchObject({ "x-page-only": true });
     expect(document.paths["/api/call/accept_entry_proposals"]!.post).toMatchObject({ "x-page-only": true });
@@ -156,10 +158,11 @@ describe("server", () => {
     // Approving a change and setting a level are the user's alone, so no MCP client is offered them.
     expect(tools.map((tool) => tool.name).sort()).toEqual(
       [
-        ...method_names.filter((name) => !["resolve_proposal", "undo_change", "set_action_level", "set_source_mark", "accept_entry_proposals", "reject_entry_proposals", "accept_blueprint_proposals", "reject_blueprint_proposals", "restore_blueprint", "place_blueprint", "set_job_on", "run_job_now", "set_background_device", "set_maintenance_job", "list_background_pass", "undo_pass_change", "set_tool_plugin_mark", "set_plugin_tool_offer", "set_plugin_tool_level", "set_plugin_guidance", "set_guidance", "set_context_notes", "add_mcp_server", "change_mcp_server", "refresh_mcp_server", "move_mcp_server_here", "remove_mcp_server", "set_mood_dates", "add_interest", "accept_interest", "set_interest_state", "set_max_interests", "set_node_research", "get_declared_config", "refresh_declared_mcp_server", "set_engine_model", "import_contexts", "list_filed_items", "restore_item_version"].includes(name)),
+        ...method_names.filter((name) => !["resolve_proposal", "undo_change", "set_action_level", "set_source_mark", "accept_entry_proposals", "reject_entry_proposals", "accept_blueprint_proposals", "reject_blueprint_proposals", "restore_blueprint", "place_blueprint", "set_job_on", "run_job_now", "set_background_device", "set_maintenance_job", "list_background_pass", "undo_pass_change", "set_tool_plugin_mark", "set_plugin_tool_offer", "set_plugin_tool_level", "set_plugin_guidance", "set_guidance", "set_context_notes", "add_mcp_server", "change_mcp_server", "refresh_mcp_server", "move_mcp_server_here", "remove_mcp_server", "set_mood_dates", "add_interest", "accept_interest", "set_interest_state", "set_max_interests", "set_node_research", "get_declared_config", "refresh_declared_mcp_server", "set_engine_model", "import_contexts", "list_filed_items", "restore_item_version", "set_device_template", "set_device_grant", "remove_device_grant", "unlist_device"].includes(name)),
         "list_backups",
         "create_backup",
         "get_backup_schedule",
+        "list_added_plugins",
       ].sort(),
     );
     expect(tools.some((tool) => tool.name === "get_action_policy" || tool.name === "list_proposals")).toBe(true);

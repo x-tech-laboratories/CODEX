@@ -124,7 +124,7 @@ describe("what the configuration declares, in Settings", () => {
     expect(within(dialog).getByText(/Set by this computer's configuration: it is on/)).toBeTruthy();
     expect(within(dialog).getByText("https://tasks.example.org")).toBeTruthy();
     expect(within(dialog).getByText("From a file")).toBeTruthy();
-    expect(within(dialog).getByText("On")).toBeTruthy();
+    expect(within(dialog).getByText("On", { ignore: "script, style, [aria-hidden='true']" })).toBeTruthy();
     expect(within(dialog).queryByLabelText("Token")).toBeNull();
     expect(dialog.textContent).not.toContain("secret-token");
   });

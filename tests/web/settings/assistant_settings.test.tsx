@@ -56,9 +56,10 @@ describe("the assistant's settings", () => {
   it("choose the engine that answers, and list each bundled engine with its own settings", async () => {
     const fixture = open_settings(false);
 
-    const choice = (await screen.findByLabelText("Answering")) as HTMLSelectElement;
-    await waitFor(() => expect([...choice.options].map((option) => option.text)).toEqual(["None", "Fake"]));
-    fireEvent.change(choice, { target: { value: "fake" } });
+    // Two or three choices are a row of radio buttons since X-App 0.222.
+    const choice = await screen.findByRole("radiogroup", { name: "Answering" });
+    await waitFor(() => expect(within(choice).getAllByRole("radio").map((option) => option.textContent)).toEqual(["None", "Fake"]));
+    fireEvent.click(within(choice).getByRole("radio", { name: "Fake" }));
     await waitFor(() => expect(fixture.calls.get_settings().engine).toBe("fake"));
 
     const engine = section("Engine");
@@ -71,8 +72,8 @@ describe("the assistant's settings", () => {
   it("keep each reply's thinking until the user turns Keep thinking off", async () => {
     const fixture = open_settings(true);
 
-    const keep = (await within(await waitFor(() => section("Engine"))).findByLabelText("Keep thinking")) as HTMLInputElement;
-    expect(keep.checked).toBe(true);
+    const keep = await within(await waitFor(() => section("Engine"))).findByLabelText("Keep thinking");
+    expect(keep.getAttribute("aria-checked")).toBe("true");
     fireEvent.click(keep);
 
     await waitFor(() => expect(fixture.calls.get_settings().keep_thinking).toBe(false));
@@ -83,9 +84,8 @@ describe("the assistant's settings", () => {
     fixture.calls.set_setting("engine", "gone");
     cleanup();
     render(<SettingsView />);
-    const choice = (await screen.findByLabelText("Answering")) as HTMLSelectElement;
-    expect(choice.value).toBe("gone");
-    expect([...choice.options].map((option) => option.text)).toContain("gone (not running)");
+    const choice = await screen.findByRole("radiogroup", { name: "Answering" });
+    expect(within(choice).getByRole("radio", { name: "gone (not running)" }).getAttribute("aria-checked")).toBe("true");
   });
 
   it("set each change's level in plain words, marking the riskier ones", async () => {

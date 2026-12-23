@@ -434,10 +434,11 @@ export function TableView({
       get_children={has_tree && !row_groups ? (row) => (row.children.length > 0 ? row.children : undefined) : undefined}
       expanded={has_tree && !row_groups ? expanded : undefined}
       on_expanded_change={has_tree && !row_groups ? on_expanded_change : undefined}
+      {...table_layout}
+      // The context groups fold by the page's own state, not the layout X-App remembers since 0.224.
       collapsed_groups={row_groups ? collapsed_groups : undefined}
       on_collapsed_groups_change={row_groups ? on_collapsed_groups_change : undefined}
       column_hiding
-      {...table_layout}
       selected_keys={on_selected_keys_change ? table_selected_keys : undefined}
       on_selected_keys_change={on_selected_keys_change ? handle_selected_change : undefined}
       on_row_click={(row) => on_open(row.entry)}

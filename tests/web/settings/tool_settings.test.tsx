@@ -59,16 +59,16 @@ describe("the tool plugins in Settings", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Open Web" }));
     const dialog = await screen.findByRole("dialog");
-    const trusted = (await within(dialog).findByLabelText("Trusted content")) as HTMLInputElement;
-    const after_private = within(dialog).getByLabelText("May be used after reading private sources") as HTMLInputElement;
-    expect([trusted.checked, after_private.checked]).toEqual([false, false]);
+    const trusted = await within(dialog).findByLabelText("Trusted content");
+    const after_private = within(dialog).getByLabelText("May be used after reading private sources");
+    expect([trusted, after_private].map((mark) => mark.getAttribute("aria-checked"))).toEqual(["false", "false"]);
     // Its tools all send outside, so what they read may go to a hosted engine until the user says otherwise.
-    const hosted = within(dialog).getByLabelText("May be sent to a hosted engine") as HTMLInputElement;
-    expect(hosted.checked).toBe(true);
+    const hosted = within(dialog).getByLabelText("May be sent to a hosted engine");
+    expect(hosted.getAttribute("aria-checked")).toBe("true");
     expect(within(dialog).getByText(/such an engine is not offered its tools at all/)).toBeTruthy();
     expect(within(dialog).getByText(/nothing private can leave through them/)).toBeTruthy();
-    expect((within(dialog).getByLabelText("Offer web_fetch") as HTMLInputElement).checked).toBe(true);
-    expect((within(dialog).getByLabelText("Also offer web_search to small models") as HTMLInputElement).checked).toBe(false);
+    expect(within(dialog).getByLabelText("Offer web_fetch").getAttribute("aria-checked")).toBe("true");
+    expect(within(dialog).getByLabelText("Also offer web_search to small models").getAttribute("aria-checked")).toBe("false");
     expect(within(dialog).getAllByText(/It only reads and sends what it is given outside this computer\./)).toHaveLength(2);
 
     fireEvent.click(hosted);
