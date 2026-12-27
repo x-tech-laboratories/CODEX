@@ -1,8 +1,10 @@
 name: CI
 
 on:
+  # A push of these alone ships nothing, so it starts nothing.
   push:
     branches: [main]
+    paths-ignore: [docs/**, tests/**, .github/**, nix/**, "**.md"]
   merge_group:
   pull_request:
     branches: [main]
@@ -11,36 +13,51 @@ on:
 permissions:
   contents: read
 
+# A push to a pull request cancels the run it replaces; a merge queue run or a release is never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   # X-App's build, coverage floor and lint, under the name the ruleset requires.
   test:
+    # The merge queue checks each change once, on the commit that lands: skipped, which the ruleset takes as passed, on
+    # the pull request before it and on the push the queue makes.
+    if: github.event_name != 'pull_request' && (github.event_name != 'push' || github.actor != 'github-merge-queue[bot]')
     runs-on: ubuntu-latest
     # pull-requests: read lets the merge queue run read the pull request's title to check it.
     permissions:
       contents: read
       pull-requests: read
+    outputs:
+      nix: ${{ steps.ci.outputs.nix }}
     steps:
-      - uses: x-tech-laboratories/X-App/.github/actions/app-ci@main
+      - id: ci
+        uses: x-tech-laboratories/X-App/.github/actions/app-ci@main
 
   # Builds the deployed server package and the desktop app, so a dependency bump that breaks either fails here.
   nix:
+    # Skipped, which the ruleset takes as passed, when the change cannot affect the packages.
+    needs: test
+    if: needs.test.outputs.nix != 'false'
     runs-on: ubuntu-latest
     steps:
       - uses: x-tech-laboratories/X-App/.github/actions/app-nix@main
         with:
           targets: ./nix#default ./nix#desktop
 
-  # Every push to main builds the desktop app's AppImage and Flatpak bundle once the tests pass.
+  # Every push to main that ships something builds the desktop app's AppImage and Flatpak bundle.
   linux:
     needs: test
-    if: github.event_name == 'push'
+    if: ${{ github.event_name == 'push' && !failure() && !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - uses: x-tech-laboratories/X-App/.github/actions/app-linux@main
 
-  # Packages the Firefox bookmarks extension (.xpi) on every run, and signs it via AMO on main when secrets are set.
+  # Packages the Firefox bookmarks extension (.xpi) for a release, and signs it via AMO on main when secrets are set.
   firefox-ext:
     needs: test
+    if: ${{ !contains(fromJSON('["pull_request", "merge_group"]'), github.event_name) && !failure() && !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -75,10 +92,11 @@ jobs:
           name: firefox-ext
           path: out/extensions/codex-firefox.xpi
 
-  # Each push to main is published as the latest release, v<version>.<run>, with the AppImage, Flatpak, and Firefox
+  # Each such push is published as the latest release, v<version>.<run>, with the AppImage, Flatpak, and Firefox
   # extension (.xpi), which Obtainium follows.
   release:
     needs: [linux, firefox-ext]
+    if: ${{ !cancelled() && needs.linux.result == 'success' && needs.firefox-ext.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
