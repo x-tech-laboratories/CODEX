@@ -22,11 +22,11 @@ import type { ContextSummary } from "../../src/shared/contexts/model.ts";
 
 describe("the desktop settings", () => {
   it("are all on when none were saved, CODEX's notifications beside the base app's", () => {
-    expect(read_desktop_settings(null, app.desktop_settings)).toEqual({ show_tray_icon: true, keep_running_in_background: true, start_at_login: true, notify_missing: true, notify_inbox: true });
+    expect(read_desktop_settings(null, app.desktop_settings)).toEqual({ show_tray_icon: true, keep_running_in_background: true, start_at_login: true, start_in_tray: false, notify_missing: true, notify_inbox: true });
   });
 
   it("keep what was saved and default anything damaged", () => {
-    expect(read_desktop_settings({ show_tray_icon: false, start_at_login: "yes", notify_inbox: false }, app.desktop_settings)).toEqual({ show_tray_icon: false, keep_running_in_background: true, start_at_login: true, notify_missing: true, notify_inbox: false });
+    expect(read_desktop_settings({ show_tray_icon: false, start_at_login: "yes", notify_inbox: false }, app.desktop_settings)).toEqual({ show_tray_icon: false, keep_running_in_background: true, start_at_login: true, start_in_tray: false, notify_missing: true, notify_inbox: false });
   });
 });
 
