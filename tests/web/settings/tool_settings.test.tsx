@@ -13,7 +13,7 @@ import type { ContextPluginApi } from "../../../src/shared/collectors/host.ts";
 import type { ContextMethods } from "../../fixtures/store.ts";
 import { set_page_api } from "../../../src/web/api.ts";
 import { forget_page_plugins } from "../../../src/web/plugins/plugins.tsx";
-import { SettingsView } from "../../../src/web/settings/SettingsView.tsx";
+import { SettingsView } from "../../fixtures/pages.tsx";
 import { tool_facts } from "../../../src/web/tools/ToolSettings.tsx";
 import { start_fixture, type Fixture } from "../../fixtures/assistant_fixture.ts";
 import { use_host } from "../../../src/shared/host.ts";

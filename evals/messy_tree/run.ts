@@ -28,7 +28,7 @@ import { is_open } from "../../src/shared/conversations/working_memory.ts";
 import { direct_defaults, run_direct } from "../../src/shared/engines/direct.ts";
 import { use_host } from "../../src/shared/host.ts";
 import { leveled_calls } from "../../src/shared/policy/policy.ts";
-import { app, bind_methods, start_assistant } from "../../src/shared/store.ts";
+import { app, bind_methods, start_assistant } from "../store.ts";
 import { score_lines, score_tree } from "./score.ts";
 import { build_messy_tree } from "./tree.ts";
 

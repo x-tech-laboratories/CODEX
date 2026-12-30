@@ -7,7 +7,7 @@
 
 ## Why change the current UI
 
-Today `src/web/pages.tsx` puts nine separate top-level pages in the sidebar (`Search`, `Inbox`, `Notes`, `Graph`, `Blueprints`, `Guidance`, `Jobs`, `History`, `Working memory`) plus a separate `NodeTree` underneath. That scatters related views across different pages, gives AI-specific tools the same weight as everyday browsing, and makes it harder to slice the same data in different ways.
+Today `src/app.tsx` puts nine separate top-level pages in the sidebar (`Search`, `Inbox`, `Notes`, `Graph`, `Blueprints`, `Guidance`, `Jobs`, `History`, `Working memory`) plus a separate `NodeTree` underneath. That scatters related views across different pages, gives AI-specific tools the same weight as everyday browsing, and makes it harder to slice the same data in different ways.
 
 ## Core model: "X-Tasks without the task bits"
 

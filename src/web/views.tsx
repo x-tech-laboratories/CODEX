@@ -1,18 +1,15 @@
-// CODEX's pages in X-App's base app: All, Inbox and History at the top of the sidebar, hierarchical Tag Groups and
-// Rule Tags beneath them, main-panel detail switching for nodes and items with Back navigation, and the Assistant
-// beside the page.
+// What CODEX's pages show, the counts beside their rows, and what stands around every page: Tag Groups and Rule Tags in
+// the sidebar and the Assistant beside the page.
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
-import { useEffect, useRef } from "react";
-import type { AppChrome, AppPage } from "@x-tech-laboratories/x-app/app/web/settings_page";
+import { useEffect, useRef, type ReactNode } from "react";
+import type { AppChrome } from "@x-tech-laboratories/x-app/app/web/settings_page";
 import { SearchBox } from "@x-tech-laboratories/x-app/web/react/controls";
-import { HistoryIcon } from "@x-tech-laboratories/x-app/web/react/icons";
 import { use_side_pane } from "@x-tech-laboratories/x-app/web/react/shell";
 import { use_watch } from "@x-tech-laboratories/x-app/web/react/watch";
-import { Bot, Brain, CalendarClock, Compass, FolderSync, Inbox, Layers, Link2, ScrollText, Search, StickyNote, Table2, Waypoints } from "lucide-react";
+import { RobotIcon } from "@x-tech-laboratories/x-app/web/react/icons";
 
-import { app } from "../app.ts";
 import { global_context_id } from "../shared/contexts/model.ts";
 import { attempt, calls, use_data } from "./api.ts";
 import { AssistantPane } from "./assistant/AssistantPane.tsx";
@@ -37,14 +34,13 @@ import { HistoryView } from "./history/HistoryView.tsx";
 import { InboxPage } from "./inbox/InboxPage.tsx";
 import { JobsPage } from "./jobs/JobsPage.tsx";
 import { NotesPage } from "./notes/NotesPage.tsx";
-import { general_settings, settings_categories } from "./settings/settings.tsx";
 import { TagSidebar } from "./tags/TagSidebar.tsx";
 import { get_unified_query, parse_tag_route, set_unified_query, unified_query_watch } from "./unified/model.ts";
 import { UnifiedPage } from "./unified/UnifiedPage.tsx";
 
-// ── Pages ────────────────────────────────────────────────────────────────────
+// ── Views ────────────────────────────────────────────────────────────────────
 
-const focus_of = (parts: string[]): string | null => (parts[0] ? decodeURIComponent(parts[0]) : null);
+const focus_of = (parts: readonly string[]): string | null => (parts[0] ? decodeURIComponent(parts[0]) : null);
 
 // How many things wait in the Inbox, beside its row.
 function use_waiting(): number | null {
@@ -57,39 +53,40 @@ function use_pending_moves(): number | null {
 }
 
 const all_page = () => <UnifiedPage selected_tag_ids={[]} />;
-const global_page = () => <NodePage id={global_context_id} />;
 
-export const pages: readonly AppPage[] = [
-  // Primary sidebar views: clean, unified X-Tasks-style top navigation.
-  { id: "all", label: "All", icon: Layers, view: all_page },
-  { id: "inbox", label: "Inbox", icon: Inbox, use_badge: use_waiting, view: () => <InboxPage /> },
-  { id: "routing", label: "Routing", icon: FolderSync, use_badge: use_pending_moves, view: () => <RoutingPage /> },
-  { id: "bindings", label: "Bindings", icon: Link2, use_badge: use_failed_bindings, view: (parts) => <BindingsPage state={focus_of(parts)} /> },
-  { id: "history", label: "History", icon: HistoryIcon, view: () => <HistoryView /> },
-  // Tag and rule-tag filtered unified views.
-  { id: "tag", label: "Tag", in_sidebar: false, view: (parts) => <UnifiedPage selected_tag_ids={parse_tag_route(parts)} /> },
-  // Main-panel detail views (switched to when clicking a node or external item; Back returns to the list).
-  { id: "context", label: "Node", in_sidebar: false, view: (parts) => (parts[0] ? <NodePage id={decodeURIComponent(parts[0])} /> : global_page()) },
-  { id: "item", label: "Item", in_sidebar: false, view: (parts) => (parts[0] ? <NodePage id={decodeURIComponent(parts[0])} /> : all_page()) },
-  // Secondary and AI pages: reachable via URL, deep links and the collapsible "Tools & AI" section.
-  { id: "search", label: "Search", icon: Search, in_sidebar: false, view: () => <SearchPage /> },
-  { id: "nodes", label: "Nodes", icon: Table2, in_sidebar: false, view: (parts) => <NodesTablePage focus={focus_of(parts)} /> },
-  { id: "notes", label: "Notes", icon: StickyNote, in_sidebar: false, view: (parts) => <NotesPage focus={focus_of(parts)} /> },
-  { id: "graph", label: "Graph", icon: Waypoints, in_sidebar: false, view: (parts) => <GraphPage focus={focus_of(parts)} /> },
-  { id: "blueprints", label: "Blueprints", icon: ScrollText, in_sidebar: false, view: () => <BlueprintsPage /> },
-  { id: "guidance", label: "Guidance", icon: Compass, in_sidebar: false, view: (parts) => <GuidancePage focus={focus_of(parts)} /> },
-  { id: "jobs", label: "Jobs", icon: CalendarClock, in_sidebar: false, view: (parts) => <JobsPage focus={focus_of(parts)} /> },
-  { id: "working-memory", label: "Working memory", icon: Brain, in_sidebar: false, view: (parts) => <WorkingMemoryPage conversation_id={focus_of(parts)} /> },
-  { id: "blueprint", label: "Blueprint", in_sidebar: false, active_as: "blueprints", view: (parts) => (parts[0] ? <BlueprintView id={decodeURIComponent(parts[0])} /> : <BlueprintsPage />) },
-  { id: "conversation", label: "Conversation", in_sidebar: false, view: all_page },
-  { id: "overview", label: "All", in_sidebar: false, view: all_page },
-  { id: "memory", label: "Notes", in_sidebar: false, active_as: "notes", view: (parts) => <NotesPage focus={focus_of(parts)} /> },
-];
+type View = (tools: unknown, parts: readonly string[]) => ReactNode;
+
+// A context or item page with no id shows Global or every node.
+export const views = {
+  all: all_page,
+  inbox: () => <InboxPage />,
+  routing: () => <RoutingPage />,
+  bindings: (_, parts) => <BindingsPage state={focus_of(parts)} />,
+  changes: () => <HistoryView />,
+  tag: (_, parts) => <UnifiedPage selected_tag_ids={parse_tag_route(parts)} />,
+  node: (_, parts) => <NodePage id={focus_of(parts) ?? global_context_id} />,
+  item: (_, parts) => (parts[0] ? <NodePage id={decodeURIComponent(parts[0])} /> : all_page()),
+  search: () => <SearchPage />,
+  nodes: (_, parts) => <NodesTablePage focus={focus_of(parts)} />,
+  notes: (_, parts) => <NotesPage focus={focus_of(parts)} />,
+  graph: (_, parts) => <GraphPage focus={focus_of(parts)} />,
+  blueprints: () => <BlueprintsPage />,
+  guidance: (_, parts) => <GuidancePage focus={focus_of(parts)} />,
+  jobs: (_, parts) => <JobsPage focus={focus_of(parts)} />,
+  working_memory: (_, parts) => <WorkingMemoryPage conversation_id={focus_of(parts)} />,
+  blueprint: (_, parts) => (parts[0] ? <BlueprintView id={decodeURIComponent(parts[0])} /> : <BlueprintsPage />),
+} satisfies Record<string, View>;
+
+export const page_parts = {
+  inbox: { use_badge: use_waiting },
+  routing: { use_badge: use_pending_moves },
+  bindings: { use_badge: use_failed_bindings },
+};
 
 // ── Around the pages ─────────────────────────────────────────────────────────
 
 // Hierarchical Tag Groups & Rule Tags in the sidebar, and the Assistant beside the page on the open node or Global.
-function use_chrome(parts: readonly string[]): AppChrome {
+export function use_chrome(parts: readonly string[]): AppChrome {
   const [section = "all", id] = parts;
   const context_id = section === "context" ? (id ?? null) : null;
   const selected_tag_ids = section === "tag" ? parse_tag_route(parts.slice(1)) : [];
@@ -137,7 +134,7 @@ function use_chrome(parts: readonly string[]): AppChrome {
           title="Assistant"
           onClick={() => set_assistant_open(!assistant_open)}
         >
-          <Bot size={18} />
+          <RobotIcon size={18} />
         </button>
       </div>
     ),
@@ -150,6 +147,3 @@ function use_chrome(parts: readonly string[]): AppChrome {
     },
   };
 }
-
-// Everything the base app's page is given, as render_app takes it.
-export const app_pages = { app, pages, default_page: "all", use_chrome, general_settings, settings_categories };

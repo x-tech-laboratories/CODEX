@@ -11,7 +11,7 @@ import { links_plugin } from "../../../src/shared/collectors/bundled.ts";
 import { use_host } from "../../../src/shared/host.ts";
 import { preset_untagged_tag_id } from "../../../src/shared/tags/model.ts";
 import { set_page_api } from "../../../src/web/api.ts";
-import { App } from "../../../src/web/App.tsx";
+import { App } from "../../fixtures/pages.tsx";
 import { forget_page_plugins } from "../../../src/web/plugins/plugins.tsx";
 import { bind_methods, open_store, type ContextMethods } from "../../fixtures/store.ts";
 

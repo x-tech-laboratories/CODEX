@@ -1,0 +1,3 @@
+{
+  "extends": ["./node_modules/@x-tech-laboratories/x-app/config/oxlint.json"]
+}

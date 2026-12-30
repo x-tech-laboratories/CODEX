@@ -1,0 +1,126 @@
+{
+  "lint": {
+    "eslint(no-console)": {
+      "evals/bench/run.ts": 5,
+      "evals/messy_tree/run.ts": 7,
+      "scripts/package_firefox_ext.ts": 1
+    },
+    "eslint(no-restricted-imports)": {
+      "src/web/assistant/AssistantPane.tsx": 1,
+      "src/web/assistant/WorkingMemoryPage.tsx": 1,
+      "src/web/bindings/BindingsPage.tsx": 1,
+      "src/web/bindings/BindingsTable.tsx": 1,
+      "src/web/blueprints/BlueprintsPage.tsx": 1,
+      "src/web/blueprints/BlueprintView.tsx": 1,
+      "src/web/containers/RoutingPage.tsx": 1,
+      "src/web/contexts/kinds.tsx": 1,
+      "src/web/contexts/NodePage.tsx": 1,
+      "src/web/contexts/NodesTablePage.tsx": 1,
+      "src/web/guidance/GuidancePage.tsx": 1,
+      "src/web/inbox/InboxPage.tsx": 2,
+      "src/web/jobs/JobsPage.tsx": 1,
+      "src/web/notes/NotesPage.tsx": 1,
+      "src/web/search/SearchPage.tsx": 1,
+      "src/web/tags/TagDialogs.tsx": 1,
+      "src/web/unified/CardsView.tsx": 1,
+      "src/web/unified/KanbanView.tsx": 1,
+      "src/web/unified/TableView.tsx": 1,
+      "src/web/unified/UnifiedPage.tsx": 1,
+      "tests/fixtures/fake_mcp_server.ts": 1
+    },
+    "react-hooks(exhaustive-deps)": {
+      "src/web/assistant/AssistantPane.tsx": 5,
+      "src/web/assistant/Mascot.tsx": 1,
+      "src/web/blueprints/BlueprintView.tsx": 1,
+      "src/web/contexts/NodePage.tsx": 1,
+      "src/web/tags/TagSidebar.tsx": 2,
+      "src/web/unified/UnifiedPage.tsx": 9,
+      "src/web/views.tsx": 1
+    },
+    "react(preserve-manual-memoization)": {
+      "src/web/bindings/BindingsTable.tsx": 2
+    },
+    "react(purity)": {
+      "src/web/bindings/BindingsTable.tsx": 1,
+      "src/web/graph/NodePanel.tsx": 1
+    },
+    "react(refs)": {
+      "src/web/graph/GraphPanel.tsx": 3,
+      "src/web/unified/UnifiedPage.tsx": 1
+    },
+    "react(set-state-in-effect)": {
+      "src/web/blueprints/BlueprintView.tsx": 1,
+      "src/web/contexts/NodesTablePage.tsx": 1,
+      "src/web/engines/ModelPicker.tsx": 1,
+      "src/web/graph/NodePanel.tsx": 2
+    },
+    "x-app(no-class-query)": {
+      "tests/web/assistant/assistant_pane.test.tsx": 3,
+      "tests/web/bindings/bindings_table.test.tsx": 1,
+      "tests/web/contexts/app_view.test.tsx": 3,
+      "tests/web/contexts/nodes_table.test.tsx": 1,
+      "tests/web/unified/unified_ui.test.tsx": 2,
+      "tests/web/unified/unified_views.test.tsx": 3
+    },
+    "x-app(no-literal-jsx-text)": {
+      "src/web/assistant/AssistantPane.tsx": 21,
+      "src/web/assistant/AssistantSettings.tsx": 1,
+      "src/web/assistant/CallTree.tsx": 10,
+      "src/web/assistant/MemoryPanel.tsx": 4,
+      "src/web/assistant/WorkingMemoryPage.tsx": 1,
+      "src/web/bindings/BindingDialog.tsx": 6,
+      "src/web/bindings/BindingsTable.tsx": 5,
+      "src/web/blueprints/BlueprintsPage.tsx": 1,
+      "src/web/blueprints/BlueprintView.tsx": 9,
+      "src/web/blueprints/node_widget.tsx": 1,
+      "src/web/blueprints/ProposalCard.tsx": 10,
+      "src/web/containers/node_widget.tsx": 1,
+      "src/web/containers/RoutingPage.tsx": 24,
+      "src/web/contexts/actions.tsx": 6,
+      "src/web/contexts/AddItemDialog.tsx": 2,
+      "src/web/contexts/AttributeSheet.tsx": 4,
+      "src/web/contexts/ContextItems.tsx": 9,
+      "src/web/contexts/FeedDialogs.tsx": 2,
+      "src/web/contexts/NewNodeDialog.tsx": 2,
+      "src/web/contexts/NodePage.tsx": 20,
+      "src/web/contexts/NodesTablePage.tsx": 9,
+      "src/web/contexts/NodeTree.tsx": 4,
+      "src/web/contexts/TreeHealth.tsx": 5,
+      "src/web/declared/declared.tsx": 5,
+      "src/web/engines/ModelPicker.tsx": 1,
+      "src/web/fields/node_widget.tsx": 1,
+      "src/web/graph/GraphPage.tsx": 1,
+      "src/web/graph/GraphPanel.tsx": 4,
+      "src/web/graph/node_widget.tsx": 1,
+      "src/web/graph/NodePanel.tsx": 37,
+      "src/web/guidance/GuidanceField.tsx": 1,
+      "src/web/guidance/GuidancePage.tsx": 10,
+      "src/web/history/HistoryView.tsx": 6,
+      "src/web/inbox/InboxPage.tsx": 8,
+      "src/web/inbox/PassReview.tsx": 7,
+      "src/web/interests/InterestSettings.tsx": 11,
+      "src/web/jobs/BackgroundSettings.tsx": 6,
+      "src/web/jobs/JobDialog.tsx": 1,
+      "src/web/jobs/JobsPage.tsx": 23,
+      "src/web/jobs/node_widget.tsx": 2,
+      "src/web/mcp/McpServers.tsx": 8,
+      "src/web/mood/MoodSettings.tsx": 3,
+      "src/web/notes/NotesPage.tsx": 1,
+      "src/web/search/IndexSettings.tsx": 1,
+      "src/web/search/SearchPage.tsx": 1,
+      "src/web/settings/settings.tsx": 4,
+      "src/web/tags/TagDialogs.tsx": 30,
+      "src/web/tools/ToolSettings.tsx": 5,
+      "src/web/unified/UnifiedPage.tsx": 6
+    }
+  },
+  "tree": {
+    "docs/screenshots": {
+      "docs/": 1,
+      "README.md": 1
+    },
+    "style/flat-cards": {
+      "src/app.css": 1
+    }
+  }
+}

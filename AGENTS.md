@@ -1,5 +1,7 @@
 # Instructions for AI agents
 
+<!-- ── X-App's part, written by npx x-app files ── -->
+
 ## X-Tech standards
 
 - Follow the [Application Standard](https://x-tech-laboratories.github.io/standards/application/) and the
@@ -9,19 +11,37 @@
 - **Look in X-App before building anything.** Before adding a feature, widget, helper or style, search X-App for it: the
   module table in its [README](https://github.com/x-tech-laboratories/X-App#readme), its
   [guides](https://github.com/x-tech-laboratories/X-App/tree/main/docs/guides), its source, by what the thing does and
-  not only by name, and its open issues. Do the same in [Halon](https://github.com/x-tech-laboratories/Halon) for styling.
+  not only by name, [its decisions](https://github.com/x-tech-laboratories/X-App/blob/main/docs/decisions.md), its open and closed
+  issues, its merged pull requests and its unmerged branches. Do the same in
+  [Halon](https://github.com/x-tech-laboratories/Halon) for styling. Search `origin/main` after a `git fetch`, since a local
+  checkout may be weeks behind.
   Use what is there; where it falls short, extend it there rather than writing a second one.
+- **Say which kind of missing it is.** Report a gap as one of: not in X-App; in X-App but not connected to the app; or
+  connected but broken. Name the file or pull request that shows it. "Missing" alone hides what is already built.
+- **A follow-up is an issue.** Work a pull request leaves for later is filed as an issue before it merges, and the pull
+  request links it; a line in its description is lost once it lands.
 - **An app's code is only its own subject.** An app keeps its records, rules and outside services, declared through X-App.
   Anything another app could use, such as saving, syncing, history, forms, lists or a page's layout, goes into X-App, or
   Halon for styling, with tests, a README row and its guide, and the app then uses it. If that is out of reach, open an
   issue for it in X-App and say so.
+
+## Keeping up with X-App
+
+- Before other work, run `npx x-app-upgrade`. When X-App has moved on, update first, in a pull request of its own:
+  move to the latest X-App, fix what Breaking lists, stop using what Deprecated lists, adopt what Added lists wherever
+  CODEX could use it, and drop CODEX's own workarounds for what Fixed lists.
+- The weekly "Update to X-App" issue holds the same list; the update closes it.
+- Run `npx x-app files` in that pull request. It writes the files X-App keeps for the app, such as the workflows and the
+  marked part of this file, which nobody changes by hand; the app's own lines go outside the marked parts.
+
+<!-- ── The app's own instructions go below ── -->
 
 ## This repository
 
 CODEX files tasks, notes, files, emails and links from other apps under the nodes of one tree, keeping only pointers to them, and is
 growing back into a personal assistant. It is a React page that runs in a browser against its own server and in
 Electron with its own daemon and database, its devices and server syncing as paired peers, all run by X-App's base
-app from `src/app.ts`. Its Thunderbird add-on lives in X-Mail.
+app from `src/app.tsx`. Its Thunderbird add-on lives in X-Mail.
 Read `README.md` first, then `docs/developer/architecture/README.md`, then `docs/developer/decisions/` and `docs/developer/roadmap/README.md` for where it is going.
 
 - **Skeleton:** the code in `src/` came from X-Context, and 0.3.0 is the first CODEX built on it. It follows the Application Standard: one SQLite
@@ -35,7 +55,7 @@ Read `README.md` first, then `docs/developer/architecture/README.md`, then `docs
 
 ### Setup and checks
 
-- `nix-shell nix/shell.nix` (or `nix develop ./nix`) gives Node 24 and an Electron that runs on NixOS; then `npm install`.
+- `nix develop ./nix` gives Node 24 and an Electron that runs on NixOS; then `npm install`.
 - `npm run typecheck`, `npm test` and `npm run lint` must pass before you propose a change.
 - While working, run only the tests for what you changed (`npx vitest run tests/<side>/<feature>/<file>`); CI runs the full suite.
 - The coverage floor in `config/vitest.config.ts` sits a point under the measure and only rises; `npm run coverage` writes a
@@ -54,7 +74,8 @@ Read `README.md` first, then `docs/developer/architecture/README.md`, then `docs
 - A collector is an X-App plugin providing a `collector`; one that needs Node goes in `src/server/collectors/`, any other
   in `src/shared/collectors/`.
 - Code in `src/shared/` runs on the server and in the desktop daemon, and its types in the page: no DOM, no `node:` imports.
-- The desktop app's work goes in `src/daemon`; `src/main` keeps only what needs Electron: the window, the tray and the login entry.
+- The desktop app's work goes in `src/server/services.ts`, which its daemon runs; `src/main` holds only what CODEX adds to
+  the Electron shell: the tray's rows.
 - A store call that only reads is named `list_`, `get_`, `search_`, `lookup_` or `export_`; any other name announces a change.
 - Text CODEX writes for a model to read (instructions, specialists' prompts, tool results) lives in
   `src/shared/prompts/prompts.json`, filled in with `fill`; tool and call descriptions stay with their specs.

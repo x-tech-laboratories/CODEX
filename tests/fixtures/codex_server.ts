@@ -15,9 +15,8 @@ import type { OwnerPassword } from "@x-tech-laboratories/x-app/server/passwords"
 import { file_sync_storage } from "@x-tech-laboratories/x-app/sync_file_storage";
 import { create_sync_peer } from "@x-tech-laboratories/x-app/sync_peer";
 
-import { app } from "../../src/app.ts";
 import { conversation_event } from "../../src/shared/page_api.ts";
-import { start_assistant } from "./store.ts";
+import { app, start_assistant } from "./store.ts";
 
 export interface CodexServerOptions {
   database: DatabaseSync;

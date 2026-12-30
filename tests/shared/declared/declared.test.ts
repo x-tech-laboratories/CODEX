@@ -466,7 +466,7 @@ describe("the declarations' calls", () => {
   it("are the page's alone", () => {
     for (const method of ["get_declared_config", "refresh_declared_mcp_server"]) {
       expect(page_only_methods.has(method)).toBe(true);
-      expect(context_api[method as keyof typeof context_api].page_only).toBe(true);
+      expect(context_api[method]!.page_only).toBe(true);
       expect(page_only.is_page_only(method)).toBe(true);
     }
   });

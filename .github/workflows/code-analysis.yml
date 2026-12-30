@@ -1,7 +1,7 @@
+# ── X-App's file, written by npx x-app files ──
 name: Code analysis
 
-# CodeQL's security and quality queries once a week and by hand, never on a push: alerts go to code scanning and the
-# findings into one issue the run keeps up to date.
+# CodeQL's security and quality queries, weekly and by hand, never on a push: alerts to code scanning, findings to one issue.
 on:
   schedule:
     - cron: "23 5 * * 3"
