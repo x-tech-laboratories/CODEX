@@ -19,7 +19,7 @@ import { group_hits, SearchPage } from "../../../src/web/search/SearchPage.tsx";
 import { row_icon } from "../../../src/web/contexts/kinds.tsx";
 import { forget_page_plugins } from "../../../src/web/plugins/plugins.tsx";
 import { embedding_words, held_words, StateRows } from "../../../src/web/search/IndexSettings.tsx";
-import { SettingsView } from "../../../src/web/settings/SettingsView.tsx";
+import { SettingsView } from "../../fixtures/pages.tsx";
 import { start_fixture, type Fixture } from "../../fixtures/assistant_fixture.ts";
 import { use_host } from "../../../src/shared/host.ts";
 

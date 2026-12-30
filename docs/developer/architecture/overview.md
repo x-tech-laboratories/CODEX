@@ -18,15 +18,17 @@ nodes.
 
 ## Hosts and runtime
 
-The same React page (`src/web`) runs in a browser and in the desktop window. `src/app.ts` hands X-App's base app the
-definition in `src/shared/store.ts` (`define_app`), and the base app runs it on every host: it opens the SQLite
+The same React page (`src/web`) runs in a browser and in the desktop window. `src/app.tsx` defines CODEX as one object
+(`define_app`), with its features from `src/shared/store.ts`, and X-App's base app runs it on every host: it opens the SQLite
 database, backs it up before an upgrade, runs migrations, syncs with paired peers and serves every store call.
+
+X-App writes each host's entry from `src/app.tsx` at every build.
 
 | Host | Entry | Data | How the page reaches it |
 | ---- | ----- | ---- | ----------------------- |
-| Web server | `src/server/main.ts` | the SQLite file named in `CODEX_CONFIG` | `POST /api/call/<method>` |
-| Desktop daemon | `src/daemon/main.ts` | `codex.db` in the profile folder | IPC to `src/main`, then HTTP over `$XDG_RUNTIME_DIR/codex/daemon.sock` |
-| Desktop window | `src/main/` | none; window, tray, login entry only | — |
+| Web server | `out/entries/server.js` | the SQLite file named in `CODEX_CONFIG` | `POST /api/call/<method>` |
+| Desktop daemon | `out/entries/daemon.js` | `codex.db` in the profile folder | IPC to the window's process, then HTTP over `$XDG_RUNTIME_DIR/codex/daemon.sock` |
+| Desktop window | `out/entries/window.js` | none; window, tray, login entry only | — |
 
 Beside the store, both the server and the daemon run `codex_services` (`src/server/services.ts`): the collectors, the
 declared configuration, the search index, maintenance, the assistant and its jobs, and desktop notices. Code in the
@@ -35,7 +37,7 @@ store reaches what only a host has through one registry, `src/shared/host.ts` (`
 ![Hosts and the store: the React page, the desktop app, the web server and the shared store](../diagrams/hosts-and-store.png)
 
 Devices and the server are **peers**: each keeps a full copy and syncs with the ones it is linked with, over js-libp2p
-on port 27771 (TCP and UDP; `ports.peer` in `src/shared/store.ts`, `sync_port` in `nix/app.nix`). Only the
+on port 27771 (TCP and UDP; `ports.sync` in `src/app.tsx`, `sync_port` in `app.json`). Only the
 search index stays per device. One device, chosen in Settings, does the background work.
 
 ## The store: features in layers
@@ -125,15 +127,14 @@ them (keys hidden) but never change them, and changes they propose wait for the 
 
 ```
 src/
-  app.ts       hands shared/store.ts to X-App's base app
+  app.tsx      CODEX as one define_app object
   shared/      the store: one folder per feature, host.ts, settings.ts, store.ts
-  web/         the React page, one folder per feature
-  server/      server entry, codex_services, Node-only collectors, engines, embedders, tools
-  daemon/      desktop daemon entry
-  main/        Electron window and tray
-  preload/     X-App's preload
+  web/         the React page, one folder per feature, and views.tsx
+  server/      codex_services, the declared configuration, Node-only collectors, engines, embedders, tools
+  main/        the tray's rows
+  dev/         sample data
 tests/         mirrors src/
-nix/           app.nix, flake, NixOS module
+nix/           flake, NixOS module
 legacy/        the pre-merge assistant, not built; port from it, do not revive
 ```
 

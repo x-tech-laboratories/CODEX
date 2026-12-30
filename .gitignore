@@ -1,23 +1,19 @@
+# ── X-App's part, written by npx x-app files ──
+.claude/
+node_modules
+out/
+dist/
+result
+result-*
+*.tsbuildinfo
+dev-data/
+coverage/
+# ── The app's own ignored paths go below ──
 # Models the legacy assistant loaded
 models/
 
-# Build state
-node_modules
-dist/
-out/
-coverage/
-*.tsbuildinfo
-
-# Nix build links
-result
-result-*
-
-# Dev data and the dev server's accounts file
-dev-data/
+# The dev server's accounts file
 password.hash
-
-# Claude Code local state
-.claude/
 
 # Python tool folders
 .venv/

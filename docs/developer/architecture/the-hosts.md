@@ -5,13 +5,13 @@
 CODEX runs on the same base app as every other X-app. The base app handles the database, upgrades, sync and serving
 calls; CODEX adds its own background services beside it.
 
-**Code:** `src/app.ts`, `src/server/services.ts`, `src/shared/host.ts`, `tests/shared/layers.test.ts`
+**Code:** `src/app.tsx`, `src/server/services.ts`, `src/shared/host.ts`, `tests/shared/layers.test.ts`
 
 ![The hosts](../diagrams/architecture/the-hosts-1.png)
 
 ## What the base app does
 
-X-App's base app runs CODEX from `src/app.ts` on every host: the server, the desktop daemon and window, and the page.
+X-App's base app runs CODEX from `src/app.tsx` on every host: the server, the desktop daemon and window, and the page.
 On each it:
 
 - opens the database;
@@ -30,6 +30,8 @@ On each it:
 - the maintenance, with the refresh of the items among its jobs;
 - the assistant's jobs;
 - the assistant itself, with the desktop's notices.
+
+A background service that fails to start is logged, and the host keeps running.
 
 ## The host registry
 

@@ -32,6 +32,12 @@ export const common_settings: Record<string, SettingSpec> = {
   },
 };
 
+// The switches a computer keeps for its own desktop app, beside the base app's.
+export const desktop_settings = {
+  notify_inbox: { default: true, label: "Notify about what waits in the Inbox", hint: "When a background job proposes changes, fails or stops at a limit while the window is not in front." },
+  notify_missing: { default: true, label: "Notify about items gone from their apps", hint: "When a refresh finds items their apps no longer have." },
+};
+
 // ── Calls ────────────────────────────────────────────────────────────────────
 
 // How get_settings and set_setting are described to other programs.

@@ -11,7 +11,7 @@ import { read_setting } from "@x-tech-laboratories/x-app/settings";
 
 import { codex_services, device_of, move_backup_schedule, waiting_words } from "../../src/server/services.ts";
 import type { JobRun } from "../../src/shared/jobs/model.ts";
-import { open_store } from "../fixtures/store.ts";
+import { bind_methods, open_store } from "../fixtures/store.ts";
 
 // ============================================================================
 // Helpers
@@ -59,7 +59,7 @@ describe("CODEX's services", () => {
   it("start on the host's database with the index beside it, and stop", async () => {
     const context = host();
 
-    const services = await codex_services(context);
+    const services = await codex_services({ context, calls_as: (caller) => ({ commands: bind_methods(context.database, context.announce, caller), records: {} }) });
     await services.stop();
 
     expect(context.database().prepare("SELECT name FROM sqlite_master WHERE name = 'contexts'").get()).toBeDefined();

@@ -1,32 +1,26 @@
+# ── X-App's part, written by npx x-app files ──
 {
-  description = "CODEX — a personal knowledge base and assistant: contexts that gather items from the apps that keep them";
+  description = "CODEX";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-    flake-utils.url = "github:numtide/flake-utils";
     x-app.url = "github:x-tech-laboratories/X-App";
+    # Not following nixpkgs: WPE-Node's binary cache has WPE WebKit built against its own, which takes hours to build.
+    wpe-node.url = "github:WPE-Node/wpe-node";
+    # ── The app's own inputs go below ──
+    # ── X-App's part, written by npx x-app files ──
   };
 
-  outputs = { self, nixpkgs, flake-utils, x-app }:
-    let
-      app = import ./app.nix // { revision = self.rev or self.dirtyRev or null; };
-    in
-    flake-utils.lib.eachDefaultSystem (system:
-      let
-        pkgs = import nixpkgs { inherit system; };
-      in
-      {
-        packages.default = x-app.lib.package pkgs app;
-        packages.desktop = x-app.lib.desktop_package pkgs app;
-        devShells.default = x-app.lib.shell pkgs app;
-      }
-    ) // {
-      # X-App's services.codex, with CODEX's own desktop app and the settings this computer's configuration declares.
-      nixosModules.default = {
-        imports = [
-          (x-app.lib.module self app)
-          (import ./module.nix self)
-        ];
-      };
+  outputs =
+    inputs:
+    inputs.nixpkgs.lib.recursiveUpdate (inputs.x-app.lib.app_flake inputs ../.) {
+      # ── The app's own outputs, laid over X-App's, go below ──
+      # X-App's services.codex and programs.codex, with the settings this computer's configuration declares.
+      nixosModules.default.imports = [
+        (inputs.x-app.lib.app_flake inputs ../.).nixosModules.default
+        (import ./module.nix inputs.self)
+      ];
+      # ── X-App's part, written by npx x-app files ──
     };
 }
+# ── End of X-App's part ──

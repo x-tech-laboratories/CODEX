@@ -155,7 +155,7 @@ Reuse CODEX's existing `TagRule` evaluator (`src/shared/tags/rules.ts` or wherev
 - **`src/shared/api_schemas.ts`** & **`src/shared/page_api.ts`**: expose container CRUD/binding methods, routing rule CRUD + reorder, `preview_routing`, `run_routing`, `list_pending_moves`, `approve_pending_move`, `dismiss_pending_move`, and `list_collector_containers`.
 - Ensure MCP / `page_only` lists in tests (e.g. `tests/server/server.test.ts`) are updated for any new methods.
 
-### 3.6 UI (`src/web/containers/` & `NodePage` / `pages.tsx`)
+### 3.6 UI (`src/web/containers/` & `NodePage` / `app.tsx`)
 
 1. **Container Node Widget (`src/web/containers/node_widget.tsx`):**
    - Rendered on `NodePage` when `node.type === "container"` (following `src/web/blueprints/node_widget.tsx` and `src/web/jobs/node_widget.tsx`).
@@ -164,7 +164,7 @@ Reuse CODEX's existing `TagRule` evaluator (`src/shared/tags/rules.ts` or wherev
 2. **Container Creation:**
    - Allow creating a `Container` node from the tree/unified toolbar alongside `Note`, `Guidance`, etc.
 3. **Routing Page (`src/web/containers/RoutingPage.tsx`):**
-   - Add navigation entry in `src/web/pages.tsx`.
+   - Add navigation entry in `src/app.tsx`.
    - **Header / Controls:** Conflict policy selector (`Ordered priority` vs `Pause for review`), "Run Routing Now" button, "Add Rule" button.
    - **Ordered Rules List:**
      - Reorder controls (up/down or drag-and-drop).
@@ -186,7 +186,7 @@ Reuse CODEX's existing `TagRule` evaluator (`src/shared/tags/rules.ts` or wherev
    - Settings (`routing_conflict_policy`, `routing_auto_on_refresh`), `api_schemas.ts`, `page_api.ts`.
    - Unit + integration tests covering priority vs pause-for-review, preview vs auto, idempotency, and end-to-end file move.
 3. **PR 3 — UI (`Container` node widget + `RoutingPage`):**
-   - `src/web/containers/node_widget.tsx`, `RoutingPage.tsx`, `RuleDialog.tsx` (reusing `TagRule` editor), `pages.tsx` route, `NodePage` integration.
+   - `src/web/containers/node_widget.tsx`, `RoutingPage.tsx`, `RuleDialog.tsx` (reusing `TagRule` editor), `app.tsx` page, `NodePage` integration.
    - Component tests in `tests/web/containers/`.
 
 ---

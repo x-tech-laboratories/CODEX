@@ -1,3 +1,4 @@
+# ── X-App's part, written by npx x-app files ──
 name: CI
 
 on:
@@ -10,22 +11,17 @@ on:
     branches: [main]
   workflow_dispatch:
 
-permissions:
-  contents: read
-
 # A push to a pull request cancels the run it replaces; a merge queue run or a release is never cancelled.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # X-App's build, coverage floor and lint, under the name the ruleset requires.
-  test:
-    # The merge queue checks each change once, on the commit that lands: skipped, which the ruleset takes as passed, on
-    # the pull request before it and on the push the queue makes.
+  # Checked once, in the merge queue; skipped on the pull request, which the ruleset takes as passed, and on the queue's push.
+  ci:
     if: github.event_name != 'pull_request' && (github.event_name != 'push' || github.actor != 'github-merge-queue[bot]')
     runs-on: ubuntu-latest
-    # pull-requests: read lets the merge queue run read the pull request's title to check it.
+    # The merge queue's run reads the pull request's title, to check it as it lands.
     permissions:
       contents: read
       pull-requests: read
@@ -34,31 +30,49 @@ jobs:
     steps:
       - id: ci
         uses: x-tech-laboratories/X-App/.github/actions/app-ci@main
+        # ── The app's own inputs of app-ci and steps after it go below ──
+  # ── X-App's part, written by npx x-app files ──
 
-  # Builds the deployed server package and the desktop app, so a dependency bump that breaks either fails here.
+  # Builds the deployed package and the desktop app, so a dependency bump that breaks either fails here.
   nix:
-    # Skipped, which the ruleset takes as passed, when the change cannot affect the packages.
-    needs: test
-    if: needs.test.outputs.nix != 'false'
+    needs: ci
+    if: needs.ci.outputs.nix != 'false'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: x-tech-laboratories/X-App/.github/actions/app-nix@main
         with:
           targets: ./nix#default ./nix#desktop
+      # ── The app's own steps of the nix job go below ──
+  # ── X-App's part, written by npx x-app files ──
 
-  # Every push to main that ships something builds the desktop app's AppImage and Flatpak bundle.
   linux:
-    needs: test
+    needs: ci
     if: ${{ github.event_name == 'push' && !failure() && !cancelled() }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: x-tech-laboratories/X-App/.github/actions/app-linux@main
 
-  # Packages the Firefox bookmarks extension (.xpi) for a release, and signs it via AMO on main when secrets are set.
+  release:
+    needs: [linux]
+    if: ${{ !cancelled() && needs.linux.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: x-tech-laboratories/X-App/.github/actions/app-release@main
+  # ── The app's own jobs go below ──
+
+  # Packages the Firefox bookmarks extension (.xpi) for the release job, and signs it via AMO on main when secrets are set.
   firefox-ext:
-    needs: test
+    needs: ci
     if: ${{ !contains(fromJSON('["pull_request", "merge_group"]'), github.event_name) && !failure() && !cancelled() }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
@@ -91,14 +105,3 @@ jobs:
         with:
           name: firefox-ext
           path: out/extensions/codex-firefox.xpi
-
-  # Each such push is published as the latest release, v<version>.<run>, with the AppImage, Flatpak, and Firefox
-  # extension (.xpi), which Obtainium follows.
-  release:
-    needs: [linux, firefox-ext]
-    if: ${{ !cancelled() && needs.linux.result == 'success' && needs.firefox-ext.result == 'success' }}
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: x-tech-laboratories/X-App/.github/actions/app-release@main

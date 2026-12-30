@@ -518,10 +518,11 @@ its Message-ID finds it wherever it was filed.
 ## Running it
 
 ```sh
-nix-shell nix/shell.nix   # Node 24 and an Electron that runs on NixOS
+nix develop ./nix         # Node 24 and an Electron that runs on NixOS
 npm install
-npm run hash-password -- password.hash  # the owner's password hash, which the dev server reads
-npm run seed              # sample contexts in dev-data/, and sample files for the Files collector
+npm run build             # makes out/, with the password command
+npm run seed              # sample contexts in dev-data/server/, and sample files for the Files collector
+npm run hash-password -- dev-data/password.hash  # the owner's password hash, which the dev server reads
 npm run dev:server        # the server on http://127.0.0.1:7770, with the data in dev-data/
 npm run dev:web           # the page with live reload, reaching that server
 npm run dev               # the desktop app, with its profile in dev-data/desktop
@@ -538,12 +539,12 @@ many items sit under the right node, how many junk and duplicate nodes are left,
 `--auto` lets every change through at once, `--plan-first off` turns planning off, `--turns` caps the replies and
 `--api-key-env` names the variable a key is read from. It is never part of the tests or CI.
 
-`npm run build` type-checks and builds the page into `out/web`; `npm start` serves it. `npm run build:desktop` builds
-the desktop app into `out/`. `npm run icons` draws every icon from `resources/icon.svg`.
+`npm run build` type-checks and builds the page into `out/web` and the server into `out/server`; `npm start` runs it.
+`npm run build:desktop` builds the desktop app into `out/`. The build draws the page's icons from `resources/icon.svg`.
 
 ## Configuration
 
-The server reads a JSON file named by `CODEX_CONFIG`; `config.example.json` is the complete default:
+The server reads a JSON file named by `CODEX_CONFIG`; `npx x-app config` prints the whole default:
 
 | Field            | Means                                                     |
 | ---------------- | --------------------------------------------------------- |
@@ -723,7 +724,7 @@ services.codex = {
 };
 ```
 
-The server is X-App's `services.<name>` module, built by X-App's Nix lib from `nix/app.nix`.
+The server is X-App's `services.<name>` module, built by X-App's Nix lib from `app.json`.
 
 `programs.codex.enable` installs the desktop app, and `programs.codex.declared` writes the declared configuration
 (above) for every desktop daemon on the machine and for the server, its secrets as paths:
@@ -748,23 +749,25 @@ command line and `codex-daemon`, is CODEX 0.2.1.
 
 ```
 src/
-  app.ts       CODEX as X-App's base app runs it, defined in shared/store.ts
-  server/      main.ts running the base app's server, services.ts with CODEX's work on every host, and the collectors
-  daemon/      main.ts running the base app's daemon with the same services
-  main/        main.ts running the base app's window, with tray_menu.ts for CODEX's rows
-  preload/     the base app's preload
-  web/         the React page: pages.tsx for the base app's sidebar and pane, contexts/, assistant/, settings/, history/
+  app.tsx      CODEX as one object (define_app), which X-App builds and runs as every host
+  app.css      CODEX's own styles
+  server/      services.ts with CODEX's work on the server and in the desktop daemon, the declared configuration, and
+               the collectors, engines, embedders and tools that need Node
+  main/        tray_menu.ts, CODEX's rows in the desktop app's tray
+  dev/         seed.ts, the sample data
+  web/         the React page: views.tsx with what the pages show, and contexts/, assistant/, settings/, history/
   shared/      the store every host runs: contexts/, collectors/, engines/, embedders/, conversations/, policy/, privacy/,
                search/, graph/, entries/, history/ and settings
-scripts/       seed.ts for sample data, icons.ts for the icons, plan_eval.ts measuring the planner
+scripts/       package_firefox_ext.ts, which packages the Firefox extension
 evals/         messy_tree/: a messy tree, its answer key and a scorer for a model's tidy-up, run by hand
-tests/         one *.test.ts per behaviour, mirroring src/ (shared/, server/, web/, daemon/), and fixtures/
+tests/         one *.test.ts per behaviour, mirroring src/ (shared/, server/, web/), and fixtures/
 legacy/        the pre-merge assistant, kept for porting; not built or tested
 docs/          user/ for people using CODEX; developer/ with goals, architecture, open-questions, decisions, roadmap,
                diagrams and done/
-nix/           app.nix, flake.nix building it with X-App's Nix lib, its flake.lock and shell.nix, and module.nix for
-               the desktop app and the declared configuration
-config/       the Vite, electron-vite and Vitest configs and each target's tsconfig, all from X-App's presets
+nix/           flake.nix building CODEX with X-App's Nix lib, its flake.lock, and module.nix for the desktop app and the
+               declared configuration
+app.json       CODEX's facts for Nix, written by `npm run facts`
+config/        the Vitest config and the conformance baseline
 ```
 
 ## License

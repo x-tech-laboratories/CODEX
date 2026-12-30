@@ -5,13 +5,13 @@
 One React page runs both in a browser and in the desktop app. In a browser it talks to the server; on the desktop it
 talks to a local daemon that keeps its own copy of the data and syncs it.
 
-**Code:** `src/web/main.tsx`, `src/web/api.ts`, `src/shared/store.ts`
+**Code:** `src/app.tsx`, `src/web/api.ts`, `src/shared/store.ts`
 
 ![One page, two hosts](../diagrams/architecture/one-page-two-hosts-1.png)
 
 ## How the page finds its host
 
-CODEX runs on X-App's base app. `src/shared/store.ts` defines it with `define_app`. `src/web/main.tsx` calls
+CODEX runs on X-App's base app. `src/app.tsx` defines it with `define_app`. The page entry X-App writes at build calls
 `render_app`, which picks the host it runs on and hands the page the base app's `PageApi`.
 
 | Host    | Where the data is                         | How a call travels                                                              | Sync                                                                            |

@@ -118,7 +118,7 @@ Execute in small, green-CI stages so CODEX never breaks:
 4. **Stage 4 — Prune AI features from `CODEX`:**
    - Remove moved AI features from `CODEX/src/shared/`, `CODEX/src/web/`, `CODEX/src/server/`, `CODEX/tests/`, `CODEX/evals/`, `CODEX/models/`.
    - Sever the remaining hub-to-AI imports listed in Section 4.1.
-   - Clean up `CODEX/src/shared/store.ts`, `CODEX/tests/shared/layers.test.ts`, `CODEX/src/web/pages.tsx`, and `CODEX/package.json`.
+   - Clean up `CODEX/src/shared/store.ts`, `CODEX/tests/shared/layers.test.ts`, `CODEX/src/app.tsx`, `CODEX/src/web/views.tsx`, and `CODEX/package.json`.
    - Verify `npm run typecheck && npm test && npm run lint` and update `CODEX/docs/`.
 5. **Stage 5 — Build out CODEX's Programmable Sorter** (Deterministic Rules Engine unifying `tags` Rule Tags + `containers` routing + external app actions, plus sandboxed Custom Code Processors with page-only approval).
 6. **Stage 6 — Continue AI roadmap in `X-Assist`** (Modes & Loop, remaining SmartHarness fold-in, real-model evals).

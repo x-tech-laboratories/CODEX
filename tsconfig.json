@@ -1,8 +1,3 @@
 {
-  "files": [],
-  "references": [
-    { "path": "./config/tsconfig.node.json" },
-    { "path": "./config/tsconfig.web.json" },
-    { "path": "./config/tsconfig.tests.json" }
-  ]
+  "extends": "@x-tech-laboratories/x-app/config/tsconfig/app.json"
 }

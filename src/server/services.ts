@@ -1,4 +1,4 @@
-// What CODEX runs beside its calls on every host, the web server and the desktop daemon alike, as X-App's base app
+// What CODEX runs beside its calls on every host, the web server and the desktop daemon alike, as X-App
 // starts and stops it: the collectors, the declared configuration, the refreshes, the search index, the maintenance
 // and the assistant's jobs, the assistant itself, and on the desktop the notifications.
 
@@ -11,7 +11,8 @@ import { join } from "node:path";
 import { Notifier } from "@x-tech-laboratories/x-app/agent/desktop_notify";
 import { backup_schedule_key } from "@x-tech-laboratories/x-app/app/define";
 import { read_desktop_settings } from "@x-tech-laboratories/x-app/app/protocol";
-import type { HostContext, HostServices } from "@x-tech-laboratories/x-app/app/services";
+import type { DaemonToolsOf } from "@x-tech-laboratories/x-app";
+import type { HostContext } from "@x-tech-laboratories/x-app/app/services";
 import { read_backup_schedule } from "@x-tech-laboratories/x-app/backups";
 import { read_setting, write_setting } from "@x-tech-laboratories/x-app/settings";
 
@@ -24,7 +25,8 @@ import { keep_maintaining } from "../shared/maintenance/loop.ts";
 import { conversation_event } from "../shared/page_api.ts";
 import { keep_indexing } from "../shared/search/indexer.ts";
 import { open_index } from "../shared/search/index_tables.ts";
-import { after_index_change, app, start_assistant } from "../shared/store.ts";
+import { desktop_settings } from "../shared/settings.ts";
+import { after_index_change, start_assistant } from "../shared/store.ts";
 import { load_collectors } from "./collectors/index.ts";
 import { keep_declared } from "./declared.ts";
 
@@ -60,7 +62,7 @@ function desktop_notices(context: HostContext): Notices {
   if (context.kind !== "desktop") return {};
   const notifier = new Notifier({ app_name: "CODEX", icons: context.icon_path ? { app: context.icon_path } : {}, on_error: (message) => console.error(message) });
   const desktop_file = join(context.profile, "desktop.json");
-  const settings = () => read_desktop_settings(existsSync(desktop_file) ? JSON.parse(readFileSync(desktop_file, "utf8")) : null, app.desktop_settings);
+  const settings = () => read_desktop_settings(existsSync(desktop_file) ? JSON.parse(readFileSync(desktop_file, "utf8")) : null, desktop_settings);
   return {
     on_refresh_report: (report) => {
       if (report.missing === 0 || !settings().notify_missing) return;
@@ -82,20 +84,23 @@ export function device_of(kind: HostContext["kind"]): string {
   return kind === "server" ? `server on ${hostname()}` : `CODEX on ${hostname()}`;
 }
 
-export async function codex_services(context: HostContext): Promise<HostServices> {
+// A server reads no declarations unless CODEX_DECLARED_FILE names a file, as the NixOS module's are the desktop's.
+const declared_file_of = ({ kind, declared_file }: HostContext): string => (kind === "server" ? (process.env.CODEX_DECLARED_FILE ?? "") : declared_file);
+
+export async function codex_services({ context, calls_as }: Pick<DaemonToolsOf<Record<never, never>>, "context" | "calls_as">) {
   const { database, announce } = context;
   const device = device_of(context.kind);
   const notices = desktop_notices(context);
   move_backup_schedule(context);
 
   // Replies run here, beside the database, and stream to every page as they are written.
-  start_assistant({ database, announce, emit: (event) => context.emit(conversation_event, event) });
+  start_assistant({ database, announce, calls_as, emit: (event) => context.emit(conversation_event, event) });
   // Push Firefox bookmark move commands over the SSE event stream for immediate execution by the extension.
   set_bookmark_bridge_emitter((command) => context.emit("codex:bookmark_command", command));
 
   await load_collectors(context.plugins_folder, context.kind === "desktop");
   // What this computer's configuration declares, read again when its file changes.
-  const declared = keep_declared(context.declared_file, database, () => announce());
+  const declared = keep_declared(declared_file_of(context), database, () => announce());
   void declared.reload();
 
   // A file of its own beside the database, never synced or backed up, and rebuilt from the store if it is deleted.

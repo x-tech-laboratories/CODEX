@@ -1,0 +1,20 @@
+{
+  "name": "codex",
+  "display_name": "CODEX",
+  "env_prefix": "CODEX",
+  "description": "Contexts that gather tasks, notes, files, emails and links from the apps that keep them",
+  "module_description": "a web app of contexts gathering items from other apps, that its devices sync with",
+  "desktop_comment": "Contexts that gather items from other apps",
+  "link_scheme": "codex",
+  "app_id": "com.xtechlaboratories.codex",
+  "port": 7770,
+  "sync_port": 27771,
+  "database_file": "codex.db",
+  "sync_example": "https://codex.example.org/api/",
+  "desktop_categories": [
+    "Office"
+  ],
+  "git_dependencies": {
+    "node_modules/@x-tech-laboratories/robobuddy": "https://github.com/BeatLink/RoboBuddy.git"
+  }
+}

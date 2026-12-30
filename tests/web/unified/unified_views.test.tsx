@@ -11,7 +11,7 @@ import { links_plugin } from "../../../src/shared/collectors/bundled.ts";
 import { use_host } from "../../../src/shared/host.ts";
 import "../../../src/web/graph/node_widget.tsx";
 import { set_page_api } from "../../../src/web/api.ts";
-import { App } from "../../../src/web/App.tsx";
+import { App } from "../../fixtures/pages.tsx";
 import { forget_page_plugins } from "../../../src/web/plugins/plugins.tsx";
 import { move_filed_item_raw, move_tree_node_raw, remove_tree_node_raw } from "../../../src/web/contexts/actions.tsx";
 import { move_kanban_entry } from "../../../src/web/unified/KanbanView.tsx";

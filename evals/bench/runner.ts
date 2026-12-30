@@ -16,7 +16,7 @@ import { is_open } from "../../src/shared/conversations/working_memory.ts";
 import type { Engine } from "../../src/shared/engines/engine.ts";
 import { use_host } from "../../src/shared/host.ts";
 import { leveled_calls } from "../../src/shared/policy/policy.ts";
-import { app, bind_methods, start_assistant } from "../../src/shared/store.ts";
+import { app, bind_methods, start_assistant } from "../store.ts";
 import { create_mock_plugins, create_stub_collectors, empty_mock_apps, mock_plugin_keys, mock_tool_names, stub_collector_ids } from "./mock_plugins.ts";
 import { build_report, score_checks, type BenchConfig, type BenchReport, type TaskResult } from "./model.ts";
 import { bench_scenarios, type Scenario } from "./scenarios.ts";

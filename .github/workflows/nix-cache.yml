@@ -1,3 +1,4 @@
+# ── X-App's file, written by npx x-app files ──
 # Builds this app's Nix packages and publishes them to the nix-cache release as a signed binary cache, through X-App's
 # shared workflow.
 name: nix-cache
@@ -9,14 +10,13 @@ on:
     paths-ignore: [docs/**, tests/**, .github/**, "**.md"]
   workflow_dispatch:
 
-permissions:
-  contents: write
-
 concurrency:
   group: nix-cache
   cancel-in-progress: false
 
 jobs:
   nix-cache:
+    permissions:
+      contents: write
     uses: x-tech-laboratories/X-App/.github/workflows/nix-cache.yml@main
     secrets: inherit
