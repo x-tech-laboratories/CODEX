@@ -1,10 +1,15 @@
 # Roadmap
 
-What is still to build, in the order the owner set on 2026-12-01: the planner and working memory, then the tree at
-work, then the modes, then the fold-in of SmartHarness. What is built is in [the architecture](../architecture/README.md),
-what was decided in [the decisions](../decisions/README.md), and what is not decided in
-[the open questions](../open-questions/README.md). Each step is a pull request that leaves the app working; when one
-lands, its row leaves this page and its architecture page says what was built.
+What is still to build. On **2026-12-30**, the owner decided to split CODEX into two X-Apps—keeping **CODEX** as the
+information hub, programmable sorter (deterministic rules engine + sandboxed custom code processors), and MCP broker,
+and moving all AI, harness, assistant, and eval components into a new X-App named **X-Assist**
+([Split plan](split-x-assist.md)). That split takes priority ahead of Modes/Loop and the remaining SmartHarness fold-in
+(which will continue in X-Assist).
+
+## 0. Split CODEX & X-Assist (Next)
+
+See [Split Plan: CODEX and X-Assist](split-x-assist.md) for the full architecture, feature ownership matrix, exact
+coupling audit, MCP broker contract, and 6-stage implementation sequence.
 
 ## 1. The planner and working memory
 
