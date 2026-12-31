@@ -14,6 +14,7 @@ import { link_scheme, route_of_link } from "./shared/links.ts";
 import { page_only_refusal } from "./shared/page_api.ts";
 import { prompts } from "./shared/prompts/prompts.ts";
 import { common_settings, desktop_settings, settings_descriptions } from "./shared/settings.ts";
+import { entities } from "./entities.ts";
 import { features } from "./shared/store.ts";
 import { general_settings, settings_categories } from "./web/settings/settings.tsx";
 import { page_parts, use_chrome, views } from "./web/views.tsx";
@@ -41,6 +42,7 @@ export default define_app({
   setting_key_example: "refresh_minutes",
   desktop_settings,
   features,
+  entities,
   pages: {
     all: { label: "All", icon: LayersIcon, shows: "all" },
     inbox: { label: "Inbox", icon: InboxIcon, shows: "inbox" },
