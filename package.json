@@ -37,7 +37,7 @@
     "@modelcontextprotocol/client": "^2.5.0",
     "@modelcontextprotocol/server": "^2.5.0",
     "@x-tech-laboratories/halon": "^0.50.18",
-    "@x-tech-laboratories/x-app": "^0.228.9",
+    "@x-tech-laboratories/x-app": "^0.229.0",
     "fastify": "^5.12.9",
     "lucide-react": "^1.90.0",
     "openai": "^7.72.0",
