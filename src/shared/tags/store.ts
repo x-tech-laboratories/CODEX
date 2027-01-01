@@ -13,14 +13,12 @@ import { default_view_layout, type ViewLayout } from "./model.ts";
 import {
   add_tag,
   add_tag_group,
+  get_tag,
   ensure_tag_assignments_unified,
   list_tag_assignments,
-  list_tag_groups,
   list_tags,
   move_tag,
-  move_tag_group,
   remove_tag,
-  remove_tag_group,
   seed_preset_container_type,
   seed_preset_filters,
   seed_preset_types,
@@ -29,7 +27,7 @@ import {
   update_tag,
   update_tag_group,
 } from "./records.ts";
-import { tag_tables } from "./schema.ts";
+import { tag, tag_group, tag_tables } from "./schema.ts";
 
 // ── Feature ──────────────────────────────────────────────────────────────────
 
@@ -62,26 +60,12 @@ export const tags_feature = define_feature({
   migrations: tags_steps,
   tables: synced_tables(tag_tables),
   settings: view_layout_settings,
-  methods: {
-    list_tag_groups,
-    add_tag_group,
-    update_tag_group,
-    move_tag_group,
-    remove_tag_group,
-    list_tags,
-    add_tag,
-    update_tag,
-    move_tag,
-    remove_tag,
-    list_tag_assignments,
-    tag_target,
-    untag_target,
-  },
+  // The generated calls of both entities, and CODEX's own in place of those with a rule of its own.
+  methods: { ...tag_group.methods, ...tag.methods, add_tag_group, update_tag_group, list_tags, get_tag, add_tag, update_tag, move_tag, remove_tag, list_tag_assignments, tag_target, untag_target },
   api: {
-    list_tag_groups: {
-      description: "Lists all custom tag groups and rule-filter groups in sidebar order.",
-      params: [],
-    },
+    ...tag_group.api,
+    ...tag.api,
+    remove_tag_group: { ...tag_group.api.remove_tag_group, description: "Deletes a tag group together with every tag in it and their assignments." },
     add_tag_group: {
       description: "Creates a new tag group (either manual tags or rule tags).",
       params: [
@@ -91,28 +75,13 @@ export const tags_feature = define_feature({
       ],
     },
     update_tag_group: {
-      description: "Renames a tag group or changes whether it is a rule group or single-choice group.",
+      description: "Renames a tag group and changes whether it is a rule group or single-choice group; a flag left out stays as it is.",
       params: [
         { name: "id", schema: id_of("tag group") },
         { name: "name", schema: text("The group's new display name.") },
-        { name: "is_rule", schema: { type: "boolean", description: "Whether this group holds rule tags." } },
-        { name: "is_single_choice", schema: { type: "boolean", description: "Whether a target holds at most one tag from this group." } },
+        { name: "is_rule", schema: { type: "boolean", description: "Whether this group holds rule tags." }, optional: true },
+        { name: "is_single_choice", schema: { type: "boolean", description: "Whether a target holds at most one tag from this group." }, optional: true },
       ],
-    },
-    move_tag_group: {
-      description: "Reorders a tag group in the sidebar.",
-      params: [
-        { name: "id", schema: id_of("tag group") },
-        { name: "position", schema: { type: "number", description: "The group's new sort position." } },
-      ],
-    },
-    remove_tag_group: {
-      description: "Deletes a tag group together with its tags and their assignments.",
-      params: [{ name: "id", schema: id_of("tag group") }],
-    },
-    list_tags: {
-      description: "Lists all custom tags and rule tags across every group, including parent_id for nested tags.",
-      params: [],
     },
     add_tag: {
       description: "Creates a new custom tag or rule tag inside a tag group, optionally nested under a parent tag.",
@@ -156,11 +125,11 @@ export const tags_feature = define_feature({
       ],
     },
     move_tag: {
-      description: "Moves a tag to a new parent, position, or group.",
+      description: "Moves a tag to a new parent, place or group; its sub-tags go to the group with it.",
       params: [
         { name: "id", schema: id_of("tag") },
         { name: "parent_id", schema: { type: ["string", "null"], description: "New parent tag id, or null for top-level in the group." } },
-        { name: "position", schema: { type: "number", description: "New sort position." } },
+        { name: "position", schema: { type: "integer", minimum: 0, description: "Its new place among the tags beside it, 0 for the first; past the end, it goes last." } },
         { name: "group_id", schema: id_of("tag group"), optional: true },
       ],
     },

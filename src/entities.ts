@@ -100,44 +100,6 @@ export const entities = define_entities({
     item: false,
   },
 
-  tag_group: {
-    label: "Tag group",
-    table: "tag_groups",
-    fields: {
-      name: { type: "text", required: true, hint: "The group's name." },
-      created_at: { type: "text", required: true, hint: "When the group was created." },
-      position: { type: "number", hint: "Its place in the sidebar." },
-      is_single_choice: { type: "boolean", hint: "Whether a target may hold at most one tag from this group." },
-      is_rule: { type: "boolean", hint: "Whether every tag in the group is a rule tag." },
-    },
-    calls: [],
-    add_with: ["name", "created_at"],
-    order: "position",
-    history: false,
-    item: false,
-  },
-
-  tag: {
-    label: "Tag",
-    table: "tags",
-    fields: {
-      name: { type: "text", required: true, hint: "The tag's name." },
-      created_at: { type: "text", required: true, hint: "When the tag was created." },
-      group_id: { type: "text", required: true, hint: "The tag group this tag belongs to." },
-      parent_id: { type: "text", nullable: true, hint: "The parent tag, for nesting." },
-      position: { type: "number", hint: "Its place within the group." },
-      rule: { type: "text", nullable: true, hint: "JSON-encoded TagRule for rule tags; null for manual tags." },
-      color: { type: "text", nullable: true, hint: "The tag's colour." },
-      icon: { type: "text", nullable: true, hint: "The tag's icon." },
-      shows_on_rows: { type: "boolean", default: 1, hint: "Whether the tag shows on list and card rows." },
-    },
-    calls: [],
-    add_with: ["name", "created_at", "group_id"],
-    order: "id",
-    history: false,
-    item: false,
-  },
-
   item: {
     label: "Item",
     table: "items",

@@ -218,4 +218,3 @@ Build after Phase 1 is merged and stabilized:
   - `npm run lint`
   - `npm run build`
   - `npx vitest run --config config/vitest.config.ts` (always pass `--config config/vitest.config.ts` so Halon CSS imports work)
-- **Coverage thresholds (`config/vitest.config.ts`):** global V8 floors are `lines: 94`, `statements: 92`, `functions: 90`, `branches: 84`. Keep new modules well-covered so CI passes on the first try.

@@ -1,6 +1,12 @@
 // The shapes of custom tag groups, hierarchical tags, rule tags, tag assignments and per-view layouts. The page imports
 // only these types and constants.
 
+// ── Imports ──────────────────────────────────────────────────────────────────
+
+import type { EntityRecord } from "@x-tech-laboratories/x-app/entity";
+
+import type { tag, tag_group } from "./schema.ts";
+
 // ── Targets ──────────────────────────────────────────────────────────────────
 
 // What a tag can be attached to: a node of the tree (context/entry) or a pointer item from a collector.
@@ -22,34 +28,11 @@ export const preset_jobs_tag_id = "type_job";
 export const preset_containers_tag_id = "type_container";
 
 // A named section of tags in the sidebar, such as Area, Status, or Filters.
-export interface TagGroup {
-  id: string;
-  name: string;
-  created_at: string;
-  position: number;
-  // When set, a target holds at most one tag from this group.
-  is_single_choice: boolean;
-  // When set, every tag in the group is a rule tag that matches dynamically instead of being applied by hand.
-  is_rule: boolean;
-}
+export type TagGroup = EntityRecord<typeof tag_group.fields>;
 
 // A custom tag or rule tag inside a group, optionally nested under a parent tag.
-export interface Tag {
-  id: string;
-  name: string;
-  created_at: string;
-  group_id: string;
-  parent_id: string | null;
-  position: number;
-  // When set, the tag is never applied by hand: it matches every node or item this rule accepts.
-  rule: TagRule | null;
-  // A colour as #rrggbb that marks the tag wherever it shows, or null for none.
-  color: string | null;
-  // An emoji or short icon token shown before the tag's name, or null for none.
-  icon: string | null;
-  // When cleared, the tag is left off list/table/card rows while still filtering and showing in the sidebar and details.
-  shows_on_rows: boolean;
-}
+// Its fields are those of the entity, its rule the rule itself: a tag with one is never applied by hand.
+export type Tag = Omit<EntityRecord<typeof tag.fields>, "rule"> & { rule: TagRule | null };
 
 // A manual tag assignment on a node or external item.
 export interface TagAssignment {
@@ -57,23 +40,8 @@ export interface TagAssignment {
   tag_id: string;
 }
 
-export interface AddTagInput {
-  name: string;
-  group_id: string;
-  parent_id?: string | null;
-  rule?: TagRule | null;
-  color?: string | null;
-  icon?: string | null;
-  shows_on_rows?: boolean;
-}
-
-export interface UpdateTagInput {
-  name: string;
-  rule?: TagRule | null;
-  color?: string | null;
-  icon?: string | null;
-  shows_on_rows?: boolean;
-}
+export type UpdateTagInput = Pick<Tag, "name"> & Partial<Pick<Tag, "rule" | "color" | "icon" | "shows_on_rows">>;
+export type AddTagInput = UpdateTagInput & Pick<Tag, "group_id"> & Partial<Pick<Tag, "parent_id">>;
 
 // ── Tag rules ────────────────────────────────────────────────────────────────
 

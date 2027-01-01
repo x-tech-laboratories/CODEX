@@ -10,6 +10,7 @@ import { Dialogs } from "@x-tech-laboratories/x-app/web/react/dialog";
 
 import { set_page_api } from "../../../src/web/api.ts";
 import { open_tag_dialog, open_tag_group_dialog, open_tag_picker_dialog } from "../../../src/web/tags/TagDialogs.tsx";
+import { place_among } from "../../../src/web/tags/TagSidebar.tsx";
 import { bind_methods, open_store, type ContextMethods } from "../../fixtures/store.ts";
 
 function fake_store(): ContextMethods {
@@ -153,5 +154,21 @@ describe("TagDialogs", () => {
 
     fireEvent.click(within(picker).getByRole("button", { name: "Done" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+});
+
+describe("place_among", () => {
+  it("turns the sidebar's sort key into a place among the tags beside the dragged one", () => {
+    const beside = [{ position: 1 }, { position: 2.5 }, { position: 4 }];
+    expect(place_among(beside, 0)).toBe(0);
+    expect(place_among(beside, 1.75)).toBe(1);
+    expect(place_among(beside, 5)).toBe(3);
+    expect(place_among([], 3)).toBe(0);
+  });
+
+  it("puts a drop between tags that share a place after the first of them, not before them all", () => {
+    // Places 1, 1, 1 and a fourth at 2 dropped after the first: the tree's key is the middle of 1 and 1.
+    expect(place_among([{ position: 1 }, { position: 1 }, { position: 1 }], 1)).toBe(1);
+    expect(place_among([{ position: 0 }, { position: 1 }, { position: 1 }], 1)).toBe(2);
   });
 });

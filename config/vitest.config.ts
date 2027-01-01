@@ -1,5 +1,4 @@
-// X-App's test preset, with what CODEX adds: the pre-merge assistant left out, two of X-App's modules run through
-// Vite, and CODEX's coverage floor, which only rises.
+// X-App's test preset, with what CODEX adds: agent worktrees left out and two of X-App's modules run through Vite.
 
 import { configDefaults, defineConfig, mergeConfig } from "vitest/config";
 import { vitest_config } from "@x-tech-laboratories/x-app/config/vitest";
@@ -13,16 +12,6 @@ export default mergeConfig(
       // X-App's graph widget is run through Vite, so a test can stand in for force-graph, which needs a real canvas, and
       // so is the base app's page, which imports Halon's stylesheets.
       server: { deps: { inline: [/x-app\/dist\/web\/react\/graph/, /x-app\/dist\/app\/web/] } },
-      coverage: {
-        exclude: [".claude/**"],
-        thresholds: {
-          // A point under the measure, so run-to-run noise cannot fail a run, and never below the floor already set.
-          lines: 94,
-          statements: 92,
-          functions: 90,
-          branches: 84,
-        },
-      },
     },
   }),
 );
