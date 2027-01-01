@@ -27,7 +27,7 @@ import {
   type RoutingRunReport,
 } from "./model.ts";
 import { list_containers, list_routing_rules, now_iso, upsert_pending_move } from "./records.ts";
-import { routing_pending_moves } from "./schema.ts";
+import { pending_move, routing_pending_moves } from "./schema.ts";
 import { item_places } from "../entries/records.ts";
 
 // ── Settings helpers ─────────────────────────────────────────────────────────
@@ -273,8 +273,8 @@ export async function run_routing(
 
 export async function approve_pending_move(database: SqlDatabase, id: string): Promise<void> {
   const db = drizzle_of(database);
-  const move = db.select().from(routing_pending_moves).where(eq(routing_pending_moves.id, id)).get();
-  if (!move) throw new Error(`Pending move ${id} not found.`);
+  const moves = pending_move.methods;
+  const move = moves.get_pending_move(database, id);
   if (move.status !== "pending") throw new Error(`Pending move ${id} is already ${move.status}.`);
   const external_target: ExternalTarget | null = move.external_container_id
     ? { collector: move.collector, container_id: move.external_container_id, label: move.external_label }
@@ -283,7 +283,7 @@ export async function approve_pending_move(database: SqlDatabase, id: string): P
   try {
     const final_item_id = await apply_move(database, move.item_id, move.target_node_id, external_target);
     in_transaction(database, () => {
-      db.update(routing_pending_moves).set({ status: "applied", error: "", decided_at: ts }).where(eq(routing_pending_moves.id, id)).run();
+      moves.update_pending_move(database, id, { status: "applied", error: "", decided_at: ts });
       // If this resolved a single-home conflict, dismiss competing pending moves for the same item.
       if (move.reason === "conflict") {
         db.update(routing_pending_moves)
@@ -293,10 +293,7 @@ export async function approve_pending_move(database: SqlDatabase, id: string): P
       }
     });
   } catch (error) {
-    db.update(routing_pending_moves)
-      .set({ status: "failed", error: (error as Error).message, decided_at: ts })
-      .where(eq(routing_pending_moves.id, id))
-      .run();
+    moves.update_pending_move(database, id, { status: "failed", error: (error as Error).message, decided_at: ts });
     throw error;
   }
 }

@@ -3,7 +3,10 @@
 
 // ── Imports ──────────────────────────────────────────────────────────────────
 
+import type { EntityRecord } from "@x-tech-laboratories/x-app/entity";
+
 import type { TagRule } from "../tags/model.ts";
+import type { pending_move, routing_rule } from "./schema.ts";
 
 // ── Containers ───────────────────────────────────────────────────────────────
 
@@ -44,36 +47,11 @@ export type RoutingRuleMode = (typeof routing_rule_modes)[number];
 export const routing_conflict_policies = ["priority", "pause_for_review"] as const;
 export type RoutingConflictPolicy = (typeof routing_conflict_policies)[number];
 
-export interface RoutingRule {
-  id: string;
-  name: string;
-  position: number;
-  enabled: boolean;
-  condition: TagRule;
-  target_node_id: string;
-  mode: RoutingRuleMode;
-  sync_external: boolean;
-  created_at: string;
-  updated_at: string;
-}
+// Workaround: X-App reads a choice as plain text, so the mode is narrowed here.
+export type RoutingRule = Omit<EntityRecord<typeof routing_rule.fields>, "condition" | "mode"> & { condition: TagRule; mode: RoutingRuleMode };
 
-export interface RoutingRuleInput {
-  name: string;
-  condition: TagRule;
-  target_node_id: string;
-  enabled?: boolean;
-  mode?: RoutingRuleMode;
-  sync_external?: boolean;
-}
-
-export interface RoutingRuleUpdate {
-  name?: string;
-  condition?: TagRule;
-  target_node_id?: string;
-  enabled?: boolean;
-  mode?: RoutingRuleMode;
-  sync_external?: boolean;
-}
+export type RoutingRuleUpdate = Partial<Pick<RoutingRule, "name" | "condition" | "target_node_id" | "enabled" | "mode" | "sync_external">>;
+export type RoutingRuleInput = RoutingRuleUpdate & Pick<RoutingRule, "name" | "condition" | "target_node_id">;
 
 // ── Preview & pending moves ──────────────────────────────────────────────────
 
@@ -102,24 +80,15 @@ export interface RoutingActionPreview {
   competing_rule_ids: string[];
 }
 
-export interface PendingMove {
-  id: string;
-  item_id: string;
-  item_title: string;
-  rule_id: string;
-  rule_name: string;
-  target_node_id: string;
-  target_node_name: string;
-  collector: string;
-  external_container_id: string;
-  external_label: string;
+// A queued move with the names of its item, rule and target node beside their ids.
+export type PendingMove = Omit<EntityRecord<typeof pending_move.fields>, "reason" | "status" | "competing_rule_ids"> & {
   reason: PendingMoveReason;
-  competing_rule_ids: string[];
   status: PendingMoveStatus;
-  error: string;
-  created_at: string;
-  decided_at: string;
-}
+  competing_rule_ids: string[];
+  item_title: string;
+  rule_name: string;
+  target_node_name: string;
+};
 
 export interface RoutingRunReport {
   evaluated: number;

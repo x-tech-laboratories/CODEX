@@ -36,7 +36,7 @@ import {
   remove_routing_rule,
   update_routing_rule,
 } from "./records.ts";
-import { container_tables } from "./schema.ts";
+import { container_tables, routing_rule } from "./schema.ts";
 
 // ── Settings & Event Hook ────────────────────────────────────────────────────
 
@@ -129,13 +129,7 @@ export const containers_feature = define_feature({
         { name: "patch", schema: { type: "object", description: "Fields to update on the routing rule." } },
       ],
     },
-    move_routing_rule: {
-      description: "Moves a routing rule to a new zero-based priority index in the central routing list.",
-      params: [
-        { name: "id", schema: id_of("routing rule") },
-        { name: "target_index", schema: { type: "number", description: "Zero-based destination index." } },
-      ],
-    },
+    move_routing_rule: routing_rule.api.move_routing_rule,
     remove_routing_rule: {
       description: "Deletes a routing rule and any pending moves it queued.",
       params: [{ name: "id", schema: id_of("routing rule") }],

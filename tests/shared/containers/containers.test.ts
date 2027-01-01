@@ -5,6 +5,9 @@ import { define_plugin } from "@x-tech-laboratories/x-app/plugins";
 import { add_store_plugins, type ContextPluginApi } from "../../../src/shared/collectors/host.ts";
 import { app_info } from "../../../src/shared/collectors/collector.ts";
 import { emit_app_event } from "../../../src/shared/events.ts";
+import { migrations } from "../../../src/shared/containers/migrations/index.ts";
+import { pending_move, routing_rule } from "../../../src/shared/containers/schema.ts";
+import { empty_tag_rule } from "../../../src/shared/tags/model.ts";
 import { bind_methods, open_store } from "../../fixtures/store.ts";
 
 // Register two in-memory test collectors: one single-home (with write-back + rekey) and one multi-home.
@@ -310,5 +313,61 @@ describe("container nodes and cross-app routing", () => {
       { id: "folder:fun", label: "Fun", kind: "Folder", can_pull: false, can_push: true },
       { id: "folder:work", label: "Work", kind: "Folder", can_pull: false, can_push: true },
     ]);
+  });
+
+  it("adopts the routing tables a database made before the entities already has, reading and changing them with nothing lost", () => {
+    const database = new DatabaseSync(":memory:");
+    database.exec("CREATE TABLE schema_versions (owner TEXT PRIMARY KEY, version INTEGER NOT NULL); INSERT INTO schema_versions (owner, version) VALUES ('containers', 1);");
+    for (const statement of migrations.flatMap((migration) => migration.statements)) database.exec(statement);
+    // Rows as the hand-written calls stored them: places from 1, 1 or 0, JSON as text; one condition is damaged and its container is gone.
+    database.exec(`
+      INSERT INTO routing_rules (id, name, position, enabled, condition_json, target_node_id, mode, sync_external, created_at, updated_at) VALUES
+        ('a', 'Links', 1, 1, '{"match":"all","conditions":[{"kind":"target","target_kind":"item"}]}', 'gone', 'auto', 0, '2026-01-01T00:00:00Z', '2026-01-02T00:00:00Z'),
+        ('b', 'Damaged', 2, 1, 'not a rule', 'gone', 'preview', 1, '2026-01-03T00:00:00Z', '2026-01-03T00:00:00Z');
+      INSERT INTO routing_pending_moves (id, item_id, rule_id, target_node_id, collector, reason, competing_rule_ids, created_at) VALUES
+        ('m', 'item-1', 'a', 'gone', 'files', 'conflict', '["a","b"]', '2026-01-04T00:00:00Z');
+    `);
+    const rows = () => ({ rules: database.prepare("SELECT * FROM routing_rules ORDER BY id").all(), moves: database.prepare("SELECT * FROM routing_pending_moves ORDER BY id").all() });
+    const before = rows();
+
+    open_store(database);
+    const api = bind_methods(() => database, () => undefined);
+
+    // The tables are adopted as they are: no column differs, the version stays, and opening rewrote no row.
+    expect([...routing_rule.schema_problems(database), ...pending_move.schema_problems(database)]).toEqual([]);
+    expect(database.prepare("SELECT version FROM schema_versions WHERE owner = 'containers'").get()).toEqual({ version: 1 });
+    expect(rows()).toEqual(before);
+
+    expect(api.list_routing_rules()).toEqual([
+      { id: "a", name: "Links", position: 1, enabled: true, condition: { match: "all", conditions: [{ kind: "target", target_kind: "item" }] }, target_node_id: "gone", mode: "auto", sync_external: false, created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-02T00:00:00Z" },
+      { id: "b", name: "Damaged", position: 2, enabled: true, condition: empty_tag_rule, target_node_id: "gone", mode: "preview", sync_external: true, created_at: "2026-01-03T00:00:00Z", updated_at: "2026-01-03T00:00:00Z" },
+    ]);
+    expect(api.list_pending_moves("all")).toEqual([
+      { id: "m", item_id: "item-1", item_title: "item-1", rule_id: "a", rule_name: "Links", target_node_id: "gone", target_node_name: "gone", collector: "files", external_container_id: "", external_label: "", reason: "conflict", competing_rule_ids: ["a", "b"], status: "pending", error: "", created_at: "2026-01-04T00:00:00Z", decided_at: "" },
+    ]);
+
+    // A rule whose container is gone can still be switched off, which stamps the change and keeps the rest; a new target must be a container.
+    const off = api.update_routing_rule("a", { enabled: false });
+    expect(off).toMatchObject({ enabled: false, name: "Links", mode: "auto", position: 1, created_at: "2026-01-01T00:00:00Z" });
+    expect(off.updated_at > "2026-01-02T00:00:00Z").toBe(true);
+    expect(() => api.update_routing_rule("a", { target_node_id: "gone" })).toThrow();
+    expect(() => api.update_routing_rule("a", { mode: "sometimes" as "auto" })).toThrow('Invalid routing mode "sometimes".');
+
+    // The first move counts the places from 0, and removing a rule takes the move it queued that still waits.
+    api.move_routing_rule("b", 0);
+    expect(api.list_routing_rules().map((rule) => [rule.id, rule.position])).toEqual([["b", 0], ["a", 1]]);
+    expect(() => api.move_routing_rule("b", -1)).toThrow("Not a place: -1");
+    api.remove_routing_rule("a");
+    expect(api.list_pending_moves("all")).toEqual([]);
+    expect(() => api.remove_routing_rule("a")).toThrow("No routing rule a");
+  });
+
+  it("lists a pending move whose stored competing rules are not a list of strings with the strings only", () => {
+    const database = new DatabaseSync(":memory:");
+    open_store(database);
+    const insert = database.prepare("INSERT INTO routing_pending_moves (id, item_id, rule_id, target_node_id, collector, reason, competing_rule_ids, created_at) VALUES (?, 'item-1', 'a', 'gone', 'files', 'conflict', ?, ?)");
+    ["null", "junk", '{"a":1}', '["r1", 5]'].forEach((stored, index) => insert.run(`m${index}`, stored, `2026-01-0${4 - index}T00:00:00Z`));
+    const api = bind_methods(() => database, () => undefined);
+    expect(api.list_pending_moves("all").map((move) => move.competing_rule_ids)).toEqual([[], [], [], ["r1"]]);
   });
 });
