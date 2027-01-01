@@ -22,3 +22,6 @@ updates:
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
 # ── The app's own ignored packages, then entries for other folders, go below ──
+      # Version updates are off; packages are updated by hand. Security updates still come.
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
