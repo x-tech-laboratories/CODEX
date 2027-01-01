@@ -117,6 +117,27 @@ export const entities = define_entities({
     item: false,
   },
 
+  tag: {
+    label: "Tag",
+    table: "tags",
+    fields: {
+      name: { type: "text", required: true, hint: "The tag's name." },
+      created_at: { type: "text", required: true, hint: "When the tag was created." },
+      group_id: { type: "text", required: true, hint: "The tag group this tag belongs to." },
+      parent_id: { type: "text", nullable: true, hint: "The parent tag, for nesting." },
+      position: { type: "number", hint: "Its place within the group." },
+      rule: { type: "text", nullable: true, hint: "JSON-encoded TagRule for rule tags; null for manual tags." },
+      color: { type: "text", nullable: true, hint: "The tag's colour." },
+      icon: { type: "text", nullable: true, hint: "The tag's icon." },
+      shows_on_rows: { type: "boolean", default: 1, hint: "Whether the tag shows on list and card rows." },
+    },
+    calls: [],
+    add_with: ["name", "created_at", "group_id"],
+    order: "id",
+    history: false,
+    item: false,
+  },
+
   item: {
     label: "Item",
     table: "items",
