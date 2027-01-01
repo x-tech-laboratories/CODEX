@@ -1,5 +1,5 @@
 # ── X-App's file, written by npx x-app files ──
-# Updates the flake lock weekly and merges it once CI passes, through X-App's shared workflow.
+# Updates the flake lock weekly and commits it to main, through X-App's shared workflow.
 name: nix-lock-update
 
 on:
@@ -17,7 +17,6 @@ jobs:
     permissions:
       actions: write
       contents: write
-      pull-requests: write
     uses: x-tech-laboratories/X-App/.github/workflows/nix-lock-update.yml@main
     with:
       app-id: ${{ vars.X_APPS_BOT_ID }}
